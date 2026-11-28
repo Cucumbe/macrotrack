@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#090e18">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="MacroTrack">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="description" content="Private offline-first daily calorie and nutrition tracker.">
+  <title>MacroTrack</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <style>
+    *{box-sizing:border-box}body{background:#090e18;color:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;-webkit-tap-highlight-color:transparent;padding-bottom:env(safe-area-inset-bottom)}
+    input,button{font:inherit}.panel{background:#131c2b;border:1px solid #253247;border-radius:18px}.muted{color:#94a3b8}
+    .primary{background:#2563eb;color:white;border-radius:14px;font-weight:700}.secondary{background:#253247;color:#e2e8f0;border-radius:12px}
+    .field{width:100%;background:#0b1320;border:1px solid #34445c;border-radius:10px;padding:11px;outline:none;min-width:0;color:#f1f5f9}
+    .field:focus{border-color:#60a5fa}.macro-bar{height:7px;background:#273449;border-radius:99px;overflow:hidden}.macro-fill{height:100%;border-radius:99px;transition:width .25s}
+    .food-row{border-bottom:1px solid #273449;padding:14px 0}.food-row:last-child{border-bottom:0}
+    .quick{background:#253247;border:1px solid #35465f;border-radius:10px;padding:9px 5px;font-size:13px;font-weight:600}
+    .quick.selected{background:#1d4ed8;border-color:#3b82f6}
+    .modal{position:fixed;inset:0;z-index:50;display:flex;align-items:flex-end;justify-content:center;background:#000b;padding:12px}
+    .modal-content{background:#131c2b;border:1px solid #34445c;border-radius:22px;width:100%;max-width:500px;max-height:90dvh;overflow-y:auto;padding:22px;padding-bottom:max(22px,env(safe-area-inset-bottom))}
+    .hidden{display:none!important}.spinner{border:3px solid #334155;border-top-color:#60a5fa;border-radius:50%;width:22px;height:22px;animation:spin .8s linear infinite}
+    @keyframes spin{to{transform:rotate(360deg)}}button:disabled{opacity:.5}
+    .ring{width:116px;height:116px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(#3b82f6 var(--progress),#273449 0);position:relative}
+    .ring:before{content:"";position:absolute;inset:8px;background:#131c2b;border-radius:50%}.ring-content{position:relative;text-align:center}
+    #toast{position:fixed;bottom:calc(24px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);background:#2563eb;padding:12px 20px;border-radius:12px;z-index:100;font-size:14px;box-shadow:0 5px 20px #0008;white-space:nowrap;max-width:90vw}
+  </style>
+</head>
+<body>
+<div class="max-w-xl mx-auto px-4 pt-5">
+  <header class="flex justify-between items-center mb-6">
+    <div><h1 class="text-2xl font-bold tracking-tight">MacroTrack<span class="text-blue-400">.</span></h1><p class="text-xs muted">Your nutrition, your data.</p></div>
+    <button onclick="openSettings()" class="secondary p-3" aria-label="Settings">⚙</button>
+  </header>
+
+  <section class="flex items-center justify-between mb-5">
+    <button onclick="changeDate(-1)" class="secondary w-11 h-11 text-xl" aria-label="Previous day">‹</button>
+    <div class="text-center"><div id="dateLabel" class="font-semibold text-lg">Today</div><div id="dateSubtitle" class="text-xs muted"></div></div>
+    <button onclick="changeDate(1)" id="nextDate" class="secondary w-11 h-11 text-xl" aria-label="Next day">›</button>
+  </section>
+
+  <section class="panel p-5 mb-4">
+    <div class="flex items-center justify-between mb-4">
+      <div><p class="text-sm muted">Daily calories</p><p class="text-3xl font-bold mt-1" id="calorieTotal">0</p><p class="text-xs muted mt-1" id="calorieRemaining">0 kcal remaining</p></div>
+      <div class="ring" id="calorieRing" style="--progress:0%"><div class="ring-content"><div id="caloriePercent" class="text-2xl font-bold">0%</div><div class="text-xs muted">of goal</div></div></div>
+    </div>
+    <div class="macro-bar"><div id="calorieBar" class="macro-fill bg-blue-500" style="width:0%"></div></div>
+    <div class="flex justify-between text-xs muted mt-2"><span>0 kcal</span><span id="calorieGoalLabel">Goal: 2,000 kcal</span></div>
+  </section>
+
+  <section class="grid grid-cols-3 gap-3 mb-5">
+    <div class="panel p-3"><div class="text-xs text-emerald-400 font-semibold">PROTEIN</div><div class="text-xl font-bold mt-2" id="proteinTotal">0g</div><div class="macro-bar mt-3"><div id="proteinBar" class="macro-fill bg-emerald-400" style="width:0%"></div></div><div class="text-xs muted mt-2" id="proteinGoalLabel">0 / 150g</div></div>
+    <div class="panel p-3"><div class="text-xs text-amber-400 font-semibold">CARBS</div><div class="text-xl font-bold mt-2" id="carbsTotal">0g</div><div class="macro-bar mt-3"><div id="carbsBar" class="macro-fill bg-amber-400" style="width:0%"></div></div><div class="text-xs muted mt-2" id="carbsGoalLabel">0 / 200g</div></div>
+    <div class="panel p-3"><div class="text-xs text-pink-400 font-semibold">FAT</div><div class="text-xl font-bold mt-2" id="fatTotal">0g</div><div class="macro-bar mt-3"><div id="fatBar" class="macro-fill bg-pink-400" style="width:0%"></div></div><div class="text-xs muted mt-2" id="fatGoalLabel">0 / 65g</div></div>
+  </section>
+
+  <section class="mb-5">
+    <div class="flex justify-between items-center mb-3"><h2 class="text-lg font-bold">Add food</h2><span class="text-xs muted">Quick tracking</span></div>
+    <button onclick="openFoodModal(false)" class="primary w-full py-4 text-base mb-3 flex justify-center items-center gap-2"><span class="text-xl">＋</span> Add Food Manually</button>
+    <label for="cameraInput" class="w-full py-4 flex justify-center items-center gap-2 rounded-xl font-bold text-base cursor-pointer" style="background:#17365e;border:1px solid #2c5d98;color:#93c5fd"><span class="text-xl">▣</span> Take Photo of Nutrition Label</label>
+    <input id="cameraInput" type="file" accept="image/*" capture="environment" class="hidden" onchange="scanLabel(event)">
+    <label for="photoInput" class="w-full py-4 mt-3 flex justify-center items-center gap-2 rounded-xl font-bold text-base cursor-pointer secondary" style="border:1px solid #35465f"><span class="text-xl">▧</span> Choose Existing Photo</label>
+    <input id="photoInput" type="file" accept="image/*" class="hidden" onchange="scanLabel(event)">
+    <p class="text-xs muted text-center mt-2">Take a new picture or select an existing photo or screenshot.</p>
+  </section>
+
+  <section class="panel p-4 mb-5"><div class="flex justify-between items-center mb-3"><h2 class="font-bold">My saved foods</h2><span class="text-xs muted">Reusable entries</span></div><div id="savedFoodList" class="text-sm muted">No saved foods yet.</div></section>
+
+  <section id="scanStatus" class="panel p-4 mb-4 hidden">
+    <div class="flex gap-3 items-center"><div class="spinner" id="scanSpinner"></div><div class="flex-1"><p class="font-semibold text-sm" id="scanMessage">Reading label...</p><p class="text-xs muted mt-1" id="scanPercent">Initializing OCR</p></div></div>
+    <div class="macro-bar mt-3"><div id="scanProgress" class="macro-fill bg-blue-500" style="width:0%"></div></div>
+  </section>
+
+  <section class="panel p-5 mb-5">
+    <div class="flex justify-between items-center mb-2"><h2 class="font-bold text-lg">Food diary</h2><span class="text-xs muted" id="foodCount">0 items</span></div>
+    <div id="foodList"><div class="text-center muted text-sm py-8">No food logged yet.<br><span class="text-xs">Your entries will appear here.</span></div></div>
+  </section>
+  <section class="flex gap-3 mb-8"><button onclick="exportCSV()" class="secondary flex-1 py-3 text-sm font-semibold">↓ Export CSV</button><button onclick="resetToday()" class="secondary flex-1 py-3 text-sm font-semibold">Clear Day</button></section>
+  <footer class="text-center text-xs muted pb-6">MacroTrack · Stored locally on this device<br>No account. No cloud. Your data stays yours.</footer>
+</div>
+
+<div id="foodModal" class="modal hidden">
+  <div class="modal-content">
+    <div class="flex justify-between items-center mb-5"><h2 class="text-xl font-bold" id="foodModalTitle">Add food</h2><button onclick="closeFoodModal()" class="muted text-2xl px-2" aria-label="Close">×</button></div>
+    <div class="space-y-4">
+      <div class="rounded-xl p-4" style="background:#0b1320;border:1px solid #34445c">
+        <div class="text-xs muted mb-3">TOTAL FOR YOUR PORTION</div><div class="text-3xl font-bold text-blue-400 mb-3" id="previewCalories">0 kcal</div>
+        <div class="grid grid-cols-3 gap-2 text-sm"><div><span class="text-emerald-400">Protein</span><div id="previewProtein" class="font-bold">0g</div></div><div><span class="text-amber-400">Carbs</span><div id="previewCarbs" class="font-bold">0g</div></div><div><span class="text-pink-400">Fat</span><div id="previewFat" class="font-bold">0g</div></div></div>
+        <p id="previewPortion" class="text-xs muted mt-3">1 serving</p>
+      </div>
+      <div class="border-t border-slate-700 pt-4">
+        <h3 class="font-semibold mb-3">Portion size</h3>
+        <div class="grid grid-cols-4 gap-2 mb-4"><button class="quick" onclick="setMultiplier(.5)">0.5x</button><button class="quick selected" onclick="setMultiplier(1)">1x</button><button class="quick" onclick="setMultiplier(1.5)">1.5x</button><button class="quick" onclick="setMultiplier(2)">2x</button></div>
+        <div class="grid grid-cols-2 gap-3">
+          <div><label class="text-xs muted block mb-1" for="customMultiplier">Custom multiplier</label><input type="number" id="customMultiplier" class="field" value="1" min="0" step="any" oninput="portionMode='multiplier';updatePreview()"></div>
+          <div><label class="text-xs muted block mb-1">Multiplier</label><div class="field text-blue-400 font-bold" id="multiplierDisplay">1.00x</div></div>
+        </div>
+        <div class="text-center muted text-xs my-3">OR calculate by weight</div>
+        <div class="grid grid-cols-2 gap-3">
+          <div><label class="text-xs muted block mb-1" for="gramsEaten">Grams eaten</label><input id="gramsEaten" type="number" min="0" step="any" class="field" placeholder="150" oninput="portionMode='grams';updatePreview()"></div>
+          <div><label class="text-xs muted block mb-1" for="gramsServing">Serving grams</label><input id="gramsServing" type="number" min="0" step="any" class="field" placeholder="50" oninput="portionMode='grams';updatePreview()"></div>
+        </div>
+        <div class="text-center muted text-xs my-3">OR calculate by pieces</div>
+        <div class="grid grid-cols-2 gap-3">
+          <div><label class="text-xs muted block mb-1" for="piecesEaten">Pieces eaten</label><input id="piecesEaten" type="number" min="0" step="any" class="field" placeholder="e.g. 3" oninput="portionMode='pieces';updatePreview()"></div>
+          <div><label class="text-xs muted block mb-1" for="piecesServing">Pieces per serving</label><input id="piecesServing" type="number" min="0" step="any" class="field" placeholder="Auto-detected" oninput="portionMode='pieces';updatePreview()"></div>
+        </div>
+        <p class="text-xs muted mt-2" id="pieceHint">Enter how many pieces you ate. Pieces per serving is detected from the serving description when possible.</p>
+      </div>
+    <div class="flex items-center justify-between mb-4"><label class="text-sm font-semibold" for="manualToggle">Manual Entry</label><input type="checkbox" id="manualToggle" checked class="w-5 h-5 accent-blue-500" onchange="toggleManual()"></div>
+      <div><label class="text-xs muted block mb-1" for="foodName">Food name</label><input id="foodName" class="field" type="text" placeholder="e.g. Greek yogurt"></div>
+      <input id="servingSize" type="hidden">
+      <div class="grid grid-cols-2 gap-3">
+        <div><label class="text-xs muted block mb-1" for="foodCalories">Calories (kcal)</label><input id="foodCalories" class="field" type="number" min="0" step="any" placeholder="0"></div>
+        <div><label class="text-xs muted block mb-1" for="foodProtein">Protein (g)</label><input id="foodProtein" class="field" type="number" min="0" step="any" placeholder="0"></div>
+        <div><label class="text-xs muted block mb-1" for="foodCarbs">Carbs (g)</label><input id="foodCarbs" class="field" type="number" min="0" step="any" placeholder="0"></div>
+        <div><label class="text-xs muted block mb-1" for="foodFat">Fat (g)</label><input id="foodFat" class="field" type="number" min="0" step="any" placeholder="0"></div>
+        <div><label class="text-xs muted block mb-1" for="foodSodium">Sodium (mg)</label><input id="foodSodium" class="field" type="number" min="0" step="any" placeholder="e.g. 310"></div>
+        <div><label class="text-xs muted block mb-1" for="foodFiber">Fiber (g)</label><input id="foodFiber" class="field" type="number" min="0" step="any" placeholder="e.g. 1"></div>
+        <div><label class="text-xs muted block mb-1" for="foodSugar">Total sugars (g)</label><input id="foodSugar" class="field" type="number" min="0" step="any" placeholder="e.g. 31"></div>
+        <div><label class="text-xs muted block mb-1" for="foodSatFat">Saturated fat (g)</label><input id="foodSatFat" class="field" type="number" min="0" step="any" placeholder="e.g. 2.5"></div>
+        <div><label class="text-xs muted block mb-1" for="foodCholesterol">Cholesterol (mg)</label><input id="foodCholesterol" class="field" type="number" min="0" step="any" placeholder="e.g. 0"></div>
+        <div><label class="text-xs muted block mb-1" for="foodAddedSugar">Added sugars (g)</label><input id="foodAddedSugar" class="field" type="number" min="0" step="any" placeholder="e.g. 30"></div>
+        <div><label class="text-xs muted block mb-1" for="foodPotassium">Potassium (mg)</label><input id="foodPotassium" class="field" type="number" min="0" step="any" placeholder="e.g. 40"></div>
+      </div>
+
+      <details id="ocrDetails" class="rounded-xl p-3" style="background:#0b1320;border:1px solid #34445c">
+        <summary class="text-sm text-blue-300 cursor-pointer">Review text read from label</summary>
+        <textarea id="ocrText" class="field mt-3 text-xs" rows="7" readonly placeholder="OCR text will appear here"></textarea>
+        <p class="text-xs muted mt-2">Check what the scanner actually read. Correct any nutrition values above before logging.</p>
+      </details>
+      <button onclick="saveFoodTemplate()" class="secondary w-full py-3">☆ Save to My Foods</button>
+      <button onclick="saveFood()" class="primary w-full py-4">Log Food</button><button onclick="closeFoodModal()" class="secondary w-full py-3">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<div id="settingsModal" class="modal hidden">
+  <div class="modal-content">
+    <div class="flex justify-between items-center mb-5"><h2 class="text-xl font-bold">Daily goals</h2><button onclick="closeSettings()" class="muted text-2xl" aria-label="Close">×</button></div>
+    <p class="text-sm muted mb-5">Customize your daily nutrition targets.</p>
+    <div class="space-y-4">
+      <div><label class="text-sm muted block mb-1" for="goalCalories">Calories (kcal)</label><input id="goalCalories" type="number" min="1" class="field"></div>
+      <div><label class="text-sm muted block mb-1" for="goalProtein">Protein (g)</label><input id="goalProtein" type="number" min="1" step="any" class="field"></div>
+      <div><label class="text-sm muted block mb-1" for="goalCarbs">Carbs (g)</label><input id="goalCarbs" type="number" min="1" step="any" class="field"></div>
+      <div><label class="text-sm muted block mb-1" for="goalFat">Fat (g)</label><input id="goalFat" type="number" min="1" step="any" class="field"></div>
+      <button onclick="saveSettings()" class="primary w-full py-4">Save goals</button><button onclick="closeSettings()" class="secondary w-full py-3">Cancel</button>
+    </div>
+  </div>
+</div>
+<div id="toast" class="hidden" role="status" aria-live="polite"></div>
+
+<script>
+const STORAGE_KEY="macrotrack_food_v1",GOAL_KEY="macrotrack_goals_v1";
+const defaultGoals={calories:2000,protein:150,carbs:200,fat:65};
+let goals=loadGoals(),foods=loadFoods(),savedFoods=loadSavedFoods(),selectedDate=today(),portionMode="multiplier",editingId=null,toastTimer=null;
+
+function today(){return dateString(new Date())}
+function dateString(d){return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-")}
+function loadGoals(){try{const s=JSON.parse(localStorage.getItem(GOAL_KEY));return s?{...defaultGoals,...s}:{...defaultGoals}}catch{return {...defaultGoals}}}
+function loadFoods(){try{const s=JSON.parse(localStorage.getItem(STORAGE_KEY));return Array.isArray(s)?s:[]}catch{return []}}
+function loadSavedFoods(){try{const s=JSON.parse(localStorage.getItem("macrotrack_saved_foods_v1"));return Array.isArray(s)?s:[]}catch{return []}}
+function persist(){try{localStorage.setItem(STORAGE_KEY,JSON.stringify(foods));localStorage.setItem(GOAL_KEY,JSON.stringify(goals));localStorage.setItem("macrotrack_saved_foods_v1",JSON.stringify(savedFoods))}catch(e){showToast("Storage full. Export your data.")}}
+function number(id){return Math.max(0,parseFloat(document.getElementById(id).value)||0)}
+function fmt(n){return Number(n||0).toLocaleString(undefined,{maximumFractionDigits:1})}
+function showToast(msg){const el=document.getElementById("toast");el.textContent=msg;el.classList.remove("hidden");clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.add("hidden"),2600)}
+
+function changeDate(offset){const d=new Date(selectedDate+"T12:00:00");d.setDate(d.getDate()+offset);const next=dateString(d);if(next>today())return;selectedDate=next;render()}
+function renderDate(){const d=new Date(selectedDate+"T12:00:00"),isToday=selectedDate===today();document.getElementById("dateLabel").textContent=isToday?"Today":d.toLocaleDateString(undefined,{weekday:"long",month:"short",day:"numeric"});document.getElementById("dateSubtitle").textContent=d.toLocaleDateString(undefined,{year:"numeric",month:"long",day:"numeric"});document.getElementById("nextDate").disabled=isToday}
+function dailyFoods(){return foods.filter(f=>f.date===selectedDate)}
+function totals(){return dailyFoods().reduce((t,f)=>{t.calories+=Number(f.calories)||0;t.protein+=Number(f.protein)||0;t.carbs+=Number(f.carbs)||0;t.fat+=Number(f.fat)||0;return t},{calories:0,protein:0,carbs:0,fat:0})}
+function progress(v,g){return Math.min(100,g>0?v/g*100:0)}
+function setProgress(id,v,g){document.getElementById(id).style.width=progress(v,g)+"%"}
+function render(){renderDate();const t=totals();document.getElementById("calorieTotal").textContent=fmt(t.calories);document.getElementById("calorieRemaining").textContent=t.calories<=goals.calories?fmt(goals.calories-t.calories)+" kcal remaining":fmt(t.calories-goals.calories)+" kcal over goal";const cp=progress(t.calories,goals.calories);document.getElementById("caloriePercent").textContent=Math.round(cp)+"%";document.getElementById("calorieRing").style.setProperty("--progress",cp+"%");document.getElementById("calorieBar").style.width=cp+"%";document.getElementById("calorieGoalLabel").textContent="Goal: "+fmt(goals.calories)+" kcal";
+[["protein",t.protein,"proteinTotal","proteinBar","proteinGoalLabel"],["carbs",t.carbs,"carbsTotal","carbsBar","carbsGoalLabel"],["fat",t.fat,"fatTotal","fatBar","fatGoalLabel"]].forEach(([k,v,tid,bid,gid])=>{document.getElementById(tid).textContent=fmt(v)+"g";setProgress(bid,v,goals[k]);document.getElementById(gid).textContent=fmt(v)+" / "+fmt(goals[k])+"g"});renderFoods();renderSavedFoods()}
+function escapeHTML(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function renderFoods(){const list=document.getElementById("foodList"),entries=dailyFoods();document.getElementById("foodCount").textContent=entries.length+(entries.length===1?" item":" items");if(!entries.length){list.innerHTML='<div class="text-center muted text-sm py-8">No food logged yet.<br><span class="text-xs">Your entries will appear here.</span></div>';return}list.innerHTML=entries.map(f=>`<div class="food-row"><div class="flex justify-between gap-3"><div class="min-w-0 flex-1"><div class="font-semibold text-sm break-words">${escapeHTML(f.name)}</div><div class="text-xs muted mt-1">${fmt(f.multiplier)}× serving · ${escapeHTML(f.serving||"Serving")}</div><div class="flex gap-3 text-xs muted mt-2 flex-wrap"><span class="text-emerald-400">P ${fmt(f.protein)}g</span><span class="text-amber-400">C ${fmt(f.carbs)}g</span><span class="text-pink-400">F ${fmt(f.fat)}g</span>${f.sodium!=null?`<span>Na ${fmt(f.sodium)}mg</span>`:""}${f.fiber?`<span>Fiber ${fmt(f.fiber)}g</span>`:""}${f.sugar?`<span>Sugar ${fmt(f.sugar)}g</span>`:""}</div></div><div class="text-right shrink-0"><div class="font-bold">${fmt(f.calories)}</div><div class="text-xs muted">kcal</div><button onclick="deleteFood('${String(f.id).replace(/'/g,"")}')" class="text-xs text-red-400 mt-3 p-1">Delete</button></div></div></div>`).join("")}
+
+function renderSavedFoods(){const el=document.getElementById("savedFoodList");if(!savedFoods.length){el.textContent="No saved foods yet. Save a food after scanning or entering its nutrition.";return}el.innerHTML=savedFoods.map(f=>`<div class="food-row flex justify-between items-center gap-3"><div class="min-w-0"><div class="font-semibold text-sm">${escapeHTML(f.name)}</div><div class="text-xs muted mt-1">${fmt(f.calories)} kcal · P ${fmt(f.protein)}g · C ${fmt(f.carbs)}g · F ${fmt(f.fat)}g</div></div><div class="flex gap-2 shrink-0"><button class="primary px-3 py-2 text-xs" onclick="useSavedFood('${f.id}')">Add</button><button class="text-red-400 px-2" onclick="deleteSavedFood('${f.id}')">×</button></div></div>`).join("")}
+function useSavedFood(id){const f=savedFoods.find(x=>x.id===id);if(f)openFoodModal(true,f)}
+function deleteSavedFood(id){if(!confirm("Remove this food from My Foods?"))return;savedFoods=savedFoods.filter(f=>f.id!==id);persist();renderSavedFoods();showToast("Saved food removed.")}
+
+function openFoodModal(manual,data=null){
+ editingId=null;portionMode="multiplier";
+ const servingMeta=parseServingMeta(data?.serving||"");
+ const fields={foodName:data?.name||"",servingSize:data?.serving||"",foodCalories:data?.calories??"",foodProtein:data?.protein??"",foodCarbs:data?.carbs??"",foodFat:data?.fat??"",foodSodium:data?.sodium??"",foodFiber:data?.fiber??"",foodSugar:data?.sugar??"",foodSatFat:data?.satFat??"",foodCholesterol:data?.cholesterol??"",foodAddedSugar:data?.addedSugar??"",foodPotassium:data?.potassium??"",customMultiplier:1,gramsEaten:"",gramsServing:data?.servingGrams??servingMeta.grams??"",piecesEaten:"",piecesServing:data?.piecesPerServing??servingMeta.pieces??""};
+ Object.entries(fields).forEach(([id,v])=>document.getElementById(id).value=v);
+ document.getElementById("ocrText").value=data?.ocrText||"";
+ document.getElementById("ocrDetails").open=false;
+ document.getElementById("manualToggle").checked=manual;
+ document.getElementById("foodModalTitle").textContent=data?.ocrText?"Review scanned label":data?"Add saved food":"Add food";
+ updatePieceHint();updatePreview();updateQuickButtons(1);
+ const modal=document.getElementById("foodModal");
+ modal.classList.remove("hidden");
+ const modalContent=modal.querySelector(".modal-content");
+ if(modalContent) modalContent.scrollTop=0;
+}
+function parseServingMeta(value){
+ const text=String(value||"").toLowerCase();
+ const gramMatch=text.match(/\(?\s*(\d+(?:\.\d+)?)\s*g\s*\)?/i);
+ const pieceMatch=text.match(/(?:^|\b)(\d+(?:\.\d+)?)\s*(?:pastries?|pastelillos?|pieces?|piece|cookies?|bars?|biscuits?|crackers?|slices?|tortillas?|dumplings?|nuggets?|scoops?|eggs?)\b/i);
+ return {grams:gramMatch?parseFloat(gramMatch[1]):"",pieces:pieceMatch?parseFloat(pieceMatch[1]):""};
+}
+function updatePieceHint(){
+ const n=number("piecesServing"),g=number("gramsServing");
+ document.getElementById("pieceHint").textContent=n>0
+  ? `${fmt(n)} pieces per serving${g>0?` · ${fmt(g/n)}g per piece`:""}. Enter how many pieces you ate.`
+  : "Enter how many pieces you ate. Set pieces per serving if the serving description doesn't specify it.";
+}
+function closeFoodModal(){document.getElementById("foodModal").classList.add("hidden")}
+function toggleManual(){}
+function setMultiplier(v){portionMode="multiplier";document.getElementById("customMultiplier").value=v;document.getElementById("gramsEaten").value="";document.getElementById("piecesEaten").value="";updateQuickButtons(v);updatePreview()}
+function updateQuickButtons(v){document.querySelectorAll(".quick").forEach(b=>b.classList.toggle("selected",parseFloat(b.textContent)===v))}
+function getMultiplier(){
+ if(portionMode==="grams"){const s=number("gramsServing");return s>0?number("gramsEaten")/s:0}
+ if(portionMode==="pieces"){const s=number("piecesServing");return s>0?number("piecesEaten")/s:0}
+ return number("customMultiplier")
+}
+function updatePreview(){
+ const m=getMultiplier(),c=number("foodCalories")*m,p=number("foodProtein")*m,carbs=number("foodCarbs")*m,f=number("foodFat")*m;
+ document.getElementById("multiplierDisplay").textContent=fmt(m)+"×";
+ document.getElementById("previewCalories").textContent=fmt(c)+" kcal";
+ document.getElementById("previewProtein").textContent=fmt(p)+"g";
+ document.getElementById("previewCarbs").textContent=fmt(carbs)+"g";
+ document.getElementById("previewFat").textContent=fmt(f)+"g";
+ let portionText=portionMode==="grams"?`${fmt(number("gramsEaten"))}g eaten / ${fmt(number("gramsServing"))}g serving`:portionMode==="pieces"?`${fmt(number("piecesEaten"))} pieces / ${fmt(number("piecesServing"))} pieces per serving`:fmt(m)+" servings";
+ document.getElementById("previewPortion").textContent=portionText;
+ document.getElementById("multiplierDisplay").textContent=fmt(m)+"×";
+ updatePieceHint();
+}
+["foodCalories","foodProtein","foodCarbs","foodFat"].forEach(id=>document.getElementById(id).addEventListener("input",updatePreview));
+document.getElementById("servingSize").addEventListener("change",()=>{const m=parseServingMeta(document.getElementById("servingSize").value);if(m.grams)document.getElementById("gramsServing").value=m.grams;if(m.pieces)document.getElementById("piecesServing").value=m.pieces;updatePreview()});
+function currentBaseFood(){return {name:document.getElementById("foodName").value.trim(),serving:document.getElementById("servingSize").value.trim(),servingGrams:number("gramsServing")||parseServingMeta(document.getElementById("servingSize").value).grams||0,piecesPerServing:number("piecesServing")||parseServingMeta(document.getElementById("servingSize").value).pieces||0,calories:number("foodCalories"),protein:number("foodProtein"),carbs:number("foodCarbs"),fat:number("foodFat"),sodium:number("foodSodium"),fiber:number("foodFiber"),sugar:number("foodSugar"),satFat:number("foodSatFat"),cholesterol:number("foodCholesterol"),addedSugar:number("foodAddedSugar"),potassium:number("foodPotassium")}}
+function saveFoodTemplate(){const base=currentBaseFood();if(!base.name){showToast("Enter a food name before saving.");return}const i=savedFoods.findIndex(f=>f.name.toLowerCase()===base.name.toLowerCase());const item={...base,id:i>=0?savedFoods[i].id:(crypto.randomUUID?crypto.randomUUID():String(Date.now()))};if(i>=0)savedFoods[i]=item;else savedFoods.push(item);persist();renderSavedFoods();showToast("Saved to My Foods.")}
+function saveFood(){const base=currentBaseFood();if(!base.name){showToast("Enter a food name.");return}const multiplier=getMultiplier();if(multiplier<=0||!Number.isFinite(multiplier)){showToast("Enter a valid portion size.");return}const entry={id:editingId||(crypto.randomUUID?crypto.randomUUID():String(Date.now())),date:selectedDate,name:base.name,serving:base.serving,multiplier,calories:base.calories*multiplier,protein:base.protein*multiplier,carbs:base.carbs*multiplier,fat:base.fat*multiplier,sodium:base.sodium*multiplier,fiber:base.fiber*multiplier,sugar:base.sugar*multiplier,satFat:base.satFat*multiplier,cholesterol:base.cholesterol*multiplier,addedSugar:base.addedSugar*multiplier,potassium:base.potassium*multiplier,timestamp:new Date().toISOString()};if(editingId)foods=foods.map(f=>f.id===editingId?entry:f);else foods.push(entry);persist();closeFoodModal();render();showToast("Food logged.")}
+function deleteFood(id){if(!confirm("Delete this food entry?"))return;foods=foods.filter(f=>f.id!==id);persist();render();showToast("Entry deleted.")}
+function resetToday(){if(!confirm("Delete all food entries for this day?"))return;foods=foods.filter(f=>f.date!==selectedDate);persist();render();showToast("Day cleared.")}
+
+async function scanLabel(event){
+ const file=event.target.files[0];if(!file)return;
+ const status=document.getElementById("scanStatus"),message=document.getElementById("scanMessage"),percent=document.getElementById("scanPercent"),bar=document.getElementById("scanProgress"),spinner=document.getElementById("scanSpinner");
+ status.classList.remove("hidden");spinner.classList.remove("hidden");message.textContent="Preparing label image...";percent.textContent="Loading OCR engine";bar.style.width="0%";let worker;
+ try{
+  if(!window.Tesseract)throw new Error("OCR library unavailable. Check your internet connection.");
+  const img=await createImageBitmap(file),canvas=document.createElement("canvas"),ctx=canvas.getContext("2d");
+  const scale=Math.min(2,2400/Math.max(img.width,img.height));canvas.width=Math.round(img.width*scale);canvas.height=Math.round(img.height*scale);ctx.drawImage(img,0,0,canvas.width,canvas.height);
+  const pixels=ctx.getImageData(0,0,canvas.width,canvas.height);for(let i=0;i<pixels.data.length;i+=4){const g=.299*pixels.data[i]+.587*pixels.data[i+1]+.114*pixels.data[i+2],v=Math.max(0,Math.min(255,(g-128)*1.35+128));pixels.data[i]=pixels.data[i+1]=pixels.data[i+2]=v}ctx.putImageData(pixels,0,0);
+  const crop=document.createElement("canvas");crop.width=Math.round(canvas.width*.64);crop.height=canvas.height;crop.getContext("2d").drawImage(canvas,0,0,crop.width,crop.height,0,0,crop.width,crop.height);
+  worker=await Tesseract.createWorker("eng",1,{logger:m=>{if(m.status)message.textContent=m.status;if(typeof m.progress==="number"){const n=Math.round(m.progress*100);percent.textContent=n+"%";bar.style.width=n+"%"}}});
+  const full=await worker.recognize(canvas);message.textContent="Reading nutrition panel...";const panel=await worker.recognize(crop);
+  const text=(panel.data.text||"")+"\\n\\n--- FULL LABEL ---\\n\\n"+(full.data.text||"");await worker.terminate();worker=null;spinner.classList.add("hidden");
+  const parsed=parseNutrition(text);status.classList.add("hidden");openFoodModal(false,parsed);
+  const count=[parsed.calories,parsed.protein,parsed.carbs,parsed.fat].filter(v=>v!==""&&v!=null).length;showToast(count>=3?"Review extracted values before saving.":"Some values need manual correction.");
+ }catch(err){if(worker)await worker.terminate();status.classList.add("hidden");console.error(err);showToast(err.message||"Could not scan label.")}event.target.value="";
+}
+function parseNutrition(raw){
+ const clean=String(raw||"").replace(/\r/g,"").replace(/[|]/g," "),flat=clean.replace(/,/g,"").replace(/\s+/g," ");
+ function pick(patterns){for(const p of patterns){const m=flat.match(p);if(m){const n=parseFloat(m[1]);if(Number.isFinite(n))return n}}return ""}
+ const calories=pick([/(?:calories\s*\/\s*calor[ií]as|calories|calor[ií]as)\s*[:\-]?\s*(\d+(?:\.\d+)?)/i,/\benergy\s*[:\-]?\s*(\d+(?:\.\d+)?)\s*kcal/i]);
+ const fat=pick([/(?:total\s+fat\s*\/\s*grasa\s+total|total\s+fat|grasa\s+total)\s*[:\-]?\s*(\d+(?:\.\d+)?)/i]);
+ const carbs=pick([/(?:total\s+carbohydrates?\s*\/\s*carbohidrato\s+total|total\s+carbohydrates?|carbohidrato\s+total|total\s+carbs?)\s*[:\-]?\s*(\d+(?:\.\d+)?)/i]);
+ const protein=pick([/(?:protein\s*\/\s*prote[ií]nas?|prote[ií]nas?|protein)\s*[:\-]?\s*(\d+(?:\.\d+)?)/i]);
+ const sodium=pick([/(?:sodium\s*\/\s*sodio|sodium|sodio)\D{0,35}(\d+(?:\.\d+)?)\s*mg?/i]);
+ const fiber=pick([/(?:dietary\s+fiber\s*\/\s*fibra\s+diet[eé]tica|dietary\s+fiber|fiber|fibra\s+diet[eé]tica|fibra)\D{0,35}(\d+(?:\.\d+)?)/i]);
+ const sugar=pick([/(?:total\s+sugars?\s*\/\s*az[uú]cares?\s+totales?|total\s+sugars?|sugars?|az[uú]cares?\s+totales?|az[uú]cares?)\D{0,35}(\d+(?:\.\d+)?)/i]);
+ const satFat=pick([/(?:saturated\s+fat\s*\/\s*grasa\s+saturada|saturated\s+fat|grasa\s+saturada)\D{0,35}(\d+(?:\.\d+)?)/i]);
+ const cholesterol=pick([/(?:cholesterol\s*\/\s*colesterol|cholesterol|colesterol)\D{0,35}(\d+(?:\.\d+)?)\s*mg?/i]);
+ const addedSugar=pick([/includes?\s+(\d+(?:\.\d+)?)\s*g?\s+added\s+sugars?/i,/(?:added\s+sugars?|az[uú]cares?\s+añadidos)\D{0,35}(\d+(?:\.\d+)?)/i]);
+ const potassium=pick([/(?:potassium\s*\/\s*potasio|potassium|potasio)\D{0,35}(\d+(?:\.\d+)?)\s*mg?/i]);
+ const lines=clean.split("\n").map(x=>x.trim()).filter(Boolean);let serving="";
+ for(let i=0;i<lines.length;i++){if(/serving\s+size|tama[ñn]o\s+por\s+raci[oó]n/i.test(lines[i])){for(const line of [lines[i],...lines.slice(i+1,i+4)]){if(/calories|calor[ií]as/i.test(line))break;const m=line.match(/(?:\d+\s*(?:pastries?|pastelillos?|cookies?|bars?|pieces?|g|ml|oz|cups?)\b[^\n]{0,45}|\([^)]*\d+(?:\.\d+)?\s*g[^)]*\))/i);if(m){serving=line.trim().slice(0,100);if(serving.length>3)break}}if(serving)break}}
+ if(!serving){
+   const sm=flat.match(/(?:serving(?: size)?|portion|raci[oó]n)\s*[:\-]?\s*((?:\d+\s*)?(?:scoop|cup|bar|piece|pastry|cookie|g|ml|oz)[^.;]{0,45})/i);
+   if(sm)serving=sm[1].trim().slice(0,100);
+ }
+ const servingMeta=parseServingMeta(serving);
+ return {name:"",serving,servingGrams:servingMeta.grams,piecesPerServing:servingMeta.pieces,calories,protein,fat,carbs,sodium,fiber,sugar,satFat,cholesterol,addedSugar,potassium,ocrText:clean.trim()};
+}
+
+function openSettings(){document.getElementById("goalCalories").value=goals.calories;document.getElementById("goalProtein").value=goals.protein;document.getElementById("goalCarbs").value=goals.carbs;document.getElementById("goalFat").value=goals.fat;document.getElementById("settingsModal").classList.remove("hidden")}
+function closeSettings(){document.getElementById("settingsModal").classList.add("hidden")}
+function saveSettings(){const v={calories:number("goalCalories"),protein:number("goalProtein"),carbs:number("goalCarbs"),fat:number("goalFat")};if(Object.values(v).some(x=>x<=0)){showToast("All goals must be greater than zero.");return}goals=v;persist();closeSettings();render();showToast("Goals updated.")}
+function exportCSV(){if(!foods.length){showToast("No food history to export.");return}const headers=["Date","Food","Serving Size","Multiplier","Calories (kcal)","Protein (g)","Carbs (g)","Fat (g)","Sodium (mg)","Fiber (g)","Total sugars (g)","Saturated fat (g)","Cholesterol (mg)","Added sugars (g)","Potassium (mg)"],rows=foods.map(f=>[f.date,f.name,f.serving,f.multiplier,f.calories,f.protein,f.carbs,f.fat,f.sodium,f.fiber,f.sugar,f.satFat,f.cholesterol,f.addedSugar,f.potassium]);const cell=v=>'"'+String(v??"").replace(/"/g,'""')+'"';const csv=[headers,...rows].map(r=>r.map(cell).join(",")).join("\r\n");const blob=new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8;"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="MacroTrack-History-"+today()+".csv";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);showToast("CSV exported.")}
+render();
+</script>
+</body>
+</html>
