@@ -68,6 +68,16 @@
     .detail-tab{padding:16px 4px;text-align:center;color:#cbd5e1;border-bottom:3px solid transparent}
     .detail-tab.active{border-color:#60a5fa;color:#f8fafc;font-weight:700}
     .detail-body{overflow-y:auto;overscroll-behavior:contain;flex:1;padding:14px 16px 28px}
+    .food-library-body{display:flex;flex-direction:column;min-height:0;overflow:hidden;padding-bottom:14px}
+    .food-library-search-panel{flex:0 0 auto}
+    .food-library-combined-results{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scrollbar-width:thin;padding-right:12px}
+    .food-library-combined-results::-webkit-scrollbar{width:5px}
+    .food-library-combined-results::-webkit-scrollbar-thumb{background:#64748b66;border-radius:99px}
+    .food-library-group{padding:2px 0 13px}
+    .food-library-group+.food-library-group,.food-library-group+.food-library-online-group,.food-library-online-group+.food-library-group{border-top:1px solid #64748b35;padding-top:14px}
+    .food-library-group h3,.food-library-online-group h3{font-size:13px;font-weight:750;letter-spacing:.035em;text-transform:uppercase;margin:0 0 10px}
+    .food-library-online-group:empty{display:none}
+    @media(max-height:620px){.food-library-search-panel{padding:10px!important}.food-library-body{padding-top:9px}}
     .nutrient-row{display:grid;grid-template-columns:minmax(0,1fr) 62px 62px 62px;gap:6px;align-items:center;padding:17px 0;border-bottom:1px solid #343744;font-size:14px}
     .nutrient-row .num{text-align:right;color:#a1a1aa;font-variant-numeric:tabular-nums}
     .nutrient-head{font-size:11px;color:#9ca3af;text-transform:uppercase;letter-spacing:.04em}
@@ -166,7 +176,6 @@
     @media(max-width:380px){.profile-switch-wrap{width:clamp(140px,42vw,164px);gap:3px;padding:2px}.profile-tab{gap:4px;min-height:34px;padding:6px 5px;font-size:10px}.profile-setup-button{font-size:11px;padding:8px 7px}}
     .profile-context{font-size:11px;letter-spacing:.02em;color:#94a3b8;margin:0 0 9px}
     .online-results-scroll{max-height:280px;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scrollbar-width:thin;padding-right:3px}
-    .food-library-results-scroll{max-height:min(70vh,760px)}
     .online-results-scroll::-webkit-scrollbar{width:5px}
     .online-results-scroll::-webkit-scrollbar-thumb{background:#64748b66;border-radius:99px}
     .food-library-online-button{white-space:nowrap;flex:0 0 auto}
@@ -1029,8 +1038,8 @@
     <h2 class="text-center text-lg font-bold" id="foodLibraryTitle">Browse foods</h2>
     <div></div>
   </div>
-  <div class="detail-body">
-    <section class="panel p-4 mb-4">
+  <div class="detail-body food-library-body">
+    <section class="panel p-4 mb-3 food-library-search-panel">
       <label for="foodLibrarySearch" class="compact-label">Find a food</label>
       <div class="flex gap-2">
         <div class="search-input-wrap">
@@ -1042,8 +1051,10 @@
       <div id="foodLibrarySummary" class="text-xs muted mt-2"></div>
       <p id="foodLibraryOnlineStatus" class="text-xs muted mt-2 hidden" aria-live="polite"></p>
     </section>
-    <div id="foodLibraryList"></div>
-    <div id="foodLibraryOnlineResults" class="mt-4"></div>
+    <section id="foodLibraryCombinedResults" class="panel p-3 food-library-combined-results" role="region" aria-label="Food matches">
+      <div id="foodLibraryList"></div>
+      <div id="foodLibraryOnlineResults" class="food-library-online-group"></div>
+    </section>
   </div>
 </div>
 
@@ -2219,9 +2230,10 @@ function renderOnlineFoodResults(targetId="foodSearchOnline",context="main"){
  const library=context==="library";
  const resultKind=library?"browse-online":"online";
  const rows=onlineFoodSearchMatches.map((f,i)=>foodResultCard(f,i,resultKind,displayedOnlineBrand)).join("");
- const scrollClass=library?"online-results-scroll food-library-results-scroll":"online-results-scroll";
- const content=`<div class="text-xs font-bold muted uppercase tracking-wide mb-2">Online results <span class="font-normal normal-case">(${onlineFoodSearchMatches.length} · scroll for more)</span></div><div class="${scrollClass}" role="region" aria-label="Online food search results" tabindex="0">${rows}</div>`;
- root.innerHTML=library?`<section class="panel p-4">${content}</section>`:content;
+ const content=library
+  ?`<h3>Online results <span class="text-xs muted font-normal normal-case">(${onlineFoodSearchMatches.length})</span></h3>${rows}`
+  :`<div class="text-xs font-bold muted uppercase tracking-wide mb-2">Online results <span class="font-normal normal-case">(${onlineFoodSearchMatches.length} · scroll for more)</span></div><div class="online-results-scroll" role="region" aria-label="Online food search results" tabindex="0">${rows}</div>`;
+ root.innerHTML=content;
 }
 window.addEventListener("online",()=>setFoodSearchStatus("Internet available. Search your foods instantly or tap Search for online results."));
 window.addEventListener("offline",()=>{onlineFoodSearchMatches=[];const main=document.getElementById("foodSearchOnline"),browse=document.getElementById("foodLibraryOnlineResults");if(main)main.innerHTML="";if(browse)browse.innerHTML="";setFoodSearchStatus("Offline: searching your saved foods and recent history only.");setFoodSearchStatus("Offline: online food search is unavailable.","foodLibraryOnlineStatus")});
@@ -3044,7 +3056,7 @@ function renderNutritionDetails(){
 
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.20";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.21";
 const APPEARANCE_KEY="macrotrack_appearance_mode_v1";
 let settingsInitialSnapshot=null;
 let goalEditorLastSource="initial";
@@ -4516,13 +4528,14 @@ renderFoodBrowse=function(){
  if(foodBrowseMode==="saved"){
    const matches=savedFoods.filter(f=>foodMatchesQuery(f.name,query)&&(!brand||brandMatchInfo(f,brand).match));foodBrowseMatches=matches.map(food=>({food,kind:"saved"}));
    document.getElementById("foodLibrarySummary").textContent=`${matches.length} shared saved ${matches.length===1?"food":"foods"}`;
-   root.innerHTML=matches.length?matches.map((item,i)=>card(item,i)).join(""):'<div class="panel p-4 text-sm muted">No saved foods match this search.</div>';return;
+   root.innerHTML=matches.length?`<div class="food-library-group"><h3>Saved foods <span class="text-xs muted font-normal">(${matches.length})</span></h3>${matches.map((item,i)=>card(item,i)).join("")}</div>`:'<div class="text-sm muted py-3">No saved foods match this search.</div>';return;
  }
  const local=macroTrackOriginalLocalFoodCandidates(query,brand),saved=local.filter(f=>f._localKind==="saved").map(food=>({food,kind:"saved"})),recent=local.filter(f=>f._localKind==="recent").map(food=>({food,kind:"recent"}));
- foodBrowseMatches=[...saved,...recent];
- document.getElementById("foodLibrarySummary").textContent=`${saved.length} shared saved · ${recent.length} shared recent`;
- const group=(label,rows)=>rows.length?`<section class="panel p-3 mb-4"><h3 class="font-semibold text-sm mb-3">${label} <span class="text-xs muted font-normal">(${rows.length})</span></h3>${rows.map(item=>card(item,foodBrowseMatches.indexOf(item))).join("")}</section>`:"";
- root.innerHTML=group("Recent foods",recent)+group("Saved foods",saved)+(foodBrowseMatches.length?"":'<div class="panel p-4 text-sm muted">No shared saved or recent foods match this search.</div>');
+ // The expanded list uses one shared scroll region with strict priority: recent, saved, then online results.
+ foodBrowseMatches=[...recent,...saved];
+ document.getElementById("foodLibrarySummary").textContent=`${recent.length} recent · ${saved.length} saved`;
+ const group=(label,rows)=>rows.length?`<section class="food-library-group"><h3>${label} <span class="text-xs muted font-normal">(${rows.length})</span></h3>${rows.map(item=>card(item,foodBrowseMatches.indexOf(item))).join("")}</section>`:"";
+ root.innerHTML=group("Recent foods",recent)+group("Saved foods",saved)+(foodBrowseMatches.length?"":'<div class="text-sm muted py-3">No saved or recent foods match this search.</div>');
 };
 const macroTrackOriginalAddToRecents=addToRecents;
 addToRecents=function(base){
