@@ -19,6 +19,13 @@
     .field{width:100%;background:#0b1320;border:1px solid #34445c;border-radius:10px;padding:11px;outline:none;min-width:0;color:#f1f5f9}
     .field:focus{border-color:#60a5fa}.macro-bar{height:7px;background:#273449;border-radius:99px;overflow:hidden}.macro-fill{height:100%;border-radius:99px;transition:width .25s}
     .food-row{border-bottom:1px solid #273449;padding:14px 0}.food-row:last-child{border-bottom:0}
+    .food-diary-open-button{min-height:34px;border-radius:8px;touch-action:manipulation}
+    .food-diary-open-button:active{opacity:.78}
+    .food-diary-preview-scroll{max-height:min(36vh,340px);min-height:72px;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scrollbar-width:thin;padding-right:3px}
+    .food-diary-preview-scroll::-webkit-scrollbar{width:5px}
+    .food-diary-preview-scroll::-webkit-scrollbar-thumb{background:#64748b66;border-radius:99px}
+    #foodDiaryExpandedList .food-row:first-child{padding-top:4px}
+
     .quick{background:#253247;border:1px solid #35465f;border-radius:10px;padding:9px 5px;font-size:13px;font-weight:600}
     .quick.selected{background:#1d4ed8;border-color:#3b82f6}
     .modal{position:fixed;inset:0;z-index:50;display:flex;align-items:flex-end;justify-content:center;background:#000b;padding:12px}
@@ -853,9 +860,14 @@
     <div class="macro-bar mt-3"><div id="scanProgress" class="macro-fill bg-blue-500" style="width:0%"></div></div>
   </section>
 
-  <section class="panel p-5 mb-5">
-    <div class="flex justify-between items-center mb-2"><h2 class="font-bold text-lg">Food diary</h2><span class="text-xs muted" id="foodCount">0 items</span></div>
-    <div id="foodList"><div class="text-center muted text-sm py-8">No food logged yet.<br><span class="text-xs">Your entries will appear here.</span></div></div>
+  <section class="panel p-5 mb-5" id="foodDiaryPreviewPanel">
+    <button type="button" class="food-diary-open-button flex w-full justify-between items-center gap-3 mb-2 text-left" onclick="openFoodDiaryScreen()" aria-label="Open expanded food diary">
+      <span class="font-bold text-lg">Food diary <span class="text-xs muted font-normal ml-1">↗</span></span>
+      <span class="text-xs muted whitespace-nowrap" id="foodCount">0 items</span>
+    </button>
+    <div class="food-diary-preview-scroll" aria-label="Recent food diary entries">
+      <div id="foodList"><div class="text-center muted text-sm py-8">No food logged yet.<br><span class="text-xs">Your entries will appear here.</span></div></div>
+    </div>
   </section>
   <section class="grid grid-cols-2 gap-3 mb-3">
     <button onclick="openWeightScreen()" class="secondary py-3 text-sm font-semibold">＋ Weight &amp; cycle graphs</button>
@@ -863,6 +875,26 @@
   </section>
   <section class="flex gap-3 mb-8"><button onclick="openAnalyticsScreen()" class="secondary flex-1 py-3 text-sm font-semibold">▥ View graphs</button><button onclick="resetToday()" class="secondary flex-1 py-3 text-sm font-semibold">Clear Day</button></section>
   <footer class="text-center text-xs muted pb-6">MacroTrack · Private profile data with encrypted shared food collections</footer>
+</div>
+
+<div id="foodDiaryScreen" class="detail-screen hidden" aria-label="Expanded food diary">
+  <div class="detail-header">
+    <button type="button" onclick="closeFoodDiaryScreen()" class="secondary rounded-full w-12 h-12 text-2xl" aria-label="Back to dashboard">‹</button>
+    <h2 class="text-center text-lg font-bold">Food diary</h2>
+    <span id="foodDiaryExpandedCount" class="text-xs muted text-right">0 items</span>
+  </div>
+  <div class="detail-body">
+    <div class="flex items-center justify-between gap-3 mb-3">
+      <div>
+        <p class="font-semibold">Daily entries</p>
+        <p id="foodDiaryExpandedDate" class="text-sm muted"></p>
+      </div>
+      <span class="text-xs muted">Tap Edit to adjust an entry</span>
+    </div>
+    <section class="panel p-4">
+      <div id="foodDiaryExpandedList"><div class="text-center muted text-sm py-8">No food logged yet.</div></div>
+    </section>
+  </div>
 </div>
 
 <div id="nutritionDetails" class="detail-screen hidden" aria-label="Detailed nutrition summary">
@@ -1420,7 +1452,29 @@ function setProgress(id,v,g){document.getElementById(id).style.width=progress(v,
 function render(){renderDate();const t=totals();document.getElementById("calorieTotal").textContent=fmt(t.calories);document.getElementById("calorieRemaining").textContent=t.calories<=goals.calories?fmt(goals.calories-t.calories)+" kcal remaining":fmt(t.calories-goals.calories)+" kcal over goal";const cp=progress(t.calories,goals.calories);document.getElementById("caloriePercent").textContent=Math.round(cp)+"%";document.getElementById("calorieRing").style.setProperty("--progress",cp+"%");document.getElementById("calorieBar").style.width=cp+"%";document.getElementById("calorieGoalLabel").textContent="Goal: "+fmt(goals.calories)+" kcal";
 [["carbs",t.carbs,"carbsTotal","carbsBar","carbsGoalLabel"],["fat",t.fat,"fatTotal","fatBar","fatGoalLabel"],["protein",t.protein,"proteinTotal","proteinBar","proteinGoalLabel"]].forEach(([k,v,tid,bid,gid])=>{document.getElementById(tid).textContent=fmt(v)+"g";setProgress(bid,v,goals[k]);document.getElementById(gid).textContent=fmt(v)+" / "+fmt(goals[k])+"g"});renderFoods();renderSavedFoods();renderFoodSearch()}
 function escapeHTML(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
-function renderFoods(){const list=document.getElementById("foodList"),entries=dailyFoods();document.getElementById("foodCount").textContent=entries.length+(entries.length===1?" item":" items");if(!entries.length){list.innerHTML='<div class="text-center muted text-sm py-8">No food logged yet.<br><span class="text-xs">Your entries will appear here.</span></div>';return}list.innerHTML=entries.map(f=>`<div class="food-row"><div class="flex justify-between gap-3"><div class="min-w-0 flex-1"><div class="food-title-line"><span class="font-semibold text-sm break-words">${escapeHTML(f.name)}</span>${f.brand?`<span class="food-brand-inline">· ${escapeHTML(f.brand)}</span>`:""}</div><div class="text-xs muted mt-1">${escapeHTML(f.portionLabel||`${fmt(f.multiplier)}× serving`)} · ${escapeHTML(f.serving||"Serving")}</div><div class="flex gap-3 text-xs muted mt-2 flex-wrap"><span class="text-amber-400">C ${fmt(f.carbs)}g</span><span class="text-pink-400">F ${fmt(f.fat)}g</span><span class="text-emerald-400">P ${fmt(f.protein)}g</span>${f.salt!=null?`<span>Salt ${fmt(f.salt)}g</span>`:""}${f.sodium!=null?`<span>Na ${fmt(f.sodium)}mg</span>`:""}${f.fiber?`<span>Fiber ${fmt(f.fiber)}g</span>`:""}${f.sugar?`<span>Sugar ${fmt(f.sugar)}g</span>`:""}</div></div><div class="text-right shrink-0"><div class="font-bold">${fmt(f.calories)}</div><div class="text-xs muted">kcal</div><div class="flex items-center justify-end gap-2 mt-2"><button type="button" onclick="editDiaryFood('${String(f.id).replace(/'/g,"\\'")}')" class="text-xs text-blue-300 p-1">Edit</button><button type="button" onclick="deleteFood('${String(f.id).replace(/'/g,"\\'")}')" class="text-xs text-red-400 p-1">Delete</button></div></div></div></div>`).join("")}
+function renderFoods(){
+ const entries=dailyFoods(),countLabel=entries.length+(entries.length===1?" item":" items");
+ const count=document.getElementById("foodCount"),expandedCount=document.getElementById("foodDiaryExpandedCount");
+ const expandedDate=document.getElementById("foodDiaryExpandedDate");
+ if(count)count.textContent=countLabel;
+ if(expandedCount)expandedCount.textContent=countLabel;
+ if(expandedDate){const d=new Date(selectedDate+"T12:00:00");expandedDate.textContent=d.toLocaleDateString(undefined,{weekday:"long",year:"numeric",month:"long",day:"numeric"});}
+ const empty='<div class="text-center muted text-sm py-8">No food logged yet.<br><span class="text-xs">Your entries will appear here.</span></div>';
+ const rows=entries.length?entries.map(f=>`<div class="food-row"><div class="flex justify-between gap-3"><div class="min-w-0 flex-1"><div class="food-title-line"><span class="font-semibold text-sm break-words">${escapeHTML(f.name)}</span>${f.brand?`<span class="food-brand-inline">· ${escapeHTML(f.brand)}</span>`:""}</div><div class="text-xs muted mt-1">${escapeHTML(f.portionLabel||`${fmt(f.multiplier)}× serving`)} · ${escapeHTML(f.serving||"Serving")}</div><div class="flex gap-3 text-xs muted mt-2 flex-wrap"><span class="text-amber-400">C ${fmt(f.carbs)}g</span><span class="text-pink-400">F ${fmt(f.fat)}g</span><span class="text-emerald-400">P ${fmt(f.protein)}g</span>${f.salt!=null?`<span>Salt ${fmt(f.salt)}g</span>`:""}${f.sodium!=null?`<span>Na ${fmt(f.sodium)}mg</span>`:""}${f.fiber?`<span>Fiber ${fmt(f.fiber)}g</span>`:""}${f.sugar?`<span>Sugar ${fmt(f.sugar)}g</span>`:""}</div></div><div class="text-right shrink-0"><div class="font-bold">${fmt(f.calories)}</div><div class="text-xs muted">kcal</div><div class="flex items-center justify-end gap-2 mt-2"><button type="button" onclick="editDiaryFood('${String(f.id).replace(/'/g,"\\'")}')" class="text-xs text-blue-300 p-1">Edit</button><button type="button" onclick="deleteFood('${String(f.id).replace(/'/g,"\\'")}')" class="text-xs text-red-400 p-1">Delete</button></div></div></div></div>`).join(""):empty;
+ const mainList=document.getElementById("foodList"),expandedList=document.getElementById("foodDiaryExpandedList");
+ if(mainList)mainList.innerHTML=rows;
+ if(expandedList)expandedList.innerHTML=rows;
+}
+function openFoodDiaryScreen(){
+ const screen=document.getElementById("foodDiaryScreen");
+ if(!screen)return;
+ renderFoods();
+ screen.classList.remove("hidden");
+}
+function closeFoodDiaryScreen(){
+ const screen=document.getElementById("foodDiaryScreen");
+ if(screen)screen.classList.add("hidden");
+}
 
 function renderSavedFoods(){
  const el=document.getElementById("savedFoodList"),count=document.getElementById("savedFoodCount");
@@ -2990,7 +3044,7 @@ function renderNutritionDetails(){
 
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.19";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.20";
 const APPEARANCE_KEY="macrotrack_appearance_mode_v1";
 let settingsInitialSnapshot=null;
 let goalEditorLastSource="initial";
