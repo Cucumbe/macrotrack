@@ -1162,6 +1162,13 @@
             <div><label class="text-xs muted block mb-1" for="foodCholesterol">Cholesterol (mg)</label><input id="foodCholesterol" class="field" type="number" min="0" step="any" placeholder="e.g. 0"></div>
             <div><label class="text-xs muted block mb-1" for="foodAddedSugar">Added sugars (g)</label><input id="foodAddedSugar" class="field" type="number" min="0" step="any" placeholder="e.g. 30"></div>
             <div><label class="text-xs muted block mb-1" for="foodPotassium">Potassium (mg)</label><input id="foodPotassium" class="field" type="number" min="0" step="any" placeholder="e.g. 40"></div>
+            <div><label class="text-xs muted block mb-1" for="foodPolyFat">Polyunsaturated fat (g)</label><input id="foodPolyFat" class="field" type="number" min="0" step="any" placeholder="e.g. 3"></div>
+            <div><label class="text-xs muted block mb-1" for="foodMonoFat">Monounsaturated fat (g)</label><input id="foodMonoFat" class="field" type="number" min="0" step="any" placeholder="e.g. 4"></div>
+            <div><label class="text-xs muted block mb-1" for="foodTransFat">Trans fat (g)</label><input id="foodTransFat" class="field" type="number" min="0" step="any" placeholder="e.g. 0"></div>
+            <div><label class="text-xs muted block mb-1" for="foodVitaminA">Vitamin A (% DV)</label><input id="foodVitaminA" class="field" type="number" min="0" step="any" placeholder="e.g. 10"></div>
+            <div><label class="text-xs muted block mb-1" for="foodVitaminC">Vitamin C (% DV)</label><input id="foodVitaminC" class="field" type="number" min="0" step="any" placeholder="e.g. 15"></div>
+            <div><label class="text-xs muted block mb-1" for="foodCalcium">Calcium (% DV)</label><input id="foodCalcium" class="field" type="number" min="0" step="any" placeholder="e.g. 20"></div>
+            <div><label class="text-xs muted block mb-1" for="foodIron">Iron (% DV)</label><input id="foodIron" class="field" type="number" min="0" step="any" placeholder="e.g. 8"></div>
           </div>
         </details>
         <div id="labelPhotoPreview" class="hidden shrink-0">
@@ -1590,7 +1597,7 @@ function openFoodModal(manual,data=null){
  const servingDescription=data?.serving||(savedPieces?`${savedPieces}${(data?.servingGrams??servingMeta.grams)?` (${data?.servingGrams??servingMeta.grams} g)`:""}`:((data?.servingGrams??servingMeta.grams)?`${data?.servingGrams??servingMeta.grams} g`:""));
  const initialSalt=data?.salt!=null&&data.salt!==""?Number(data.salt):(data?.sodium!=null&&data.sodium!==""?Math.round(Number(data.sodium)/400*1000)/1000:"");
  const initialSodium=initialSalt!==""?Math.round(Number(initialSalt)*400*10)/10:(data?.sodium??"");
- const fields={foodName:data?.name||"",foodBrand:data?.brand||data?.brandName||data?.brandOwner||"",servingSize:servingDescription,foodCalories:data?.calories??"",foodProtein:data?.protein??"",foodCarbs:data?.carbs??"",foodFat:data?.fat??"",foodSalt:initialSalt,foodSodium:initialSodium,foodFiber:data?.fiber??"",foodSugar:data?.sugar??"",foodSatFat:data?.satFat??"",foodCholesterol:data?.cholesterol??"",foodAddedSugar:data?.addedSugar??"",foodPotassium:data?.potassium??"",portionAmount:1,gramsServing:data?.servingGrams??servingMeta.grams??"",piecesServing:savedPieces};
+ const fields={foodName:data?.name||"",foodBrand:data?.brand||data?.brandName||data?.brandOwner||"",servingSize:servingDescription,foodCalories:data?.calories??"",foodProtein:data?.protein??"",foodCarbs:data?.carbs??"",foodFat:data?.fat??"",foodSalt:initialSalt,foodSodium:initialSodium,foodFiber:data?.fiber??"",foodSugar:data?.sugar??"",foodSatFat:data?.satFat??"",foodCholesterol:data?.cholesterol??"",foodAddedSugar:data?.addedSugar??"",foodPotassium:data?.potassium??"",foodPolyFat:data?.polyFat??"",foodMonoFat:data?.monoFat??"",foodTransFat:data?.transFat??"",foodVitaminA:data?.vitaminA??"",foodVitaminC:data?.vitaminC??"",foodCalcium:data?.calcium??"",foodIron:data?.iron??"",portionAmount:1,gramsServing:data?.servingGrams??servingMeta.grams??"",piecesServing:savedPieces};
  Object.entries(fields).forEach(([id,v])=>document.getElementById(id).value=v);
  document.getElementById("portionUnit").value="";
  refreshPortionUnits("serving");
@@ -1764,7 +1771,7 @@ function currentBaseFood(){
  const saltText=document.getElementById("foodSalt").value.trim(),sodiumText=document.getElementById("foodSodium").value.trim();
  const saltValue=saltText!==""?Math.max(0,Number(saltText)):(sodiumText!==""?Math.max(0,Number(sodiumText)/400):0);
  const sodiumValue=saltText!==""?Math.round(saltValue*400*10)/10:(sodiumText!==""?Math.max(0,Number(sodiumText)):0);
- return {name:document.getElementById("foodName").value.trim(),brand:document.getElementById("foodBrand").value.trim(),serving:document.getElementById("servingSize").value.trim(),servingGrams:number("gramsServing")||parseServingMeta(document.getElementById("servingSize").value).grams||0,piecesPerServing:parseUnitServing(document.getElementById("piecesServing").value).count||parseServingMeta(document.getElementById("servingSize").value).pieces||0,piecesPerServingText:document.getElementById("piecesServing").value.trim(),calories:number("foodCalories"),protein:number("foodProtein"),carbs:number("foodCarbs"),fat:number("foodFat"),salt:saltValue,sodium:sodiumValue,fiber:number("foodFiber"),sugar:number("foodSugar"),satFat:number("foodSatFat"),cholesterol:number("foodCholesterol"),addedSugar:number("foodAddedSugar"),potassium:number("foodPotassium"),source:document.getElementById("foodSource")?.value||"Manual entry"};
+ return {name:document.getElementById("foodName").value.trim(),brand:document.getElementById("foodBrand").value.trim(),serving:document.getElementById("servingSize").value.trim(),servingGrams:number("gramsServing")||parseServingMeta(document.getElementById("servingSize").value).grams||0,piecesPerServing:parseUnitServing(document.getElementById("piecesServing").value).count||parseServingMeta(document.getElementById("servingSize").value).pieces||0,piecesPerServingText:document.getElementById("piecesServing").value.trim(),calories:number("foodCalories"),protein:number("foodProtein"),carbs:number("foodCarbs"),fat:number("foodFat"),salt:saltValue,sodium:sodiumValue,fiber:number("foodFiber"),sugar:number("foodSugar"),satFat:number("foodSatFat"),cholesterol:number("foodCholesterol"),addedSugar:number("foodAddedSugar"),potassium:number("foodPotassium"),polyFat:number("foodPolyFat"),monoFat:number("foodMonoFat"),transFat:number("foodTransFat"),vitaminA:number("foodVitaminA"),vitaminC:number("foodVitaminC"),calcium:number("foodCalcium"),iron:number("foodIron"),source:document.getElementById("foodSource")?.value||"Manual entry"};
 }
 function foodIdentityKey(food){return `${foodSearchNorm(food.name)}|${foodSearchNorm(food.brand||"")}`}
 function addToRecents(base){
@@ -1786,8 +1793,8 @@ function saveFoodTemplate(){
  if(pendingLabelPhotoUrl){const saveBtn=document.querySelector('#foodModal button[onclick="saveFoodTemplate()"]');if(saveBtn)saveBtn.textContent="✓ Saved to My Foods";showToast("Saved to My Foods. You can still log this food.");return}
  editingSavedFoodId=null;closeFoodModal();showToast("Saved food updated.");
 }
-function saveFood(){const base=currentBaseFood();if(!base.name){showToast("Enter a food name.");return}const multiplier=getMultiplier();if(multiplier<=0||!Number.isFinite(multiplier)){showToast("Enter a valid portion size.");return}const entry={id:editingId||(crypto.randomUUID?crypto.randomUUID():String(Date.now())),date:selectedDate,name:base.name,brand:base.brand||"",serving:base.serving,portionLabel:getPortionLabel(),servingGrams:base.servingGrams,piecesPerServing:base.piecesPerServing,piecesPerServingText:base.piecesPerServingText,source:base.source,multiplier,calories:base.calories*multiplier,protein:base.protein*multiplier,carbs:base.carbs*multiplier,fat:base.fat*multiplier,salt:base.salt*multiplier,sodium:base.sodium*multiplier,fiber:base.fiber*multiplier,sugar:base.sugar*multiplier,satFat:base.satFat*multiplier,cholesterol:base.cholesterol*multiplier,addedSugar:base.addedSugar*multiplier,potassium:base.potassium*multiplier,timestamp:new Date().toISOString()};if(editingId)foods=foods.map(f=>f.id===editingId?entry:f);else foods.push(entry);addToRecents(base);persist();recordDiagnostic("food_logged");closeFoodModal();render();showToast("Food logged and added to Recents.")}
-function editDiaryFood(id){const entry=foods.find(f=>String(f.id)===String(id));if(!entry)return;const multiplier=Number(entry.multiplier)||1;const divisor=multiplier>0?multiplier:1;const base={...entry,calories:(Number(entry.calories)||0)/divisor,protein:(Number(entry.protein)||0)/divisor,carbs:(Number(entry.carbs)||0)/divisor,fat:(Number(entry.fat)||0)/divisor,salt:entry.salt==null?"":Number(entry.salt)/divisor,sodium:entry.sodium==null?"":Number(entry.sodium)/divisor,fiber:(Number(entry.fiber)||0)/divisor,sugar:(Number(entry.sugar)||0)/divisor,satFat:(Number(entry.satFat)||0)/divisor,cholesterol:(Number(entry.cholesterol)||0)/divisor,addedSugar:(Number(entry.addedSugar)||0)/divisor,potassium:(Number(entry.potassium)||0)/divisor};selectedDate=entry.date||selectedDate;renderDate();openFoodModal(true,base);editingId=entry.id;const amount=document.getElementById("portionAmount");if(amount)amount.value=String(multiplier);const targetWrap=document.getElementById("foodLogTargetWrap");if(targetWrap)targetWrap.classList.add("hidden");const target=document.getElementById("foodLogTarget");if(target)target.value="active";document.getElementById("foodModalTitle").textContent="Edit diary entry";updatePreview();}
+function saveFood(){const base=currentBaseFood();if(!base.name){showToast("Enter a food name.");return}const multiplier=getMultiplier();if(multiplier<=0||!Number.isFinite(multiplier)){showToast("Enter a valid portion size.");return}const entry={id:editingId||(crypto.randomUUID?crypto.randomUUID():String(Date.now())),date:selectedDate,name:base.name,brand:base.brand||"",serving:base.serving,portionLabel:getPortionLabel(),servingGrams:base.servingGrams,piecesPerServing:base.piecesPerServing,piecesPerServingText:base.piecesPerServingText,source:base.source,multiplier,calories:base.calories*multiplier,protein:base.protein*multiplier,carbs:base.carbs*multiplier,fat:base.fat*multiplier,salt:base.salt*multiplier,sodium:base.sodium*multiplier,fiber:base.fiber*multiplier,sugar:base.sugar*multiplier,satFat:base.satFat*multiplier,cholesterol:base.cholesterol*multiplier,addedSugar:base.addedSugar*multiplier,potassium:base.potassium*multiplier,polyFat:base.polyFat*multiplier,monoFat:base.monoFat*multiplier,transFat:base.transFat*multiplier,vitaminA:base.vitaminA*multiplier,vitaminC:base.vitaminC*multiplier,calcium:base.calcium*multiplier,iron:base.iron*multiplier,timestamp:new Date().toISOString()};if(editingId)foods=foods.map(f=>f.id===editingId?entry:f);else foods.push(entry);addToRecents(base);persist();recordDiagnostic("food_logged");closeFoodModal();render();showToast("Food logged and added to Recents.")}
+function editDiaryFood(id){const entry=foods.find(f=>String(f.id)===String(id));if(!entry)return;const multiplier=Number(entry.multiplier)||1;const divisor=multiplier>0?multiplier:1;const base={...entry,calories:(Number(entry.calories)||0)/divisor,protein:(Number(entry.protein)||0)/divisor,carbs:(Number(entry.carbs)||0)/divisor,fat:(Number(entry.fat)||0)/divisor,salt:entry.salt==null?"":Number(entry.salt)/divisor,sodium:entry.sodium==null?"":Number(entry.sodium)/divisor,fiber:(Number(entry.fiber)||0)/divisor,sugar:(Number(entry.sugar)||0)/divisor,satFat:(Number(entry.satFat)||0)/divisor,cholesterol:(Number(entry.cholesterol)||0)/divisor,addedSugar:(Number(entry.addedSugar)||0)/divisor,potassium:(Number(entry.potassium)||0)/divisor,polyFat:(Number(entry.polyFat)||0)/divisor,monoFat:(Number(entry.monoFat)||0)/divisor,transFat:(Number(entry.transFat)||0)/divisor,vitaminA:(Number(entry.vitaminA)||0)/divisor,vitaminC:(Number(entry.vitaminC)||0)/divisor,calcium:(Number(entry.calcium)||0)/divisor,iron:(Number(entry.iron)||0)/divisor};selectedDate=entry.date||selectedDate;renderDate();openFoodModal(true,base);editingId=entry.id;const amount=document.getElementById("portionAmount");if(amount)amount.value=String(multiplier);const targetWrap=document.getElementById("foodLogTargetWrap");if(targetWrap)targetWrap.classList.add("hidden");const target=document.getElementById("foodLogTarget");if(target)target.value="active";document.getElementById("foodModalTitle").textContent="Edit diary entry";updatePreview();}
 function deleteFood(id){if(!confirm("Delete this food entry?"))return;foods=foods.filter(f=>String(f.id)!==String(id));persist();render();showToast("Entry deleted.")}
 function resetToday(){if(!confirm("Delete all food entries for this day?"))return;foods=foods.filter(f=>f.date!==selectedDate);persist();render();showToast("Day cleared.")}
 
@@ -1911,7 +1918,7 @@ function brandMatchInfo(food,brandQuery){
 function historyFoodAsBase(entry){
  const m=Number(entry.multiplier)||1;
  const base={...entry};
- ["calories","protein","carbs","fat","sodium","fiber","sugar","satFat","cholesterol","addedSugar","potassium"].forEach(k=>base[k]=Number(entry[k]||0)/m);
+ ["calories","protein","carbs","fat","sodium","fiber","sugar","satFat","cholesterol","addedSugar","potassium","polyFat","monoFat","transFat","vitaminA","vitaminC","calcium","iron"].forEach(k=>base[k]=Number(entry[k]||0)/m);
  base.servingGrams=Number(entry.servingGrams)||parseServingMeta(entry.serving||"").grams||0;
  base.piecesPerServing=Number(entry.piecesPerServing)||parseServingMeta(entry.serving||"").pieces||0;
  base.piecesPerServingText=entry.piecesPerServingText||((base.piecesPerServing>0)?`${base.piecesPerServing} ${parseServingMeta(entry.serving||"").unit||"pieces"}`:"");
@@ -2053,6 +2060,10 @@ function labelNutrient(label,key){const v=label?.[key];const n=v&&typeof v==="ob
 function scaleNutritionValues(values,factor){
  const out={};for(const [key,value] of Object.entries(values))out[key]=value===""||value==null?"":Number(value)*factor;return out;
 }
+function nutrientAmountToPercentDV(value,dailyValue){
+ if(value===""||value==null||!Number.isFinite(Number(value))||!dailyValue)return "";
+ return Math.round((Number(value)/dailyValue*100)*10)/10;
+}
 function mapUSDAFood(food){
  const label=food.labelNutrients||{};
  const hasLabel=label.calories!=null&&label.protein!=null;
@@ -2063,9 +2074,9 @@ function mapUSDAFood(food){
  let serving="100 g",servingGrams=100,vals={};
  if(hasLabel){
   serving=household||(size?`${fmt(size)} ${unit||"serving"}`:"1 serving");servingGrams=unit==="g"?size:0;
-  vals={calories:labelNutrient(label,"calories"),protein:labelNutrient(label,"protein"),carbs:labelNutrient(label,"carbohydrates"),fat:labelNutrient(label,"fat"),sodium:labelNutrient(label,"sodium"),fiber:labelNutrient(label,"fiber"),sugar:labelNutrient(label,"sugars"),satFat:labelNutrient(label,"saturatedFat"),cholesterol:labelNutrient(label,"cholesterol"),addedSugar:labelNutrient(label,"addedSugar")!==""?labelNutrient(label,"addedSugar"):labelNutrient(label,"addedSugars"),potassium:labelNutrient(label,"potassium")};
+  vals={calories:labelNutrient(label,"calories"),protein:labelNutrient(label,"protein"),carbs:labelNutrient(label,"carbohydrates"),fat:labelNutrient(label,"fat"),sodium:labelNutrient(label,"sodium"),fiber:labelNutrient(label,"fiber"),sugar:labelNutrient(label,"sugars"),satFat:labelNutrient(label,"saturatedFat"),cholesterol:labelNutrient(label,"cholesterol"),addedSugar:labelNutrient(label,"addedSugar")!==""?labelNutrient(label,"addedSugar"):labelNutrient(label,"addedSugars"),potassium:labelNutrient(label,"potassium"),polyFat:labelNutrient(label,"polyunsaturatedFat"),monoFat:labelNutrient(label,"monounsaturatedFat"),transFat:labelNutrient(label,"transFat"),vitaminA:nutrientAmountToPercentDV(labelNutrient(label,"vitaminA"),900),vitaminC:nutrientAmountToPercentDV(labelNutrient(label,"vitaminC"),90),calcium:nutrientAmountToPercentDV(labelNutrient(label,"calcium"),1300),iron:nutrientAmountToPercentDV(labelNutrient(label,"iron"),18)};
  }else{
-  const per100={calories:getFdcNutrient(food,[1008],[/energy\s*\(kcal\)/i,/energy/i]),protein:getFdcNutrient(food,[1003],[/^protein$/i]),carbs:getFdcNutrient(food,[1005],[/carbohydrate, by difference/i,/carbohydrate/i]),fat:getFdcNutrient(food,[1004],[/total lipid/i,/total fat/i]),sodium:getFdcNutrient(food,[1093],[/^sodium, na$/i,/sodium/i]),fiber:getFdcNutrient(food,[1079],[/fiber, total dietary/i,/dietary fiber/i]),sugar:getFdcNutrient(food,[2000],[/sugars, total/i,/total sugars/i]),satFat:getFdcNutrient(food,[1258],[/fatty acids, total saturated/i,/saturated fat/i]),cholesterol:getFdcNutrient(food,[1253],[/^cholesterol$/i]),addedSugar:getFdcNutrient(food,[1063],[/sugars, added/i,/added sugars/i]),potassium:getFdcNutrient(food,[1092],[/^potassium, k$/i,/potassium/i])};
+  const per100={calories:getFdcNutrient(food,[1008],[/energy\s*\(kcal\)/i,/energy/i]),protein:getFdcNutrient(food,[1003],[/^protein$/i]),carbs:getFdcNutrient(food,[1005],[/carbohydrate, by difference/i,/carbohydrate/i]),fat:getFdcNutrient(food,[1004],[/total lipid/i,/total fat/i]),sodium:getFdcNutrient(food,[1093],[/^sodium, na$/i,/sodium/i]),fiber:getFdcNutrient(food,[1079],[/fiber, total dietary/i,/dietary fiber/i]),sugar:getFdcNutrient(food,[2000],[/sugars, total/i,/total sugars/i]),satFat:getFdcNutrient(food,[1258],[/fatty acids, total saturated/i,/saturated fat/i]),cholesterol:getFdcNutrient(food,[1253],[/^cholesterol$/i]),addedSugar:getFdcNutrient(food,[1063],[/sugars, added/i,/added sugars/i]),potassium:getFdcNutrient(food,[1092],[/^potassium, k$/i,/potassium/i]),polyFat:getFdcNutrient(food,[1293],[/fatty acids, total polyunsaturated/i,/polyunsaturated fat/i]),monoFat:getFdcNutrient(food,[1292],[/fatty acids, total monounsaturated/i,/monounsaturated fat/i]),transFat:getFdcNutrient(food,[1257],[/fatty acids, total trans/i,/trans fat/i]),vitaminA:nutrientAmountToPercentDV(getFdcNutrient(food,[1106],[/vitamin a, rae/i]),900),vitaminC:nutrientAmountToPercentDV(getFdcNutrient(food,[1162],[/vitamin c, total ascorbic acid/i,/vitamin c/i]),90),calcium:nutrientAmountToPercentDV(getFdcNutrient(food,[1087],[/^calcium, ca$/i,/calcium/i]),1300),iron:nutrientAmountToPercentDV(getFdcNutrient(food,[1089],[/^iron, fe$/i,/iron/i]),18)};
   if(size>0&&unit==="g"){serving=household||`${fmt(size)} g`;servingGrams=size;vals=scaleNutritionValues(per100,size/100)}else{serving="100 g";servingGrams=100;vals=per100}
  }
  const desc=food.description||"Food",brand=food.brandName||food.brandOwner||"";
@@ -2088,7 +2099,7 @@ function mapOFFProduct(product){
  function nutrient(perServing,per100,mult=1){const direct=offNutrient(n,[perServing]);if(direct!=="")return direct*mult;const base=offNutrient(n,[per100]);return base===""?"":base*factor*mult}
  return {name,brand,serving,servingGrams:servingGrams||100,piecesPerServing:parseServingMeta(serving).pieces,
   calories:nutrient("energy-kcal_serving","energy-kcal_100g"),protein:nutrient("proteins_serving","proteins_100g"),carbs:nutrient("carbohydrates_serving","carbohydrates_100g"),fat:nutrient("fat_serving","fat_100g"),
-  salt:(()=>{const direct=nutrient("salt_serving","salt_100g");if(direct!=="")return direct;const sodiumValue=nutrient("sodium_serving","sodium_100g",1000);return sodiumValue===""?"":Math.round(sodiumValue/400*1000)/1000})(),sodium:nutrient("sodium_serving","sodium_100g",1000),fiber:nutrient("fiber_serving","fiber_100g"),sugar:nutrient("sugars_serving","sugars_100g"),satFat:nutrient("saturated-fat_serving","saturated-fat_100g"),cholesterol:nutrient("cholesterol_serving","cholesterol_100g"),addedSugar:nutrient("added-sugars_serving","added-sugars_100g"),potassium:nutrient("potassium_serving","potassium_100g",1000),
+  salt:(()=>{const direct=nutrient("salt_serving","salt_100g");if(direct!=="")return direct;const sodiumValue=nutrient("sodium_serving","sodium_100g",1000);return sodiumValue===""?"":Math.round(sodiumValue/400*1000)/1000})(),sodium:nutrient("sodium_serving","sodium_100g",1000),fiber:nutrient("fiber_serving","fiber_100g"),sugar:nutrient("sugars_serving","sugars_100g"),satFat:nutrient("saturated-fat_serving","saturated-fat_100g"),cholesterol:nutrient("cholesterol_serving","cholesterol_100g"),addedSugar:nutrient("added-sugars_serving","added-sugars_100g"),potassium:nutrient("potassium_serving","potassium_100g",1000),polyFat:nutrient("polyunsaturated-fat_serving","polyunsaturated-fat_100g"),monoFat:nutrient("monounsaturated-fat_serving","monounsaturated-fat_100g"),transFat:nutrient("trans-fat_serving","trans-fat_100g"),vitaminA:nutrientAmountToPercentDV(nutrient("vitamin-a_serving","vitamin-a_100g")*1000000,900),vitaminC:nutrientAmountToPercentDV(nutrient("vitamin-c_serving","vitamin-c_100g")*1000,90),calcium:nutrientAmountToPercentDV(nutrient("calcium_serving","calcium_100g")*1000,1300),iron:nutrientAmountToPercentDV(nutrient("iron_serving","iron_100g")*1000,18),
   source:"Open Food Facts",sourceLabel:`Open Food Facts · ${hasServing?serving:"per 100 g"}`,barcode:product.code||"",completeness:(Number(product.completeness)||0)>1?(Number(product.completeness)||0)/100:(Number(product.completeness)||0),uniqueScans:Number(product.unique_scans_n)||0,
   stores:product.stores||"",retailer:product.stores||"",storesTags:product.stores_tags||[],brandsTags:product.brands_tags||[],updatedAt:product.last_modified_t?new Date(Number(product.last_modified_t)*1000).toISOString():"",createdAt:product.created_t?new Date(Number(product.created_t)*1000).toISOString():""};
 }
@@ -2125,7 +2136,7 @@ function scoreOnlineFood(food,query,brandQuery=""){
  if(food.servingGrams&&food.servingGrams!==100)score+=2;
  score+=foodFreshnessScore(food);
  if(food.discontinuedDate)score-=30;
- const nutrientKeys=["calories","protein","carbs","fat","sodium","fiber","sugar","satFat"];
+ const nutrientKeys=["calories","protein","carbs","fat","sodium","fiber","sugar","satFat","polyFat","monoFat","transFat","vitaminA","vitaminC","calcium","iron"];
  score+=nutrientKeys.filter(k=>food[k]!==""&&food[k]!=null).length*2;
  if(food.source==="Open Food Facts"){
   const completion=Number(food.completeness)||0;score+=Math.max(0,Math.min(10,completion*10));
@@ -2420,6 +2431,13 @@ function mapGeminiNutrition(extraction){
   total_sugars_g:extraction.total_sugars_g||"",
   added_sugars_g:extraction.added_sugars_g||"",
   potassium_mg:extraction.potassium_mg||"",
+  polyunsaturated_fat_g:extraction.polyunsaturated_fat_g||"",
+  monounsaturated_fat_g:extraction.monounsaturated_fat_g||"",
+  trans_fat_g:extraction.trans_fat_g||"",
+  vitamin_a_percent_dv:extraction.vitamin_a_percent_dv||"",
+  vitamin_c_percent_dv:extraction.vitamin_c_percent_dv||"",
+  calcium_percent_dv:extraction.calcium_percent_dv||"",
+  iron_percent_dv:extraction.iron_percent_dv||"",
   confidence,
   uncertain_fields:uncertain
  };
@@ -2441,6 +2459,8 @@ function mapGeminiNutrition(extraction){
   cholesterol:get("cholesterol_mg"),
   addedSugar:get("added_sugars_g"),
   potassium:get("potassium_mg"),
+  polyFat:get("polyunsaturated_fat_g"),monoFat:get("monounsaturated_fat_g"),transFat:get("trans_fat_g"),
+  vitaminA:get("vitamin_a_percent_dv"),vitaminC:get("vitamin_c_percent_dv"),calcium:get("calcium_percent_dv"),iron:get("iron_percent_dv"),
   defaultPortionAmount:per100g?100:1,
   defaultPortionUnit:per100g?"gram":"",
   source:"Gemini AI · "+GEMINI_MODEL+(per100g?" · values per 100 g":""),
@@ -2859,6 +2879,35 @@ function parseNutrition(raw){
   return n;
  }
 
+ function linePercentOrAmount(label,amountUnit,dailyValue,europeanNRV){
+  const re=new RegExp(label,"i");
+  for(let i=0;i<lines.length;i++){
+   const line=normalizeOcrRow(lines[i]);if(!re.test(line))continue;
+   const at=line.search(re),tail=line.slice(at+(line.match(re)?.[0]?.length||0));
+   const pct=[...tail.matchAll(/(\d{1,3}(?:[.,]\d+)?)\s*%/g)].pop();
+   const euReference=/(?:%\s*(?:NRV|RI|VNR)|(?:NRV|RI|VNR)\s*%|reference\s+intake)/i.test(tail);
+   const amount=tail.match(/(\d{1,5}(?:[.,]\d+)?)\s*(mcg|µg|ug|mg)\b/i);
+   if(euReference&&amount){
+    const value=Number(amount[1].replace(",",".")),unit=amount[2].toLowerCase();
+    if(Number.isFinite(value)&&value>=0&&((amountUnit==="mcg"&&["mcg","µg","ug"].includes(unit))||(amountUnit==="mg"&&unit==="mg")))return nutrientAmountToPercentDV(value,dailyValue);
+   }
+   if(pct){
+    const value=Number(pct[1].replace(",","."));
+    if(Number.isFinite(value)&&value>=0&&value<=500)return euReference&&europeanNRV?nutrientAmountToPercentDV(value/100*europeanNRV,dailyValue):value;
+   }
+   if(amount){
+    const value=Number(amount[1].replace(",",".")),unit=amount[2].toLowerCase();
+    if(!Number.isFinite(value)||value<0)continue;
+    if(amountUnit==="mcg"&&["mcg","µg","ug"].includes(unit))return nutrientAmountToPercentDV(value,dailyValue);
+    if(amountUnit==="mg"&&unit==="mg")return nutrientAmountToPercentDV(value,dailyValue);
+   }
+   // Some screenshots split the %DV into the next OCR line. Use it only when
+   // the next line is a bare percentage, never by borrowing another nutrient's row.
+   const next=normalizeOcrRow(lines[i+1]||"").match(/^\s*(\d{1,3}(?:[.,]\d+)?)\s*%\s*$/);
+   if(next){const value=Number(next[1].replace(",","."));if(Number.isFinite(value)&&value>=0&&value<=500)return value;}
+  }
+  return "";
+ }
  function lineValue(label,opts={}){
   const re=new RegExp(label,"i");
   for(let i=0;i<lines.length;i++){
@@ -2868,7 +2917,7 @@ function parseNutrition(raw){
    // Some OCR layouts split the name and amount across neighboring lines.
    // Never cross into the next nutrient row.
    const next=lines[i+1]||"";
-   const another=/^(?:total\s+fat|fat|grasa|saturated|protein|prote[ií]na|total\s+carbohydrate|carbohydrate|carbohidrato|sodium|sodio|cholesterol|colesterol|dietary\s+fiber|fiber|fibra|total\s+sugar|sugar|az[uú]car|potassium|potasio|calories|calor[ií]as)/i.test(next);
+   const another=/^(?:total\s+fat|fat|grasa|saturated|polyunsaturated|monounsaturated|trans\s+fat|protein|prote[ií]na|total\s+carbohydrate|carbohydrate|carbohidrato|sodium|sodio|cholesterol|colesterol|dietary\s+fiber|fiber|fibra|total\s+sugar|sugar|az[uú]car|potassium|potasio|vitamin|vit\.?|calcium|iron|fer|eisen|calories|calor[ií]as)/i.test(next);
    if(!another){
     value=readAmountFromRow(next,label,opts);
     if(value!=="")return value;
@@ -2922,6 +2971,13 @@ function parseNutrition(raw){
  }
  if(addedSugar==="")addedSugar=lineValue("(?:added\\s+sugars?|az[uú]cares?\\s+añadidos)",{unit:"g",max:100});
  const potassium=lineValue("(?:potassium|potasio)",{unit:"mg",max:20000});
+ const polyFat=lineValue("(?:polyunsaturated\\s+fat|polyunsaturated|acides? gras polyinsaturés?|mehrfach\\s+ungesättigte\\s+fettsäuren|meervoudig\\s+onverzadigde\\s+vetzuren)",{unit:"g",max:100});
+ const monoFat=lineValue("(?:monounsaturated\\s+fat|monounsaturated|acides? gras monoinsaturés?|einfach\\s+ungesättigte\\s+fettsäuren|enkelvoudig\\s+onverzadigde\\s+vetzuren)",{unit:"g",max:100});
+ const transFat=lineValue("(?:trans\\s+fat|trans\\s+vetten?|acides? gras trans|trans[-\\s]+fettsäuren)",{unit:"g",max:100});
+ const vitaminA=linePercentOrAmount("(?:vitamin\\s*a\\b|vit\\.?\\s*a\\b|vitamine\\s*a\\b)","mcg",900,800);
+ const vitaminC=linePercentOrAmount("(?:vitamin\\s*c\\b|vit\\.?\\s*c\\b|vitamine\\s*c\\b)","mg",90,80);
+ const calcium=linePercentOrAmount("(?:calcium|calcium\\s*,?\\s*ca)","mg",1300,800);
+ const iron=linePercentOrAmount("(?:iron|iron\\s*,?\\s*fe|fer|eisen)","mg",18,14);
 
  // Serving descriptions can be on the line after the bilingual heading.
  // Search the heading and following two lines for both a piece count and grams.
@@ -2946,7 +3002,7 @@ function parseNutrition(raw){
  const servingMeta=parseServingMeta(serving);
  const hasPer100g=/per\s*100\s*g|par\s*100\s*g|\b100\s*g\b|\/\s*100\s*g/i.test(clean);
  if(!serving&&hasPer100g)serving="100 g";
- return {name:"",serving,servingGrams:hasPer100g?100:servingMeta.grams,piecesPerServing:servingMeta.pieces,calories,protein,fat,carbs,salt,sodium,fiber,sugar,satFat,cholesterol,addedSugar,potassium,defaultPortionAmount:hasPer100g?100:1,defaultPortionUnit:hasPer100g?"gram":"",ocrText:clean.trim()+(salt!==""?`\nSalt: ${fmt(salt)} g; estimated sodium: ${fmt(sodium)} mg`:"")};
+ return {name:"",serving,servingGrams:hasPer100g?100:servingMeta.grams,piecesPerServing:servingMeta.pieces,calories,protein,fat,carbs,salt,sodium,fiber,sugar,satFat,cholesterol,addedSugar,potassium,polyFat,monoFat,transFat,vitaminA,vitaminC,calcium,iron,defaultPortionAmount:hasPer100g?100:1,defaultPortionUnit:hasPer100g?"gram":"",ocrText:clean.trim()+(salt!==""?`\nSalt: ${fmt(salt)} g; estimated sodium: ${fmt(sodium)} mg`:"")};
 }
 
 function parseNutritionCandidates(candidates){
@@ -2965,7 +3021,7 @@ function parseNutritionCandidates(candidates){
  }
  const ordered=[...parsed].sort((a,b)=>quality(b)-quality(a));
  const result={...ordered[0].parsed};
- const keys=["calories","protein","carbs","fat","sodium","fiber","sugar","satFat","cholesterol","addedSugar","potassium"];
+ const keys=["calories","protein","carbs","fat","sodium","fiber","sugar","satFat","cholesterol","addedSugar","potassium","polyFat","monoFat","transFat","vitaminA","vitaminC","calcium","iron"];
  for(const key of keys){
   if(result[key]!==""&&result[key]!=null)continue;
   const alternative=ordered.find(item=>item.parsed[key]!==""&&item.parsed[key]!=null);
@@ -2999,14 +3055,15 @@ function parseNutritionCandidates(candidates){
 
 const nutrientReferenceGoals={
  protein:{goal:50,unit:"g"},carbs:{goal:275,unit:"g"},fiber:{goal:28,unit:"g"},
- fat:{goal:78,unit:"g"},satFat:{goal:20,unit:"g"},cholesterol:{goal:300,unit:"mg"},
- sodium:{goal:2300,unit:"mg"},salt:{goal:5,unit:"g"},addedSugar:{goal:50,unit:"g"},potassium:{goal:4700,unit:"mg"}
+ fat:{goal:78,unit:"g"},satFat:{goal:20,unit:"g"},polyFat:{goal:null,unit:"g"},monoFat:{goal:null,unit:"g"},transFat:{goal:0,unit:"g"},cholesterol:{goal:300,unit:"mg"},
+ sodium:{goal:2300,unit:"mg"},salt:{goal:5,unit:"g"},addedSugar:{goal:50,unit:"g"},potassium:{goal:4700,unit:"mg"},
+ vitaminA:{goal:100,unit:"% DV"},vitaminC:{goal:100,unit:"% DV"},calcium:{goal:100,unit:"% DV"},iron:{goal:100,unit:"% DV"}
 };
 function openNutritionDetails(){document.getElementById("nutritionDetails").classList.remove("hidden");renderNutritionDetails()}
 function closeNutritionDetails(){document.getElementById("nutritionDetails").classList.add("hidden")}
 function setDetailTab(){renderNutritionDetails()}
 function dailyNutrientTotals(){
- const keys=["calories","protein","carbs","fat","fiber","sugar","satFat","cholesterol","sodium","salt","addedSugar","potassium"];
+ const keys=["calories","protein","carbs","fat","fiber","sugar","satFat","cholesterol","sodium","salt","addedSugar","potassium","polyFat","monoFat","transFat","vitaminA","vitaminC","calcium","iron"];
  const out=Object.fromEntries(keys.map(k=>[k,0]));
  dailyFoods().forEach(food=>{
   keys.forEach(k=>{
@@ -3041,8 +3098,10 @@ function renderNutritionDetails(){
  ];
  const otherRows=[
   ["Fiber","fiber","g"],["Total sugars","sugar","g"],["Saturated fat","satFat","g"],
+  ["Polyunsaturated fat (g)","polyFat","g"],["Monounsaturated fat (g)","monoFat","g"],["Trans fat (g)","transFat","g"],
   ["Cholesterol","cholesterol","mg"],["Salt","salt","g"],["Sodium","sodium","mg"],
-  ["Added sugars","addedSugar","g"],["Potassium","potassium","mg"]
+  ["Added sugars","addedSugar","g"],["Potassium","potassium","mg"],
+  ["Vitamin A (% DV)","vitaminA","% DV"],["Vitamin C (% DV)","vitaminC","% DV"],["Calcium (% DV)","calcium","% DV"],["Iron (% DV)","iron","% DV"]
  ];
  content.innerHTML=`
   <div class="rounded-2xl p-5 mb-5" style="background:#242936">
@@ -3068,7 +3127,7 @@ function renderNutritionDetails(){
 
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.23";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.24";
 const APPEARANCE_KEY="macrotrack_appearance_mode_v1";
 let settingsInitialSnapshot=null;
 let goalEditorLastSource="initial";
@@ -3431,7 +3490,7 @@ function analyticsDailyRows(start,end){
   const sodium=hasFood?dayFoods.reduce((n,f)=>n+(f.sodium!=null?(Number(f.sodium)||0):(Number(f.salt)||0)*400),0):null;
   const salt=hasFood?dayFoods.reduce((n,f)=>n+(f.salt!=null?(Number(f.salt)||0):(Number(f.sodium)||0)/400),0):null;
   const w=weightEntries.find(x=>x.date===date),c=cycleEntries.find(x=>x.date===date);
-  return {date,hasFood,calories:sum("calories"),carbs:sum("carbs"),fat:sum("fat"),protein:sum("protein"),fiber:sum("fiber"),sugar:sum("sugar"),satFat:sum("satFat"),addedSugar:sum("addedSugar"),salt,sodium,cholesterol:sum("cholesterol"),potassium:sum("potassium"),weightKg:w?Number(w.kg):null,cycle:c||null};
+  return {date,hasFood,calories:sum("calories"),carbs:sum("carbs"),fat:sum("fat"),protein:sum("protein"),fiber:sum("fiber"),sugar:sum("sugar"),satFat:sum("satFat"),addedSugar:sum("addedSugar"),polyFat:sum("polyFat"),monoFat:sum("monoFat"),transFat:sum("transFat"),vitaminA:sum("vitaminA"),vitaminC:sum("vitaminC"),calcium:sum("calcium"),iron:sum("iron"),salt,sodium,cholesterol:sum("cholesterol"),potassium:sum("potassium"),weightKg:w?Number(w.kg):null,cycle:c||null};
  });
 }
 function renderAnalyticsScreen(){
@@ -3440,7 +3499,7 @@ function renderAnalyticsScreen(){
  const summary=document.getElementById("analyticsRangeSummary");if(summary)summary.textContent=rangeInvalid?"Choose a start date before the end date.":`${rows.length} date${rows.length===1?"":"s"} with recorded activity in this range.`;
  const calories=[{key:"calories",label:"Calories",color:"#60a5fa",unit:"kcal"}];
  const macros=[{key:"carbs",label:"Carbs",color:"#fbbf24"},{key:"fat",label:"Fat",color:"#f472b6"},{key:"protein",label:"Protein",color:"#34d399"}];
- const nutrients=[{key:"fiber",label:"Fiber",color:"#22d3ee"},{key:"sugar",label:"Total sugars",color:"#c084fc"},{key:"satFat",label:"Saturated fat",color:"#fb923c"},{key:"addedSugar",label:"Added sugars",color:"#e879f9"},{key:"salt",label:"Salt",color:"#a3e635"}];
+ const nutrients=[{key:"fiber",label:"Fiber",color:"#22d3ee"},{key:"sugar",label:"Total sugars",color:"#c084fc"},{key:"satFat",label:"Saturated fat",color:"#fb923c"},{key:"polyFat",label:"Polyunsaturated fat",color:"#60a5fa"},{key:"monoFat",label:"Monounsaturated fat",color:"#a78bfa"},{key:"transFat",label:"Trans fat",color:"#f87171"},{key:"addedSugar",label:"Added sugars",color:"#e879f9"},{key:"salt",label:"Salt",color:"#a3e635"}];
  const minerals=[{key:"sodium",label:"Sodium",color:"#60a5fa"},{key:"potassium",label:"Potassium",color:"#34d399"},{key:"cholesterol",label:"Cholesterol",color:"#fbbf24"}];
  const compareDefs=[
   {source:"weightKg",key:"idx_weight",label:"Weight",color:"#60a5fa"},
@@ -3963,11 +4022,11 @@ function exportCSV(){
  const dailyRows=[...sortedDates].sort().map(date=>{
   const dayFoods=foods.filter(f=>f.date===date),w=weightEntries.find(x=>x.date===date),c=cycleEntries.find(x=>x.date===date);
   const hasFood=dayFoods.length>0,sum=key=>hasFood?dayFoods.reduce((n,f)=>n+(Number(f[key])||0),0):"";const sodium=hasFood?dayFoods.reduce((n,f)=>n+(f.sodium!=null?Number(f.sodium)||0:(Number(f.salt)||0)*400),0):"",salt=hasFood?dayFoods.reduce((n,f)=>n+(f.salt!=null?Number(f.salt)||0:(Number(f.sodium)||0)/400),0):"";const starts=cycleStarts().filter(x=>x.date<=date),lastStart=starts[starts.length-1],estimate=getCycleEstimateForDate(date);
-  return [date,sum("calories"),sum("carbs"),sum("fat"),sum("protein"),sum("fiber"),sum("sugar"),sum("satFat"),salt,sodium,sum("cholesterol"),sum("addedSugar"),sum("potassium"),w?Number(w.kg):"",w?Number(w.kg)/0.45359237:"",c?.flow||"",c?.periodStart?"Yes":"No",lastStart?dayDifference(lastStart.date,date)+1:"",estimate?.phase||"",estimate?.cycleDay??"",estimate?.ovulationDate||"",estimate?.confidence||"",estimate?.source||"",(c?.symptoms||[]).join("; "),c?.notes||""];
+  return [date,sum("calories"),sum("carbs"),sum("fat"),sum("protein"),sum("fiber"),sum("sugar"),sum("satFat"),sum("polyFat"),sum("monoFat"),sum("transFat"),salt,sodium,sum("cholesterol"),sum("addedSugar"),sum("potassium"),sum("vitaminA"),sum("vitaminC"),sum("calcium"),sum("iron"),w?Number(w.kg):"",w?Number(w.kg)/0.45359237:"",c?.flow||"",c?.periodStart?"Yes":"No",lastStart?dayDifference(lastStart.date,date)+1:"",estimate?.phase||"",estimate?.cycleDay??"",estimate?.ovulationDate||"",estimate?.confidence||"",estimate?.source||"",(c?.symptoms||[]).join("; "),c?.notes||""];
  });
- const dailyHeaders=["Date","Calories (kcal)","Carbs (g)","Fat (g)","Protein (g)","Fiber (g)","Total sugars (g)","Saturated fat (g)","Salt (g)","Sodium (mg)","Cholesterol (mg)","Added sugars (g)","Potassium (mg)","Weight (kg)","Weight (lb)","Bleeding flow","Period start","Cycle day from last logged start","Estimated cycle phase","Estimated cycle day","Estimated ovulation date","Estimate confidence","Phase basis","Symptoms","Cycle notes"];
- const foodHeaders=["Date","Food","Brand","Serving size","Portion logged","Calories (kcal)","Carbs (g)","Fat (g)","Protein (g)","Salt (g)","Sodium (mg)","Fiber (g)","Total sugars (g)","Saturated fat (g)","Cholesterol (mg)","Added sugars (g)","Potassium (mg)"];
- const foodRows=foods.map(f=>[f.date,f.name,f.brand||"",f.serving||"",f.portionLabel||f.multiplier,f.calories,f.carbs,f.fat,f.protein,f.salt??(Number(f.sodium||0)/400),f.sodium??(Number(f.salt||0)*400),f.fiber,f.sugar,f.satFat,f.cholesterol,f.addedSugar,f.potassium]);
+ const dailyHeaders=["Date","Calories (kcal)","Carbs (g)","Fat (g)","Protein (g)","Fiber (g)","Total sugars (g)","Saturated fat (g)","Polyunsaturated fat (g)","Monounsaturated fat (g)","Trans fat (g)","Salt (g)","Sodium (mg)","Cholesterol (mg)","Added sugars (g)","Potassium (mg)","Vitamin A (% DV)","Vitamin C (% DV)","Calcium (% DV)","Iron (% DV)","Weight (kg)","Weight (lb)","Bleeding flow","Period start","Cycle day from last logged start","Estimated cycle phase","Estimated cycle day","Estimated ovulation date","Estimate confidence","Phase basis","Symptoms","Cycle notes"];
+ const foodHeaders=["Date","Food","Brand","Serving size","Portion logged","Calories (kcal)","Carbs (g)","Fat (g)","Protein (g)","Salt (g)","Sodium (mg)","Fiber (g)","Total sugars (g)","Saturated fat (g)","Cholesterol (mg)","Added sugars (g)","Potassium (mg)","Polyunsaturated fat (g)","Monounsaturated fat (g)","Trans fat (g)","Vitamin A (% DV)","Vitamin C (% DV)","Calcium (% DV)","Iron (% DV)"];
+ const foodRows=foods.map(f=>[f.date,f.name,f.brand||"",f.serving||"",f.portionLabel||f.multiplier,f.calories,f.carbs,f.fat,f.protein,f.salt??(Number(f.sodium||0)/400),f.sodium??(Number(f.salt||0)*400),f.fiber,f.sugar,f.satFat,f.cholesterol,f.addedSugar,f.potassium,f.polyFat,f.monoFat,f.transFat,f.vitaminA,f.vitaminC,f.calcium,f.iron]);
  const weightRows=[...weightEntries].sort((a,b)=>a.date.localeCompare(b.date)).map(w=>[w.date,w.kg,kgToWeight(w.kg,"lb"),w.valueAtEntry,w.unitAtEntry,w.note||""]);
  const cycleRows=[...cycleEntries].sort((a,b)=>a.date.localeCompare(b.date)).map(c=>[c.date,c.flow||"none",c.periodStart?"Yes":"No",(c.symptoms||[]).join("; "),c.notes||""]);
  const files=[
@@ -4579,7 +4638,7 @@ deleteSavedFood=function(id){
 saveFood=function(){
   const base=currentBaseFood();if(!base.name){showToast("Enter a food name.");return;}
   const multiplier=getMultiplier();if(multiplier<=0||!Number.isFinite(multiplier)){showToast("Enter a valid portion size.");return;}
-  const entry={id:editingId||(crypto.randomUUID?crypto.randomUUID():String(Date.now())),date:selectedDate,name:base.name,brand:base.brand||"",serving:base.serving,portionLabel:getPortionLabel(),servingGrams:base.servingGrams,piecesPerServing:base.piecesPerServing,piecesPerServingText:base.piecesPerServingText,source:base.source,multiplier,calories:base.calories*multiplier,protein:base.protein*multiplier,carbs:base.carbs*multiplier,fat:base.fat*multiplier,salt:base.salt*multiplier,sodium:base.sodium*multiplier,fiber:base.fiber*multiplier,sugar:base.sugar*multiplier,satFat:base.satFat*multiplier,cholesterol:base.cholesterol*multiplier,addedSugar:base.addedSugar*multiplier,potassium:base.potassium*multiplier,timestamp:new Date().toISOString(),updatedAt:new Date().toISOString()};
+  const entry={id:editingId||(crypto.randomUUID?crypto.randomUUID():String(Date.now())),date:selectedDate,name:base.name,brand:base.brand||"",serving:base.serving,portionLabel:getPortionLabel(),servingGrams:base.servingGrams,piecesPerServing:base.piecesPerServing,piecesPerServingText:base.piecesPerServingText,source:base.source,multiplier,calories:base.calories*multiplier,protein:base.protein*multiplier,carbs:base.carbs*multiplier,fat:base.fat*multiplier,salt:base.salt*multiplier,sodium:base.sodium*multiplier,fiber:base.fiber*multiplier,sugar:base.sugar*multiplier,satFat:base.satFat*multiplier,cholesterol:base.cholesterol*multiplier,addedSugar:base.addedSugar*multiplier,potassium:base.potassium*multiplier,polyFat:base.polyFat*multiplier,monoFat:base.monoFat*multiplier,transFat:base.transFat*multiplier,vitaminA:base.vitaminA*multiplier,vitaminC:base.vitaminC*multiplier,calcium:base.calcium*multiplier,iron:base.iron*multiplier,timestamp:new Date().toISOString(),updatedAt:new Date().toISOString()};
   if(editingId)foods=foods.map(f=>f.id===editingId?entry:f);else foods.push(entry);
   addToRecents(base);
   persist();recordDiagnostic("food_logged");closeFoodModal();render();

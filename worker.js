@@ -59,6 +59,13 @@ const nutritionSchema = {
     total_sugars_g: { type: "string", description: "Total sugars / suikers / sucres / Zucker grams, if printed." },
     added_sugars_g: { type: "string", description: "Added sugars only if explicitly listed; empty if absent." },
     potassium_mg: { type: "string", description: "Potassium milligrams only if explicitly listed; empty if absent." },
+    polyunsaturated_fat_g: { type: "string", description: "Polyunsaturated fat grams only if separately listed; empty if absent." },
+    monounsaturated_fat_g: { type: "string", description: "Monounsaturated fat grams only if separately listed; empty if absent." },
+    trans_fat_g: { type: "string", description: "Trans fat grams only if separately listed; empty if absent." },
+    vitamin_a_percent_dv: { type: "string", description: "Vitamin A as percent Daily Value (0-500). Prefer printed %DV. If only an amount in mcg RAE is printed, convert using 900 mcg RAE = 100% DV. Do not convert IU unless the form is explicit and unambiguous; otherwise empty." },
+    vitamin_c_percent_dv: { type: "string", description: "Vitamin C as percent Daily Value (0-500). Prefer printed %DV. If only mg are printed, convert using 90 mg = 100% DV." },
+    calcium_percent_dv: { type: "string", description: "Calcium as percent Daily Value (0-500). Prefer printed %DV. If only mg are printed, convert using 1300 mg = 100% DV." },
+    iron_percent_dv: { type: "string", description: "Iron as percent Daily Value (0-500). Prefer printed %DV. If only mg are printed, convert using 18 mg = 100% DV." },
     confidence: { type: "string", description: "Overall reading confidence: high, medium, or low." },
     uncertain_fields: { type: "array", items: { type: "string" }, description: "Field names whose text or value was difficult to read or ambiguous." }
   },
@@ -67,8 +74,10 @@ const nutritionSchema = {
     "serving_quantity", "serving_unit", "package_weight_g", "calories_kcal",
     "protein_g", "carbohydrates_g", "total_fat_g", "saturated_fat_g",
     "cholesterol_mg", "sodium_mg", "salt_g", "salt_label_entry", "dietary_fiber_g",
-    "total_sugars_g", "added_sugars_g", "potassium_mg", "confidence",
-    "uncertain_fields"
+    "total_sugars_g", "added_sugars_g", "potassium_mg",
+    "polyunsaturated_fat_g", "monounsaturated_fat_g", "trans_fat_g",
+    "vitamin_a_percent_dv", "vitamin_c_percent_dv", "calcium_percent_dv", "iron_percent_dv",
+    "confidence", "uncertain_fields"
   ]
 };
 
@@ -660,7 +669,10 @@ export default {
       "European labels often report salt rather than sodium. Put the printed salt amount in salt_g and leave sodium_mg empty unless sodium itself is explicitly printed. Never copy salt directly into sodium.",
       "CRITICAL SALT CHECK: Do not stop reading after protein. On many EU packages the nutrition values are printed as one continuous line with no line breaks, and salt is the final item after protein. Search the far right end of the complete nutrition declaration for zout, sel, Salz, or salt. A common exact pattern is 'eiwitten/protéines/Eiweiß: 4,9 g, zout/sel/Salz: 0,66 g'. When a salt entry is visible, populate BOTH salt_g with its numeric gram value and salt_label_entry with the exact printed salt label, number, and unit (for example 'zout/sel/Salz: 0,66 g'). Read comma decimals as decimals. Only leave both fields empty if there is genuinely no legible salt entry.",
       "Before returning JSON, perform a final right-to-left check of the nutrition declaration specifically for the salt entry, including values that follow protein on the same line. Ignore salt mentions in the ingredients list; only use the salt value in the nutrition declaration.",
-      "Read calories, protein, carbohydrates, total fat, saturated fat, cholesterol, sodium if explicitly printed, salt if printed, dietary fiber, total sugars, added sugars, and potassium when present.",
+      "Read calories, protein, carbohydrates, total fat, saturated fat, polyunsaturated fat, monounsaturated fat, trans fat, cholesterol, sodium if explicitly printed, salt if printed, dietary fiber, total sugars, added sugars, potassium, vitamin A, vitamin C, calcium, and iron when present.",
+      "For polyunsaturated fat, monounsaturated fat, and trans fat, capture grams only when each is separately printed; do not infer them from total fat.",
+      "For vitamin A, vitamin C, calcium, and iron, return percent U.S. Daily Value (not the raw amount) in the *_percent_dv fields. Prefer a printed U.S. %DV. If only amounts are printed, use these U.S. Daily Values: vitamin A 900 mcg RAE, vitamin C 90 mg, calcium 1,300 mg, and iron 18 mg. Convert amount / U.S. Daily Value × 100. For vitamin A in IU, do not convert unless the vitamin A form is explicitly specified and the conversion is unambiguous; otherwise leave it empty.",
+      "If the label identifies the percentage as European NRV, RI, or VNR rather than U.S. %DV, convert it to U.S. %DV using EU reference amounts: vitamin A 800 mcg, vitamin C 80 mg, calcium 800 mg, and iron 14 mg. Prefer a clearly printed absolute amount when available and convert that amount using the U.S. Daily Values above.",
       "Read the decimal separator correctly. A comma may be a decimal mark: 5,4 g means 5.4 g. Return numeric strings using a period as the decimal separator, with no unit text.",
       "Read the package net weight (for example 500 g) only into package_weight_g. It is not the nutrition reference serving unless the label explicitly says so.",
       "Ignore percentages, ingredient quantities, allergen warnings, preparation instructions, barcodes, and marketing claims. Do not use values from the ingredients list as nutrition values.",
