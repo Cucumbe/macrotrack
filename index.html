@@ -37,7 +37,9 @@
     .goal-mode-switch{display:inline-flex;flex:0 0 auto;gap:3px;padding:3px;border:1px solid #34445c;background:#0b1320;border-radius:999px}
     .goal-mode-button{min-width:58px;padding:6px 11px;border-radius:999px;color:#94a3b8;font-size:12px;font-weight:650;line-height:1.2}
     .goal-mode-button.active{background:#2563eb;color:#fff}
-    .goal-compact-field{padding:9px 8px;font-size:16px;text-align:center}
+    .goal-compact-field{padding:9px 6px;font-size:15px;text-align:center;min-width:0}
+    .goal-target-grid input{width:100%;min-width:0}
+    .goal-target-grid label{white-space:nowrap}
     .goal-calorie-summary{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 11px;border-radius:10px;background:#0b1320;border:1px solid #34445c}
     body[data-profile-theme="pink"] .goal-mode-switch{background:#160e18;border-color:#60364c}
     body[data-profile-theme="pink"] .goal-mode-button.active{background:#d95791;color:#fff}
@@ -157,6 +159,7 @@
     @media(max-width:380px){.profile-switch-wrap{width:clamp(140px,42vw,164px);gap:3px;padding:2px}.profile-tab{gap:4px;min-height:34px;padding:6px 5px;font-size:10px}.profile-setup-button{font-size:11px;padding:8px 7px}}
     .profile-context{font-size:11px;letter-spacing:.02em;color:#94a3b8;margin:0 0 9px}
     .online-results-scroll{max-height:280px;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scrollbar-width:thin;padding-right:3px}
+    .food-library-results-scroll{max-height:min(70vh,760px)}
     .online-results-scroll::-webkit-scrollbar{width:5px}
     .online-results-scroll::-webkit-scrollbar-thumb{background:#64748b66;border-radius:99px}
     .food-library-online-button{white-space:nowrap;flex:0 0 auto}
@@ -1006,9 +1009,9 @@
       </div>
       <div id="foodLibrarySummary" class="text-xs muted mt-2"></div>
       <p id="foodLibraryOnlineStatus" class="text-xs muted mt-2 hidden" aria-live="polite"></p>
-      <div id="foodLibraryOnlineResults" class="mt-3"></div>
     </section>
     <div id="foodLibraryList"></div>
+    <div id="foodLibraryOnlineResults" class="mt-4"></div>
   </div>
 </div>
 
@@ -1149,31 +1152,39 @@
       <div class="border-t border-slate-700 pt-4">
         <div class="flex items-center justify-between gap-3 mb-3">
           <h3 class="font-semibold">Nutrition targets</h3>
-          <div class="goal-mode-switch" role="group" aria-label="Set nutrition targets by">
-            <button type="button" id="goalModeGramsButton" class="goal-mode-button" onclick="setGoalMode('grams')" aria-pressed="true">Grams</button>
-            <button type="button" id="goalModePercentButton" class="goal-mode-button" onclick="setGoalMode('percent')" aria-pressed="false">Percent</button>
-          </div>
+          <span class="text-xs muted">Edit % or grams</span>
           <input type="hidden" id="goalMode" value="grams">
         </div>
-        <div id="goalGramsEditor">
-          <div class="grid grid-cols-3 gap-2">
-            <div><label class="text-xs muted block mb-1" for="goalCarbs">Carbs (g)</label><input id="goalCarbs" type="number" min="0" step="any" inputmode="decimal" class="field goal-compact-field" oninput="updateGoalEditorPreview()"></div>
-            <div><label class="text-xs muted block mb-1" for="goalFat">Fat (g)</label><input id="goalFat" type="number" min="0" step="any" inputmode="decimal" class="field goal-compact-field" oninput="updateGoalEditorPreview()"></div>
-            <div><label class="text-xs muted block mb-1" for="goalProtein">Protein (g)</label><input id="goalProtein" type="number" min="0" step="any" inputmode="decimal" class="field goal-compact-field" oninput="updateGoalEditorPreview()"></div>
-          </div>
-          <div class="goal-calorie-summary mt-3"><span class="text-sm muted">Calories from macros</span><strong id="goalCaloriesComputed" class="text-lg tabular-nums">— kcal</strong></div>
-          <p class="text-xs muted mt-2">Calories are calculated automatically: 4 kcal/g carbs, 9 kcal/g fat, and 4 kcal/g protein.</p>
+        <div class="mb-3">
+          <label class="text-sm muted block mb-1" for="goalCalories">Daily calorie target (kcal)</label>
+          <input id="goalCalories" type="number" min="1" step="1" inputmode="numeric" class="field" oninput="updateGoalEditorPreview('calories')">
         </div>
-        <div id="goalPercentEditor" class="hidden">
-          <div class="mb-3"><label class="text-sm muted block mb-1" for="goalCalories">Daily calorie target (kcal)</label><input id="goalCalories" type="number" min="1" step="1" inputmode="numeric" class="field" oninput="updateGoalEditorPreview()"></div>
-          <div class="grid grid-cols-3 gap-2">
-            <div><label class="text-xs muted block mb-1" for="goalCarbsPercent">Carbs (%)</label><input id="goalCarbsPercent" type="number" min="0" max="100" step="0.1" inputmode="decimal" class="field goal-compact-field" oninput="updateGoalEditorPreview()"></div>
-            <div><label class="text-xs muted block mb-1" for="goalFatPercent">Fat (%)</label><input id="goalFatPercent" type="number" min="0" max="100" step="0.1" inputmode="decimal" class="field goal-compact-field" oninput="updateGoalEditorPreview()"></div>
-            <div><label class="text-xs muted block mb-1" for="goalProteinPercent">Protein (%)</label><input id="goalProteinPercent" type="number" min="0" max="100" step="0.1" inputmode="decimal" class="field goal-compact-field" oninput="updateGoalEditorPreview()"></div>
+        <div class="grid grid-cols-3 gap-2 goal-target-grid" aria-label="Macro percentage and gram targets">
+          <div class="min-w-0">
+            <label class="text-xs muted block mb-1" for="goalCarbsPercent">Carbs (%)</label>
+            <input id="goalCarbsPercent" type="number" min="0" max="100" step="0.1" inputmode="decimal" class="field goal-compact-field" oninput="updateGoalEditorPreview('percent','carbs')">
+            <label class="text-xs muted block mb-1 mt-2" for="goalCarbs">Carbs (g)</label>
+            <input id="goalCarbs" type="number" min="0" step="any" inputmode="decimal" class="field goal-compact-field" oninput="updateGoalEditorPreview('grams','carbs')">
           </div>
-          <div class="goal-calorie-summary mt-3"><span class="text-sm muted">Macro split</span><strong id="goalPercentTotal" class="text-sm tabular-nums">100%</strong></div>
-          <p id="goalPercentPreview" class="text-xs muted mt-2" aria-live="polite">Estimated grams will appear here.</p>
+          <div class="min-w-0">
+            <label class="text-xs muted block mb-1" for="goalFatPercent">Fat (%)</label>
+            <input id="goalFatPercent" type="number" min="0" max="100" step="0.1" inputmode="decimal" class="field goal-compact-field" oninput="updateGoalEditorPreview('percent','fat')">
+            <label class="text-xs muted block mb-1 mt-2" for="goalFat">Fat (g)</label>
+            <input id="goalFat" type="number" min="0" step="any" inputmode="decimal" class="field goal-compact-field" oninput="updateGoalEditorPreview('grams','fat')">
+          </div>
+          <div class="min-w-0">
+            <label class="text-xs muted block mb-1" for="goalProteinPercent">Protein (%)</label>
+            <input id="goalProteinPercent" type="number" min="0" max="100" step="0.1" inputmode="decimal" class="field goal-compact-field" oninput="updateGoalEditorPreview('percent','protein')">
+            <label class="text-xs muted block mb-1 mt-2" for="goalProtein">Protein (g)</label>
+            <input id="goalProtein" type="number" min="0" step="any" inputmode="decimal" class="field goal-compact-field" oninput="updateGoalEditorPreview('grams','protein')">
+          </div>
         </div>
+        <div class="goal-calorie-summary mt-3">
+          <span class="text-sm muted">Macro split</span>
+          <strong id="goalPercentTotal" class="text-sm tabular-nums">100%</strong>
+        </div>
+        <p id="goalPercentPreview" class="text-xs muted mt-2" aria-live="polite">Percentages and grams are calculated from the same calorie target.</p>
+        <p class="text-xs muted mt-1">Calories: 4 kcal/g carbs, 9 kcal/g fat, 4 kcal/g protein. Editing grams recalculates calories and percentages; editing calories or percentages recalculates grams.</p>
       </div>
       <div class="border-t border-slate-700 pt-4">
         <h3 class="font-semibold mb-2">Appearance</h3>
@@ -2151,9 +2162,12 @@ function renderOnlineFoodResults(targetId="foodSearchOnline",context="main"){
  const root=document.getElementById(targetId);
  if(!root)return;
  if(!onlineFoodSearchMatches.length){root.innerHTML="";return}
- const resultKind=context==="library"?"browse-online":"online";
+ const library=context==="library";
+ const resultKind=library?"browse-online":"online";
  const rows=onlineFoodSearchMatches.map((f,i)=>foodResultCard(f,i,resultKind,displayedOnlineBrand)).join("");
- root.innerHTML=`<div class="text-xs font-bold muted uppercase tracking-wide mb-2">Online results <span class="font-normal normal-case">(${onlineFoodSearchMatches.length} · scroll for more)</span></div><div class="online-results-scroll" role="region" aria-label="Online food search results" tabindex="0">${rows}</div>`;
+ const scrollClass=library?"online-results-scroll food-library-results-scroll":"online-results-scroll";
+ const content=`<div class="text-xs font-bold muted uppercase tracking-wide mb-2">Online results <span class="font-normal normal-case">(${onlineFoodSearchMatches.length} · scroll for more)</span></div><div class="${scrollClass}" role="region" aria-label="Online food search results" tabindex="0">${rows}</div>`;
+ root.innerHTML=library?`<section class="panel p-4">${content}</section>`:content;
 }
 window.addEventListener("online",()=>setFoodSearchStatus("Internet available. Search your foods instantly or tap Search for online results."));
 window.addEventListener("offline",()=>{onlineFoodSearchMatches=[];const main=document.getElementById("foodSearchOnline"),browse=document.getElementById("foodLibraryOnlineResults");if(main)main.innerHTML="";if(browse)browse.innerHTML="";setFoodSearchStatus("Offline: searching your saved foods and recent history only.");setFoodSearchStatus("Offline: online food search is unavailable.","foodLibraryOnlineStatus")});
@@ -2976,9 +2990,10 @@ function renderNutritionDetails(){
 
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.17";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.19";
 const APPEARANCE_KEY="macrotrack_appearance_mode_v1";
 let settingsInitialSnapshot=null;
+let goalEditorLastSource="initial";
 function getSavedAppearanceMode(){
  try{const value=localStorage.getItem(APPEARANCE_KEY);return ["system","light","dark"].includes(value)?value:"dark"}catch{return "dark"}
 }
@@ -3071,54 +3086,78 @@ function safeGoalPercentagesFromGrams(carbs,fat,protein){
  return {carbs:c,fat:f,protein:Math.round((100-c-f)*10)/10};
 }
 function goalNumber(id){const value=Number.parseFloat(document.getElementById(id)?.value);return Number.isFinite(value)?Math.max(0,value):0}
-function setGoalMode(mode){
- const next=mode==="percent"?"percent":"grams",current=document.getElementById("goalMode").value||"grams";
- if(next===current){updateGoalEditorPreview();return}
- if(next==="percent"){
-  const carbs=goalNumber("goalCarbs"),fat=goalNumber("goalFat"),protein=goalNumber("goalProtein"),derived=macroCalories(carbs,fat,protein);
-  const split=safeGoalPercentagesFromGrams(carbs,fat,protein);
-  document.getElementById("goalCalories").value=Math.max(1,Math.round(derived));
-  document.getElementById("goalCarbsPercent").value=split.carbs.toFixed(1);
-  document.getElementById("goalFatPercent").value=split.fat.toFixed(1);
-  document.getElementById("goalProteinPercent").value=split.protein.toFixed(1);
- }else{
-  const calories=goalNumber("goalCalories"),carbsPct=goalNumber("goalCarbsPercent"),fatPct=goalNumber("goalFatPercent"),proteinPct=goalNumber("goalProteinPercent"),sum=carbsPct+fatPct+proteinPct;
-  if(calories>0&&sum>0){
-   document.getElementById("goalCarbs").value=(calories*carbsPct/100/4).toFixed(1);
-   document.getElementById("goalFat").value=(calories*fatPct/100/9).toFixed(1);
-   document.getElementById("goalProtein").value=(calories*proteinPct/100/4).toFixed(1);
-  }
- }
- document.getElementById("goalMode").value=next;updateGoalEditorPreview();
+function goalInputIds(kind){
+ const suffix=kind==="percent"?"Percent":"";
+ return {carbs:"goalCarbs"+suffix,fat:"goalFat"+suffix,protein:"goalProtein"+suffix};
 }
-function updateGoalEditorPreview(){
- const mode=document.getElementById("goalMode")?.value||"grams",grams=document.getElementById("goalGramsEditor"),percent=document.getElementById("goalPercentEditor");
- grams?.classList.toggle("hidden",mode!=="grams");percent?.classList.toggle("hidden",mode!=="percent");
- const gb=document.getElementById("goalModeGramsButton"),pb=document.getElementById("goalModePercentButton");
- if(gb){gb.classList.toggle("active",mode==="grams");gb.setAttribute("aria-pressed",mode==="grams"?"true":"false")}
- if(pb){pb.classList.toggle("active",mode==="percent");pb.setAttribute("aria-pressed",mode==="percent"?"true":"false")}
- if(mode==="grams"){
-  const kcal=macroCalories(goalNumber("goalCarbs"),goalNumber("goalFat"),goalNumber("goalProtein"));
-  const output=document.getElementById("goalCaloriesComputed");if(output)output.textContent=fmt(kcal)+" kcal";
- }else{
-  const calories=goalNumber("goalCalories"),c=goalNumber("goalCarbsPercent"),f=goalNumber("goalFatPercent"),p=goalNumber("goalProteinPercent"),sum=Math.round((c+f+p)*10)/10,balanced=sum===100;
-  const total=document.getElementById("goalPercentTotal");if(total){total.textContent=fmt(sum)+"%";total.classList.toggle("text-rose-400",!balanced);total.classList.toggle("text-emerald-400",balanced)}
-  const derived=`Carbs ${fmt(calories*c/100/4)} g · Fat ${fmt(calories*f/100/9)} g · Protein ${fmt(calories*p/100/4)} g`;
-  const preview=document.getElementById("goalPercentPreview");if(preview)preview.textContent=derived+(Math.abs(sum-100)>0.1?` · Percentages total ${fmt(sum)}%; adjust to 100%.`:" · Total 100% of calories.");
+function writeGoalPercentages(values){
+ const ids=goalInputIds("percent");
+ for(const key of ["carbs","fat","protein"]){const el=document.getElementById(ids[key]);if(el)el.value=Number(values[key]||0).toFixed(1)}
+}
+function rebalanceGoalPercentages(changedKey){
+ const ids=goalInputIds("percent"),keys=["carbs","fat","protein"],changed=document.getElementById(ids[changedKey]);
+ if(!changed||changed.value.trim()==="")return false;
+ let value=Number.parseFloat(changed.value);if(!Number.isFinite(value))return false;
+ value=Math.max(0,Math.min(100,value));value=Math.round(value*10)/10;changed.value=value.toFixed(1);
+ const others=keys.filter(key=>key!==changedKey),current=others.map(key=>Math.max(0,goalNumber(ids[key]))),sum=current[0]+current[1],remaining=Math.round((100-value)*10)/10;
+ let first;
+ if(sum>0)first=Math.round((remaining*current[0]/sum)*10)/10;else first=Math.round(remaining/2*10)/10;
+ const second=Math.round((remaining-first)*10)/10;
+ document.getElementById(ids[others[0]]).value=first.toFixed(1);
+ document.getElementById(ids[others[1]]).value=second.toFixed(1);
+ return true;
+}
+function calculateGoalGramsFromPercentages(){
+ const calories=goalNumber("goalCalories");if(calories<=0)return false;
+ const pct=goalInputIds("percent"),grams=goalInputIds("grams");
+ document.getElementById(grams.carbs).value=(calories*goalNumber(pct.carbs)/100/4).toFixed(1);
+ document.getElementById(grams.fat).value=(calories*goalNumber(pct.fat)/100/9).toFixed(1);
+ document.getElementById(grams.protein).value=(calories*goalNumber(pct.protein)/100/4).toFixed(1);
+ return true;
+}
+function calculateGoalPercentagesFromGrams(){
+ const grams=goalInputIds("grams"),carbs=goalNumber(grams.carbs),fat=goalNumber(grams.fat),protein=goalNumber(grams.protein),calories=macroCalories(carbs,fat,protein);
+ if(calories<=0)return 0;
+ document.getElementById("goalCalories").value=String(Math.round(calories));
+ writeGoalPercentages(safeGoalPercentagesFromGrams(carbs,fat,protein));
+ return calories;
+}
+function updateGoalEditorPreview(source="initial",changedKey=""){
+ const caloriesInput=document.getElementById("goalCalories");
+ if(source==="percent"){
+  goalEditorLastSource="percent";document.getElementById("goalMode").value="percent";
+  if(changedKey)rebalanceGoalPercentages(changedKey);
+  calculateGoalGramsFromPercentages();
+ }else if(source==="calories"){
+  goalEditorLastSource="percent";document.getElementById("goalMode").value="percent";
+  calculateGoalGramsFromPercentages();
+ }else if(source==="grams"){
+  goalEditorLastSource="grams";document.getElementById("goalMode").value="grams";
+  calculateGoalPercentagesFromGrams();
+ }
+ const calories=goalNumber("goalCalories"),carbs=goalNumber("goalCarbs"),fat=goalNumber("goalFat"),protein=goalNumber("goalProtein");
+ const pct=goalInputIds("percent"),sum=Math.round((goalNumber(pct.carbs)+goalNumber(pct.fat)+goalNumber(pct.protein))*10)/10;
+ const total=document.getElementById("goalPercentTotal");
+ if(total){total.textContent=fmt(sum)+"%";total.classList.toggle("text-rose-400",Math.abs(sum-100)>0.05);total.classList.toggle("text-emerald-400",Math.abs(sum-100)<=0.05)}
+ const preview=document.getElementById("goalPercentPreview");
+ if(preview){
+  const actual=macroCalories(carbs,fat,protein),delta=actual-calories;
+  preview.textContent=`${fmt(calories)} kcal · Carbs ${fmt(carbs)} g · Fat ${fmt(fat)} g · Protein ${fmt(protein)} g`+(Math.abs(delta)>1?` · Macro calories differ by ${fmt(delta)} kcal.`:" · Targets balanced.");
  }
 }
 function openSettings(){
  document.getElementById("appearanceMode").value=getSavedAppearanceMode();
  document.getElementById("goalMode").value=goals.macroMode==="percent"?"percent":"grams";
+ goalEditorLastSource=goals.macroMode==="percent"?"percent":"grams";
  document.getElementById("goalCalories").value=goals.calories;
  document.getElementById("goalProtein").value=goals.protein;
  document.getElementById("goalCarbs").value=goals.carbs;
  document.getElementById("goalFat").value=goals.fat;
- const split=goals.macroPercent||safeGoalPercentagesFromGrams(goals.carbs,goals.fat,goals.protein);
- document.getElementById("goalCarbsPercent").value=Number(split.carbs).toFixed(1);
- document.getElementById("goalFatPercent").value=Number(split.fat).toFixed(1);
- document.getElementById("goalProteinPercent").value=Number(split.protein).toFixed(1);
- updateGoalEditorPreview();
+ const split=goals.macroMode==="percent"&&goals.macroPercent?goals.macroPercent:safeGoalPercentagesFromGrams(goals.carbs,goals.fat,goals.protein);
+ writeGoalPercentages(split);
+ if(goalEditorLastSource==="percent")calculateGoalGramsFromPercentages();
+ else calculateGoalPercentagesFromGrams();
+ updateGoalEditorPreview("initial");
  const read=(key)=>{try{return localStorage.getItem(key)||""}catch{return ""}};
  document.getElementById("fdcApiKey").value=read("macrotrack_fdc_key_v1");
  document.getElementById("geminiEnabled").checked=read("macrotrack_gemini_enabled_v1")==="true";
@@ -3143,18 +3182,14 @@ function closeSettings(force=false){
  return true;
 }
 function saveSettings(){
- const mode=document.getElementById("goalMode").value||"grams";
- let v;
- if(mode==="percent"){
-  const calories=goalNumber("goalCalories"),macroPercent={carbs:goalNumber("goalCarbsPercent"),fat:goalNumber("goalFatPercent"),protein:goalNumber("goalProteinPercent")},sum=macroPercent.carbs+macroPercent.fat+macroPercent.protein;
-  if(calories<=0){showToast("Enter a calorie target greater than zero.");return}
-  if(Object.values(macroPercent).some(x=>x<0||x>100)||Math.round(sum*10)/10!==100){showToast("Macro percentages must add up to 100%.");return}
-  v={calories,carbs:Math.round((calories*macroPercent.carbs/100/4)*10)/10,fat:Math.round((calories*macroPercent.fat/100/9)*10)/10,protein:Math.round((calories*macroPercent.protein/100/4)*10)/10,macroMode:"percent",macroPercent};
- }else{
-  const carbs=goalNumber("goalCarbs"),fat=goalNumber("goalFat"),protein=goalNumber("goalProtein"),calories=macroCalories(carbs,fat,protein);
-  if(calories<=0){showToast("Enter at least one macro target greater than zero.");return}
-  v={calories,carbs,fat,protein,macroMode:"grams",macroPercent:goals.macroPercent||safeGoalPercentagesFromGrams(carbs,fat,protein)};
- }
+ const calories=goalNumber("goalCalories"),carbs=goalNumber("goalCarbs"),fat=goalNumber("goalFat"),protein=goalNumber("goalProtein");
+ const percentIds=goalInputIds("percent"),macroPercent={carbs:goalNumber(percentIds.carbs),fat:goalNumber(percentIds.fat),protein:goalNumber(percentIds.protein)};
+ const sum=Math.round((macroPercent.carbs+macroPercent.fat+macroPercent.protein)*10)/10;
+ if(calories<=0){showToast("Enter a calorie target greater than zero.");return}
+ if(Math.abs(sum-100)>0.05||Object.values(macroPercent).some(x=>x<0||x>100)){showToast("Macro percentages must total 100%.");return}
+ const macroCaloriesFromGrams=macroCalories(carbs,fat,protein);
+ if(macroCaloriesFromGrams<=0){showToast("Enter at least one macro target greater than zero.");return}
+ const v={calories:goalEditorLastSource==="grams"?Math.round(macroCaloriesFromGrams):calories,carbs,fat,protein,macroMode:goalEditorLastSource==="grams"?"grams":"percent",macroPercent};
  const appearance=document.getElementById("appearanceMode").value;
  const enabled=document.getElementById("geminiEnabled").checked;
  const workerUrl=document.getElementById("geminiWorkerUrl").value.trim().replace(/\/+$/,"");
@@ -4433,7 +4468,7 @@ renderFoodBrowse=function(){
  foodBrowseMatches=[...saved,...recent];
  document.getElementById("foodLibrarySummary").textContent=`${saved.length} shared saved · ${recent.length} shared recent`;
  const group=(label,rows)=>rows.length?`<section class="panel p-3 mb-4"><h3 class="font-semibold text-sm mb-3">${label} <span class="text-xs muted font-normal">(${rows.length})</span></h3>${rows.map(item=>card(item,foodBrowseMatches.indexOf(item))).join("")}</section>`:"";
- root.innerHTML=group("Saved foods",saved)+group("Recent foods",recent)+(foodBrowseMatches.length?"":'<div class="panel p-4 text-sm muted">No shared saved or recent foods match this search.</div>');
+ root.innerHTML=group("Recent foods",recent)+group("Saved foods",saved)+(foodBrowseMatches.length?"":'<div class="panel p-4 text-sm muted">No shared saved or recent foods match this search.</div>');
 };
 const macroTrackOriginalAddToRecents=addToRecents;
 addToRecents=function(base){
