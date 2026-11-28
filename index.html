@@ -83,6 +83,28 @@
     .nutrient-head{font-size:11px;color:#9ca3af;text-transform:uppercase;letter-spacing:.04em}
     .detail-bar{height:5px;border-radius:99px;background:#343744;overflow:hidden;margin-top:8px}
     .detail-bar>div{height:100%;border-radius:99px;background:#60a5fa}
+    /* 2.16.25: compact MyFitnessPal-style nutrient rows. */
+    .mfp-nutrient-table{width:100%;min-width:0}
+    .mfp-nutrient-head,.mfp-nutrient-values{display:grid;grid-template-columns:minmax(0,1fr) repeat(3,minmax(42px,56px));gap:5px;align-items:center}
+    .mfp-nutrient-head{padding:5px 0 9px;border-bottom:1px solid #343744;color:#a1a1aa;font-size:11px;font-weight:650;letter-spacing:.035em;text-transform:uppercase}
+    .mfp-nutrient-head>div:not(:first-child),.mfp-nutrient-number{text-align:right;font-variant-numeric:tabular-nums}
+    .mfp-nutrient-row{padding:10px 0 9px;border-bottom:1px solid #343744}
+    .mfp-nutrient-values{font-size:14px;line-height:1.25;min-height:23px}
+    .mfp-nutrient-label{min-width:0;color:#e2e8f0;font-weight:500;overflow-wrap:anywhere}
+    .mfp-nutrient-number{color:#a1a1aa;white-space:nowrap}
+    .mfp-nutrient-progress{height:3px;margin-top:7px;border-radius:99px;background:#303744;overflow:hidden}
+    .mfp-nutrient-progress>span{display:block;height:100%;border-radius:99px;background:#60a5fa}
+    .mfp-nutrient-progress.untracked{background:transparent}
+    body[data-profile-theme="pink"] .mfp-nutrient-progress>span{background:#f472b6}
+    body[data-color-mode="light"] .mfp-nutrient-head{border-color:#e2e8f0;color:#64748b}
+    body[data-color-mode="light"] .mfp-nutrient-row{border-color:#e2e8f0}
+    body[data-color-mode="light"] .mfp-nutrient-label{color:#182338}
+    body[data-color-mode="light"] .mfp-nutrient-number{color:#64748b}
+    body[data-color-mode="light"] .mfp-nutrient-progress{background:#e2e8f0}
+    body[data-color-mode="light"] .mfp-nutrient-progress.untracked{background:transparent}
+    body[data-color-mode="light"] .mfp-nutrient-progress>span{background:#4097f5}
+    body[data-color-mode="light"][data-profile-theme="pink"] .mfp-nutrient-progress>span{background:#ed75aa}
+    @media(max-width:380px){.mfp-nutrient-head,.mfp-nutrient-values{grid-template-columns:minmax(0,1fr) repeat(3,minmax(38px,49px));gap:4px}.mfp-nutrient-values{font-size:13px}}
     .date-picker-trigger{position:relative;min-width:0;cursor:pointer;padding:2px 10px}
     .date-picker-trigger input[type="date"]{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;z-index:2;border:0;padding:0;margin:0}
     .date-picker-glyph{font-size:13px;color:#94a3b8;line-height:1}
@@ -3054,9 +3076,9 @@ function parseNutritionCandidates(candidates){
 }
 
 const nutrientReferenceGoals={
- protein:{goal:50,unit:"g"},carbs:{goal:275,unit:"g"},fiber:{goal:28,unit:"g"},
- fat:{goal:78,unit:"g"},satFat:{goal:20,unit:"g"},polyFat:{goal:null,unit:"g"},monoFat:{goal:null,unit:"g"},transFat:{goal:0,unit:"g"},cholesterol:{goal:300,unit:"mg"},
- sodium:{goal:2300,unit:"mg"},salt:{goal:5,unit:"g"},addedSugar:{goal:50,unit:"g"},potassium:{goal:4700,unit:"mg"},
+ protein:{goal:50,unit:"g"},carbs:{goal:275,unit:"g"},fiber:{goal:38,unit:"g"},
+ fat:{goal:78,unit:"g"},satFat:{goal:22,unit:"g"},polyFat:{goal:null,unit:"g"},monoFat:{goal:null,unit:"g"},transFat:{goal:0,unit:"g"},sugar:{goal:75,unit:"g"},cholesterol:{goal:300,unit:"mg"},
+ sodium:{goal:2300,unit:"mg"},salt:{goal:5,unit:"g"},addedSugar:{goal:50,unit:"g"},potassium:{goal:3500,unit:"mg"},
  vitaminA:{goal:100,unit:"% DV"},vitaminC:{goal:100,unit:"% DV"},calcium:{goal:100,unit:"% DV"},iron:{goal:100,unit:"% DV"}
 };
 function openNutritionDetails(){document.getElementById("nutritionDetails").classList.remove("hidden");renderNutritionDetails()}
@@ -3076,11 +3098,20 @@ function dailyNutrientTotals(){
  return out;
 }
 function detailPercent(value,goal){return goal>0?Math.min(100,value/goal*100):0}
-function detailRow(label,value,goal,unit){
+function detailRow(label,value,goal){
  const goalText=goal==null?"—":fmt(goal);
- const remaining=goal==null?"—":fmt(Math.max(0,goal-value));
- const sub=goal==null?"":`<div class="detail-bar"><div style="width:${detailPercent(value,goal)}%"></div></div>`;
- return `<div class="nutrient-row"><div><div>${label}</div>${sub}</div><div class="num">${fmt(value)}</div><div class="num">${goalText}</div><div class="num">${remaining}</div></div>`;
+ const remaining=goal==null?"0":fmt(Math.max(0,Number(goal)-Number(value||0)));
+ const tracked=Number(goal)>0;
+ const width=tracked?detailPercent(Number(value)||0,Number(goal)):0;
+ return `<div class="mfp-nutrient-row">
+  <div class="mfp-nutrient-values">
+   <div class="mfp-nutrient-label">${label}</div>
+   <div class="mfp-nutrient-number">${fmt(value)}</div>
+   <div class="mfp-nutrient-number">${goalText}</div>
+   <div class="mfp-nutrient-number">${remaining}</div>
+  </div>
+  <div class="mfp-nutrient-progress${tracked?"":" untracked"}" aria-hidden="true"><span style="width:${width}%"></span></div>
+ </div>`;
 }
 function renderNutritionDetails(){
  const t=dailyNutrientTotals(),date=new Date(selectedDate+"T12:00:00"),isToday=selectedDate===today();
@@ -3088,46 +3119,33 @@ function renderNutritionDetails(){
  document.getElementById("detailDatePicker").value=selectedDate;
  document.getElementById("detailNextDate").disabled=false;
  const content=document.getElementById("detailContent");
- const header='<div class="nutrient-row nutrient-head"><div>Nutrient</div><div class="num">Eaten</div><div class="num">Goal</div><div class="num">Left</div></div>';
- const remaining=goals.calories-t.calories,pct=detailPercent(t.calories,goals.calories);
- const primaryRows=[
-  ["Calories","calories",goals.calories,"kcal"],
-  ["Carbohydrates","carbs",goals.carbs,"g"],
-  ["Fat","fat",goals.fat,"g"],
-  ["Protein","protein",goals.protein,"g"]
+ const header='<div class="mfp-nutrient-head"><div>Nutrient</div><div>Total</div><div>Goal</div><div>Left</div></div>';
+ // Keep the same order as MyFitnessPal's Nutrients tab. Macro goals continue to
+ // come from the active profile; secondary reference goals mirror the supplied
+ // MyFitnessPal example, with no target for unsaturated fat subtypes.
+ const rows=[
+  ["Protein","protein",goals.protein],
+  ["Carbohydrates","carbs",goals.carbs],
+  ["Fiber","fiber",nutrientReferenceGoals.fiber?.goal],
+  ["Sugar","sugar",nutrientReferenceGoals.sugar?.goal],
+  ["Fat","fat",goals.fat],
+  ["Saturated Fat","satFat",nutrientReferenceGoals.satFat?.goal],
+  ["Polyunsaturated Fat","polyFat",nutrientReferenceGoals.polyFat?.goal],
+  ["Monounsaturated Fat","monoFat",nutrientReferenceGoals.monoFat?.goal],
+  ["Trans Fat","transFat",nutrientReferenceGoals.transFat?.goal],
+  ["Cholesterol","cholesterol",nutrientReferenceGoals.cholesterol?.goal],
+  ["Sodium","sodium",nutrientReferenceGoals.sodium?.goal],
+  ["Potassium","potassium",nutrientReferenceGoals.potassium?.goal],
+  ["Vitamin A","vitaminA",nutrientReferenceGoals.vitaminA?.goal],
+  ["Vitamin C","vitaminC",nutrientReferenceGoals.vitaminC?.goal],
+  ["Calcium","calcium",nutrientReferenceGoals.calcium?.goal],
+  ["Iron","iron",nutrientReferenceGoals.iron?.goal]
  ];
- const otherRows=[
-  ["Fiber","fiber","g"],["Total sugars","sugar","g"],["Saturated fat","satFat","g"],
-  ["Polyunsaturated fat (g)","polyFat","g"],["Monounsaturated fat (g)","monoFat","g"],["Trans fat (g)","transFat","g"],
-  ["Cholesterol","cholesterol","mg"],["Salt","salt","g"],["Sodium","sodium","mg"],
-  ["Added sugars","addedSugar","g"],["Potassium","potassium","mg"],
-  ["Vitamin A (% DV)","vitaminA","% DV"],["Vitamin C (% DV)","vitaminC","% DV"],["Calcium (% DV)","calcium","% DV"],["Iron (% DV)","iron","% DV"]
- ];
- content.innerHTML=`
-  <div class="rounded-2xl p-5 mb-5" style="background:#242936">
-   <div class="text-sm text-slate-300">Calories consumed</div>
-   <div class="text-4xl font-bold mt-2">${fmt(t.calories)} <span class="text-base font-normal text-slate-400">kcal</span></div>
-   <div class="text-sm text-slate-400 mt-2">${remaining>=0?fmt(remaining)+" kcal remaining":fmt(-remaining)+" kcal over goal"}</div>
-   <div class="detail-bar mt-5" style="height:9px"><div style="width:${pct}%"></div></div>
-   <div class="flex justify-between text-xs text-slate-400 mt-2"><span>0 kcal</span><span>Goal ${fmt(goals.calories)} kcal</span></div>
-  </div>
-  <h3 class="font-semibold mb-3">Daily breakdown</h3>
-  ${header}${primaryRows.map(([label,key,goal,unit])=>detailRow(label,t[key],goal,unit)).join("")}
-  <div class="rounded-xl p-4 mt-5 mb-5" style="background:#242936">
-   <div class="text-sm text-slate-300 mb-3">Macro calorie contribution</div>
-   ${[["Carbs",t.carbs*4,"#fbbf24"],["Fat",t.fat*9,"#f472b6"],["Protein",t.protein*4,"#34d399"]].map(([name,kcal,color])=>`<div class="mb-3"><div class="flex justify-between text-sm"><span>${name}</span><span>${fmt(kcal)} kcal</span></div><div class="detail-bar"><div style="width:${t.calories>0?Math.min(100,kcal/t.calories*100):0}%;background:${color}"></div></div></div>`).join("")}
-   <p class="text-xs text-slate-400 mt-2">Estimated from 4 kcal/g for protein and carbohydrates and 9 kcal/g for fat.</p>
-  </div>
-  <h3 class="font-semibold mb-1">Other nutrients</h3>
-  <p class="text-xs text-slate-400 mb-3">Salt and sodium are shown separately. They are converted at 1 g salt = 400 mg sodium when one value is missing.</p>
-  ${header}${otherRows.map(([label,key,unit])=>detailRow(label,t[key],nutrientReferenceGoals[key]?.goal,unit)).join("")}
-  <p class="text-xs text-slate-500 mt-4">Reference values are general daily values, not personalized targets. Unrecorded nutrients contribute zero to totals.</p>
- `;
+ content.innerHTML=`<div class="mfp-nutrient-table">${header}${rows.map(([label,key,goal])=>detailRow(label,t[key],goal)).join("")}</div>`;
 }
 
-
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.24";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.25";
 const APPEARANCE_KEY="macrotrack_appearance_mode_v1";
 let settingsInitialSnapshot=null;
 let goalEditorLastSource="initial";
