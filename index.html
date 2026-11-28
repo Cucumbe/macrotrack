@@ -2717,12 +2717,14 @@ async function scanLabelLocal(file,inputElement){
    }
   }
 
-  // Tight nutrition-panel crop, modeled on common back-of-package layouts.
-  // Keep the crop off the ingredients column so nearby text cannot pollute the parse.
-  drawCrop(.15,.16,.55,.74,false,1.6);
+  // Start with the whole image. Product-page screenshots often contain a clearly
+  // typeset nutrition table, and cropping the left edge can cut off nutrient names.
+  // Tesseract's block mode reads these screenshots surprisingly well; a wider
+  // magnified label crop below remains the fallback for ordinary package photos.
+  drawCrop(0,0,1,1,false,1);
   recordDiagnostic("nutrition_ocr_image_prepared");
   message.textContent="Loading on-device OCR...";
-  percent.textContent="Optimized nutrition panel";
+  percent.textContent="Reading the full image";
   recordDiagnostic("nutrition_ocr_worker_starting");
   worker=await Tesseract.createWorker("eng",1,{
    logger:m=>{
@@ -2744,38 +2746,44 @@ async function scanLabelLocal(file,inputElement){
    return parseNutritionCandidates(passes);
   }
 
-  let parsed=await runPass("focused nutrition panel","6");
+  let parsed=await runPass("full image screenshot or package","6");
   const missingCore=()=>["calories","protein","carbs","fat"].filter(k=>parsed[k]===""||parsed[k]==null);
   const needsServing=()=>!parsed.servingGrams||!parsed.piecesPerServing;
+  const macroBalanceOff=()=>{
+   const keys=["calories","protein","carbs","fat"];
+   if(keys.some(k=>parsed[k]===""||parsed[k]==null))return true;
+   const kcal=Number(parsed.calories),macroKcal=4*Number(parsed.carbs)+4*Number(parsed.protein)+9*Number(parsed.fat);
+   return !Number.isFinite(kcal)||kcal<=0||Math.abs(kcal-macroKcal)>Math.max(35,kcal*.18);
+  };
+  const needsRetry=()=>missingCore().length||needsServing()||macroBalanceOff();
 
-  // Alternate layout mode over the same magnified panel helps when row baselines
-  // are uneven or the photo is slightly skewed.
-  if(missingCore().length||needsServing()){
-   message.textContent="Checking label rows more carefully...";
-   drawCrop(.15,.16,.55,.74,false,1.6);
-   parsed=await runPass("focused nutrition panel alternate","4");
+  // Wider magnified crop keeps the complete left-hand nutrient names AND the
+  // right-hand amounts. Earlier crops began 15% into the image and clipped labels.
+  if(needsRetry()){
+   message.textContent="Checking the nutrition panel more closely...";
+   drawCrop(.01,.10,.78,.78,false,1.5);
+   parsed=await runPass("wide nutrition panel","6");
   }
 
-  // Whole-image fallback handles labels positioned on the right, bottom, or
-  // differently shaped packages that do not fit the standard left-panel crop.
-  if(missingCore().length||needsServing()){
+  // Alternate layout mode over the same magnified panel helps with skewed rows.
+  if(missingCore().length||macroBalanceOff()){
+   message.textContent="Checking label rows more carefully...";
+   drawCrop(.01,.10,.78,.78,false,1.5);
+   parsed=await runPass("wide nutrition panel alternate","4");
+  }
+
+  // Whole-image sparse-text fallback handles unusually placed labels.
+  if(missingCore().length||macroBalanceOff()){
    message.textContent="Checking the full package photo...";
    drawCrop(0,0,1,1,false,1);
-   parsed=await runPass("full package image","11");
-  }
-
-  // Wider left-side crop is useful when a label spans much of the package back.
-  if(missingCore().length){
-   message.textContent="Checking the wider nutrition area...";
-   drawCrop(.02,.04,.78,.92,false,1);
-   parsed=await runPass("wide label crop","6");
+   parsed=await runPass("full package image sparse text","11");
   }
 
   // Final contrast-enhanced retry; reuses the same bounded canvases.
-  if(missingCore().length){
+  if(missingCore().length||macroBalanceOff()){
    message.textContent="Enhancing label contrast...";
-   drawCrop(.15,.16,.55,.74,true,1.6);
-   parsed=await runPass("enhanced nutrition panel","6");
+   drawCrop(.01,.10,.78,.78,true,1.5);
+   parsed=await runPass("enhanced wide nutrition panel","6");
   }
 
   await worker.terminate();
@@ -2828,16 +2836,16 @@ function parseNutrition(raw){
   let n=Number(rawNumber);
   if(!Number.isFinite(n))return "";
 
-  // Tesseract frequently reads the gram unit "g" as the digit "9":
-  // 71g -> 719, 8g -> 89, and 2.5g -> 2.59. Only repair a trailing 9
-  // when it is followed by a Daily Value percentage or the value exceeds
-  // a plausible per-serving ceiling.
+  // Tesseract can render a printed value such as 27g as "279g" (the unit glyph
+  // is read once as 9 and again as g), or as "279". When a gram-valued field is
+  // above its conservative per-serving ceiling, remove one trailing 9 if the
+  // shortened value is plausible. Normal values such as 29g remain untouched.
   const after=normalized.slice((m.index||0)+m[0].length);
   const hasDV=/^\s*\d{1,3}\s*%/.test(after)||/\d{1,3}\s*%/.test(normalized.slice((m.index||0)+m[0].indexOf(m[1])+m[1].length));
-  if(opts.unit==="g"&&!unit&&rawNumber.endsWith("9")){
+  if(opts.unit==="g"&&rawNumber.endsWith("9")){
    const shortened=rawNumber.slice(0,-1);
    const shortenedValue=Number(shortened);
-   if(shortened&&Number.isFinite(shortenedValue)&&shortenedValue<=opts.max&&(n>opts.max||hasDV||rawNumber.includes("."))){
+   if(shortened&&Number.isFinite(shortenedValue)&&shortenedValue<=opts.max&&n>opts.max){
     rawNumber=shortened;n=shortenedValue;
    }
   }
@@ -2890,15 +2898,15 @@ function parseNutrition(raw){
   return "";
  })();
  const calories=energyKcal!==""?energyKcal:lineValue("(?:calories|calor[ií]as)",{max:2000});
- const fat=lineValue("(?:total\\s+fat|grasa\\s+total|vetten?|mati[eè]res?\\s+grasses?|fett)",{unit:"g",max:300});
- const carbs=lineValue("(?:total\\s+carbohydrates?|total\\s+carbs?|carbohidrato\\s+total|koolhydraten|glucides|kohlenhydrate)",{unit:"g",max:500});
- const protein=lineValue("(?:protein|prote[ií]nas?|eiwitten?|protéines?|eiweiß)",{unit:"g",max:300});
+ const fat=lineValue("(?:total\\s+fat|grasa\\s+total|vetten?|mati[eè]res?\\s+grasses?|fett)",{unit:"g",max:100});
+ const carbs=lineValue("(?:total\\s+carbohydrates?|carbohydrates?|total\\s+carbs?|carbohidrato\\s+total|koolhydraten|glucides|kohlenhydrate)",{unit:"g",max:150});
+ const protein=lineValue("(?:protein|prote[ií]nas?|eiwitten?|protéines?|eiweiß)",{unit:"g",max:150});
  const printedSodium=lineValue("(?:sodium|sodio)",{unit:"mg",max:10000});
  const salt=lineValue("(?:salt|zout|sel|salz)",{unit:"g",max:30});
  const sodium=printedSodium!==""?printedSodium:(salt!==""?Math.round(salt*400*10)/10:"");
- const fiber=lineValue("(?:dietary\\s+fiber|fiber|fibra\\s+diet[eé]tica|fibra|voedingsvezels?|fibres? alimentaires?|ballaststoffe)",{unit:"g",max:200});
- const sugar=lineValue("(?:total\\s+sugars?|sugars?|az[uú]cares?\\s+totales?|suikers?|sucres?|zucker)",{unit:"g",max:300});
- const satFat=lineValue("(?:saturated\\s+fat|grasa\\s+saturada|verzadigde\\s+vetzuren|acides? gras saturés?|gesättigte\\s+fettsäuren)",{unit:"g",max:200});
+ const fiber=lineValue("(?:dietary\\s+fiber|fiber|fibra\\s+diet[eé]tica|fibra|voedingsvezels?|fibres? alimentaires?|ballaststoffe)",{unit:"g",max:50});
+ const sugar=lineValue("(?:total\\s+sugars?|sugars?|az[uú]cares?\\s+totales?|suikers?|sucres?|zucker)",{unit:"g",max:100});
+ const satFat=lineValue("(?:saturated\\s+fat|grasa\\s+saturada|verzadigde\\s+vetzuren|acides? gras saturés?|gesättigte\\s+fettsäuren)",{unit:"g",max:50});
  let cholesterol=lineValue("(?:cholesterol|colesterol)",{unit:"mg",max:2000});
  for(const line of lines){
   if(/cholesterol|colesterol/i.test(line)&&/\b0\s*%/.test(normalizeOcrRow(line)))cholesterol=0;
@@ -2912,7 +2920,7 @@ function parseNutrition(raw){
    if(prior){addedSugar=Number(prior[1].replace(",","."));break}
   }
  }
- if(addedSugar==="")addedSugar=lineValue("(?:added\\s+sugars?|az[uú]cares?\\s+añadidos)",{unit:"g",max:300});
+ if(addedSugar==="")addedSugar=lineValue("(?:added\\s+sugars?|az[uú]cares?\\s+añadidos)",{unit:"g",max:100});
  const potassium=lineValue("(?:potassium|potasio)",{unit:"mg",max:20000});
 
  // Serving descriptions can be on the line after the bilingual heading.
@@ -3060,7 +3068,7 @@ function renderNutritionDetails(){
 
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.21";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.23";
 const APPEARANCE_KEY="macrotrack_appearance_mode_v1";
 let settingsInitialSnapshot=null;
 let goalEditorLastSource="initial";
