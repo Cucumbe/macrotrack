@@ -142,6 +142,16 @@
     .profile-setup-button{white-space:nowrap;font-size:12px;font-weight:650;padding:9px 10px;border:1px solid #34445c;flex:0 0 auto}
     @media(max-width:380px){.profile-switch-wrap{width:clamp(140px,42vw,164px);gap:3px;padding:2px}.profile-tab{gap:4px;min-height:34px;padding:6px 5px;font-size:10px}.profile-setup-button{font-size:11px;padding:8px 7px}}
     .profile-context{font-size:11px;letter-spacing:.02em;color:#94a3b8;margin:0 0 9px}
+    .online-results-scroll{max-height:280px;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scrollbar-width:thin;padding-right:3px}
+    .online-results-scroll::-webkit-scrollbar{width:5px}
+    .online-results-scroll::-webkit-scrollbar-thumb{background:#64748b66;border-radius:99px}
+    .food-library-online-button{white-space:nowrap;flex:0 0 auto}
+    .search-input-wrap{position:relative;flex:1 1 0%;min-width:0}
+    .search-input-wrap .search-field{width:100%;padding-right:42px}
+    .search-clear-button{position:absolute;right:7px;top:50%;transform:translateY(-50%);width:30px;height:30px;display:grid;place-items:center;border:0;border-radius:50%;background:transparent;color:#94a3b8;font-size:21px;line-height:1;font-weight:500;cursor:pointer;touch-action:manipulation}
+    .search-clear-button:active{background:#64748b22}
+    .search-clear-button:focus-visible{outline:2px solid #60a5fa;outline-offset:1px}
+    input[type="search"]::-webkit-search-cancel-button{-webkit-appearance:none;appearance:none}
     .shared-log-target{background:#0b1320;border:1px solid #34445c;border-radius:11px;padding:10px 12px}
     body[data-profile-theme="pink"]{background:#100a12;color:#fff1f5}
     body[data-profile-theme="pink"] .panel{background:#211722;border-color:#4b293d}
@@ -223,6 +233,8 @@
     body[data-color-mode="light"] .label-reader-option.active{color:#1e293b}
     body[data-color-mode="light"] .label-reader-switch{background:#cbd5e1;border-color:#94a3b8}
     body[data-color-mode="light"] .label-reader-switch:checked{background:#2563eb;border-color:#2563eb}
+    body[data-color-mode="light"] .search-clear-button{color:#64748b}
+    body[data-profile-theme="pink"][data-color-mode="light"] .search-clear-button{color:#a64d76}
     body[data-color-mode="light"] .identity-display,
     body[data-color-mode="light"] .compact-portion-summary,
     body[data-color-mode="light"] .nutrition-compact-details,
@@ -801,7 +813,10 @@
     </button>
     <label class="text-xs muted block mb-1" for="foodSearchInput">Food or product</label>
     <div class="flex gap-2">
-      <input id="foodSearchInput" class="field flex-1" type="search" autocomplete="off" placeholder="e.g. Aldi chicken fillets, kipfilet..." oninput="renderFoodSearch()" onkeydown="if(event.key==='Enter'){event.preventDefault();searchOnlineFoods()}">
+      <div class="search-input-wrap">
+        <input id="foodSearchInput" class="field search-field" type="search" autocomplete="off" placeholder="e.g. Aldi chicken fillets, kipfilet..." oninput="renderFoodSearch();updateFoodSearchClearButton('main')" onkeydown="if(event.key==='Enter'){event.preventDefault();searchOnlineFoods()}">
+        <button id="foodSearchClearButton" type="button" class="search-clear-button hidden" onclick="clearFoodSearch('main')" aria-label="Clear food search" title="Clear search">×</button>
+      </div>
       <button id="onlineSearchButton" onclick="searchOnlineFoods()" class="primary px-4 shrink-0">Search</button>
     </div>
     <p id="foodSearchStatus" class="text-xs muted mt-2 hidden"></p>
@@ -968,8 +983,16 @@
   <div class="detail-body">
     <section class="panel p-4 mb-4">
       <label for="foodLibrarySearch" class="compact-label">Find a food</label>
-      <input id="foodLibrarySearch" class="field" type="search" autocomplete="off" placeholder="Search saved and recent foods..." oninput="renderFoodBrowse()">
+      <div class="flex gap-2">
+        <div class="search-input-wrap">
+          <input id="foodLibrarySearch" class="field search-field" type="search" autocomplete="off" placeholder="Search saved and recent foods..." oninput="renderFoodBrowse();updateFoodSearchClearButton('library')" onkeydown="if(event.key==='Enter'){event.preventDefault();searchOnlineFoods('library')}">
+          <button id="foodLibrarySearchClearButton" type="button" class="search-clear-button hidden" onclick="clearFoodSearch('library')" aria-label="Clear food search" title="Clear search">×</button>
+        </div>
+        <button id="foodLibraryOnlineSearchButton" type="button" class="primary food-library-online-button px-3" onclick="searchOnlineFoods('library')">Search online</button>
+      </div>
       <div id="foodLibrarySummary" class="text-xs muted mt-2"></div>
+      <p id="foodLibraryOnlineStatus" class="text-xs muted mt-2 hidden" aria-live="polite"></p>
+      <div id="foodLibraryOnlineResults" class="mt-3"></div>
     </section>
     <div id="foodLibraryList"></div>
   </div>
@@ -1650,9 +1673,11 @@ function resetToday(){if(!confirm("Delete all food entries for this day?"))retur
 let localFoodSearchMatches=[];
 let onlineFoodSearchMatches=[];
 let onlineSearchBusy=false;
+let onlineSearchRequestToken=0;
 let lastOnlineSearchAt=0;
 let displayedOnlineQuery="";
 let displayedOnlineBrand="";
+let displayedOnlineContext="main";
 const USDA_DEMO_KEY="DEMO_KEY"; // Public demo credential; has strict rate limits.
 function getUSDAApiKey(){try{return localStorage.getItem("macrotrack_fdc_key_v1")||USDA_DEMO_KEY}catch{return USDA_DEMO_KEY}}
 
@@ -1803,6 +1828,10 @@ function openFoodBrowse(mode="all"){
  foodBrowseMode=mode==="saved"?"saved":"all";
  document.getElementById("foodLibraryTitle").textContent=foodBrowseMode==="saved"?"My saved foods":"Browse foods";
  document.getElementById("foodLibrarySearch").value="";
+ updateFoodSearchClearButton("library");
+ const online=document.getElementById("foodLibraryOnlineResults"),status=document.getElementById("foodLibraryOnlineStatus");
+ if(online)online.innerHTML="";if(status){status.textContent="";status.classList.add("hidden");}
+ if(displayedOnlineContext==="library"){onlineFoodSearchMatches=[];displayedOnlineQuery="";displayedOnlineBrand="";}
  document.getElementById("foodLibraryScreen").classList.remove("hidden");
  renderFoodBrowse();
 }
@@ -1854,7 +1883,7 @@ document.getElementById("foodLibraryList").addEventListener("click",event=>{
 function renderFoodSearch(){
  const rawQuery=document.getElementById("foodSearchInput").value.trim();
  const parsed=parseCombinedFoodQuery(rawQuery),query=parsed.foodQuery||rawQuery,brand=parsed.brandQuery;
- if(displayedOnlineQuery&&(`${foodSearchNorm(displayedOnlineQuery)}|${foodSearchNorm(displayedOnlineBrand)}`!==`${foodSearchNorm(rawQuery)}|${foodSearchNorm(brand)}`)){onlineFoodSearchMatches=[];displayedOnlineQuery="";displayedOnlineBrand="";document.getElementById("foodSearchOnline").innerHTML="";}
+ if(displayedOnlineContext==="main"&&displayedOnlineQuery&&(`${foodSearchNorm(displayedOnlineQuery)}|${foodSearchNorm(displayedOnlineBrand)}`!==`${foodSearchNorm(rawQuery)}|${foodSearchNorm(brand)}`)){onlineFoodSearchMatches=[];displayedOnlineQuery="";displayedOnlineBrand="";document.getElementById("foodSearchOnline").innerHTML="";}
  const status=document.getElementById("foodSearchStatus");
  if(!navigator.onLine&&rawQuery)setFoodSearchStatus("Offline: searching your saved foods and recent history only.");
  else if(!rawQuery){status.classList.add("hidden");status.textContent=""}
@@ -1884,12 +1913,13 @@ function foodResultCard(food,index,kind,brandQuery=""){
  return `<button type="button" class="secondary w-full text-left p-3 mb-2" onclick="selectFoodSearchResult('${kind}',${index})"><div class="flex justify-between gap-3"><div class="min-w-0"><div class="food-title-line"><span class="font-semibold text-sm">${escapeHTML(food.name||"Unnamed food")}</span>${brand}</div><div class="text-xs muted mt-1">${details}</div><div class="text-xs muted mt-2">C ${fmt(food.carbs)}g · F ${fmt(food.fat)}g · P ${fmt(food.protein)}g</div></div><div class="text-right shrink-0"><div class="font-bold">${fmt(food.calories)}</div><div class="text-xs muted">kcal</div><div class="text-xs accent mt-2">Select ›</div></div></div></button>`;
 }
 function selectFoodSearchResult(kind,index){
- const food=kind==="local"?localFoodSearchMatches[index]:onlineFoodSearchMatches[index];if(!food)return;
+ const isLocal=kind==="local",food=isLocal?localFoodSearchMatches[index]:onlineFoodSearchMatches[index];if(!food)return;
+ if(kind==="browse-online")closeFoodBrowse();
  const data={...food};delete data._localKind;delete data._label;delete data._searchScore;delete data._brandMatch;
  openFoodModal(false,data);
- document.getElementById("foodModalTitle").textContent=kind==="local"?(food._localKind==="saved"?"Review saved food":food._localKind==="shared"?"Review shared food":"Review recent food"):`Review ${food.sourceLabel||"online result"}`;
+ document.getElementById("foodModalTitle").textContent=isLocal?(food._localKind==="saved"?"Review saved food":food._localKind==="shared"?"Review shared food":"Review recent food"):`Review ${food.sourceLabel||"online result"}`;
 }
-function setFoodSearchStatus(text){const el=document.getElementById("foodSearchStatus");el.textContent=text;el.classList.remove("hidden")}
+function setFoodSearchStatus(text,targetId="foodSearchStatus"){const el=document.getElementById(targetId);if(el){el.textContent=text;el.classList.remove("hidden")}}
 function getFdcNutrient(food,ids,names){
  const arr=Array.isArray(food.foodNutrients)?food.foodNutrients:[];
  const hit=arr.find(n=>ids.includes(Number(n.nutrientId))||names.some(rx=>rx.test(n.nutrientName||n.name||"")));
@@ -1999,61 +2029,90 @@ async function searchProviderVariants(searchFn,queries){
  const unique=uniqueSearchQueries(queries);const results=await Promise.allSettled(unique.map(q=>searchFn(q)));
  return {items:results.flatMap(r=>r.status==="fulfilled"?r.value:[]),errors:results.filter(r=>r.status==="rejected").length,attempts:results.length};
 }
-async function searchOnlineFoods(){
- const rawQuery=document.getElementById("foodSearchInput").value.trim();
+function updateFoodSearchClearButton(context="main"){
+ const library=context==="library",input=document.getElementById(library?"foodLibrarySearch":"foodSearchInput"),button=document.getElementById(library?"foodLibrarySearchClearButton":"foodSearchClearButton");
+ if(button)button.classList.toggle("hidden",!input||!input.value.length);
+}
+function clearFoodSearch(context="main"){
+ const library=context==="library",input=document.getElementById(library?"foodLibrarySearch":"foodSearchInput");
+ if(!input)return;
+ input.value="";
+ updateFoodSearchClearButton(context);
+ // Invalidate an in-flight request so late provider responses cannot repopulate cleared results.
+ onlineSearchRequestToken++;
+ onlineFoodSearchMatches=[];displayedOnlineQuery="";displayedOnlineBrand="";displayedOnlineContext=context;
+ for(const id of ["foodSearchOnline","foodLibraryOnlineResults"]){const node=document.getElementById(id);if(node)node.innerHTML="";}
+ for(const id of ["foodSearchStatus","foodLibraryOnlineStatus"]){const node=document.getElementById(id);if(node){node.textContent="";node.classList.add("hidden");}}
+ if(library)renderFoodBrowse();else renderFoodSearch();
+ input.focus({preventScroll:true});
+}
+async function searchOnlineFoods(context="main"){
+ const library=context==="library";
+ const inputId=library?"foodLibrarySearch":"foodSearchInput";
+ const buttonId=library?"foodLibraryOnlineSearchButton":"onlineSearchButton";
+ const statusId=library?"foodLibraryOnlineStatus":"foodSearchStatus";
+ const resultsId=library?"foodLibraryOnlineResults":"foodSearchOnline";
+ const input=document.getElementById(inputId),btn=document.getElementById(buttonId),resultsRoot=document.getElementById(resultsId);
+ if(!input||!resultsRoot)return;
+ const rawQuery=input.value.trim();
  const parsed=parseCombinedFoodQuery(rawQuery),query=parsed.foodQuery||rawQuery,brand=parsed.brandQuery;
- if(query.length<2){setFoodSearchStatus("Enter a food name. You can include a brand or retailer in the same search, such as Aldi chicken fillets.");return}
- if(!navigator.onLine){onlineFoodSearchMatches=[];document.getElementById("foodSearchOnline").innerHTML="";setFoodSearchStatus("Offline: showing only your saved foods and recent history.");showToast("Offline search uses your foods and history.");return}
+ const updateStatus=message=>setFoodSearchStatus(message,statusId);
+ const clearResults=()=>{onlineFoodSearchMatches=[];resultsRoot.innerHTML="";displayedOnlineQuery="";displayedOnlineBrand="";displayedOnlineContext=context;};
+ if(query.length<2){updateStatus("Enter a food name. You can include a brand or retailer in the same search, such as Aldi chicken fillets.");return}
+ if(!navigator.onLine){clearResults();updateStatus("Offline: showing only your saved foods and recent history.");showToast("Offline search uses your foods and history.");return}
  if(onlineSearchBusy)return;
+ const requestToken=++onlineSearchRequestToken;
  const canonical=canonicalFoodText(query);
  const searchQueries=uniqueSearchQueries([canonical,query,rawQuery]);
  const key=foodSearchNorm(rawQuery);
+ const otherResults=document.getElementById(library?"foodSearchOnline":"foodLibraryOnlineResults");if(otherResults)otherResults.innerHTML="";
  const cache=loadOnlineCache(),cached=cache[key];
  if(cached&&Date.now()-cached.time<12*60*60*1000){
-  onlineFoodSearchMatches=rankOnlineFoods(cached.results||[],query,brand);displayedOnlineQuery=rawQuery;displayedOnlineBrand=brand;renderOnlineFoodResults();
-  setFoodSearchStatus(brand?`Showing cached results with ${brand} matches prioritized.`:"Showing locally cached results, ranked by food match and record quality.");return;
+  onlineFoodSearchMatches=rankOnlineFoods(cached.results||[],query,brand);displayedOnlineQuery=rawQuery;displayedOnlineBrand=brand;displayedOnlineContext=context;renderOnlineFoodResults(resultsId,context);
+  updateStatus(brand?`Showing cached results with ${brand} matches prioritized.`:"Showing locally cached results, ranked by food match and record quality.");return;
  }
- const now=Date.now();if(now-lastOnlineSearchAt<5000){setFoodSearchStatus("Please wait a few seconds before another online search.");return}
- lastOnlineSearchAt=now;onlineSearchBusy=true;recordDiagnostic("online_food_search_started",{online:navigator.onLine});
- const btn=document.getElementById("onlineSearchButton");btn.disabled=true;btn.textContent="Searching…";
- setFoodSearchStatus(brand?`Searching ${query}; prioritizing ${brand} products where the database identifies them…`:"Searching product records and ranking exact food matches…");
- document.getElementById("foodSearchOnline").innerHTML='<div class="flex items-center gap-2 text-sm muted py-3"><div class="spinner"></div>Looking up relevant nutrition records…</div>';
+ const now=Date.now();if(now-lastOnlineSearchAt<5000){updateStatus("Please wait a few seconds before another online search.");return}
+ lastOnlineSearchAt=now;onlineSearchBusy=true;onlineFoodSearchMatches=[];displayedOnlineQuery="";displayedOnlineBrand="";displayedOnlineContext=context;recordDiagnostic("online_food_search_started",{online:navigator.onLine,context});
+ if(btn){btn.disabled=true;btn.textContent="Searching…";}
+ updateStatus(brand?`Searching ${query}; prioritizing ${brand} products where the database identifies them…`:"Searching product records and ranking exact food matches…");
+ resultsRoot.innerHTML='<div class="flex items-center gap-2 text-sm muted py-3"><div class="spinner"></div>Looking up relevant nutrition records…</div>';
  try{
   const [branded,off]=await Promise.all([
    searchProviderVariants(q=>searchUSDA(q,["Branded"],50),searchQueries),
    searchProviderVariants(q=>searchOpenFoodFacts(q),searchQueries)
   ]);
-  const inputNow=document.getElementById("foodSearchInput").value.trim();
-  if(foodSearchNorm(inputNow)!==key){onlineSearchBusy=false;btn.disabled=false;btn.textContent="Search";return}
+  if(requestToken!==onlineSearchRequestToken||foodSearchNorm(input.value.trim())!==key){if(resultsRoot)resultsRoot.innerHTML="";return}
   let combined=[...branded.items,...off.items];
   let ranked=rankOnlineFoods(combined,query,brand);
   let genericErrors=0;
   if(ranked.length<4&&!brand){
    const generic=await searchProviderVariants(q=>searchUSDA(q,["Foundation","SR Legacy","Survey (FNDDS)"],35),uniqueSearchQueries([canonical,query]));
-   const latestQuery=document.getElementById("foodSearchInput").value.trim();
-   if(foodSearchNorm(latestQuery)!==key)return;
+   if(requestToken!==onlineSearchRequestToken||foodSearchNorm(input.value.trim())!==key)return;
    genericErrors=generic.errors;combined=[...combined,...generic.items];ranked=rankOnlineFoods(combined,query,brand);
   }
-  onlineFoodSearchMatches=ranked;displayedOnlineQuery=rawQuery;displayedOnlineBrand=brand;
-  recordDiagnostic("online_food_search_finished",{source:`USDA branded errors:${branded.errors}; OpenFoodFacts errors:${off.errors}; generic errors:${genericErrors}`});
+  onlineFoodSearchMatches=ranked;displayedOnlineQuery=rawQuery;displayedOnlineBrand=brand;displayedOnlineContext=context;
+  recordDiagnostic("online_food_search_finished",{source:`USDA branded errors:${branded.errors}; OpenFoodFacts errors:${off.errors}; generic errors:${genericErrors}`,context});
   if(onlineFoodSearchMatches.length){
    cache[key]={time:Date.now(),results:onlineFoodSearchMatches};saveOnlineCache(cache);
    const brandHits=brand?onlineFoodSearchMatches.filter(f=>f._brandMatch?.match).length:0;
    const errors=branded.errors+off.errors+genericErrors;
-   setFoodSearchStatus(brand?(brandHits?`${brandHits} likely ${brand} matches are prioritized; other close matches follow.`:"No exact brand record found; showing the closest food matches.")+(errors?" Some data providers were unavailable.":""):(errors?"Some data providers were unavailable. Results are ranked by food-name match and record quality.":"Results are ranked by food-name match, branded records, nutrition completeness, and freshness."));
-  }else if(branded.errors+off.errors+genericErrors)setFoodSearchStatus("Food databases could not be reached or returned close matches. Try a shorter food name or use Manual Entry.");
-  else setFoodSearchStatus("No close matches found. Try a shorter name, another spelling, or include a brand or retailer in the same search.");
-  renderOnlineFoodResults();
- }catch(err){recordDiagnostic("online_food_search_failed");setFoodSearchStatus("Search failed. Check your connection or try again.");console.error(err)}
- finally{onlineSearchBusy=false;btn.disabled=false;btn.textContent="Search"}
+   updateStatus(brand?(brandHits?`${brandHits} likely ${brand} matches are prioritized; other close matches follow.`:"No exact brand record found; showing the closest food matches.")+(errors?" Some data providers were unavailable.":""):(errors?"Some data providers were unavailable. Results are ranked by food-name match and record quality.":"Results are ranked by food-name match, branded records, nutrition completeness, and freshness."));
+  }else if(branded.errors+off.errors+genericErrors)updateStatus("Food databases could not be reached or returned close matches. Try a shorter food name or use Manual Entry.");
+  else updateStatus("No close matches found. Try a shorter name, another spelling, or include a brand or retailer in the same search.");
+  renderOnlineFoodResults(resultsId,context);
+ }catch(err){if(requestToken===onlineSearchRequestToken){recordDiagnostic("online_food_search_failed",{context});updateStatus("Search failed. Check your connection or try again.");console.error(err)}}
+ finally{onlineSearchBusy=false;if(btn){btn.disabled=false;btn.textContent=library?"Search online":"Search";}}
 }
-function renderOnlineFoodResults(){
- const root=document.getElementById("foodSearchOnline");
+function renderOnlineFoodResults(targetId="foodSearchOnline",context="main"){
+ const root=document.getElementById(targetId);
+ if(!root)return;
  if(!onlineFoodSearchMatches.length){root.innerHTML="";return}
- root.innerHTML=`<div class="text-xs font-bold muted uppercase tracking-wide mb-2">Online results</div>`+onlineFoodSearchMatches.map((f,i)=>foodResultCard(f,i,"online",displayedOnlineBrand)).join("");
+ const resultKind=context==="library"?"browse-online":"online";
+ const rows=onlineFoodSearchMatches.map((f,i)=>foodResultCard(f,i,resultKind,displayedOnlineBrand)).join("");
+ root.innerHTML=`<div class="text-xs font-bold muted uppercase tracking-wide mb-2">Online results <span class="font-normal normal-case">(${onlineFoodSearchMatches.length} · scroll for more)</span></div><div class="online-results-scroll" role="region" aria-label="Online food search results" tabindex="0">${rows}</div>`;
 }
 window.addEventListener("online",()=>setFoodSearchStatus("Internet available. Search your foods instantly or tap Search for online results."));
-window.addEventListener("offline",()=>{onlineFoodSearchMatches=[];document.getElementById("foodSearchOnline").innerHTML="";setFoodSearchStatus("Offline: searching your saved foods and recent history only.")});
+window.addEventListener("offline",()=>{onlineFoodSearchMatches=[];const main=document.getElementById("foodSearchOnline"),browse=document.getElementById("foodLibraryOnlineResults");if(main)main.innerHTML="";if(browse)browse.innerHTML="";setFoodSearchStatus("Offline: searching your saved foods and recent history only.");setFoodSearchStatus("Offline: online food search is unavailable.","foodLibraryOnlineStatus")});
 
 // ---------------- CLOUD-FIRST AI LABEL READING ----------------
 const GEMINI_MODEL="gemini-3.5-flash-lite";
@@ -2873,7 +2932,7 @@ function renderNutritionDetails(){
 
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.14";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.16";
 const APPEARANCE_KEY="macrotrack_appearance_mode_v1";
 let settingsInitialSnapshot=null;
 function getSavedAppearanceMode(){
@@ -4257,6 +4316,7 @@ const macroTrackOriginalRenderFoodBrowse=renderFoodBrowse;
 renderFoodBrowse=function(){
  const input=document.getElementById("foodLibrarySearch"),root=document.getElementById("foodLibraryList");if(!input||!root)return;
  const raw=input.value.trim(),parsed=parseCombinedFoodQuery(raw),query=parsed.foodQuery||raw,brand=parsed.brandQuery||"";
+ if(displayedOnlineContext==="library"&&displayedOnlineQuery&&(`${foodSearchNorm(displayedOnlineQuery)}|${foodSearchNorm(displayedOnlineBrand)}`!==`${foodSearchNorm(raw)}|${foodSearchNorm(brand)}`)){onlineFoodSearchMatches=[];displayedOnlineQuery="";displayedOnlineBrand="";const onlineRoot=document.getElementById("foodLibraryOnlineResults");if(onlineRoot)onlineRoot.innerHTML="";}
  const card=(item,index)=>{const f=item.food,id=encodeURIComponent(String(f.id??"")),brandText=f.brand?`<span class="food-brand-inline">· ${escapeHTML(f.brand)}</span>`:"",detail=`${escapeHTML(f.serving||"per serving")} · ${fmt(f.calories)} kcal · C ${fmt(f.carbs)}g · F ${fmt(f.fat)}g · P ${fmt(f.protein)}g`;
    if(item.kind==="saved")return `<div class="panel p-3 mb-2"><div class="flex justify-between items-start gap-3"><div class="min-w-0 flex-1"><div class="food-title-line"><span class="font-semibold text-sm">${escapeHTML(f.name||"Unnamed food")}</span>${brandText}</div><div class="text-xs muted mt-1">${detail}</div></div><div class="flex gap-1 shrink-0"><button type="button" class="primary px-3 py-2 text-xs" data-library-action="add-saved" data-food-id="${id}">Add</button><button type="button" class="secondary px-3 py-2 text-xs" data-library-action="edit-saved" data-food-id="${id}">Edit</button><button type="button" class="text-red-400 px-2" data-library-action="delete-saved" data-food-id="${id}" aria-label="Delete ${escapeHTML(f.name)}">×</button></div></div></div>`;
    return `<button type="button" class="secondary w-full text-left p-3 mb-2" data-library-action="select" data-food-index="${index}"><div class="flex justify-between gap-3"><div class="min-w-0"><div class="food-title-line"><span class="font-semibold text-sm">${escapeHTML(f.name||"Unnamed food")}</span>${brandText}</div><div class="text-xs muted mt-1">Recent · ${detail}</div></div><div class="text-right shrink-0"><div class="font-bold">${fmt(f.calories)}</div><div class="text-xs muted">kcal</div><div class="text-xs accent mt-2">Select ›</div></div></div></button>`;
