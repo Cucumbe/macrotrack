@@ -1,0 +1,731 @@
+/*
+ * MacroTrack Gemini label-reader Worker
+ * Deploy as a Cloudflare Worker. Add two Secrets:
+ *   GEMINI_API_KEY = API key created in Google AI Studio
+ *   APP_TOKEN      = a private random passphrase known only to you
+ *   R2 binding     = BACKUPS -> macrotrack-backups
+ *   D1 binding     = USAGE_DB -> macrotrack-usage-meter
+ *   D1 table       = r2_usage_daily (create using macrotrack-usage-schema.sql)
+ *
+ * R2 safety budget over a rolling 32-day window: 5,000 Class A and 50,000
+ * Class B operations. No daily upload cap. An R2 operation is blocked if the
+ * D1 meter is unavailable or the reservation would exceed either ceiling.
+ * The Worker stores only client-encrypted backup blobs in R2. It never receives
+ * the backup encryption password or plaintext nutrition/cycle data. Never put
+ * either secret in index.html or a public GitHub repository.
+ */
+const ALLOWED_ORIGIN = "https://cucumbe.github.io";
+const MODEL = "gemini-3.5-flash-lite";
+const MAX_IMAGE_BASE64_CHARS = 2_100_000;
+
+// Cloud-backup safeguards. There is no daily upload cap.
+// Storage is bounded by retaining at most 10 snapshots, each no larger than
+// 2 MiB (20 MiB maximum at rest). Billable R2 operations are reserved through
+// D1 before each R2 call. The 32-UTC-day rolling window safely spans a maximum
+// 31-day Cloudflare billing period, including partial first/last UTC days.
+const BACKUP_PREFIX = "macrotrack-backups/";
+const MAX_BACKUP_BYTES = 2 * 1024 * 1024;
+const MAX_BACKUPS_RETAINED = 10;
+const MAX_BACKUP_STORAGE_BYTES = MAX_BACKUP_BYTES * MAX_BACKUPS_RETAINED;
+const R2_CLASS_A_LIMIT = 5_000;
+const R2_CLASS_B_LIMIT = 50_000;
+const R2_USAGE_WINDOW_DAYS = 32;
+
+// Best-effort per-isolate throttle. APP_TOKEN is the primary access control.
+const requestBuckets = new Map();
+const REQUEST_WINDOW_MS = 10 * 60 * 1000;
+const MAX_REQUESTS_PER_WINDOW = 12;
+
+const nutritionSchema = {
+  type: "object",
+  properties: {
+    food_name: { type: "string", description: "Visible product name from the package, in its original language; empty if not readable." },
+    nutrition_basis: { type: "string", description: "Exactly one of: per_100g, per_100ml, per_serving, per_package, unknown. Identify the basis printed beside the nutrition declaration." },
+    serving_description: { type: "string", description: "Exact printed serving amount if the declaration is per serving or package. For a per-100-g declaration use 100 g. Empty if not stated." },
+    serving_weight_g: { type: "string", description: "Serving mass in grams only when explicitly printed; for per_100g use 100; empty otherwise." },
+    serving_quantity: { type: "string", description: "Count in the printed serving, such as 1 or 2, only when explicitly printed; empty otherwise." },
+    serving_unit: { type: "string", description: "Serving unit such as pastry, piece, scoop, slice, or cup; empty if not stated." },
+    package_weight_g: { type: "string", description: "Net package weight in grams if clearly printed; empty if not readable." },
+    calories_kcal: { type: "string", description: "Energy in kcal for the identified nutrition_basis. When kJ and kcal are both printed, use the kcal number, never the kJ number. Empty if unreadable." },
+    protein_g: { type: "string", description: "Protein / eiwitten / protéines / Eiweiß grams for the identified nutrition_basis." },
+    carbohydrates_g: { type: "string", description: "Carbohydrate / koolhydraten / glucides / Kohlenhydrate grams for the identified nutrition_basis." },
+    total_fat_g: { type: "string", description: "Total fat / vetten / matières grasses / Fett grams for the identified nutrition_basis." },
+    saturated_fat_g: { type: "string", description: "Saturated fat / verzadigde vetzuren / acides gras saturés / gesättigte Fettsäuren grams." },
+    cholesterol_mg: { type: "string", description: "Cholesterol milligrams when explicitly listed; empty if absent." },
+    sodium_mg: { type: "string", description: "Sodium milligrams only if sodium is explicitly listed; do not treat salt as sodium." },
+    salt_g: { type: "string", description: "Salt / zout / sel / Salz grams for the identified nutrition_basis, if printed. Do not confuse with sodium." },
+    salt_label_entry: { type: "string", description: "Copy the exact printed salt entry from the nutrition declaration, including the multilingual label and numeric value plus unit, for example zout/sel/Salz: 0,66 g. Empty only if no salt entry is visible." },
+    dietary_fiber_g: { type: "string", description: "Dietary fiber / voedingsvezels / fibres alimentaires / Ballaststoffe grams, if printed." },
+    total_sugars_g: { type: "string", description: "Total sugars / suikers / sucres / Zucker grams, if printed." },
+    added_sugars_g: { type: "string", description: "Added sugars only if explicitly listed; empty if absent." },
+    potassium_mg: { type: "string", description: "Potassium milligrams only if explicitly listed; empty if absent." },
+    confidence: { type: "string", description: "Overall reading confidence: high, medium, or low." },
+    uncertain_fields: { type: "array", items: { type: "string" }, description: "Field names whose text or value was difficult to read or ambiguous." }
+  },
+  required: [
+    "food_name", "nutrition_basis", "serving_description", "serving_weight_g",
+    "serving_quantity", "serving_unit", "package_weight_g", "calories_kcal",
+    "protein_g", "carbohydrates_g", "total_fat_g", "saturated_fat_g",
+    "cholesterol_mg", "sodium_mg", "salt_g", "salt_label_entry", "dietary_fiber_g",
+    "total_sugars_g", "added_sugars_g", "potassium_mg", "confidence",
+    "uncertain_fields"
+  ]
+};
+
+function parseSaltLabelEntry(text) {
+  const value = String(text || "");
+  // EU multilingual declarations often print the three translations together:
+  // "zout/sel/Salz: 0,66 g". Require an explicit g or mg unit.
+  const match = value.match(/\b(?:zout|sel|salz|salt)(?:\s*\/\s*(?:zout|sel|salz|salt))*\s*[:=]?\s*(\d+(?:[.,]\d+)?)\s*(mg|g)\b/i);
+  if (!match) return "";
+  const amount = Number(match[1].replace(",", "."));
+  if (!Number.isFinite(amount) || amount < 0) return "";
+  return String(match[2].toLowerCase() === "mg" ? amount / 1000 : amount);
+}
+
+function json(data, status = 200, origin = ALLOWED_ORIGIN) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
+      "Access-Control-Allow-Origin": origin,
+      "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Max-Age": "86400",
+      "Vary": "Origin"
+    }
+  });
+}
+
+function safeEqual(a, b) {
+  if (typeof a !== "string" || typeof b !== "string" || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+// Shared-workspace authentication. Device tokens are random 256-bit values;
+// only SHA-256 hashes are stored in D1. A workspace is limited to two active
+// devices (one owner and one partner). The encrypted workspace snapshot is
+// opaque to this Worker and is decrypted only by authorized browsers. Joined
+// device tokens may also authorize that device's Gemini image-label requests.
+async function sha256Hex(value) {
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(value))));
+  return [...digest].map(x => x.toString(16).padStart(2, "0")).join("");
+}
+function randomHex(byteLength = 32) {
+  const bytes = crypto.getRandomValues(new Uint8Array(byteLength));
+  return [...bytes].map(x => x.toString(16).padStart(2, "0")).join("");
+}
+function bearerToken(request) {
+  return (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "").trim();
+}
+async function getSharedDevice(request, db) {
+  const token = bearerToken(request);
+  if (!/^[a-f0-9]{64}$/i.test(token)) return null;
+  const tokenHash = await sha256Hex(token);
+  return await db.prepare(`
+    SELECT token_hash, workspace_id, device_id, profile_id, role
+    FROM mt_shared_devices
+    WHERE token_hash = ? AND revoked_at IS NULL
+  `).bind(tokenHash).first();
+}
+function validSharedId(value) {
+  return typeof value === "string" && /^[a-zA-Z0-9_-]{8,80}$/.test(value);
+}
+
+function getOutputText(payload) {
+  if (typeof payload?.output_text === "string") return payload.output_text;
+  const collections = [payload?.output, payload?.steps, payload?.interaction?.output];
+  for (const collection of collections) {
+    if (!Array.isArray(collection)) continue;
+    for (const item of collection) {
+      const content = item?.content || item?.parts || [];
+      if (Array.isArray(content)) {
+        for (const part of content) {
+          if (typeof part?.text === "string") return part.text;
+        }
+      }
+      if (typeof item?.text === "string") return item.text;
+    }
+  }
+  return "";
+}
+
+function getClientIp(request) {
+  return request.headers.get("CF-Connecting-IP") || "unknown";
+}
+
+function rateLimited(ip) {
+  const now = Date.now();
+  let entry = requestBuckets.get(ip);
+  if (!entry || now - entry.startedAt > REQUEST_WINDOW_MS) {
+    entry = { startedAt: now, count: 0 };
+  }
+  entry.count += 1;
+  requestBuckets.set(ip, entry);
+  if (requestBuckets.size > 1000) {
+    for (const [key, value] of requestBuckets) {
+      if (now - value.startedAt > REQUEST_WINDOW_MS) requestBuckets.delete(key);
+    }
+  }
+  return entry.count > MAX_REQUESTS_PER_WINDOW;
+}
+
+function getR2UsageWindow() {
+  const now = new Date();
+  const day = now.toISOString().slice(0, 10);
+  const utcMidnight = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  const cutoff = new Date(utcMidnight - (R2_USAGE_WINDOW_DAYS - 1) * 86400000)
+    .toISOString().slice(0, 10);
+  return { day, cutoff };
+}
+
+async function readR2Usage(db, cutoff) {
+  const row = await db.prepare(`
+    SELECT
+      COALESCE(SUM(class_a), 0) AS classAUsed,
+      COALESCE(SUM(class_b), 0) AS classBUsed
+    FROM r2_usage_daily
+    WHERE day >= ?
+  `).bind(cutoff).first();
+  const classAUsed = Number(row?.classAUsed || 0);
+  const classBUsed = Number(row?.classBUsed || 0);
+  return {
+    windowDays: R2_USAGE_WINDOW_DAYS,
+    windowStartUtc: cutoff,
+    windowEndUtc: new Date().toISOString().slice(0, 10),
+    classA: { used: classAUsed, limit: R2_CLASS_A_LIMIT, remaining: Math.max(0, R2_CLASS_A_LIMIT - classAUsed) },
+    classB: { used: classBUsed, limit: R2_CLASS_B_LIMIT, remaining: Math.max(0, R2_CLASS_B_LIMIT - classBUsed) }
+  };
+}
+
+async function reserveR2Usage(db, classA, classB) {
+  if (!Number.isInteger(classA) || !Number.isInteger(classB) || classA < 0 || classB < 0 || (classA + classB) < 1) {
+    return { ok: false, status: 500, error: "Invalid internal R2 usage reservation." };
+  }
+
+  const { day, cutoff } = getR2UsageWindow();
+  try {
+    // One atomic D1 statement checks the rolling totals and reserves the
+    // operation budget before R2 is called. A missing RETURNING row means the
+    // requested operation would cross one of the safety ceilings.
+    const reserved = await db.prepare(`
+      INSERT INTO r2_usage_daily (day, class_a, class_b)
+      SELECT ?, ?, ?
+      WHERE (
+        SELECT
+          COALESCE(SUM(class_a), 0) + ? <= ?
+          AND COALESCE(SUM(class_b), 0) + ? <= ?
+        FROM r2_usage_daily
+        WHERE day >= ?
+      )
+      ON CONFLICT(day) DO UPDATE SET
+        class_a = r2_usage_daily.class_a + excluded.class_a,
+        class_b = r2_usage_daily.class_b + excluded.class_b
+      RETURNING day
+    `).bind(day, classA, classB, classA, R2_CLASS_A_LIMIT, classB, R2_CLASS_B_LIMIT, cutoff).first();
+
+    if (reserved) return { ok: true };
+
+    const usage = await readR2Usage(db, cutoff);
+    const blockedClass = classA > 0 && usage.classA.remaining < classA ? "Class A" : "Class B";
+    return {
+      ok: false,
+      status: 429,
+      error: `MacroTrack reached its ${blockedClass} R2 safety budget. No R2 operation was performed. Try again after older usage leaves the rolling ${R2_USAGE_WINDOW_DAYS}-day window.`,
+      usage
+    };
+  } catch (error) {
+    // Fail closed: if the meter is missing or unavailable, never make an R2
+    // request whose cost could otherwise exceed the configured free-usage cap.
+    return {
+      ok: false,
+      status: 503,
+      error: "The R2 usage safeguard is unavailable. The backup operation was blocked to prevent unmetered R2 usage. Check the USAGE_DB binding and r2_usage_daily table."
+    };
+  }
+}
+
+export default {
+  async fetch(request, env) {
+    const origin = request.headers.get("Origin") || "";
+    if (request.method === "OPTIONS") {
+      if (origin !== ALLOWED_ORIGIN) return new Response(null, { status: 403 });
+      return new Response(null, {
+        status: 204,
+        headers: {
+          "Access-Control-Allow-Origin": ALLOWED_ORIGIN,
+          "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
+          "Access-Control-Allow-Headers": "Content-Type, Authorization",
+          "Access-Control-Max-Age": "86400",
+          "Vary": "Origin"
+        }
+      });
+    }
+
+    const url = new URL(request.url);
+    if (url.pathname === "/health" && request.method === "GET") {
+      let usageMeterReady = false;
+      let sharedWorkspaceReady = false;
+      if (env.USAGE_DB) {
+        try {
+          await env.USAGE_DB.prepare("SELECT day FROM r2_usage_daily ORDER BY day DESC LIMIT 1").first();
+          usageMeterReady = true;
+        } catch {
+          usageMeterReady = false;
+        }
+        try {
+          await env.USAGE_DB.prepare("SELECT workspace_id FROM mt_shared_spaces LIMIT 1").first();
+          await env.USAGE_DB.prepare("SELECT token_hash FROM mt_shared_devices LIMIT 1").first();
+          await env.USAGE_DB.prepare("SELECT invite_hash FROM mt_shared_invites LIMIT 1").first();
+          sharedWorkspaceReady = true;
+        } catch {
+          sharedWorkspaceReady = false;
+        }
+      }
+      return json({
+        ok: true,
+        model: MODEL,
+        configured: Boolean(env.GEMINI_API_KEY && env.APP_TOKEN),
+        usageMeterConfigured: Boolean(env.USAGE_DB),
+        usageMeterReady,
+        backupsConfigured: Boolean(env.APP_TOKEN && env.BACKUPS && usageMeterReady),
+        sharedWorkspaceConfigured: Boolean(env.USAGE_DB),
+        sharedWorkspaceReady,
+        sharedWorkspaceStorage: "encrypted D1 snapshots (does not use R2 Class A/B budgets)",
+        backupLimits: {
+          maxBackupBytes: MAX_BACKUP_BYTES,
+          maxRetainedBackups: MAX_BACKUPS_RETAINED,
+          maxRetainedBytes: MAX_BACKUP_STORAGE_BYTES,
+          r2ClassAOperationsPerRollingWindow: R2_CLASS_A_LIMIT,
+          r2ClassBOperationsPerRollingWindow: R2_CLASS_B_LIMIT,
+          r2UsageWindowDays: R2_USAGE_WINDOW_DAYS,
+          dailyUploadLimit: null
+        }
+      }, 200, origin === ALLOWED_ORIGIN ? ALLOWED_ORIGIN : "*");
+    }
+
+    if (origin !== ALLOWED_ORIGIN) return json({ ok: false, error: "Origin not allowed." }, 403);
+
+
+    // Two-person shared coaching workspace. Data is encrypted in the browser
+    // before it reaches D1. APP_TOKEN is used only to create the first space;
+    // joined devices authenticate with their own random, revocable device token.
+    if (url.pathname.startsWith("/shared/")) {
+      if (!env.USAGE_DB) return json({ ok: false, error: "D1 binding USAGE_DB is unavailable." }, 503);
+
+      if (url.pathname === "/shared/create" && request.method === "POST") {
+        if (!env.APP_TOKEN || !safeEqual(bearerToken(request), env.APP_TOKEN)) {
+          return json({ ok: false, error: "The workspace creator must provide the private APP_TOKEN." }, 401);
+        }
+        let body;
+        try { body = await request.json(); } catch { return json({ ok: false, error: "Invalid JSON body." }, 400); }
+        const workspaceId = body?.workspaceId;
+        const profileId = body?.profileId;
+        const deviceId = body?.deviceId;
+        if (!validSharedId(workspaceId) || !validSharedId(profileId) || !validSharedId(deviceId)) {
+          return json({ ok: false, error: "Workspace, profile, or device identifier is invalid." }, 400);
+        }
+        const deviceToken = randomHex(32);
+        const tokenHash = await sha256Hex(deviceToken);
+        const now = new Date().toISOString();
+        try {
+          await env.USAGE_DB.batch([
+            env.USAGE_DB.prepare(`INSERT INTO mt_shared_spaces (workspace_id, revision, encrypted_snapshot, created_at, updated_at) VALUES (?, 0, '', ?, ?)`).bind(workspaceId, now, now),
+            env.USAGE_DB.prepare(`INSERT INTO mt_shared_devices (token_hash, workspace_id, device_id, profile_id, role, created_at) VALUES (?, ?, ?, ?, 'owner', ?)`).bind(tokenHash, workspaceId, deviceId, profileId, now)
+          ]);
+          return json({ ok: true, workspaceId, profileId, deviceId, deviceToken, revision: 0 });
+        } catch {
+          return json({ ok: false, error: "Could not create the shared space. It may already exist; check your local setup before retrying." }, 409);
+        }
+      }
+
+      if (url.pathname === "/shared/invite" && request.method === "POST") {
+        const device = await getSharedDevice(request, env.USAGE_DB);
+        if (!device) return json({ ok: false, error: "This device is not authorized for the shared space." }, 401);
+        if (device.role !== "owner") return json({ ok: false, error: "Only the workspace owner can create or replace the partner invitation." }, 403);
+        let body;
+        try { body = await request.json(); } catch { return json({ ok: false, error: "Invalid JSON body." }, 400); }
+        const inviteToken = String(body?.inviteToken || "");
+        const wrappedKey = body?.wrappedKey;
+        const profileId = body?.profileId;
+        const profileName = String(body?.profileName || "Partner").slice(0, 60);
+        if (!/^[a-f0-9]{64}$/i.test(inviteToken) || !validSharedId(profileId) || !wrappedKey || typeof wrappedKey !== "object") {
+          return json({ ok: false, error: "Invitation information is incomplete or invalid." }, 400);
+        }
+        const wrappedText = JSON.stringify(wrappedKey);
+        if (wrappedText.length > 6000 || !wrappedKey.salt || !wrappedKey.iv || !wrappedKey.ciphertext) {
+          return json({ ok: false, error: "Wrapped workspace key is invalid." }, 400);
+        }
+        if (profileId === device.profile_id) return json({ ok: false, error: "The invitation must target the partner profile, not the owner profile." }, 400);
+        const assigned = await env.USAGE_DB.prepare(`
+          SELECT token_hash FROM mt_shared_devices
+          WHERE workspace_id = ? AND profile_id = ? AND revoked_at IS NULL LIMIT 1
+        `).bind(device.workspace_id, profileId).first();
+        if (assigned) return json({ ok: false, error: "The partner profile already has an active device. Revoke that device before inviting a replacement." }, 409);
+        const inviteHash = await sha256Hex(inviteToken);
+        const now = new Date();
+        const createdAt = now.toISOString();
+        const expiresAt = new Date(now.getTime() + 15 * 60 * 1000).toISOString();
+        try {
+          // Only one outstanding invitation exists for the partner profile.
+          await env.USAGE_DB.prepare(`
+            UPDATE mt_shared_invites SET used_at = ?
+            WHERE workspace_id = ? AND profile_id = ? AND used_at IS NULL
+          `).bind(createdAt, device.workspace_id, profileId).run();
+          await env.USAGE_DB.prepare(`
+            INSERT INTO mt_shared_invites (invite_hash, workspace_id, profile_id, profile_name, wrapped_key, expires_at, created_at, used_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, NULL)
+          `).bind(inviteHash, device.workspace_id, profileId, profileName, wrappedText, expiresAt, createdAt).run();
+          return json({ ok: true, expiresAt, profileId, profileName });
+        } catch {
+          return json({ ok: false, error: "Could not create the invitation. Generate a new invitation code and try again." }, 409);
+        }
+      }
+
+      if (url.pathname === "/shared/join" && request.method === "POST") {
+        let body;
+        try { body = await request.json(); } catch { return json({ ok: false, error: "Invalid JSON body." }, 400); }
+        const inviteToken = String(body?.inviteToken || "");
+        const deviceId = String(body?.deviceId || "");
+        if (!/^[a-f0-9]{64}$/i.test(inviteToken) || !validSharedId(deviceId)) {
+          return json({ ok: false, error: "Invitation code is invalid." }, 400);
+        }
+        const inviteHash = await sha256Hex(inviteToken);
+        const now = new Date().toISOString();
+        try {
+          const invite = await env.USAGE_DB.prepare(`
+            UPDATE mt_shared_invites SET used_at = ?
+            WHERE invite_hash = ? AND used_at IS NULL AND expires_at > ?
+            RETURNING workspace_id, profile_id, profile_name, wrapped_key
+          `).bind(now, inviteHash, now).first();
+          if (!invite) return json({ ok: false, error: "This invitation has expired or has already been used. Ask for a fresh invitation." }, 410);
+          const exists = await env.USAGE_DB.prepare("SELECT workspace_id FROM mt_shared_spaces WHERE workspace_id = ?").bind(invite.workspace_id).first();
+          if (!exists) return json({ ok: false, error: "The shared space no longer exists." }, 404);
+          const activeCount = await env.USAGE_DB.prepare(`SELECT COUNT(*) AS n FROM mt_shared_devices WHERE workspace_id = ? AND revoked_at IS NULL`).bind(invite.workspace_id).first();
+          if (Number(activeCount?.n || 0) >= 2) throw new Error("This shared space already has two active devices.");
+          const existingProfileDevice = await env.USAGE_DB.prepare(`SELECT token_hash FROM mt_shared_devices WHERE workspace_id = ? AND profile_id = ? AND revoked_at IS NULL LIMIT 1`).bind(invite.workspace_id, invite.profile_id).first();
+          if (existingProfileDevice) throw new Error("This profile already has an active device. Ask the owner to revoke it before joining a replacement device.");
+          let wrappedKey;
+          try { wrappedKey = JSON.parse(invite.wrapped_key); } catch { throw new Error("The invitation key package is damaged."); }
+          const deviceToken = randomHex(32);
+          const tokenHash = await sha256Hex(deviceToken);
+          await env.USAGE_DB.prepare(`
+            INSERT INTO mt_shared_devices (token_hash, workspace_id, device_id, profile_id, role, created_at)
+            VALUES (?, ?, ?, ?, 'member', ?)
+          `).bind(tokenHash, invite.workspace_id, deviceId, invite.profile_id, now).run();
+          return json({ ok: true, workspaceId: invite.workspace_id, profileId: invite.profile_id, profileName: invite.profile_name, deviceId, deviceToken, wrappedKey });
+        } catch (error) {
+          // Do not burn the one-time invitation if joining failed before a device was created.
+          try { await env.USAGE_DB.prepare("UPDATE mt_shared_invites SET used_at = NULL WHERE invite_hash = ? AND used_at = ?").bind(await sha256Hex(String(body?.inviteToken || "")), now).run(); } catch {}
+          return json({ ok: false, error: error?.message || "Could not join this shared space." }, 409);
+        }
+      }
+
+      if (url.pathname === "/shared/revoke-partner" && request.method === "POST") {
+        const device = await getSharedDevice(request, env.USAGE_DB);
+        if (!device) return json({ ok: false, error: "This device is not authorized for the shared space." }, 401);
+        if (device.role !== "owner") return json({ ok: false, error: "Only the workspace owner can revoke the partner device." }, 403);
+        let body;
+        try { body = await request.json(); } catch { return json({ ok: false, error: "Invalid JSON body." }, 400); }
+        const profileId = String(body?.profileId || "");
+        if (!validSharedId(profileId) || profileId === device.profile_id) return json({ ok: false, error: "Partner profile identifier is invalid." }, 400);
+        const now = new Date().toISOString();
+        const result = await env.USAGE_DB.prepare(`
+          UPDATE mt_shared_devices SET revoked_at = ?
+          WHERE workspace_id = ? AND profile_id = ? AND role = 'member' AND revoked_at IS NULL
+        `).bind(now, device.workspace_id, profileId).run();
+        return json({ ok: true, revoked: Number(result?.meta?.changes || 0) });
+      }
+
+      if (url.pathname === "/shared/state" && request.method === "GET") {
+        const device = await getSharedDevice(request, env.USAGE_DB);
+        if (!device) return json({ ok: false, error: "This device is not authorized for the shared space." }, 401);
+        const row = await env.USAGE_DB.prepare(`SELECT revision, encrypted_snapshot, updated_at FROM mt_shared_spaces WHERE workspace_id = ?`).bind(device.workspace_id).first();
+        if (!row) return json({ ok: false, error: "Shared space not found." }, 404);
+        return json({ ok: true, workspaceId: device.workspace_id, profileId: device.profile_id, revision: Number(row.revision || 0), encryptedSnapshot: row.encrypted_snapshot || "", updatedAt: row.updated_at || "" });
+      }
+
+      if (url.pathname === "/shared/state" && request.method === "POST") {
+        const device = await getSharedDevice(request, env.USAGE_DB);
+        if (!device) return json({ ok: false, error: "This device is not authorized for the shared space." }, 401);
+        let body;
+        try { body = await request.json(); } catch { return json({ ok: false, error: "Invalid JSON body." }, 400); }
+        const expectedRevision = Number(body?.expectedRevision);
+        const encryptedSnapshot = String(body?.encryptedSnapshot || "");
+        if (!Number.isSafeInteger(expectedRevision) || expectedRevision < 0) return json({ ok: false, error: "Snapshot revision is invalid." }, 400);
+        if (!encryptedSnapshot || encryptedSnapshot.length > 1_750_000 || !/^[A-Za-z0-9_-]+$/.test(encryptedSnapshot)) {
+          return json({ ok: false, error: "Encrypted workspace snapshot is empty or exceeds the 1.3 MiB safety limit." }, 413);
+        }
+        const now = new Date().toISOString();
+        try {
+          const result = await env.USAGE_DB.prepare(`
+            UPDATE mt_shared_spaces
+            SET encrypted_snapshot = ?, revision = revision + 1, updated_at = ?
+            WHERE workspace_id = ? AND revision = ?
+            RETURNING revision
+          `).bind(encryptedSnapshot, now, device.workspace_id, expectedRevision).first();
+          if (!result) {
+            const current = await env.USAGE_DB.prepare("SELECT revision FROM mt_shared_spaces WHERE workspace_id = ?").bind(device.workspace_id).first();
+            return json({ ok: false, conflict: true, revision: Number(current?.revision || 0), error: "The other device updated the shared space. Pull the latest changes and retry." }, 409);
+          }
+          return json({ ok: true, revision: Number(result.revision), updatedAt: now });
+        } catch {
+          return json({ ok: false, error: "Could not save the encrypted shared snapshot." }, 503);
+        }
+      }
+
+      if (url.pathname === "/shared/leave" && request.method === "POST") {
+        const device = await getSharedDevice(request, env.USAGE_DB);
+        if (!device) return json({ ok: false, error: "This device is not authorized." }, 401);
+        const now = new Date().toISOString();
+        await env.USAGE_DB.prepare("UPDATE mt_shared_devices SET revoked_at = ? WHERE token_hash = ?").bind(now, device.token_hash).run();
+        return json({ ok: true });
+      }
+
+      return json({ ok: false, error: "Unknown shared-workspace endpoint or method." }, 404);
+    }
+
+    // Backup endpoints accept and return opaque encrypted blobs only. The
+    // browser encrypts the full MacroTrack backup before it reaches this Worker.
+    if (url.pathname.startsWith("/backup/")) {
+      if (!env.APP_TOKEN) return json({ ok: false, error: "Worker access secret is not configured." }, 503);
+      if (!env.BACKUPS) return json({ ok: false, error: "R2 binding BACKUPS is not configured." }, 503);
+      const auth = request.headers.get("Authorization") || "";
+      const suppliedToken = auth.replace(/^Bearer\s+/i, "");
+      if (!safeEqual(suppliedToken, env.APP_TOKEN)) {
+        return json({ ok: false, error: "Access code not accepted." }, 401);
+      }
+
+      if (url.pathname === "/backup/usage" && request.method === "GET") {
+        if (!env.USAGE_DB) return json({ ok: false, error: "D1 usage meter binding USAGE_DB is not configured." }, 503);
+        try {
+          const { cutoff } = getR2UsageWindow();
+          const usage = await readR2Usage(env.USAGE_DB, cutoff);
+          return json({ ok: true, usage, storageLimits: {
+            maxBackupBytes: MAX_BACKUP_BYTES,
+            maxRetainedBackups: MAX_BACKUPS_RETAINED,
+            maxRetainedBytes: MAX_BACKUP_STORAGE_BYTES
+          }});
+        } catch {
+          return json({ ok: false, error: "Could not read the R2 usage meter. Check the D1 schema." }, 503);
+        }
+      }
+
+      if (url.pathname === "/backup/upload" && request.method === "POST") {
+        const declaredLength = Number(request.headers.get("Content-Length") || 0);
+        if (declaredLength > MAX_BACKUP_BYTES) {
+          return json({ ok: false, error: "Backup exceeds the 2 MiB per-backup limit." }, 413);
+        }
+        let bytes;
+        try { bytes = await request.arrayBuffer(); }
+        catch { return json({ ok: false, error: "Could not read backup data." }, 400); }
+        if (!bytes.byteLength || bytes.byteLength > MAX_BACKUP_BYTES) {
+          return json({ ok: false, error: "Backup must be between 1 byte and 2 MiB." }, 413);
+        }
+        if (!env.USAGE_DB) return json({ ok: false, error: "D1 usage meter binding USAGE_DB is not configured. R2 upload blocked." }, 503);
+        // A backup upload performs PutObject (Class A) plus one ListObjects
+        // call for retention (Class A). Reserve both before touching R2.
+        const reservation = await reserveR2Usage(env.USAGE_DB, 2, 0);
+        if (!reservation.ok) return json({ ok: false, error: reservation.error, usage: reservation.usage }, reservation.status);
+
+        const key = BACKUP_PREFIX + Date.now() + "-" + crypto.randomUUID() + ".mtbackup";
+        const createdAt = new Date().toISOString();
+        try {
+          await env.BACKUPS.put(key, bytes, {
+            httpMetadata: { contentType: "application/octet-stream", cacheControl: "no-store" },
+            customMetadata: { createdAt, encrypted: "true", format: "macrotrack-encrypted-backup" }
+          });
+          const listed = await env.BACKUPS.list({ prefix: BACKUP_PREFIX, limit: 1000 });
+          const objects = [...(listed.objects || [])].sort((a, b) => {
+            const at = a.uploaded instanceof Date ? a.uploaded.getTime() : Date.parse(a.uploaded || 0);
+            const bt = b.uploaded instanceof Date ? b.uploaded.getTime() : Date.parse(b.uploaded || 0);
+            return bt - at;
+          });
+          let totalBytes = objects.reduce((sum, object) => sum + (Number(object.size) || 0), 0);
+          const remove = [];
+          for (let i = objects.length - 1; i >= 0 && (objects.length - remove.length > MAX_BACKUPS_RETAINED || totalBytes > MAX_BACKUP_STORAGE_BYTES); i--) {
+            const object = objects[i];
+            if (object.key === key) continue;
+            remove.push(object.key);
+            totalBytes -= Number(object.size) || 0;
+          }
+          if (remove.length) await env.BACKUPS.delete(remove);
+          return json({ ok: true, id: key, createdAt, size: bytes.byteLength, retained: Math.min(objects.length, MAX_BACKUPS_RETAINED) });
+        } catch (error) {
+          // If retention cleanup fails, the new snapshot may still exist. Report
+          // failure so the app keeps its local copy and can retry/list backups.
+          return json({ ok: false, error: "Backup storage operation failed. Your local data has not been changed." }, 502);
+        }
+      }
+
+      if (url.pathname === "/backup/list" && request.method === "GET") {
+        if (!env.USAGE_DB) return json({ ok: false, error: "D1 usage meter binding USAGE_DB is not configured. Backup listing blocked." }, 503);
+        const reservation = await reserveR2Usage(env.USAGE_DB, 1, 0);
+        if (!reservation.ok) return json({ ok: false, error: reservation.error, usage: reservation.usage }, reservation.status);
+        try {
+          const listed = await env.BACKUPS.list({ prefix: BACKUP_PREFIX, limit: 1000 });
+          const backups = (listed.objects || []).map(object => ({
+            id: object.key,
+            createdAt: object.customMetadata?.createdAt || (object.uploaded ? new Date(object.uploaded).toISOString() : ""),
+            size: Number(object.size) || 0
+          })).sort((a, b) => Date.parse(b.createdAt || 0) - Date.parse(a.createdAt || 0));
+          return json({ ok: true, backups, limits: { maxBackupBytes: MAX_BACKUP_BYTES, maxRetainedBackups: MAX_BACKUPS_RETAINED, maxRetainedBytes: MAX_BACKUP_STORAGE_BYTES } });
+        } catch {
+          return json({ ok: false, error: "Could not list cloud backups." }, 502);
+        }
+      }
+
+      if (url.pathname === "/backup/download" && request.method === "GET") {
+        const key = url.searchParams.get("id") || "";
+        if (!/^macrotrack-backups\/\d{13}-[0-9a-f-]{36}\.mtbackup$/i.test(key)) return json({ ok: false, error: "Invalid backup identifier." }, 400);
+        if (!env.USAGE_DB) return json({ ok: false, error: "D1 usage meter binding USAGE_DB is not configured. Backup download blocked." }, 503);
+        const reservation = await reserveR2Usage(env.USAGE_DB, 0, 1);
+        if (!reservation.ok) return json({ ok: false, error: reservation.error, usage: reservation.usage }, reservation.status);
+        try {
+          const object = await env.BACKUPS.get(key);
+          if (!object) return json({ ok: false, error: "Backup not found." }, 404);
+          return new Response(object.body, { status: 200, headers: {
+            "Content-Type": "application/octet-stream",
+            "Cache-Control": "no-store",
+            "Content-Length": String(object.size),
+            "Access-Control-Allow-Origin": ALLOWED_ORIGIN,
+            "Vary": "Origin"
+          }});
+        } catch {
+          return json({ ok: false, error: "Could not download this backup." }, 502);
+        }
+      }
+
+      if (url.pathname === "/backup/delete" && request.method === "DELETE") {
+        const key = url.searchParams.get("id") || "";
+        if (!/^macrotrack-backups\/\d{13}-[0-9a-f-]{36}\.mtbackup$/i.test(key)) return json({ ok: false, error: "Invalid backup identifier." }, 400);
+        try {
+          await env.BACKUPS.delete(key);
+          return json({ ok: true });
+        } catch {
+          return json({ ok: false, error: "Could not delete this backup." }, 502);
+        }
+      }
+
+      return json({ ok: false, error: "Unknown backup endpoint or method." }, 404);
+    }
+
+    if (request.method !== "POST" || url.pathname !== "/extract") {
+      return json({ ok: false, error: "Use POST /extract or a supported /backup endpoint." }, 405);
+    }
+    if (!env.GEMINI_API_KEY) {
+      return json({ ok: false, error: "Gemini API secret is not configured." }, 503);
+    }
+
+    const suppliedToken = bearerToken(request);
+    let authorized = Boolean(env.APP_TOKEN && safeEqual(suppliedToken, env.APP_TOKEN));
+    if (!authorized && env.USAGE_DB && /^[a-f0-9]{64}$/i.test(suppliedToken)) {
+      try { authorized = Boolean(await getSharedDevice(request, env.USAGE_DB)); }
+      catch { authorized = false; }
+    }
+    if (!authorized) return json({ ok: false, error: "Access code not accepted. Join the shared space or enter the private app access code." }, 401);
+
+    const ip = getClientIp(request);
+    if (rateLimited(ip)) return json({ ok: false, error: "Temporary request limit reached. Try again later." }, 429);
+
+    const contentLength = Number(request.headers.get("Content-Length") || 0);
+    if (contentLength > 2_500_000) return json({ ok: false, error: "Image request is too large. Try a closer crop." }, 413);
+
+    let body;
+    try { body = await request.json(); }
+    catch { return json({ ok: false, error: "Request body must be valid JSON." }, 400); }
+
+    const imageBase64 = body?.imageBase64;
+    const mimeType = body?.mimeType;
+    if (typeof imageBase64 !== "string" || imageBase64.length < 100 || imageBase64.length > MAX_IMAGE_BASE64_CHARS) {
+      return json({ ok: false, error: "Image data is missing or too large." }, 400);
+    }
+    if (!["image/jpeg", "image/png", "image/webp"].includes(mimeType)) {
+      return json({ ok: false, error: "Supported image types are JPEG, PNG, and WebP." }, 415);
+    }
+    if (!/^[A-Za-z0-9+/]+={0,2}$/.test(imageBase64)) {
+      return json({ ok: false, error: "Image data encoding is invalid." }, 400);
+    }
+
+    const prompt = [
+      "You are reading food-package nutrition labels from many countries, including European multilingual labels.",
+      "First locate the actual nutrition declaration. It may appear at the very bottom of a dense ingredients block, after ingredients and allergen warnings. Do not mistake ingredient text for nutrition values.",
+      "Read Dutch, French, German, and English headings. Common equivalents include: gemiddelde voedingswaarde / valeurs nutritionnelles moyennes / durchschnittliche Nährwerte; energie / énergie / Energie; vetten / matières grasses / Fett; waarvan verzadigde vetzuren / acides gras saturés / davon gesättigte Fettsäuren; koolhydraten / glucides / Kohlenhydrate; waarvan suikers / sucres / davon Zucker; voedingsvezels / fibres alimentaires / Ballaststoffe; eiwitten / protéines / Eiweiß; zout / sel / Salz.",
+      "Identify the exact reference basis printed on the nutrition declaration. If it says per 100 g, per 100g, or equivalent, set nutrition_basis to per_100g, serving_description to 100 g, and serving_weight_g to 100. Return every nutrient exactly as stated per 100 g. Do not scale these values to the 500 g package.",
+      "If the declaration is per 100 ml, set nutrition_basis to per_100ml. If it is per portion/serving, set nutrition_basis to per_serving and read the serving amount and mass. If it is per package, set per_package. If no reference basis is legible, use unknown. Never guess a basis.",
+      "When the energy row gives both kJ and kcal, extract the kcal value. For example, 621 kJ / 148 kcal means calories_kcal is 148, not 621.",
+      "European labels often report salt rather than sodium. Put the printed salt amount in salt_g and leave sodium_mg empty unless sodium itself is explicitly printed. Never copy salt directly into sodium.",
+      "CRITICAL SALT CHECK: Do not stop reading after protein. On many EU packages the nutrition values are printed as one continuous line with no line breaks, and salt is the final item after protein. Search the far right end of the complete nutrition declaration for zout, sel, Salz, or salt. A common exact pattern is 'eiwitten/protéines/Eiweiß: 4,9 g, zout/sel/Salz: 0,66 g'. When a salt entry is visible, populate BOTH salt_g with its numeric gram value and salt_label_entry with the exact printed salt label, number, and unit (for example 'zout/sel/Salz: 0,66 g'). Read comma decimals as decimals. Only leave both fields empty if there is genuinely no legible salt entry.",
+      "Before returning JSON, perform a final right-to-left check of the nutrition declaration specifically for the salt entry, including values that follow protein on the same line. Ignore salt mentions in the ingredients list; only use the salt value in the nutrition declaration.",
+      "Read calories, protein, carbohydrates, total fat, saturated fat, cholesterol, sodium if explicitly printed, salt if printed, dietary fiber, total sugars, added sugars, and potassium when present.",
+      "Read the decimal separator correctly. A comma may be a decimal mark: 5,4 g means 5.4 g. Return numeric strings using a period as the decimal separator, with no unit text.",
+      "Read the package net weight (for example 500 g) only into package_weight_g. It is not the nutrition reference serving unless the label explicitly says so.",
+      "Ignore percentages, ingredient quantities, allergen warnings, preparation instructions, barcodes, and marketing claims. Do not use values from the ingredients list as nutrition values.",
+      "If a value cannot be read with reasonable confidence, return an empty string and add the field name to uncertain_fields. Use '0' only when the nutrition declaration explicitly prints zero.",
+      "If the label is bilingual or trilingual, use all languages to identify the same row but extract each nutrient only once. If multiple nutrition declarations appear, use the complete declaration with its reference basis.",
+      "Set confidence to high, medium, or low based on legibility and completeness."
+    ].join(" ");
+
+    const geminiRequest = {
+      model: MODEL,
+      store: false,
+      input: [
+        { type: "text", text: prompt },
+        { type: "image", data: imageBase64, mime_type: mimeType }
+      ],
+      response_format: {
+        type: "text",
+        mime_type: "application/json",
+        schema: nutritionSchema
+      }
+    };
+
+    let upstream;
+    try {
+      upstream = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": env.GEMINI_API_KEY,
+          "Api-Revision": "2026-05-20"
+        },
+        body: JSON.stringify(geminiRequest)
+      });
+    } catch {
+      return json({ ok: false, error: "Could not reach Gemini. On-device OCR can be used instead." }, 502);
+    }
+
+    const upstreamPayload = await upstream.json().catch(() => ({}));
+    if (!upstream.ok) {
+      // Return sanitized status only; do not echo provider headers, keys, or request data.
+      const message = upstream.status === 429 ? "Gemini free-tier rate limit reached." :
+        upstream.status === 503 ? "Gemini is temporarily unavailable." :
+        upstream.status === 400 ? "Gemini could not process this photo." :
+        upstream.status === 403 ? "Gemini API key or project access was rejected." :
+        `Gemini request failed (${upstream.status}).`;
+      return json({ ok: false, error: message, providerStatus: upstream.status }, 502);
+    }
+
+    const outputText = getOutputText(upstreamPayload);
+    if (!outputText) return json({ ok: false, error: "Gemini returned no text." }, 502);
+
+    let extraction;
+    try {
+      const cleaned = outputText.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+      extraction = JSON.parse(cleaned);
+    } catch {
+      return json({ ok: false, error: "Gemini response was not valid nutrition JSON." }, 502);
+    }
+
+    // Use the numeric value parsed from the verbatim label transcription as
+    // the canonical salt value. This also corrects a conflicting structured
+    // salt_g value when the model transcribed the printed entry accurately.
+    const recoveredSalt = parseSaltLabelEntry(extraction.salt_label_entry);
+    if (recoveredSalt !== "") extraction.salt_g = recoveredSalt;
+
+    return json({ ok: true, extraction }, 200);
+  }
+};
