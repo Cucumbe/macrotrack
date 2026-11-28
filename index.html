@@ -1293,7 +1293,7 @@
             <div><label class="text-xs muted block mb-1" for="otherGoalCalcium">Calcium (% DV)</label><input id="otherGoalCalcium" type="number" min="0" step="any" inputmode="decimal" class="field"></div>
             <div><label class="text-xs muted block mb-1" for="otherGoalIron">Iron (% DV)</label><input id="otherGoalIron" type="number" min="0" step="any" inputmode="decimal" class="field"></div>
           </div>
-          <button type="button" class="secondary other-goals-reset" onclick="resetOtherNutrientGoals()">↺ Reset to defaults</button>
+          <button type="button" class="secondary other-goals-reset" onclick="promptOtherNutrientGoalReset()">↺ Reset to defaults</button>
         </div>
       </details>
       <div class="border-t border-slate-700 pt-4">
@@ -1479,6 +1479,16 @@
     <div class="settings-confirm-actions">
       <button type="button" class="secondary" onclick="keepSettingsEditing()">Keep editing</button>
       <button type="button" class="primary" onclick="discardSettingsAndClose()">Discard changes</button>
+    </div>
+  </div>
+</div>
+<div id="otherNutrientResetConfirm" class="modal settings-confirm-modal hidden" role="dialog" aria-modal="true" aria-labelledby="otherNutrientResetTitle">
+  <div class="modal-content settings-confirm-content">
+    <h2 id="otherNutrientResetTitle" class="text-lg font-bold">Reset nutrient goals?</h2>
+    <p class="text-sm muted mt-2">This will replace your custom fiber, sugar, fat, cholesterol, sodium, potassium, vitamin, and mineral targets with the default values. Your calorie and macro targets will not change.</p>
+    <div class="settings-confirm-actions">
+      <button type="button" class="secondary" onclick="cancelOtherNutrientGoalReset()">Keep current goals</button>
+      <button type="button" class="primary" onclick="confirmOtherNutrientGoalReset()">Reset to defaults</button>
     </div>
   </div>
 </div>
@@ -3183,7 +3193,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.26";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.27";
 const APPEARANCE_KEY="macrotrack_appearance_mode_v1";
 let settingsInitialSnapshot=null;
 let goalEditorLastSource="initial";
@@ -3353,9 +3363,21 @@ function readOtherNutrientGoalFields(){
  }
  return out;
 }
-function resetOtherNutrientGoals(){
+function promptOtherNutrientGoalReset(){
+ const modal=document.getElementById("otherNutrientResetConfirm");
+ if(!modal)return;
+ modal.classList.remove("hidden");
+ modal.querySelector("button")?.focus();
+}
+function cancelOtherNutrientGoalReset(){
+ document.getElementById("otherNutrientResetConfirm")?.classList.add("hidden");
+ document.querySelector(".other-goals-reset")?.focus();
+}
+function confirmOtherNutrientGoalReset(){
+ document.getElementById("otherNutrientResetConfirm")?.classList.add("hidden");
  fillOtherNutrientGoalFields(defaultOtherNutrientGoals);
- document.getElementById("otherNutrientGoalsDisclosure")?.querySelector("summary")?.focus();
+ document.getElementById("otherGoalFiber")?.focus();
+ showToast("Default nutrient goals loaded. Save settings to apply them.");
 }
 function openSettings(){
  document.getElementById("otherNutrientGoalsDisclosure").open=false;
