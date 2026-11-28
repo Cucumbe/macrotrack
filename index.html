@@ -1331,6 +1331,7 @@
         </label>
         <p class="text-xs muted mb-3">Your data is encrypted on this device before upload. Cloudflare stores encrypted data only. Your backup password is never sent to Cloudflare. Keep the password and your APP_TOKEN safe. Backups upload while MacroTrack is open; Safari may pause uploads when closed.</p>
         <p class="text-xs muted mb-3">With shared coaching connected, one cloud backup from the owner device includes both profiles and the shared saved/recent foods. One backup password protects this combined backup; you do not need separate backups for each profile. Use Sync now first so the latest changes from both phones are included. The partner device does not need a separate cloud backup or the private APP_TOKEN.</p>
+        <p class="text-xs muted mb-3">Automatic backups run only after saved changes, wait for a quiet period, and upload at most once every 6 hours. Coming back online or reopening MacroTrack checks for pending changes. “Back up now” bypasses the interval.</p>
 
         <div id="cloudBackupDeviceUnlocked" class="hidden rounded-xl border border-emerald-800 bg-emerald-950/30 p-3 mb-3">
           <p class="text-sm font-medium text-emerald-300">This device is unlocked</p>
@@ -1509,6 +1510,9 @@ const CLOUD_BACKUP_ENABLED_KEY="macrotrack_cloud_backup_enabled_v1";
 const CLOUD_BACKUP_LAST_SIG_KEY="macrotrack_cloud_backup_last_signature_v1";
 const CLOUD_BACKUP_LAST_TIME_KEY="macrotrack_cloud_backup_last_upload_v1";
 const CLOUD_BACKUP_LAST_ID_KEY="macrotrack_cloud_backup_last_id_v1";
+const CLOUD_BACKUP_AUTO_INTERVAL_MS=6*60*60*1000; // At most one automatic R2 upload per six hours.
+const CLOUD_BACKUP_DEBOUNCE_MS=60*1000; // Coalesce a burst of local saves before checking the snapshot.
+const CLOUD_BACKUP_RECOVERY_VERSION_KEY="macrotrack_cloud_backup_recovery_version_v1";
 const CLOUD_KEY_DB_NAME="macrotrack-cloud-key-v1",CLOUD_KEY_STORE="keys";
 const CLOUD_KDF_ITERATIONS=310000,CLOUD_BACKUP_FORMAT="MacroTrack-encrypted-cloud-backup",CLOUD_BACKUP_VERSION=1;
 let cloudBackupKey=null,cloudBackupKeyRecord=null,cloudBackupTimer=null,cloudBackupBusy=false,cloudBackupPending=false,cloudBackupInitPromise=null;
@@ -3193,7 +3197,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.27";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.28";
 const APPEARANCE_KEY="macrotrack_appearance_mode_v1";
 let settingsInitialSnapshot=null;
 let goalEditorLastSource="initial";
@@ -3733,14 +3737,38 @@ function getMacroTrackStorageSnapshot(){
  const storage={};
  for(let i=0;i<localStorage.length;i++){
   const key=localStorage.key(i);
-  if(key&&key.startsWith(FULL_BACKUP_PREFIX)&&![CLOUD_BACKUP_LAST_SIG_KEY,CLOUD_BACKUP_LAST_TIME_KEY,CLOUD_BACKUP_LAST_ID_KEY].includes(key))storage[key]=localStorage.getItem(key);
+  if(key&&key.startsWith(FULL_BACKUP_PREFIX)&&![CLOUD_BACKUP_LAST_SIG_KEY,CLOUD_BACKUP_LAST_TIME_KEY,CLOUD_BACKUP_LAST_ID_KEY,CLOUD_BACKUP_RECOVERY_VERSION_KEY].includes(key))storage[key]=localStorage.getItem(key);
  }
  return storage;
 }
-// Shared snapshot helper used by cloud-backup signatures, uploads, and restores.
-// Keep the same MacroTrack storage-key filter as the downloadable full backup.
-function getCloudBackupStorageSnapshot(){
- return getMacroTrackStorageSnapshot();
+// Cloud backups include the IndexedDB credentials needed to reconnect a shared
+// workspace after Safari website data is cleared. These credentials are stored
+// only inside the password-encrypted cloud backup, never in plaintext R2.
+async function getCloudBackupStorageSnapshot(){
+ const storage=getMacroTrackStorageSnapshot();
+ const hasSharedWorkspace=Boolean(storage["macrotrack_shared_workspace_v1"]);
+ let recovery=null;
+ if(hasSharedWorkspace){
+  const [keyRecord,deviceRecord]=await Promise.all([
+   readSharedIndexedRecord("shared-workspace-key").catch(()=>null),
+   readSharedIndexedRecord("shared-device-token").catch(()=>null)
+  ]);
+  if(!keyRecord?.keyHex||!deviceRecord?.token||!keyRecord?.workspaceId||!deviceRecord?.profileId){
+   throw new Error("Shared profile data is present, but this browser's shared-sync recovery credentials are unavailable. Reconnect this device to the shared space before creating a new cloud backup.");
+  }
+  if(keyRecord.workspaceId!==deviceRecord.workspaceId){
+   throw new Error("The shared workspace key and device authorization do not match. No cloud backup was uploaded.");
+  }
+  recovery={
+   format:"MacroTrack-shared-device-recovery-v1",
+   workspaceId:String(keyRecord.workspaceId),
+   workspaceKeyHex:String(keyRecord.keyHex),
+   deviceToken:String(deviceRecord.token),
+   deviceId:String(deviceRecord.deviceId||""),
+   profileId:String(deviceRecord.profileId)
+  };
+ }
+ return {storage,recovery};
 }
 function exportFullBackup(){
  try{
@@ -3773,7 +3801,18 @@ function validateFullBackup(backup){
  const expectArray=[STORAGE_KEY,"macrotrack_saved_foods_v1","macrotrack_recent_foods_v1",WEIGHT_KEY,CYCLE_KEY,DIAG_KEY];
  for(const key of expectArray){if(storage[key]!==undefined){let value;try{value=JSON.parse(storage[key])}catch{throw new Error("The backup contains damaged data ("+key+").")};if(!Array.isArray(value))throw new Error("The backup contains an invalid list ("+key+").")}}
  for(const key of [GOAL_KEY,"macrotrack_online_search_cache_v3","macrotrack_online_search_cache_v4"]){if(storage[key]!==undefined){let value;try{value=JSON.parse(storage[key])}catch{throw new Error("The backup contains damaged settings ("+key+").")};if(!value||typeof value!=="object"||Array.isArray(value))throw new Error("The backup contains invalid settings ("+key+").")}}
- return {storage,count:entries.length,totalChars,appVersion:String(backup.appVersion||"unknown"),exportedAt:String(backup.exportedAt||"")};
+ let recovery=null;
+ if(backup.recovery!==undefined&&backup.recovery!==null){
+  const r=backup.recovery;
+  if(!r||r.format!=="MacroTrack-shared-device-recovery-v1"||!/^([a-f0-9]{64})$/i.test(String(r.workspaceKeyHex||""))||!/^([a-f0-9]{64})$/i.test(String(r.deviceToken||""))||!String(r.workspaceId||"")||!String(r.profileId||""))throw new Error("The backup contains invalid shared-device recovery information.");
+  if(storage["macrotrack_shared_workspace_v1"]){
+   let workspace;try{workspace=JSON.parse(storage["macrotrack_shared_workspace_v1"])}catch{throw new Error("The backup contains damaged shared-workspace data.")}
+   if(workspace?.workspaceId&&workspace.workspaceId!==r.workspaceId)throw new Error("The shared-workspace recovery information does not match the saved workspace.");
+   if(!Array.isArray(workspace?.profiles)||!workspace.profiles.some(p=>p?.id===r.profileId))throw new Error("The shared-device recovery profile is not present in the backup.");
+  }
+  recovery={format:r.format,workspaceId:String(r.workspaceId),workspaceKeyHex:String(r.workspaceKeyHex),deviceToken:String(r.deviceToken),deviceId:String(r.deviceId||""),profileId:String(r.profileId)};
+ }
+ return {storage,count:entries.length,totalChars,recovery,appVersion:String(backup.appVersion||"unknown"),exportedAt:String(backup.exportedAt||"")};
 }
 async function importFullBackup(event){
  const input=event?.target||document.getElementById("fullBackupImportFile"),file=input?.files?.[0];
@@ -3931,7 +3970,7 @@ async function changeCloudBackupPassword(){
   const salt=crypto.getRandomValues(new Uint8Array(16));
   const newKey=await deriveCloudBackupKey(password,salt,CLOUD_KDF_ITERATIONS);
   const newRecord={id:"primary",key:newKey,salt:bytesToBase64(salt),iterations:CLOUD_KDF_ITERATIONS,createdAt:new Date().toISOString()};
-  const snapshot=getCloudBackupStorageSnapshot();
+  const snapshot=await getCloudBackupStorageSnapshot();
   backupSignature=await cloudBackupSignature(snapshot);
   const blob=await encryptCloudBackup(snapshot,newRecord,newKey);
   if(blob.size>2*1024*1024)throw new Error("The new encrypted backup exceeds the 2 MiB limit. No password change was made.");
@@ -3947,7 +3986,7 @@ async function changeCloudBackupPassword(){
   let verified;
   cloudBackupKey=newKey;cloudBackupKeyRecord=newRecord;
   try{verified=await decryptCloudBackup(downloadedBlob)}finally{cloudBackupKey=previousKey;cloudBackupKeyRecord=previousRecord}
-  const verifiedSignature=await cloudBackupSignature(verified.checked.storage);
+  const verifiedSignature=await cloudBackupSignature({storage:verified.checked.storage,recovery:verified.checked.recovery||null});
   if(verifiedSignature!==backupSignature)throw new Error("The new backup did not match your current MacroTrack data. The old password remains active and older backups were not deleted.");
 
   setCloudBackupStatus("Saving the new password on this device…");
@@ -4023,17 +4062,21 @@ function renderCloudBackupStatus(){
  if(last&&enabled)message+=` Last backup: ${new Date(last).toLocaleString()}.`;
  setCloudBackupStatus(message,!getCloudWorkerConfig()||(!hasKey&&enabled));
 }
-async function cloudBackupSignature(snapshot=getCloudBackupStorageSnapshot()){
- const stable=JSON.stringify(Object.fromEntries(Object.entries(snapshot).sort(([a],[b])=>a.localeCompare(b))));
+async function cloudBackupSignature(snapshot){
+ const payload=snapshot||await getCloudBackupStorageSnapshot();
+ const stableStorage=Object.fromEntries(Object.entries(payload.storage||{}).sort(([a],[b])=>a.localeCompare(b)));
+ const stable=JSON.stringify({storage:stableStorage,recovery:payload.recovery||null});
  const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(stable));return bytesToBase64(new Uint8Array(digest));
 }
-function buildPlaintextBackup(snapshot){
- const count=Object.keys(snapshot).length;if(!count)throw new Error("No MacroTrack data or settings were found to back up.");
- return {format:FULL_BACKUP_FORMAT,backupVersion:FULL_BACKUP_VERSION,appVersion:APP_VERSION,exportedAt:new Date().toISOString(),storage:snapshot};
+function buildPlaintextBackup(snapshot,recovery=null){
+ const count=Object.keys(snapshot||{}).length;if(!count)throw new Error("No MacroTrack data or settings were found to back up.");
+ const backup={format:FULL_BACKUP_FORMAT,backupVersion:FULL_BACKUP_VERSION,appVersion:APP_VERSION,exportedAt:new Date().toISOString(),storage:snapshot};
+ if(recovery)backup.recovery=recovery;
+ return backup;
 }
 async function encryptCloudBackup(snapshot,keyRecord=cloudBackupKeyRecord,key=cloudBackupKey){
  if(!key||!keyRecord)throw new Error("Unlock your cloud-backup password first.");
- const iv=crypto.getRandomValues(new Uint8Array(12)),salt=base64ToBytes(keyRecord.salt),plaintext=new TextEncoder().encode(JSON.stringify(buildPlaintextBackup(snapshot)));
+ const iv=crypto.getRandomValues(new Uint8Array(12)),salt=base64ToBytes(keyRecord.salt),plaintext=new TextEncoder().encode(JSON.stringify(buildPlaintextBackup(snapshot.storage,snapshot.recovery||null)));
  const additionalData=new TextEncoder().encode(CLOUD_BACKUP_FORMAT+":"+CLOUD_BACKUP_VERSION);
  const encrypted=await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData},key,plaintext);
  const envelope={format:CLOUD_BACKUP_FORMAT,version:CLOUD_BACKUP_VERSION,kdf:"PBKDF2-SHA-256",iterations:keyRecord.iterations||CLOUD_KDF_ITERATIONS,salt:bytesToBase64(salt),iv:bytesToBase64(iv),ciphertext:bytesToBase64(new Uint8Array(encrypted)),createdAt:new Date().toISOString()};
@@ -4061,23 +4104,37 @@ async function cloudBackupNow(options={}){
  if(!cloudBackupKey){setCloudBackupStatus("Unlock your recovery password before backing up.",true);showToast("Cloud backup is locked.");return}
  if(!getCloudWorkerConfig()){setCloudBackupStatus("Save your Worker URL and APP_TOKEN in AI settings first.",true);showToast("Cloud backup needs the Worker URL and APP_TOKEN.");return}
  if(!options.manual&&!cloudBackupEnabled())return;
- cloudBackupBusy=true;cloudBackupPending=false;setCloudBackupStatus("Encrypting and uploading backup…");
+ if(!options.manual&&!options.force){
+  const lastTime=Date.parse(localStorage.getItem(CLOUD_BACKUP_LAST_TIME_KEY)||"");
+  const remaining=CLOUD_BACKUP_AUTO_INTERVAL_MS-(Date.now()-(Number.isFinite(lastTime)?lastTime:0));
+  if(lastTime&&remaining>0){scheduleCloudBackup(remaining);return}
+ }
+ cloudBackupBusy=true;cloudBackupPending=false;setCloudBackupStatus("Preparing encrypted backup…");
  try{
-  const snapshot=getCloudBackupStorageSnapshot(),signature=await cloudBackupSignature(snapshot),last=localStorage.getItem(CLOUD_BACKUP_LAST_SIG_KEY);
+  const snapshot=await getCloudBackupStorageSnapshot(),signature=await cloudBackupSignature(snapshot),last=localStorage.getItem(CLOUD_BACKUP_LAST_SIG_KEY);
   if(signature===last){setCloudBackupStatus("Cloud backup is already up to date.");return}
   const blob=await encryptCloudBackup(snapshot);if(blob.size>2*1024*1024)throw new Error("Encrypted backup is larger than 2 MiB. Download a local full backup and reduce stored data before retrying.");
+  setCloudBackupStatus("Uploading encrypted backup…");
   const response=await cloudWorkerRequest("/backup/upload",{method:"POST",headers:{"Content-Type":"application/octet-stream"},body:blob}),result=await response.json();
   if(!result?.ok)throw new Error(result?.error||"Cloud upload failed.");
   localStorage.setItem(CLOUD_BACKUP_LAST_SIG_KEY,signature);localStorage.setItem(CLOUD_BACKUP_LAST_TIME_KEY,result.createdAt||new Date().toISOString());localStorage.setItem(CLOUD_BACKUP_LAST_ID_KEY,result.id||"");
+  if(snapshot.recovery)localStorage.setItem(CLOUD_BACKUP_RECOVERY_VERSION_KEY,"1");
   setCloudBackupStatus(`Encrypted backup complete · ${new Date(result.createdAt||Date.now()).toLocaleString()} · ${result.retained||"?"} retained.`);await refreshCloudBackupUsage();
  }catch(error){recordDiagnostic("cloud_backup_upload_failed",{message:error.message||String(error)});setCloudBackupStatus(error.message||"Cloud backup failed. Local data remains on this device.",true);showToast(error.message||"Cloud backup failed.")}
  finally{cloudBackupBusy=false;if(cloudBackupPending){cloudBackupPending=false;scheduleCloudBackup(5000)}}
 }
-function scheduleCloudBackup(delay=30000){
+function scheduleCloudBackup(delay=CLOUD_BACKUP_DEBOUNCE_MS,options={}){
  if(!cloudBackupEnabled())return;cloudBackupPending=true;
  if(!cloudBackupKey){renderCloudBackupStatus();return}
- if(cloudBackupTimer)clearTimeout(cloudBackupTimer);cloudBackupTimer=setTimeout(()=>{cloudBackupTimer=null;cloudBackupNow({manual:false})},delay);
- setCloudBackupStatus("Changes saved locally · encrypted cloud backup pending.");
+ const force=Boolean(options.force);
+ let wait=Math.max(0,Number(delay)||0);
+ if(!force){
+  const lastTime=Date.parse(localStorage.getItem(CLOUD_BACKUP_LAST_TIME_KEY)||"");
+  if(lastTime){const remaining=CLOUD_BACKUP_AUTO_INTERVAL_MS-(Date.now()-lastTime);if(remaining>wait)wait=remaining}
+ }
+ if(cloudBackupTimer)clearTimeout(cloudBackupTimer);
+ cloudBackupTimer=setTimeout(()=>{cloudBackupTimer=null;cloudBackupNow({manual:false,force})},wait);
+ setCloudBackupStatus(force?"Preparing the first recovery-capable cloud backup…":"Changes are saved locally · next automatic cloud backup when the interval allows.");
 }
 async function loadCloudBackups(){
  const host=document.getElementById("cloudBackupList");if(host)host.innerHTML='<p class="text-xs muted">Loading cloud backups…</p>';
@@ -4094,13 +4151,36 @@ async function restoreCloudBackup(id){
   const response=await cloudWorkerRequest("/backup/download?id="+encodeURIComponent(id),{method:"GET"}),blob=await response.blob(),decrypted=await decryptCloudBackup(blob),checked=decrypted.checked,date=decrypted.createdAt?new Date(decrypted.createdAt).toLocaleString():"unknown date";
   const message="Restore this encrypted MacroTrack cloud backup?\n\nBackup date: "+date+"\nCreated by app version: "+checked.appVersion+"\nStored items: "+checked.count+"\n\nThis will REPLACE all MacroTrack data and settings currently stored in this browser. Download a local backup first if you want a separate safety copy. Continue?";
   if(!confirm(message))return;const previous=getMacroTrackStorageSnapshot();
+  const previousSharedKey=await readSharedIndexedRecord("shared-workspace-key").catch(()=>null);
+  const previousSharedDevice=await readSharedIndexedRecord("shared-device-token").catch(()=>null);
   try{
    Object.keys(previous).forEach(key=>localStorage.removeItem(key));Object.entries(checked.storage).forEach(([key,value])=>localStorage.setItem(key,value));
    try{await writeCloudKeyRecord(decrypted.record);cloudBackupKeyRecord=decrypted.record}catch{cloudBackupKeyRecord={...decrypted.record,memoryOnly:true}}
    cloudBackupKey=decrypted.record.key;
-   const restoredSig=await cloudBackupSignature(getCloudBackupStorageSnapshot());localStorage.setItem(CLOUD_BACKUP_LAST_SIG_KEY,restoredSig);localStorage.setItem(CLOUD_BACKUP_LAST_TIME_KEY,decrypted.createdAt||new Date().toISOString());localStorage.setItem(CLOUD_BACKUP_LAST_ID_KEY,id);
-  }catch(writeError){try{for(let i=localStorage.length-1;i>=0;i--){const key=localStorage.key(i);if(key&&key.startsWith(FULL_BACKUP_PREFIX))localStorage.removeItem(key)}Object.entries(previous).forEach(([key,value])=>localStorage.setItem(key,value))}catch(rollbackError){recordDiagnostic("cloud_restore_rollback_failed",{message:rollbackError?.message||String(rollbackError)})}throw new Error("The cloud backup could not be fully restored. The app attempted to restore the previous local data. "+(writeError?.message||""))}
+   if(checked.recovery){
+    await writeSharedIndexedRecord({id:"shared-workspace-key",keyHex:checked.recovery.workspaceKeyHex,workspaceId:checked.recovery.workspaceId});
+    await writeSharedIndexedRecord({id:"shared-device-token",token:checked.recovery.deviceToken,workspaceId:checked.recovery.workspaceId,deviceId:checked.recovery.deviceId,profileId:checked.recovery.profileId});
+    localStorage.setItem(CLOUD_BACKUP_RECOVERY_VERSION_KEY,"1");
+   }else if(checked.storage["macrotrack_shared_workspace_v1"]){
+    localStorage.removeItem(CLOUD_BACKUP_RECOVERY_VERSION_KEY);
+    recordDiagnostic("cloud_backup_shared_recovery_missing",{backupVersion:checked.appVersion||"unknown"});
+   }
+   const restoredSnapshot=checked.recovery
+    ? await getCloudBackupStorageSnapshot()
+    : {storage:getMacroTrackStorageSnapshot(),recovery:null};
+   const restoredSig=await cloudBackupSignature(restoredSnapshot);localStorage.setItem(CLOUD_BACKUP_LAST_SIG_KEY,restoredSig);localStorage.setItem(CLOUD_BACKUP_LAST_TIME_KEY,decrypted.createdAt||new Date().toISOString());localStorage.setItem(CLOUD_BACKUP_LAST_ID_KEY,id);
+  }catch(writeError){
+   try{
+    for(let i=localStorage.length-1;i>=0;i--){const key=localStorage.key(i);if(key&&key.startsWith(FULL_BACKUP_PREFIX))localStorage.removeItem(key)}
+    Object.entries(previous).forEach(([key,value])=>localStorage.setItem(key,value));
+    if(previousSharedKey)await writeSharedIndexedRecord(previousSharedKey);else await deleteSharedIndexedRecord("shared-workspace-key").catch(()=>{});
+    if(previousSharedDevice)await writeSharedIndexedRecord(previousSharedDevice);else await deleteSharedIndexedRecord("shared-device-token").catch(()=>{});
+   }catch(rollbackError){recordDiagnostic("cloud_restore_rollback_failed",{message:rollbackError?.message||String(rollbackError)})}
+   throw new Error("The cloud backup could not be fully restored. The app attempted to restore the previous local data and shared-device authorization. "+(writeError?.message||""))
+  }
   if(cloudBackupKeyRecord?.memoryOnly){setCloudBackupStatus("Backup restored, but Safari could not save the unlock key. Keep this page open and check browser storage before relying on automatic backups.",true)}
+  else if(checked.recovery){setCloudBackupStatus("Backup restored, including the shared-workspace device access needed to reconnect this phone.");}
+  else if(checked.storage["macrotrack_shared_workspace_v1"]){setCloudBackupStatus("Backup restored. This older backup did not include shared-device recovery credentials, so this phone may need to be re-paired before shared syncing resumes.",true)}
   showToast("Cloud backup restored. Reloading MacroTrack…");setTimeout(()=>location.reload(),400);
  }catch(error){recordDiagnostic("cloud_backup_restore_failed",{message:error.message||String(error)});showToast(error.message||"Could not restore cloud backup.");setCloudBackupStatus(error.message||"Cloud restore failed.",true)}
 }
@@ -4109,7 +4189,13 @@ async function initCloudBackup(){
  cloudBackupInitPromise=(async()=>{
   try{const record=await readCloudKeyRecord();if(record?.key&&record?.salt){cloudBackupKeyRecord=record;cloudBackupKey=record.key}}catch(error){recordDiagnostic("cloud_key_store_unavailable",{message:error.message||String(error)})}
   renderCloudBackupStatus();renderCloudBackupControls();
-  const checkPendingBackup=async()=>{if(!cloudBackupEnabled()||!cloudBackupKey)return;try{const signature=await cloudBackupSignature();if(signature!==localStorage.getItem(CLOUD_BACKUP_LAST_SIG_KEY))scheduleCloudBackup(8000)}catch(error){setCloudBackupStatus("Could not check whether a cloud backup is needed: "+error.message,true)}};
+  const checkPendingBackup=async()=>{if(!cloudBackupEnabled()||!cloudBackupKey)return;try{
+   const snapshot=await getCloudBackupStorageSnapshot(),signature=await cloudBackupSignature(snapshot);
+   if(signature!==localStorage.getItem(CLOUD_BACKUP_LAST_SIG_KEY)){
+    const needsRecoveryUpgrade=Boolean(snapshot.recovery&&localStorage.getItem(CLOUD_BACKUP_RECOVERY_VERSION_KEY)!=="1");
+    scheduleCloudBackup(8000,{force:needsRecoveryUpgrade});
+   }
+  }catch(error){setCloudBackupStatus("Could not check whether a cloud backup is needed: "+error.message,true)}};
   window.addEventListener("online",checkPendingBackup);
   document.addEventListener("visibilitychange",()=>{if(!document.hidden)checkPendingBackup()});
   if(cloudBackupEnabled()&&cloudBackupKey)await checkPendingBackup();
