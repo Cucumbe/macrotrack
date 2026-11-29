@@ -34,6 +34,22 @@
     .meal-action-button{min-height:43px;padding:10px 12px;font-size:13px;font-weight:650;border-radius:11px}
     .meal-ingredient-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 0;border-bottom:1px solid #64748b35}
     .meal-ingredient-row:last-child{border-bottom:0}
+    .meal-picker-row{display:flex;align-items:center;gap:12px;padding:12px;margin-bottom:8px}
+    .meal-picker-check{appearance:none;-webkit-appearance:none;width:21px;height:21px;flex:0 0 21px;border:2px solid #64748b;border-radius:50%;background:transparent;margin:0;display:grid;place-items:center;cursor:pointer;transition:background .12s,border-color .12s}
+    .meal-picker-check:after{content:"";width:7px;height:7px;border-radius:50%;background:#fff;transform:scale(0);transition:transform .12s}
+    .meal-picker-check:checked{background:#2563eb;border-color:#2563eb}
+    .meal-picker-check:checked:after{transform:scale(1)}
+    .meal-picker-check:focus-visible{outline:2px solid #60a5fa;outline-offset:3px}
+    .meal-picker-check-label{display:flex;align-items:center;gap:12px;min-width:0;flex:1;cursor:pointer}
+    .meal-picker-add-action{color:#93c5fd;flex:0 0 auto;padding:8px 2px;font-size:14px;font-weight:600}
+    body[data-profile-theme="pink"] .meal-picker-check:checked{background:#db2777;border-color:#db2777}
+    body[data-profile-theme="pink"] .meal-picker-add-action{color:#f9a8d4}
+    body[data-color-mode="light"][data-profile-theme="blue"] .meal-picker-check{border-color:#9bbce5}
+    body[data-color-mode="light"][data-profile-theme="blue"] .meal-picker-check:checked{background:#4097f5;border-color:#3187e4}
+    body[data-color-mode="light"][data-profile-theme="blue"] .meal-picker-add-action{color:#3187e4}
+    body[data-color-mode="light"][data-profile-theme="pink"] .meal-picker-check{border-color:#d9a7bd}
+    body[data-color-mode="light"][data-profile-theme="pink"] .meal-picker-check:checked{background:#f28ab7;border-color:#e978a8}
+    body[data-color-mode="light"][data-profile-theme="pink"] .meal-picker-add-action{color:#d95791}
     .meal-builder-actions{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
     .meal-builder-actions button{min-width:0;white-space:nowrap}
     .meal-builder-actions button:first-child{grid-column:1/-1}
@@ -1052,7 +1068,10 @@
     <div class="flex items-center justify-between gap-3"><h2 id="mealIngredientPickerTitle" class="text-lg font-bold">Add existing ingredient</h2><button type="button" onclick="closeMealIngredientPicker()" class="muted text-2xl px-2" aria-label="Close">×</button></div>
     <input id="mealIngredientSearch" class="field mt-3" type="search" autocomplete="off" placeholder="Search saved and recent foods..." oninput="renderMealIngredientPicker()">
     <div id="mealIngredientPickerList" class="mt-3" style="max-height:48dvh;overflow-y:auto;-webkit-overflow-scrolling:touch"></div>
-    <div class="grid grid-cols-2 gap-2 mt-3"><button type="button" class="secondary meal-action-button" onclick="closeMealIngredientPicker();openNewMealIngredient()">＋ Add new</button><button type="button" class="meal-action-button meal-scan-button rounded-xl" onclick="closeMealIngredientPicker();scanNewMealIngredient()">▧ Scan ingredient</button></div>
+    <div class="mt-3">
+      <button id="mealIngredientAddSelectedButton" type="button" class="primary meal-action-button w-full" onclick="addSelectedMealIngredients()" disabled>Add selected</button>
+      <div class="grid grid-cols-2 gap-2 mt-2"><button type="button" class="secondary meal-action-button" onclick="closeMealIngredientPicker();openNewMealIngredient()">＋ Add new</button><button type="button" class="meal-action-button meal-scan-button rounded-xl" onclick="closeMealIngredientPicker();scanNewMealIngredient()">▧ Scan ingredient</button></div>
+    </div>
   </div>
 </div>
 
@@ -1663,7 +1682,7 @@ const ANALYTICS_FILTERS_KEY="macrotrack_analytics_custom_filters_v1";
 const defaultOtherNutrientGoals={fiber:38,sugar:75,satFat:22,polyFat:null,monoFat:null,transFat:0,cholesterol:300,sodium:2300,potassium:3500,vitaminA:100,vitaminC:100,calcium:100,iron:100};
 const defaultGoals={calories:2000,protein:150,carbs:200,fat:65,macroMode:"grams",macroPercent:{carbs:40,fat:30,protein:30},otherNutrients:{...defaultOtherNutrientGoals}};
 let goals=loadGoals(),foods=loadFoods(),savedFoods=loadSavedFoods(),recentFoods=loadRecentFoods(),weightEntries=loadWeightEntries(),cycleEntries=loadCycleEntries(),meals=loadMeals(),selectedDate=today(),editingId=null,editingSavedFoodId=null,editingWeightId=null,editingCycleId=null,toastTimer=null,weightCycleView="timeline";
-let mealDraft=null,mealDraftOriginal="",mealPickerCandidates=[],mealIngredientCaptureMode=false,mealIngredientTargetId=null,mealEditorReturnTo="meals",mealAmountEaten=1;
+let mealDraft=null,mealDraftOriginal="",mealPickerCandidates=[],mealPickerSelectedKeys=new Set(),mealIngredientCaptureMode=false,mealIngredientTargetId=null,mealEditorReturnTo="meals",mealAmountEaten=1;
 let pendingLabelPhotoUrl=null; // Temporary object URL; never persisted with food data.
 let scannedNutritionBaseline=null;
 const SCANNED_NUTRITION_FIELD_IDS=["foodCalories","foodProtein","foodCarbs","foodFat","foodSalt","foodSodium","foodFiber","foodSugar","foodSatFat","foodCholesterol","foodAddedSugar","foodPotassium","foodPolyFat","foodMonoFat","foodTransFat","foodVitaminA","foodVitaminC","foodCalcium","foodIron"];
@@ -1727,6 +1746,9 @@ function loadMeals(){try{const s=JSON.parse(localStorage.getItem(MEALS_KEY)||"[]
 function persist(){try{localStorage.setItem(STORAGE_KEY,JSON.stringify(foods));localStorage.setItem(GOAL_KEY,JSON.stringify(goals));localStorage.setItem("macrotrack_saved_foods_v1",JSON.stringify(savedFoods));localStorage.setItem("macrotrack_recent_foods_v1",JSON.stringify(recentFoods));localStorage.setItem(WEIGHT_KEY,JSON.stringify(weightEntries));localStorage.setItem(CYCLE_KEY,JSON.stringify(cycleEntries));localStorage.setItem(MEALS_KEY,JSON.stringify(meals));scheduleCloudBackup()}catch(e){recordDiagnostic("storage_write_failed");showToast("Storage full. Export your data.")}}
 function number(id){return Math.max(0,parseFloat(document.getElementById(id).value)||0)}
 function fmt(n){return Number(n||0).toLocaleString(undefined,{maximumFractionDigits:1})}
+// Dashboard overview values are easier to scan as whole numbers. Calculations,
+// progress bars, diary values, and chart data retain their full stored precision.
+function fmtDashboard(n){return Math.round(Number(n)||0).toLocaleString()}
 function showToast(msg){const el=document.getElementById("toast");el.textContent=msg;el.classList.remove("hidden");clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.add("hidden"),2600)}
 
 function changeDate(offset){const d=new Date(selectedDate+"T12:00:00");d.setDate(d.getDate()+offset);selectedDate=dateString(d);render()}
@@ -1749,8 +1771,8 @@ function sortDiaryEntriesNewestFirst(entries){
 function totals(){return dailyFoods().reduce((t,f)=>{t.calories+=Number(f.calories)||0;t.protein+=Number(f.protein)||0;t.carbs+=Number(f.carbs)||0;t.fat+=Number(f.fat)||0;return t},{calories:0,protein:0,carbs:0,fat:0})}
 function progress(v,g){return Math.min(100,g>0?v/g*100:0)}
 function setProgress(id,v,g){document.getElementById(id).style.width=progress(v,g)+"%"}
-function render(){renderDate();const t=totals();document.getElementById("calorieTotal").textContent=fmt(t.calories);document.getElementById("calorieRemaining").textContent=t.calories<=goals.calories?fmt(goals.calories-t.calories)+" kcal remaining":fmt(t.calories-goals.calories)+" kcal over goal";const cp=progress(t.calories,goals.calories);document.getElementById("caloriePercent").textContent=Math.round(cp)+"%";document.getElementById("calorieRing").style.setProperty("--progress",cp+"%");document.getElementById("calorieBar").style.width=cp+"%";document.getElementById("calorieGoalLabel").textContent="Goal: "+fmt(goals.calories)+" kcal";
-[["carbs",t.carbs,"carbsTotal","carbsBar","carbsGoalLabel"],["fat",t.fat,"fatTotal","fatBar","fatGoalLabel"],["protein",t.protein,"proteinTotal","proteinBar","proteinGoalLabel"]].forEach(([k,v,tid,bid,gid])=>{document.getElementById(tid).textContent=fmt(v)+"g";setProgress(bid,v,goals[k]);document.getElementById(gid).textContent=fmt(v)+" / "+fmt(goals[k])+"g"});renderFoods();renderSavedFoods();renderFoodSearch();renderMeals()}
+function render(){renderDate();const t=totals();document.getElementById("calorieTotal").textContent=fmtDashboard(t.calories);document.getElementById("calorieRemaining").textContent=t.calories<=goals.calories?fmtDashboard(goals.calories-t.calories)+" kcal remaining":fmtDashboard(t.calories-goals.calories)+" kcal over goal";const cp=progress(t.calories,goals.calories);document.getElementById("caloriePercent").textContent=Math.round(cp)+"%";document.getElementById("calorieRing").style.setProperty("--progress",cp+"%");document.getElementById("calorieBar").style.width=cp+"%";document.getElementById("calorieGoalLabel").textContent="Goal: "+fmtDashboard(goals.calories)+" kcal";
+[["carbs",t.carbs,"carbsTotal","carbsBar","carbsGoalLabel"],["fat",t.fat,"fatTotal","fatBar","fatGoalLabel"],["protein",t.protein,"proteinTotal","proteinBar","proteinGoalLabel"]].forEach(([k,v,tid,bid,gid])=>{document.getElementById(tid).textContent=fmtDashboard(v)+"g";setProgress(bid,v,goals[k]);document.getElementById(gid).textContent=fmtDashboard(v)+" / "+fmtDashboard(goals[k])+"g"});renderFoods();renderSavedFoods();renderFoodSearch();renderMeals()}
 function escapeHTML(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function renderFoods(){
  const entries=sortDiaryEntriesNewestFirst(dailyFoods()),countLabel=entries.length+(entries.length===1?" item":" items");
@@ -3692,7 +3714,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.58";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.59";
 const appVersionFooter=document.getElementById("appVersionFooter");if(appVersionFooter)appVersionFooter.textContent=`v${APP_VERSION}`;
 const APPEARANCE_KEY="macrotrack_appearance_mode_v1";
 let settingsInitialSnapshot=null;
@@ -6382,17 +6404,79 @@ function logSavedMeal(id,amountEaten=1){
  foods.push(entry);persist();render();document.getElementById("mealEditorScreen").classList.add("hidden");document.getElementById("mealsScreen").classList.add("hidden");mealDraft=null;mealDraftOriginal="";showToast(`Logged ${meal.name} to ${active?.name||"this profile"}.`);
 }
 function mealFoodCandidates(){
- const byIdentity=new Map();
- for(const food of [...recentFoods,...savedFoods]){if(!String(food?.name||"").trim())continue;const key=foodIdentityKey(food);if(!key||key==="|")continue;const existing=byIdentity.get(key);if(!existing||sharedRecordStamp(food)>=sharedRecordStamp(existing))byIdentity.set(key,{...food});}
- return [...byIdentity.values()].sort((a,b)=>String(a.name||"").localeCompare(String(b.name||"")));
+ const byIdentity=new Map(),lastUsedByIdentity=new Map();
+ const activityTime=(food,explicit)=>{
+  const raw=explicit??food?.lastUsed??food?.timestamp??food?.updatedAt??food?.createdAt??food?.date??"";
+  if(typeof raw==="number"&&Number.isFinite(raw))return raw<1e12?raw*1000:raw;
+  const text=String(raw||"").trim();
+  if(!text)return 0;
+  const parsed=Date.parse(text.includes("T")?text:(/^\d{4}-\d{2}-\d{2}$/.test(text)?text+"T23:59:59":text));
+  return Number.isFinite(parsed)?parsed:0;
+ };
+ const noteUse=(food,stamp)=>{
+  if(!String(food?.name||"").trim())return;
+  const key=foodIdentityKey(food);if(!key||key==="|")return;
+  const time=activityTime(food,stamp);
+  if(time>(lastUsedByIdentity.get(key)||0))lastUsedByIdentity.set(key,time);
+ };
+ // Explicit recent-use timestamps take priority; diary history supplies activity
+ // for foods that are saved but whose recent-food cache is older or incomplete.
+ for(const food of recentFoods)noteUse(food,food.lastUsed||food.timestamp||food.updatedAt||food.createdAt||food.date);
+ for(const food of savedFoods)noteUse(food,food.lastUsed||food.timestamp||food.updatedAt||food.createdAt||food.date);
+ for(const food of foods)noteUse(food,food.timestamp||food.updatedAt||food.createdAt||food.date);
+ let sequence=0;
+ for(const food of [...recentFoods,...savedFoods]){
+  if(!String(food?.name||"").trim())continue;
+  const key=foodIdentityKey(food);if(!key||key==="|")continue;
+  const existing=byIdentity.get(key),candidate={food:{...food},recordStamp:activityTime(food),sequence:sequence++};
+  if(!existing||candidate.recordStamp>existing.recordStamp)byIdentity.set(key,candidate);
+ }
+ return [...byIdentity.entries()].sort(([keyA,a],[keyB,b])=>{
+  const usedA=lastUsedByIdentity.get(keyA)||a.recordStamp,usedB=lastUsedByIdentity.get(keyB)||b.recordStamp;
+  if(usedA!==usedB)return usedB-usedA;
+  if(a.recordStamp!==b.recordStamp)return b.recordStamp-a.recordStamp;
+  return a.sequence-b.sequence;
+ }).map(([,item])=>item.food);
 }
-function openMealIngredientPicker(){if(!mealDraft)return;document.getElementById("mealIngredientSearch").value="";renderMealIngredientPicker();document.getElementById("mealIngredientPicker").classList.remove("hidden");}
+function openMealIngredientPicker(){if(!mealDraft)return;mealPickerSelectedKeys=new Set();document.getElementById("mealIngredientSearch").value="";renderMealIngredientPicker();document.getElementById("mealIngredientPicker").classList.remove("hidden");}
 function closeMealIngredientPicker(){document.getElementById("mealIngredientPicker").classList.add("hidden");}
+function updateMealIngredientPickerActions(){
+ const button=document.getElementById("mealIngredientAddSelectedButton");if(!button)return;
+ const count=mealPickerSelectedKeys.size;
+ button.disabled=count===0;
+ button.textContent=count?`Add selected (${count})`:"Add selected";
+}
+function toggleMealIngredientCandidate(index,checked){
+ const food=mealPickerCandidates[index];if(!food)return;
+ const key=foodIdentityKey(food);if(!key||key==="|")return;
+ if(checked)mealPickerSelectedKeys.add(key);else mealPickerSelectedKeys.delete(key);
+ updateMealIngredientPickerActions();
+}
 function renderMealIngredientPicker(){
  const q=String(document.getElementById("mealIngredientSearch")?.value||"").trim(),root=document.getElementById("mealIngredientPickerList");if(!root)return;
  const matches=mealFoodCandidates().filter(food=>!q||foodMatchesRecordQuery(food,q));
  mealPickerCandidates=matches;
- root.innerHTML=matches.length?matches.map((food,index)=>`<button type="button" class="panel w-full text-left p-3 mb-2" onclick="selectMealIngredientCandidate(${index})"><div class="flex items-center justify-between gap-3"><div class="min-w-0"><div class="font-semibold text-sm break-words">${mealFoodText(food)}</div><div class="text-xs muted mt-1">${escapeHTML(food.serving||"per serving")} · ${fmt(food.calories)} kcal · C ${fmt(food.carbs)}g · P ${fmt(food.protein)}g · F ${fmt(food.fat)}g</div></div><span class="text-sm text-blue-300 shrink-0">Add ›</span></div></button>`).join(""):'<div class="text-center muted text-sm py-6">No saved or recent foods match. Add or scan a new ingredient.</div>';
+ root.innerHTML=matches.length?matches.map((food,index)=>{
+  const key=foodIdentityKey(food),checked=mealPickerSelectedKeys.has(key);
+  return `<div class="panel meal-picker-row"><label class="meal-picker-check-label"><input type="checkbox" class="meal-picker-check" aria-label="Select ${escapeHTML(food.name||"food")}" ${checked?"checked":""} onchange="toggleMealIngredientCandidate(${index},this.checked)"><span class="min-w-0"><span class="block font-semibold text-sm break-words">${mealFoodText(food)}</span><span class="block text-xs muted mt-1">${escapeHTML(food.serving||"per serving")} · ${fmt(food.calories)} kcal · C ${fmt(food.carbs)}g · P ${fmt(food.protein)}g · F ${fmt(food.fat)}g</span></span></label><button type="button" class="meal-picker-add-action" onclick="selectMealIngredientCandidate(${index})">Add ›</button></div>`;
+ }).join(""):'<div class="text-center muted text-sm py-6">No saved or recent foods match. Add or scan a new ingredient.</div>';
+ updateMealIngredientPickerActions();
+}
+function addSelectedMealIngredients(){
+ if(!mealDraft||!mealPickerSelectedKeys.size)return;
+ const selected=mealFoodCandidates().filter(food=>mealPickerSelectedKeys.has(foodIdentityKey(food)));
+ const existing=new Set((mealDraft.ingredients||[]).map(foodIdentityKey)),now=new Date().toISOString();
+ let added=0,skipped=0;
+ for(const food of selected){
+  const key=foodIdentityKey(food);if(!key||key==="|")continue;
+  if(existing.has(key)){skipped++;continue;}
+  const ingredient={...food,id:"ing_"+(crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2)),multiplier:1,portionLabel:`1 × ${String(food.serving||"label serving")}`,portionUnit:"serving",portionAmount:1,updatedAt:now};
+  mealDraft.ingredients=mealDraft.ingredients||[];mealDraft.ingredients.push(ingredient);existing.add(key);added++;
+ }
+ const selectedCount=mealPickerSelectedKeys.size;mealPickerSelectedKeys=new Set();closeMealIngredientPicker();renderMealEditor();
+ if(added&&skipped)showToast(`${added} ${added===1?"ingredient":"ingredients"} added; ${skipped} already in this meal.`);
+ else if(added)showToast(`${added} ${added===1?"ingredient":"ingredients"} added. Adjust quantities when ready.`);
+ else if(selectedCount)showToast("Those ingredients are already in this meal.");
 }
 function selectMealIngredientCandidate(index){const food=mealPickerCandidates[index];if(!food)return;closeMealIngredientPicker();openMealIngredientFood(food,null);}
 function editMealIngredient(id){const ingredient=mealDraft?.ingredients?.find(x=>String(x.id)===String(id));if(ingredient)openMealIngredientFood(ingredient,id);}
