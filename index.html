@@ -163,6 +163,7 @@
     .identity-edit-icon{color:#64748b;font-size:13px;flex:0 0 auto}
     .identity-input{min-height:46px;font-size:14px;padding:10px 11px}
     .compact-section{padding-top:2px}
+    .optional-field-marker{font-size:10px;font-weight:400;margin-left:2px;text-transform:lowercase}
     .compact-label{display:block;font-size:11px;color:#94a3b8;margin-bottom:5px}
     .compact-portion-summary{display:grid;grid-template-columns:minmax(0,1.45fr) repeat(3,minmax(0,1fr));align-items:center;gap:6px;background:#0b1320;border:1px solid #34445c;border-radius:12px;padding:11px 12px}
     .compact-calorie-total{font-size:20px;font-weight:800;color:#60a5fa;white-space:nowrap}
@@ -1269,15 +1270,14 @@
         </div>
         <div class="grid grid-cols-2 gap-2 mt-2">
           <div class="min-w-0">
-            <label class="compact-label" for="packageWeightG">Package weight (g)</label>
-            <input id="packageWeightG" class="field" type="number" min="0" max="5000" step="any" inputmode="decimal" placeholder="e.g. 300" aria-describedby="packageMetadataHint">
+            <label class="compact-label" for="packageWeightG">Package weight (g) <span class="muted optional-field-marker">optional</span></label>
+            <input id="packageWeightG" class="field" type="number" min="0" max="5000" step="any" inputmode="decimal" placeholder="e.g. 300">
           </div>
           <div class="min-w-0">
-            <label class="compact-label" for="packagePieceCount">Pieces per package</label>
-            <input id="packagePieceCount" class="field" type="number" min="0" max="500" step="1" inputmode="numeric" placeholder="e.g. 7" aria-describedby="packageMetadataHint">
+            <label class="compact-label" for="packagePieceCount">Pieces per package <span class="muted optional-field-marker">optional</span></label>
+            <input id="packagePieceCount" class="field" type="number" min="0" max="500" step="1" inputmode="numeric" placeholder="e.g. 7">
           </div>
         </div>
-        <p id="packageMetadataHint" class="text-xs muted">Optional. Used to calculate whole-package and per-piece portions.</p>
       </div>
 
       <div class="grid grid-cols-[0.8fr_1.2fr] gap-2 items-end">
@@ -2040,6 +2040,51 @@ function getPortionLabel(){
  if(unit==="ounce")return `${fmt(amount)} oz`;
  return `${fmt(amount)} × ${servingDisplayText()}`;
 }
+function resolveDiaryPortionSelection(entry){
+ const allowedUnits=new Set(["serving","packageWeight","packagePiece","piece","gram","ounce"]);
+ const storedUnit=String(entry?.portionUnit||"");
+ const storedAmount=Number(entry?.portionAmount);
+ if(allowedUnits.has(storedUnit)&&Number.isFinite(storedAmount)&&storedAmount>0){
+  return {unit:storedUnit,amount:storedAmount};
+ }
+ const label=String(entry?.portionLabel||"").trim();
+ const toNumber=value=>Number(String(value||"").replace(/,/g,"."));
+ const packageWeight=Number(entry?.packageWeightG??entry?.package_weight_g)||0;
+ const packagePieces=Number(entry?.packagePieceCount??entry?.package_piece_count)||0;
+ const servingMeta=parseServingMeta(entry?.serving||"");
+ const servingGrams=Number(entry?.servingGrams)||Number(servingMeta.grams)||0;
+ // Earlier versions stored only the display label and nutrition multiplier.
+ // Recover package-piece selections from their explicit calculated gram value.
+ let match=label.match(/^([\d.,]+)\s+pieces?\s*\(\s*([\d.,]+)\s*g\s*\)$/i);
+ if(match&&packageWeight>0&&packagePieces>0){
+  const amount=toNumber(match[1]),shownGrams=toNumber(match[2]);
+  const expected=amount*packageWeight/packagePieces;
+  if(amount>0&&Math.abs(shownGrams-expected)<=Math.max(.03,expected*.0005))return {unit:"packagePiece",amount};
+ }
+ // The former package-weight label was rendered as a total gram amount.
+ // Prefer whole-package units when the displayed mass is an exact package multiple.
+ match=label.match(/^([\d.,]+)\s*g$/i);
+ if(match){
+  const grams=toNumber(match[1]);
+  if(packageWeight>0&&servingGrams>0&&Math.abs(packageWeight-servingGrams)>.0001){
+   const packageAmount=grams/packageWeight,nearest=Math.round(packageAmount);
+   if(nearest>=1&&Math.abs(grams-nearest*packageWeight)<=Math.max(.03,packageWeight*.0001))return {unit:"packageWeight",amount:nearest};
+  }
+  return {unit:"gram",amount:grams>0?grams:(Number(entry?.multiplier)||1)};
+ }
+ match=label.match(/^([\d.,]+)\s*oz$/i);
+ if(match){const amount=toNumber(match[1]);if(amount>0)return {unit:"ounce",amount};}
+ match=label.match(/^([\d.,]+)\s*[×x]\s*(?:.+)$/i);
+ if(match){const amount=toNumber(match[1]);if(amount>0)return {unit:"serving",amount};}
+ // Custom serving counts (e.g. slices or pieces) were stored without a gram suffix.
+ const pieceMeta=parseUnitServing(entry?.piecesPerServingText||((Number(entry?.piecesPerServing)>0)?`${entry.piecesPerServing} pieces`:""));
+ match=label.match(/^([\d.,]+)\s+(.+)$/i);
+ if(match&&pieceMeta.count>0){
+  const amount=toNumber(match[1]),labelUnit=String(match[2]).trim().toLowerCase();
+  if(amount>0&&labelUnit===pluralizeUnit(singularizeUnit(pieceMeta.unit),amount).toLowerCase())return {unit:"piece",amount};
+ }
+ return {unit:"serving",amount:(Number(entry?.multiplier)>0?Number(entry.multiplier):1)};
+}
 function focusFoodCalories(){
  const details=document.getElementById("nutritionFieldsDetails");
  if(details)details.open=true;
@@ -2114,8 +2159,20 @@ function saveFoodTemplate(){
  if(pendingLabelPhotoUrl){const saveBtn=document.querySelector('#foodModal button[onclick="saveFoodTemplate()"]');if(saveBtn)saveBtn.textContent="✓ Saved to My Foods";showToast("Saved to My Foods. You can still log this food.");return}
  editingSavedFoodId=null;closeFoodModal();showToast("Saved food updated.");
 }
-function saveFood(){const base=currentBaseFood();const multiplier=getMultiplier();if(multiplier<=0||!Number.isFinite(multiplier)){showToast("Enter a valid portion size.");return}const entry={id:editingId||(crypto.randomUUID?crypto.randomUUID():String(Date.now())),date:selectedDate,name:base.name,brand:base.brand||"",serving:base.serving,portionLabel:getPortionLabel(),servingGrams:base.servingGrams,piecesPerServing:base.piecesPerServing,piecesPerServingText:base.piecesPerServingText,packageWeightG:base.packageWeightG||0,packagePieceCount:base.packagePieceCount||0,source:base.source,multiplier,calories:base.calories*multiplier,protein:base.protein*multiplier,carbs:base.carbs*multiplier,fat:base.fat*multiplier,salt:base.salt*multiplier,sodium:base.sodium*multiplier,fiber:base.fiber*multiplier,sugar:base.sugar*multiplier,satFat:base.satFat*multiplier,cholesterol:base.cholesterol*multiplier,addedSugar:base.addedSugar*multiplier,potassium:base.potassium*multiplier,polyFat:base.polyFat*multiplier,monoFat:base.monoFat*multiplier,transFat:base.transFat*multiplier,vitaminA:base.vitaminA*multiplier,vitaminC:base.vitaminC*multiplier,calcium:base.calcium*multiplier,iron:base.iron*multiplier,timestamp:new Date().toISOString()};if(editingId)foods=foods.map(f=>f.id===editingId?entry:f);else foods.push(entry);addToRecents(base);persist();recordDiagnostic("food_logged");closeFoodModal();render();showToast(base.name?"Food logged and added to Recents.":"Quick add logged.")}
-function editDiaryFood(id){const entry=foods.find(f=>String(f.id)===String(id));if(!entry)return;const multiplier=Number(entry.multiplier)||1;const divisor=multiplier>0?multiplier:1;const base={...entry,calories:(Number(entry.calories)||0)/divisor,protein:(Number(entry.protein)||0)/divisor,carbs:(Number(entry.carbs)||0)/divisor,fat:(Number(entry.fat)||0)/divisor,salt:entry.salt==null?"":Number(entry.salt)/divisor,sodium:entry.sodium==null?"":Number(entry.sodium)/divisor,fiber:(Number(entry.fiber)||0)/divisor,sugar:(Number(entry.sugar)||0)/divisor,satFat:(Number(entry.satFat)||0)/divisor,cholesterol:(Number(entry.cholesterol)||0)/divisor,addedSugar:(Number(entry.addedSugar)||0)/divisor,potassium:(Number(entry.potassium)||0)/divisor,polyFat:(Number(entry.polyFat)||0)/divisor,monoFat:(Number(entry.monoFat)||0)/divisor,transFat:(Number(entry.transFat)||0)/divisor,vitaminA:(Number(entry.vitaminA)||0)/divisor,vitaminC:(Number(entry.vitaminC)||0)/divisor,calcium:(Number(entry.calcium)||0)/divisor,iron:(Number(entry.iron)||0)/divisor};selectedDate=entry.date||selectedDate;renderDate();openFoodModal(true,base);editingId=entry.id;const amount=document.getElementById("portionAmount");if(amount)amount.value=String(multiplier);const targetWrap=document.getElementById("foodLogTargetWrap");if(targetWrap)targetWrap.classList.add("hidden");const target=document.getElementById("foodLogTarget");if(target)target.value="active";document.getElementById("foodModalTitle").textContent="Edit diary entry";updatePreview();}
+function saveFood(){const base=currentBaseFood();const multiplier=getMultiplier();if(multiplier<=0||!Number.isFinite(multiplier)){showToast("Enter a valid portion size.");return}const entry={id:editingId||(crypto.randomUUID?crypto.randomUUID():String(Date.now())),date:selectedDate,name:base.name,brand:base.brand||"",serving:base.serving,portionLabel:getPortionLabel(),portionUnit:document.getElementById("portionUnit")?.value||"serving",portionAmount:number("portionAmount"),servingGrams:base.servingGrams,piecesPerServing:base.piecesPerServing,piecesPerServingText:base.piecesPerServingText,packageWeightG:base.packageWeightG||0,packagePieceCount:base.packagePieceCount||0,source:base.source,multiplier,calories:base.calories*multiplier,protein:base.protein*multiplier,carbs:base.carbs*multiplier,fat:base.fat*multiplier,salt:base.salt*multiplier,sodium:base.sodium*multiplier,fiber:base.fiber*multiplier,sugar:base.sugar*multiplier,satFat:base.satFat*multiplier,cholesterol:base.cholesterol*multiplier,addedSugar:base.addedSugar*multiplier,potassium:base.potassium*multiplier,polyFat:base.polyFat*multiplier,monoFat:base.monoFat*multiplier,transFat:base.transFat*multiplier,vitaminA:base.vitaminA*multiplier,vitaminC:base.vitaminC*multiplier,calcium:base.calcium*multiplier,iron:base.iron*multiplier,timestamp:new Date().toISOString()};if(editingId)foods=foods.map(f=>f.id===editingId?entry:f);else foods.push(entry);addToRecents(base);persist();recordDiagnostic("food_logged");closeFoodModal();render();showToast(base.name?"Food logged and added to Recents.":"Quick add logged.")}
+function editDiaryFood(id){
+ const entry=foods.find(f=>String(f.id)===String(id));if(!entry)return;
+ const multiplier=Number(entry.multiplier)||1,divisor=multiplier>0?multiplier:1;
+ const selection=resolveDiaryPortionSelection(entry);
+ const base={...entry,calories:(Number(entry.calories)||0)/divisor,protein:(Number(entry.protein)||0)/divisor,carbs:(Number(entry.carbs)||0)/divisor,fat:(Number(entry.fat)||0)/divisor,salt:entry.salt==null?"":Number(entry.salt)/divisor,sodium:entry.sodium==null?"":Number(entry.sodium)/divisor,fiber:(Number(entry.fiber)||0)/divisor,sugar:(Number(entry.sugar)||0)/divisor,satFat:(Number(entry.satFat)||0)/divisor,cholesterol:(Number(entry.cholesterol)||0)/divisor,addedSugar:(Number(entry.addedSugar)||0)/divisor,potassium:(Number(entry.potassium)||0)/divisor,polyFat:(Number(entry.polyFat)||0)/divisor,monoFat:(Number(entry.monoFat)||0)/divisor,transFat:(Number(entry.transFat)||0)/divisor,vitaminA:(Number(entry.vitaminA)||0)/divisor,vitaminC:(Number(entry.vitaminC)||0)/divisor,calcium:(Number(entry.calcium)||0)/divisor,iron:(Number(entry.iron)||0)/divisor};
+ selectedDate=entry.date||selectedDate;renderDate();openFoodModal(true,base);editingId=entry.id;
+ const unit=document.getElementById("portionUnit"),amount=document.getElementById("portionAmount");
+ if(unit&&[...unit.options].some(option=>option.value===selection.unit)){unit.value=selection.unit;if(amount)amount.value=String(selection.amount);}
+ else{if(unit)unit.value="serving";if(amount)amount.value=String(multiplier);}
+ const targetWrap=document.getElementById("foodLogTargetWrap");if(targetWrap)targetWrap.classList.add("hidden");
+ const target=document.getElementById("foodLogTarget");if(target)target.value="active";
+ document.getElementById("foodModalTitle").textContent="Edit diary entry";updatePreview();
+}
 function deleteFood(id){if(!confirm("Delete this food entry?"))return;foods=foods.filter(f=>String(f.id)!==String(id));persist();render();showToast("Entry deleted.")}
 function resetToday(){if(!confirm("Delete all food entries for this day?"))return;foods=foods.filter(f=>f.date!==selectedDate);persist();render();showToast("Day cleared.")}
 
@@ -3597,7 +3654,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.50";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.51";
 const appVersionFooter=document.getElementById("appVersionFooter");if(appVersionFooter)appVersionFooter.textContent=`v${APP_VERSION}`;
 const APPEARANCE_KEY="macrotrack_appearance_mode_v1";
 let settingsInitialSnapshot=null;
@@ -5643,7 +5700,7 @@ function commitFoodLog(base,existingRecentId=null,recentAction="new"){
   const multiplier=getMultiplier();
   if(multiplier<=0||!Number.isFinite(multiplier)){showToast("Enter a valid portion size.");return;}
   const now=new Date().toISOString();
-  const entry={id:editingId||(crypto.randomUUID?crypto.randomUUID():String(Date.now())),date:selectedDate,name:base.name,brand:base.brand||"",serving:base.serving,portionLabel:getPortionLabel(),servingGrams:base.servingGrams,piecesPerServing:base.piecesPerServing,piecesPerServingText:base.piecesPerServingText,packageWeightG:base.packageWeightG||0,packagePieceCount:base.packagePieceCount||0,source:base.source,multiplier,calories:base.calories*multiplier,protein:base.protein*multiplier,carbs:base.carbs*multiplier,fat:base.fat*multiplier,salt:base.salt*multiplier,sodium:base.sodium*multiplier,fiber:base.fiber*multiplier,sugar:base.sugar*multiplier,satFat:base.satFat*multiplier,cholesterol:base.cholesterol*multiplier,addedSugar:base.addedSugar*multiplier,potassium:base.potassium*multiplier,polyFat:base.polyFat*multiplier,monoFat:base.monoFat*multiplier,transFat:base.transFat*multiplier,vitaminA:base.vitaminA*multiplier,vitaminC:base.vitaminC*multiplier,calcium:base.calcium*multiplier,iron:base.iron*multiplier,timestamp:now,updatedAt:now};
+  const entry={id:editingId||(crypto.randomUUID?crypto.randomUUID():String(Date.now())),date:selectedDate,name:base.name,brand:base.brand||"",serving:base.serving,portionLabel:getPortionLabel(),portionUnit:document.getElementById("portionUnit")?.value||"serving",portionAmount:number("portionAmount"),servingGrams:base.servingGrams,piecesPerServing:base.piecesPerServing,piecesPerServingText:base.piecesPerServingText,packageWeightG:base.packageWeightG||0,packagePieceCount:base.packagePieceCount||0,source:base.source,multiplier,calories:base.calories*multiplier,protein:base.protein*multiplier,carbs:base.carbs*multiplier,fat:base.fat*multiplier,salt:base.salt*multiplier,sodium:base.sodium*multiplier,fiber:base.fiber*multiplier,sugar:base.sugar*multiplier,satFat:base.satFat*multiplier,cholesterol:base.cholesterol*multiplier,addedSugar:base.addedSugar*multiplier,potassium:base.potassium*multiplier,polyFat:base.polyFat*multiplier,monoFat:base.monoFat*multiplier,transFat:base.transFat*multiplier,vitaminA:base.vitaminA*multiplier,vitaminC:base.vitaminC*multiplier,calcium:base.calcium*multiplier,iron:base.iron*multiplier,timestamp:now,updatedAt:now};
   if(editingId)foods=foods.map(f=>f.id===editingId?entry:f);else foods.push(entry);
   if(String(base.name||"").trim())upsertRecentFoodRecord(base,existingRecentId);
   persist();recordDiagnostic("food_logged");closeFoodModal();render();
@@ -6007,7 +6064,7 @@ function logSavedMeal(id,amountEaten=1){
  const totals=Object.fromEntries(MEAL_NUTRIENTS.map(key=>[key,per[key]*amount]));
  const active=activeSharedProfile(),now=new Date().toISOString(),servingGrams=mealServingWeightGrams(meal);
  const serving=servingGrams>0?`Meal (${fmt(servingGrams)} g)`:"1 meal serving";
- const entry={id:crypto.randomUUID?crypto.randomUUID():String(Date.now()),date:selectedDate,name:meal.name,brand:"",serving,servingGrams,portionLabel:`${fmtMealAmount(amount)}×`,source:"Saved meal",multiplier:amount,mealId:meal.id,...totals,timestamp:now,updatedAt:now};
+ const entry={id:crypto.randomUUID?crypto.randomUUID():String(Date.now()),date:selectedDate,name:meal.name,brand:"",serving,servingGrams,portionLabel:`${fmtMealAmount(amount)}×`,portionUnit:"serving",portionAmount:amount,source:"Saved meal",multiplier:amount,mealId:meal.id,...totals,timestamp:now,updatedAt:now};
  foods.push(entry);persist();render();document.getElementById("mealEditorScreen").classList.add("hidden");document.getElementById("mealsScreen").classList.add("hidden");mealDraft=null;mealDraftOriginal="";showToast(`Logged ${meal.name} to ${active?.name||"this profile"}.`);
 }
 function mealFoodCandidates(){
@@ -6028,8 +6085,12 @@ function editMealIngredient(id){const ingredient=mealDraft?.ingredients?.find(x=
 function openMealIngredientFood(food,targetId){
  mealIngredientCaptureMode=true;mealIngredientTargetId=targetId||null;
  openFoodModal(true,food);
- const amount=document.getElementById("portionAmount");if(amount)amount.value=String(targetId?(Number(food.multiplier)||1):1);
- const unit=document.getElementById("portionUnit");if(unit&&[...unit.options].some(x=>x.value==="serving"))unit.value="serving";
+ const amount=document.getElementById("portionAmount"),unit=document.getElementById("portionUnit");
+ if(targetId){
+  const selection=resolveDiaryPortionSelection(food);
+  if(unit&&[...unit.options].some(option=>option.value===selection.unit)){unit.value=selection.unit;if(amount)amount.value=String(selection.amount);}
+  else{if(unit)unit.value="serving";if(amount)amount.value=String(Number(food.multiplier)||1);}
+ }else{if(unit&&[...unit.options].some(option=>option.value==="serving"))unit.value="serving";if(amount)amount.value="1";}
  updatePreview();
 }
 function openNewMealIngredient(){if(!mealDraft)return;mealIngredientCaptureMode=true;mealIngredientTargetId=null;openFoodModal(false);}
@@ -6044,7 +6105,7 @@ function commitMealIngredient(base,multiplier){
  if(!mealDraft)return false;
  if(!String(base?.name||"").trim()){showToast("Enter a name for this ingredient.");return false;}
  if(!(multiplier>0)||!Number.isFinite(multiplier)){showToast("Enter a valid ingredient amount.");return false;}
- const ingredient={...base,id:mealIngredientTargetId||("ing_"+(crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2))),multiplier,portionLabel:getPortionLabel(),updatedAt:new Date().toISOString()};
+ const ingredient={...base,id:mealIngredientTargetId||("ing_"+(crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2))),multiplier,portionLabel:getPortionLabel(),portionUnit:document.getElementById("portionUnit")?.value||"serving",portionAmount:number("portionAmount"),updatedAt:new Date().toISOString()};
  if(mealIngredientTargetId){mealDraft.ingredients=(mealDraft.ingredients||[]).map(row=>String(row.id)===String(mealIngredientTargetId)?ingredient:row);}else{mealDraft.ingredients=mealDraft.ingredients||[];mealDraft.ingredients.push(ingredient);}
  addToRecents(base);persist();mealIngredientCaptureMode=false;mealIngredientTargetId=null;document.body.classList.remove("meal-ingredient-mode");closeFoodModal();document.getElementById("mealEditorScreen").classList.remove("hidden");renderMealEditor();showToast("Ingredient added to meal.");return true;
 }
