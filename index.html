@@ -1226,6 +1226,20 @@
   </div>
 </div>
 
+<div id="recentFoodDuplicateModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="recentFoodDuplicateTitle">
+  <div class="modal-content">
+    <h2 id="recentFoodDuplicateTitle" class="text-lg font-bold">Possible duplicate food</h2>
+    <p class="text-sm muted mt-2">This looks similar to a food already in Recently Logged Foods.</p>
+    <div id="recentFoodDuplicateDetails" class="panel rounded-xl p-3 mt-3 text-sm"></div>
+    <p class="text-sm muted mt-3">Overwrite the existing food information, or keep both entries?</p>
+    <div class="flex flex-col gap-2 mt-4">
+      <button type="button" class="primary rounded-xl" onclick="confirmRecentFoodOverwrite()">Overwrite existing food</button>
+      <button type="button" class="secondary rounded-xl" onclick="saveAsSeparateRecentFood()">Save as a separate food</button>
+      <button type="button" class="text-sm muted py-2" onclick="cancelRecentFoodDuplicate()">Cancel</button>
+    </div>
+  </div>
+</div>
+
 <div id="labelPhotoViewer" class="label-photo-viewer hidden" role="dialog" aria-modal="true" aria-label="Original nutrition label photo" onclick="closeLabelPhotoViewer()">
   <button type="button" class="label-photo-viewer-close" onclick="event.stopPropagation();closeLabelPhotoViewer()" aria-label="Close photo">×</button>
   <img id="labelPhotoViewerImage" alt="Full-size original nutrition label photo" onclick="event.stopPropagation()">
@@ -1528,7 +1542,7 @@ function loadGoals(){
 }
 function loadFoods(){try{const s=JSON.parse(localStorage.getItem(STORAGE_KEY));return Array.isArray(s)?s:[]}catch{return []}}
 function loadSavedFoods(){try{const s=JSON.parse(localStorage.getItem("macrotrack_saved_foods_v1"));return Array.isArray(s)?s:[]}catch{return []}}
-function loadRecentFoods(){try{const s=JSON.parse(localStorage.getItem("macrotrack_recent_foods_v1"));return Array.isArray(s)?s:[]}catch{return []}}
+function loadRecentFoods(){try{const s=JSON.parse(localStorage.getItem("macrotrack_recent_foods_v1"));return Array.isArray(s)?s.filter(f=>String(f?.name||"").trim()):[]}catch{return []}}
 function loadWeightEntries(){try{const s=JSON.parse(localStorage.getItem(WEIGHT_KEY)||"[]");return Array.isArray(s)?s:[]}catch{return []}}
 function loadCycleEntries(){try{const s=JSON.parse(localStorage.getItem(CYCLE_KEY)||"[]");return Array.isArray(s)?s:[]}catch{return []}}
 function persist(){try{localStorage.setItem(STORAGE_KEY,JSON.stringify(foods));localStorage.setItem(GOAL_KEY,JSON.stringify(goals));localStorage.setItem("macrotrack_saved_foods_v1",JSON.stringify(savedFoods));localStorage.setItem("macrotrack_recent_foods_v1",JSON.stringify(recentFoods));localStorage.setItem(WEIGHT_KEY,JSON.stringify(weightEntries));localStorage.setItem(CYCLE_KEY,JSON.stringify(cycleEntries));scheduleCloudBackup()}catch(e){recordDiagnostic("storage_write_failed");showToast("Storage full. Export your data.")}}
@@ -1554,7 +1568,7 @@ function renderFoods(){
  if(expandedCount)expandedCount.textContent=countLabel;
  if(expandedDate){const d=new Date(selectedDate+"T12:00:00");expandedDate.textContent=d.toLocaleDateString(undefined,{weekday:"long",year:"numeric",month:"long",day:"numeric"});}
  const empty='<div class="text-center muted text-sm py-8">No food logged yet.<br><span class="text-xs">Your entries will appear here.</span></div>';
- const rows=entries.length?entries.map(f=>`<div class="food-row"><div class="flex justify-between gap-3"><div class="min-w-0 flex-1"><div class="food-title-line"><span class="font-semibold text-sm break-words">${escapeHTML(f.name)}</span>${f.brand?`<span class="food-brand-inline">· ${escapeHTML(f.brand)}</span>`:""}</div><div class="text-xs muted mt-1">${escapeHTML(f.portionLabel||`${fmt(f.multiplier)}× serving`)} · ${escapeHTML(f.serving||"Serving")}</div><div class="flex gap-3 text-xs muted mt-2 flex-wrap"><span class="text-amber-400">C ${fmt(f.carbs)}g</span><span class="text-pink-400">F ${fmt(f.fat)}g</span><span class="text-emerald-400">P ${fmt(f.protein)}g</span>${f.salt!=null?`<span>Salt ${fmt(f.salt)}g</span>`:""}${f.sodium!=null?`<span>Na ${fmt(f.sodium)}mg</span>`:""}${f.fiber?`<span>Fiber ${fmt(f.fiber)}g</span>`:""}${f.sugar?`<span>Sugar ${fmt(f.sugar)}g</span>`:""}</div></div><div class="text-right shrink-0"><div class="font-bold">${fmt(f.calories)}</div><div class="text-xs muted">kcal</div><div class="flex items-center justify-end gap-2 mt-2"><button type="button" onclick="editDiaryFood('${String(f.id).replace(/'/g,"\\'")}')" class="text-xs text-blue-300 p-1">Edit</button><button type="button" onclick="deleteFood('${String(f.id).replace(/'/g,"\\'")}')" class="text-xs text-red-400 p-1">Delete</button></div></div></div></div>`).join(""):empty;
+ const rows=entries.length?entries.map(f=>`<div class="food-row"><div class="flex justify-between gap-3"><div class="min-w-0 flex-1"><div class="food-title-line"><span class="font-semibold text-sm break-words">${escapeHTML(String(f.name||"").trim()||"Quick add")}</span>${f.brand?`<span class="food-brand-inline">· ${escapeHTML(f.brand)}</span>`:""}</div><div class="text-xs muted mt-1">${escapeHTML(f.portionLabel||`${fmt(f.multiplier)}× serving`)} · ${escapeHTML(f.serving||"Serving")}</div><div class="flex gap-3 text-xs muted mt-2 flex-wrap"><span class="text-amber-400">C ${fmt(f.carbs)}g</span><span class="text-pink-400">F ${fmt(f.fat)}g</span><span class="text-emerald-400">P ${fmt(f.protein)}g</span>${f.salt!=null?`<span>Salt ${fmt(f.salt)}g</span>`:""}${f.sodium!=null?`<span>Na ${fmt(f.sodium)}mg</span>`:""}${f.fiber?`<span>Fiber ${fmt(f.fiber)}g</span>`:""}${f.sugar?`<span>Sugar ${fmt(f.sugar)}g</span>`:""}</div></div><div class="text-right shrink-0"><div class="font-bold">${fmt(f.calories)}</div><div class="text-xs muted">kcal</div><div class="flex items-center justify-end gap-2 mt-2"><button type="button" onclick="editDiaryFood('${String(f.id).replace(/'/g,"\\'")}')" class="text-xs text-blue-300 p-1">Edit</button><button type="button" onclick="deleteFood('${String(f.id).replace(/'/g,"\\'")}')" class="text-xs text-red-400 p-1">Delete</button></div></div></div></div>`).join(""):empty;
  const mainList=document.getElementById("foodList"),expandedList=document.getElementById("foodDiaryExpandedList");
  if(mainList)mainList.innerHTML=rows;
  if(expandedList)expandedList.innerHTML=rows;
@@ -1849,6 +1863,7 @@ function currentBaseFood(){
 }
 function foodIdentityKey(food){return `${foodSearchNorm(food.name)}|${foodSearchNorm(food.brand||"")}`}
 function addToRecents(base){
+ if(!String(base?.name||"").trim())return;
  const key=foodIdentityKey(base);
  if(!key||key==="|")return;
  recentFoods=recentFoods.filter(f=>foodIdentityKey(f)!==key);
@@ -1867,7 +1882,7 @@ function saveFoodTemplate(){
  if(pendingLabelPhotoUrl){const saveBtn=document.querySelector('#foodModal button[onclick="saveFoodTemplate()"]');if(saveBtn)saveBtn.textContent="✓ Saved to My Foods";showToast("Saved to My Foods. You can still log this food.");return}
  editingSavedFoodId=null;closeFoodModal();showToast("Saved food updated.");
 }
-function saveFood(){const base=currentBaseFood();if(!base.name){showToast("Enter a food name.");return}const multiplier=getMultiplier();if(multiplier<=0||!Number.isFinite(multiplier)){showToast("Enter a valid portion size.");return}const entry={id:editingId||(crypto.randomUUID?crypto.randomUUID():String(Date.now())),date:selectedDate,name:base.name,brand:base.brand||"",serving:base.serving,portionLabel:getPortionLabel(),servingGrams:base.servingGrams,piecesPerServing:base.piecesPerServing,piecesPerServingText:base.piecesPerServingText,source:base.source,multiplier,calories:base.calories*multiplier,protein:base.protein*multiplier,carbs:base.carbs*multiplier,fat:base.fat*multiplier,salt:base.salt*multiplier,sodium:base.sodium*multiplier,fiber:base.fiber*multiplier,sugar:base.sugar*multiplier,satFat:base.satFat*multiplier,cholesterol:base.cholesterol*multiplier,addedSugar:base.addedSugar*multiplier,potassium:base.potassium*multiplier,polyFat:base.polyFat*multiplier,monoFat:base.monoFat*multiplier,transFat:base.transFat*multiplier,vitaminA:base.vitaminA*multiplier,vitaminC:base.vitaminC*multiplier,calcium:base.calcium*multiplier,iron:base.iron*multiplier,timestamp:new Date().toISOString()};if(editingId)foods=foods.map(f=>f.id===editingId?entry:f);else foods.push(entry);addToRecents(base);persist();recordDiagnostic("food_logged");closeFoodModal();render();showToast("Food logged and added to Recents.")}
+function saveFood(){const base=currentBaseFood();const multiplier=getMultiplier();if(multiplier<=0||!Number.isFinite(multiplier)){showToast("Enter a valid portion size.");return}const entry={id:editingId||(crypto.randomUUID?crypto.randomUUID():String(Date.now())),date:selectedDate,name:base.name,brand:base.brand||"",serving:base.serving,portionLabel:getPortionLabel(),servingGrams:base.servingGrams,piecesPerServing:base.piecesPerServing,piecesPerServingText:base.piecesPerServingText,source:base.source,multiplier,calories:base.calories*multiplier,protein:base.protein*multiplier,carbs:base.carbs*multiplier,fat:base.fat*multiplier,salt:base.salt*multiplier,sodium:base.sodium*multiplier,fiber:base.fiber*multiplier,sugar:base.sugar*multiplier,satFat:base.satFat*multiplier,cholesterol:base.cholesterol*multiplier,addedSugar:base.addedSugar*multiplier,potassium:base.potassium*multiplier,polyFat:base.polyFat*multiplier,monoFat:base.monoFat*multiplier,transFat:base.transFat*multiplier,vitaminA:base.vitaminA*multiplier,vitaminC:base.vitaminC*multiplier,calcium:base.calcium*multiplier,iron:base.iron*multiplier,timestamp:new Date().toISOString()};if(editingId)foods=foods.map(f=>f.id===editingId?entry:f);else foods.push(entry);addToRecents(base);persist();recordDiagnostic("food_logged");closeFoodModal();render();showToast(base.name?"Food logged and added to Recents.":"Quick add logged.")}
 function editDiaryFood(id){const entry=foods.find(f=>String(f.id)===String(id));if(!entry)return;const multiplier=Number(entry.multiplier)||1;const divisor=multiplier>0?multiplier:1;const base={...entry,calories:(Number(entry.calories)||0)/divisor,protein:(Number(entry.protein)||0)/divisor,carbs:(Number(entry.carbs)||0)/divisor,fat:(Number(entry.fat)||0)/divisor,salt:entry.salt==null?"":Number(entry.salt)/divisor,sodium:entry.sodium==null?"":Number(entry.sodium)/divisor,fiber:(Number(entry.fiber)||0)/divisor,sugar:(Number(entry.sugar)||0)/divisor,satFat:(Number(entry.satFat)||0)/divisor,cholesterol:(Number(entry.cholesterol)||0)/divisor,addedSugar:(Number(entry.addedSugar)||0)/divisor,potassium:(Number(entry.potassium)||0)/divisor,polyFat:(Number(entry.polyFat)||0)/divisor,monoFat:(Number(entry.monoFat)||0)/divisor,transFat:(Number(entry.transFat)||0)/divisor,vitaminA:(Number(entry.vitaminA)||0)/divisor,vitaminC:(Number(entry.vitaminC)||0)/divisor,calcium:(Number(entry.calcium)||0)/divisor,iron:(Number(entry.iron)||0)/divisor};selectedDate=entry.date||selectedDate;renderDate();openFoodModal(true,base);editingId=entry.id;const amount=document.getElementById("portionAmount");if(amount)amount.value=String(multiplier);const targetWrap=document.getElementById("foodLogTargetWrap");if(targetWrap)targetWrap.classList.add("hidden");const target=document.getElementById("foodLogTarget");if(target)target.value="active";document.getElementById("foodModalTitle").textContent="Edit diary entry";updatePreview();}
 function deleteFood(id){if(!confirm("Delete this food entry?"))return;foods=foods.filter(f=>String(f.id)!==String(id));persist();render();showToast("Entry deleted.")}
 function resetToday(){if(!confirm("Delete all food entries for this day?"))return;foods=foods.filter(f=>f.date!==selectedDate);persist();render();showToast("Day cleared.")}
@@ -3198,7 +3213,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.31";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.33";
 const APPEARANCE_KEY="macrotrack_appearance_mode_v1";
 let settingsInitialSnapshot=null;
 let goalEditorLastSource="initial";
@@ -4418,7 +4433,7 @@ function parseSharedFoodRows(value){
 function mergeSharedFoodRows(a,b,kind="saved",tombstones=[]){
   const byIdentity=new Map();
   for(const row of [...parseSharedFoodRows(a),...parseSharedFoodRows(b)]){
-    if(!row?.name)continue;
+    if(!String(row?.name||"").trim())continue;
     const key=foodIdentityKey(row);if(!key||key==="|")continue;
     const old=byIdentity.get(key);
     if(!old||sharedRecordStamp(row)>=sharedRecordStamp(old))byIdentity.set(key,row);
@@ -4498,7 +4513,7 @@ function captureSharedFoodCollectionsToState(){
   for(const old of oldSaved){const identity=foodIdentityKey(old);if(identity&&!currentKeys.has(identity))tombstones.push({collection:"saved",identity,deletedAt:now})}
   sharedWorkspaceState.sharedFoodTombstones=tombstones.filter(t=>Date.now()-(Date.parse(t.deletedAt||0)||0)<120*86400000).slice(-2000);
   sharedWorkspaceState.sharedSavedFoods=newSaved.map(row=>({...row,updatedAt:row.updatedAt||now}));
-  sharedWorkspaceState.sharedRecentFoods=parseSharedFoodRows(recentFoods).slice(0,50);
+  sharedWorkspaceState.sharedRecentFoods=mergeSharedFoodRows([],recentFoods,"recent");
   sharedWorkspaceState.foodCollectionsVersion=1;
   sharedWorkspaceState.updatedAt=now;
   persistSharedWorkspaceLocal();
@@ -4886,6 +4901,7 @@ renderFoodBrowse=function(){
 };
 const macroTrackOriginalAddToRecents=addToRecents;
 addToRecents=function(base){
+  if(!String(base?.name||"").trim())return;
   macroTrackOriginalAddToRecents(base);
   if(sharedWorkspaceState){
     sharedWorkspaceState.sharedRecentFoods=mergeSharedFoodRows(sharedWorkspaceState.sharedRecentFoods||[],recentFoods,"recent");
@@ -4911,14 +4927,101 @@ deleteSavedFood=function(id){
   macroTrackOriginalDeleteSavedFood(id);
   if(sharedWorkspaceState&&old)scheduleSharedSync();
 };
-saveFood=function(){
-  const base=currentBaseFood();if(!base.name){showToast("Enter a food name.");return;}
-  const multiplier=getMultiplier();if(multiplier<=0||!Number.isFinite(multiplier)){showToast("Enter a valid portion size.");return;}
-  const entry={id:editingId||(crypto.randomUUID?crypto.randomUUID():String(Date.now())),date:selectedDate,name:base.name,brand:base.brand||"",serving:base.serving,portionLabel:getPortionLabel(),servingGrams:base.servingGrams,piecesPerServing:base.piecesPerServing,piecesPerServingText:base.piecesPerServingText,source:base.source,multiplier,calories:base.calories*multiplier,protein:base.protein*multiplier,carbs:base.carbs*multiplier,fat:base.fat*multiplier,salt:base.salt*multiplier,sodium:base.sodium*multiplier,fiber:base.fiber*multiplier,sugar:base.sugar*multiplier,satFat:base.satFat*multiplier,cholesterol:base.cholesterol*multiplier,addedSugar:base.addedSugar*multiplier,potassium:base.potassium*multiplier,polyFat:base.polyFat*multiplier,monoFat:base.monoFat*multiplier,transFat:base.transFat*multiplier,vitaminA:base.vitaminA*multiplier,vitaminC:base.vitaminC*multiplier,calcium:base.calcium*multiplier,iron:base.iron*multiplier,timestamp:new Date().toISOString(),updatedAt:new Date().toISOString()};
+let pendingRecentFoodDuplicate=null;
+function duplicateMatchText(value){
+  return foodSearchNorm(String(value||"").replace(/[’‘`´]/g,"'")).toLowerCase().replace(/'/g,"").replace(/[^a-z0-9]+/g," ").replace(/\s+/g," ").trim();
+}
+function duplicateTextSimilarity(a,b){
+  const aa=duplicateMatchText(a),bb=duplicateMatchText(b);
+  if(!aa&&!bb)return 1;
+  if(!aa||!bb)return 0;
+  if(aa===bb)return 1;
+  const max=Math.max(aa.length,bb.length);let previous=Array.from({length:bb.length+1},(_,i)=>i);
+  for(let i=1;i<=aa.length;i++){
+    const current=[i];
+    for(let j=1;j<=bb.length;j++)current[j]=Math.min(current[j-1]+1,previous[j]+1,previous[j-1]+(aa[i-1]===bb[j-1]?0:1));
+    previous=current;
+  }
+  return Math.max(0,1-previous[bb.length]/max);
+}
+function findPossibleRecentFoodDuplicate(base){
+  const name=String(base?.name||"").trim(),brand=String(base?.brand||"").trim();
+  if(!name)return null;
+  const exactKey=foodIdentityKey(base);
+  let best=null;
+  for(const candidate of recentFoods){
+    if(!String(candidate?.name||"").trim())continue;
+    if(foodIdentityKey(candidate)===exactKey)continue; // Exact name + brand is handled automatically.
+    const oldBrand=String(candidate.brand||"").trim();
+    // A missing brand must not silently match a branded food, or vice versa.
+    if(Boolean(brand)!==Boolean(oldBrand))continue;
+    const nameScore=duplicateTextSimilarity(name,candidate.name);
+    if(nameScore<0.84)continue;
+    const brandScore=brand?duplicateTextSimilarity(brand,oldBrand):1;
+    if(brandScore<0.78)continue;
+    const score=nameScore*0.78+brandScore*0.22;
+    if(score<0.88)continue;
+    if(!best||score>best.score)best={food:candidate,score,nameScore,brandScore};
+  }
+  return best?.food||null;
+}
+function upsertRecentFoodRecord(base,existingId=null){
+  if(!String(base?.name||"").trim())return null;
+  const key=foodIdentityKey(base),now=new Date().toISOString();
+  const existing=existingId!=null?recentFoods.find(f=>String(f.id)===String(existingId)):recentFoods.find(f=>foodIdentityKey(f)===key);
+  const id=existing?.id||("recent-"+(crypto.randomUUID?crypto.randomUUID():Date.now()));
+  recentFoods=recentFoods.filter(f=>String(f.id)!==String(id)&&foodIdentityKey(f)!==key);
+  const record={...base,id,lastUsed:now,updatedAt:now};
+  recentFoods.unshift(record);recentFoods=recentFoods.slice(0,50);
+  return record;
+}
+function showRecentFoodDuplicatePrompt(base,candidate){
+  pendingRecentFoodDuplicate={base,candidate};
+  const detail=document.getElementById("recentFoodDuplicateDetails");
+  const brand=String(candidate.brand||"").trim();
+  const newBrand=String(base.brand||"").trim();
+  detail.innerHTML=`<div class="font-semibold">Existing entry</div><div class="mt-1">${escapeHTML(candidate.name)}${brand?` <span class="muted">· ${escapeHTML(brand)}</span>`:""}</div><div class="muted mt-1">${fmt(candidate.calories)} kcal per serving</div><div class="border-t border-slate-600 my-3"></div><div class="font-semibold">New entry</div><div class="mt-1">${escapeHTML(base.name)}${newBrand?` <span class="muted">· ${escapeHTML(newBrand)}</span>`:""}</div><div class="muted mt-1">${fmt(base.calories)} kcal per serving</div>`;
+  document.getElementById("recentFoodDuplicateModal").classList.remove("hidden");
+}
+function closeRecentFoodDuplicatePrompt(){document.getElementById("recentFoodDuplicateModal").classList.add("hidden");pendingRecentFoodDuplicate=null;}
+function cancelRecentFoodDuplicate(){closeRecentFoodDuplicatePrompt();}
+function confirmRecentFoodOverwrite(){
+  const pending=pendingRecentFoodDuplicate;if(!pending)return;
+  const existing=pending.candidate;
+  // Keep the established identity so other shared devices replace the same row
+  // rather than interpreting a punctuation correction as a second food.
+  const canonicalBase={...pending.base,name:existing.name,brand:existing.brand||""};
+  const existingId=existing.id;closeRecentFoodDuplicatePrompt();commitFoodLog(canonicalBase,existingId,"overwritten");
+}
+function saveAsSeparateRecentFood(){
+  const pending=pendingRecentFoodDuplicate;if(!pending)return;
+  const base=pending.base;closeRecentFoodDuplicatePrompt();commitFoodLog(base,null,"separate");
+}
+function commitFoodLog(base,existingRecentId=null,recentAction="new"){
+  const multiplier=getMultiplier();
+  if(multiplier<=0||!Number.isFinite(multiplier)){showToast("Enter a valid portion size.");return;}
+  const now=new Date().toISOString();
+  const entry={id:editingId||(crypto.randomUUID?crypto.randomUUID():String(Date.now())),date:selectedDate,name:base.name,brand:base.brand||"",serving:base.serving,portionLabel:getPortionLabel(),servingGrams:base.servingGrams,piecesPerServing:base.piecesPerServing,piecesPerServingText:base.piecesPerServingText,source:base.source,multiplier,calories:base.calories*multiplier,protein:base.protein*multiplier,carbs:base.carbs*multiplier,fat:base.fat*multiplier,salt:base.salt*multiplier,sodium:base.sodium*multiplier,fiber:base.fiber*multiplier,sugar:base.sugar*multiplier,satFat:base.satFat*multiplier,cholesterol:base.cholesterol*multiplier,addedSugar:base.addedSugar*multiplier,potassium:base.potassium*multiplier,polyFat:base.polyFat*multiplier,monoFat:base.monoFat*multiplier,transFat:base.transFat*multiplier,vitaminA:base.vitaminA*multiplier,vitaminC:base.vitaminC*multiplier,calcium:base.calcium*multiplier,iron:base.iron*multiplier,timestamp:now,updatedAt:now};
   if(editingId)foods=foods.map(f=>f.id===editingId?entry:f);else foods.push(entry);
-  addToRecents(base);
+  if(String(base.name||"").trim())upsertRecentFoodRecord(base,existingRecentId);
   persist();recordDiagnostic("food_logged");closeFoodModal();render();
-  const active=activeSharedProfile();showToast(`Food logged to ${active?.name||"this profile"}. Saved and recent foods are shared.`);
+  const active=activeSharedProfile();
+  const prefix=`Food logged to ${active?.name||"this profile"}.`;
+  if(!String(base.name||"").trim())showToast(`Quick add logged to ${active?.name||"this profile"}.`);
+  else if(recentAction==="overwritten")showToast(`${prefix} Existing recent food information updated.`);
+  else if(recentAction==="separate")showToast(`${prefix} Saved as a separate recent food.`);
+  else if(existingRecentId)showToast(`${prefix} Recent food information updated.`);
+  else showToast(`${prefix} Saved and recent foods are shared.`);
+}
+saveFood=function(){
+  const base=currentBaseFood();
+  const multiplier=getMultiplier();if(multiplier<=0||!Number.isFinite(multiplier)){showToast("Enter a valid portion size.");return;}
+  if(!String(base.name||"").trim()){commitFoodLog(base);return;}
+  const exact=recentFoods.find(f=>foodIdentityKey(f)===foodIdentityKey(base));
+  if(exact){commitFoodLog(base,exact.id,"exact");return;}
+  const possible=findPossibleRecentFoodDuplicate(base);
+  if(possible){showRecentFoodDuplicatePrompt(base,possible);return;}
+  commitFoodLog(base);
 };
 
 // Shared-device Gemini access: each joined device uses its own revocable token.
