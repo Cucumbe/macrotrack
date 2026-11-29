@@ -902,6 +902,10 @@
     <input id="photoInput" type="file" accept="image/*" class="hidden" onchange="scanLabel(event)">
   </section>
 
+  <section id="scanStatus" class="panel p-4 mb-4 hidden">
+    <div class="flex gap-3 items-center"><div class="spinner" id="scanSpinner"></div><div class="flex-1"><p class="font-semibold text-sm" id="scanMessage">Reading label...</p><p class="text-xs muted mt-1" id="scanPercent">Initializing OCR</p></div></div>
+    <div class="macro-bar mt-3"><div id="scanProgress" class="macro-fill bg-blue-500" style="width:0%"></div></div>
+  </section>
 
   <section class="panel p-4 mb-5" id="foodSearchPanel">
     <button type="button" class="w-full flex items-center justify-between gap-3 text-left mb-3" onclick="openFoodBrowse('all')" aria-label="Browse all saved and recent foods">
@@ -927,11 +931,6 @@
       <span class="font-bold">My saved foods</span><span class="text-xs muted whitespace-nowrap" id="savedFoodCount">View all ›</span>
     </button>
     <div id="savedFoodList" class="text-sm muted">No saved foods yet.</div>
-  </section>
-
-  <section id="scanStatus" class="panel p-4 mb-4 hidden">
-    <div class="flex gap-3 items-center"><div class="spinner" id="scanSpinner"></div><div class="flex-1"><p class="font-semibold text-sm" id="scanMessage">Reading label...</p><p class="text-xs muted mt-1" id="scanPercent">Initializing OCR</p></div></div>
-    <div class="macro-bar mt-3"><div id="scanProgress" class="macro-fill bg-blue-500" style="width:0%"></div></div>
   </section>
 
   <section class="panel p-5 mb-5" id="foodDiaryPreviewPanel">
@@ -1126,28 +1125,27 @@
 
     <section class="panel p-4 mb-4">
       <div class="flex items-center justify-between mb-2"><h3 class="font-semibold">Compare trends</h3><span class="text-xs muted">Indexed</span></div>
-      <p class="text-xs muted mb-2">Each line starts at 100 on its first recorded day. This compares relative changes across different units; use the charts below for actual values.</p>
+      <p class="text-xs muted mb-3">Choose a group to compare its trends. Each line starts at 100 on its first recorded day. Toggle individual items in the legend, then save a selection as a custom filter to reuse it.</p>
+      <div class="mb-3">
+        <label for="analyticsComparePreset" class="compact-label">Trend set</label>
+        <select id="analyticsComparePreset" class="field" onchange="handleAnalyticsComparePresetChange()">
+          <option value="weightCalories">Weight &amp; calories</option>
+          <option value="macronutrients">Macronutrients</option>
+          <option value="otherNutrients">Other nutrients</option>
+          <option value="minerals">Minerals and other values</option>
+        </select>
+      </div>
       <div id="analyticsCompareChart"></div><div id="analyticsCompareLegend" class="analytics-legend"></div>
-    </section>
-
-    <section class="panel p-4 mb-4">
-      <div class="flex items-center justify-between mb-2"><h3 class="font-semibold">Calories over time</h3><span class="text-xs muted">kcal/day</span></div>
-      <div id="analyticsCaloriesChart"></div><div id="analyticsCaloriesLegend" class="analytics-legend"></div>
-    </section>
-
-    <section class="panel p-4 mb-4">
-      <div class="flex items-center justify-between mb-2"><h3 class="font-semibold">Macronutrients</h3><span class="text-xs muted">g/day</span></div>
-      <div id="analyticsMacrosChart"></div><div id="analyticsMacrosLegend" class="analytics-legend"></div>
-    </section>
-
-    <section class="panel p-4 mb-4">
-      <div class="flex items-center justify-between mb-2"><h3 class="font-semibold">Other nutrients</h3><span class="text-xs muted">g/day</span></div>
-      <div id="analyticsNutrientsChart"></div><div id="analyticsNutrientsLegend" class="analytics-legend"></div>
-    </section>
-
-    <section class="panel p-4 mb-4">
-      <div class="flex items-center justify-between mb-2"><h3 class="font-semibold">Minerals and other values</h3><span class="text-xs muted">mg/day</span></div>
-      <div id="analyticsMineralsChart"></div><div id="analyticsMineralsLegend" class="analytics-legend"></div>
+      <div class="flex justify-end mt-3"><button type="button" class="secondary px-3 py-2 text-xs" onclick="openAnalyticsCustomFilterEditor()">Save as custom filter</button></div>
+      <div id="analyticsCustomFilterEditor" class="panel hidden mt-3 p-3">
+        <label for="analyticsCustomFilterName" class="compact-label">Custom filter name</label>
+        <input id="analyticsCustomFilterName" class="field" type="text" maxlength="32" placeholder="e.g. Training progress">
+        <div class="grid grid-cols-2 gap-2 mt-2">
+          <button type="button" class="secondary py-2 text-sm" onclick="cancelAnalyticsCustomFilterEditor()">Cancel</button>
+          <button type="button" class="primary py-2 text-sm" onclick="saveAnalyticsCustomFilter()">Save filter</button>
+        </div>
+      </div>
+      <div id="analyticsDeleteFilterActions" class="hidden flex justify-end mt-2"><button type="button" class="secondary text-xs px-3 py-2" onclick="deleteSelectedAnalyticsCustomFilter()">Delete saved filter</button></div>
     </section>
 
     <section class="panel p-4 mb-4">
@@ -1297,7 +1295,10 @@
       <div class="nutrition-compact-wrap">
         <details id="nutritionFieldsDetails" class="nutrition-compact-details" open>
           <summary>Nutrition values per serving</summary>
-          <div class="grid grid-cols-2 gap-2 pt-3">
+          <div class="flex justify-end pt-2">
+            <button type="button" id="resetScannedNutritionButton" class="secondary text-xs px-3 py-2 hidden" onclick="resetScannedNutritionValues()">↺ Reset to scanned values</button>
+          </div>
+          <div class="grid grid-cols-2 gap-2 pt-2">
             <div><label class="text-xs muted block mb-1" for="foodCalories">Calories (kcal)</label><input id="foodCalories" class="field" type="number" min="0" step="any" placeholder="0"></div>
             <div><label class="text-xs muted block mb-1" for="foodProtein">Protein (g)</label><input id="foodProtein" class="field" type="number" min="0" step="any" placeholder="0"></div>
             <div><label class="text-xs muted block mb-1" for="foodCarbs">Carbs (g)</label><input id="foodCarbs" class="field" type="number" min="0" step="any" placeholder="0"></div>
@@ -1631,13 +1632,42 @@
 
 <script>
 const STORAGE_KEY="macrotrack_food_v1",GOAL_KEY="macrotrack_goals_v1",WEIGHT_KEY="macrotrack_weight_entries_v1",CYCLE_KEY="macrotrack_cycle_entries_v1",MEALS_KEY="macrotrack_meals_v1";
+const ANALYTICS_FILTERS_KEY="macrotrack_analytics_custom_filters_v1";
 const defaultOtherNutrientGoals={fiber:38,sugar:75,satFat:22,polyFat:null,monoFat:null,transFat:0,cholesterol:300,sodium:2300,potassium:3500,vitaminA:100,vitaminC:100,calcium:100,iron:100};
 const defaultGoals={calories:2000,protein:150,carbs:200,fat:65,macroMode:"grams",macroPercent:{carbs:40,fat:30,protein:30},otherNutrients:{...defaultOtherNutrientGoals}};
 let goals=loadGoals(),foods=loadFoods(),savedFoods=loadSavedFoods(),recentFoods=loadRecentFoods(),weightEntries=loadWeightEntries(),cycleEntries=loadCycleEntries(),meals=loadMeals(),selectedDate=today(),editingId=null,editingSavedFoodId=null,editingWeightId=null,editingCycleId=null,toastTimer=null,weightCycleView="timeline";
 let mealDraft=null,mealDraftOriginal="",mealPickerCandidates=[],mealIngredientCaptureMode=false,mealIngredientTargetId=null,mealEditorReturnTo="meals",mealAmountEaten=1;
 let pendingLabelPhotoUrl=null; // Temporary object URL; never persisted with food data.
+let scannedNutritionBaseline=null;
+const SCANNED_NUTRITION_FIELD_IDS=["foodCalories","foodProtein","foodCarbs","foodFat","foodSalt","foodSodium","foodFiber","foodSugar","foodSatFat","foodCholesterol","foodAddedSugar","foodPotassium","foodPolyFat","foodMonoFat","foodTransFat","foodVitaminA","foodVitaminC","foodCalcium","foodIron"];
 let analyticsWeightView="timeline";
+let analyticsComparePreset="weightCalories";
 const analyticsVisibility={};
+const ANALYTICS_COMPARE_SERIES=[
+ {source:"weightKg",key:"idx_weight",label:"Weight",color:"#60a5fa"},
+ {source:"calories",key:"idx_calories",label:"Calories",color:"#fbbf24"},
+ {source:"carbs",key:"idx_carbs",label:"Carbs",color:"#f472b6"},
+ {source:"fat",key:"idx_fat",label:"Fat",color:"#34d399"},
+ {source:"protein",key:"idx_protein",label:"Protein",color:"#a78bfa"},
+ {source:"fiber",key:"idx_fiber",label:"Fiber",color:"#22d3ee"},
+ {source:"sugar",key:"idx_sugar",label:"Sugars",color:"#fb923c"},
+ {source:"satFat",key:"idx_satFat",label:"Saturated fat",color:"#e879f9"},
+ {source:"polyFat",key:"idx_polyFat",label:"Polyunsaturated fat",color:"#60a5fa"},
+ {source:"monoFat",key:"idx_monoFat",label:"Monounsaturated fat",color:"#a78bfa"},
+ {source:"transFat",key:"idx_transFat",label:"Trans fat",color:"#f87171"},
+ {source:"addedSugar",key:"idx_addedSugar",label:"Added sugars",color:"#e879f9"},
+ {source:"salt",key:"idx_salt",label:"Salt",color:"#a3e635"},
+ {source:"sodium",key:"idx_sodium",label:"Sodium",color:"#38bdf8"},
+ {source:"potassium",key:"idx_potassium",label:"Potassium",color:"#fda4af"},
+ {source:"cholesterol",key:"idx_cholesterol",label:"Cholesterol",color:"#fbbf24"}
+];
+const ANALYTICS_COMPARE_PRESETS={
+ weightCalories:["idx_weight","idx_calories"],
+ caloriesOverTime:["idx_calories"],
+ macronutrients:["idx_carbs","idx_fat","idx_protein"],
+ otherNutrients:["idx_fiber","idx_sugar","idx_satFat","idx_polyFat","idx_monoFat","idx_transFat","idx_addedSugar","idx_salt"],
+ minerals:["idx_sodium","idx_potassium","idx_cholesterol"]
+};
 
 // Encrypted cloud backup state. The passphrase is never stored; only a non-extractable
 // AES-GCM CryptoKey is retained in IndexedDB on this device.
@@ -1827,6 +1857,8 @@ function openFoodModal(manual,data=null){
  const initialSodium=initialSalt!==""?Math.round(Number(initialSalt)*400*10)/10:(data?.sodium??"");
  const fields={foodName:data?.name||"",foodBrand:data?.brand||data?.brandName||data?.brandOwner||"",servingSize:servingDescription,foodCalories:data?.calories??"",foodProtein:data?.protein??"",foodCarbs:data?.carbs??"",foodFat:data?.fat??"",foodSalt:initialSalt,foodSodium:initialSodium,foodFiber:data?.fiber??"",foodSugar:data?.sugar??"",foodSatFat:data?.satFat??"",foodCholesterol:data?.cholesterol??"",foodAddedSugar:data?.addedSugar??"",foodPotassium:data?.potassium??"",foodPolyFat:data?.polyFat??"",foodMonoFat:data?.monoFat??"",foodTransFat:data?.transFat??"",foodVitaminA:data?.vitaminA??"",foodVitaminC:data?.vitaminC??"",foodCalcium:data?.calcium??"",foodIron:data?.iron??"",portionAmount:1,gramsServing:data?.servingGrams??servingMeta.grams??"",piecesServing:savedPieces,packageWeightG:data?.packageWeightG??data?.package_weight_g??"",packagePieceCount:data?.packagePieceCount??data?.package_piece_count??""};
  Object.entries(fields).forEach(([id,v])=>document.getElementById(id).value=v);
+ scannedNutritionBaseline=pendingLabelPhotoUrl&&data?Object.fromEntries(SCANNED_NUTRITION_FIELD_IDS.map(id=>[id,fields[id]??""])):null;
+ const resetScannedButton=document.getElementById("resetScannedNutritionButton");if(resetScannedButton)resetScannedButton.classList.toggle("hidden",!scannedNutritionBaseline);
  document.getElementById("portionUnit").value="";
  refreshPortionUnits("serving");
  document.getElementById("ocrText").value=data?.ocrText||"";
@@ -1942,7 +1974,13 @@ function updateServingDefinition(){
  refreshPortionUnits("serving");
  updatePreview();
 }
-function closeFoodModal(){document.getElementById("foodModal").classList.add("hidden");clearPendingLabelPhoto()}
+function resetScannedNutritionValues(){
+ if(!scannedNutritionBaseline)return;
+ for(const id of SCANNED_NUTRITION_FIELD_IDS){const field=document.getElementById(id);if(field)field.value=scannedNutritionBaseline[id]??"";}
+ updatePreview();
+ showToast("Nutrition values restored to the scanned label.");
+}
+function closeFoodModal(){document.getElementById("foodModal").classList.add("hidden");scannedNutritionBaseline=null;document.getElementById("resetScannedNutritionButton")?.classList.add("hidden");clearPendingLabelPhoto()}
 function toggleManual(){}
 function getMultiplier(){
  const amount=number("portionAmount");
@@ -2532,7 +2570,7 @@ function renderGeminiScanCount(){
 }
 const GEMINI_CONNECTION_TEST_KEY="macrotrack_gemini_connection_test_v1";
 // Bump this only when a Gemini/Worker update changes what must be verified before enabling cloud scanning.
-const GEMINI_CONNECTION_CHECK_REVISION="2.16.44";
+const GEMINI_CONNECTION_CHECK_REVISION="2.16.46";
 function normalizeGeminiWorkerUrl(value){return String(value||"").trim().replace(/\/+$/,"")}
 function readGeminiConnectionTest(){
  try{
@@ -2568,15 +2606,17 @@ function loadGeminiSettings(){
   };
  }catch{return {enabled:false,workerUrl:"",appToken:""}}
 }
-function geminiReadyConfig(){
+function geminiConfigForActivation(requireEnabled=false){
  const cfg=loadGeminiSettings();
- if(!cfg.enabled||!cfg.workerUrl||!cfg.appToken)return null;
+ if((requireEnabled&&!cfg.enabled)||!cfg.workerUrl||!cfg.appToken)return null;
  try{
   const u=new URL(cfg.workerUrl);
-  if(u.protocol!=="https:"||u.pathname!=="/"&&u.pathname!=="")return null;
+  if(u.protocol!=="https:"||(u.pathname!=="/"&&u.pathname!=="")||u.search||u.hash)return null;
  }catch{return null}
  return cfg;
 }
+function geminiReadyConfig(){return geminiConfigForActivation(true)}
+function geminiActivationConfig(){return geminiConfigForActivation(false)}
 const LABEL_READER_MODE_KEY="macrotrack_label_reader_mode_v1";
 function getLabelReaderMode(){
  try{
@@ -2587,19 +2627,27 @@ function getLabelReaderMode(){
  return geminiReadyConfig()?"gemini":"device";
 }
 let geminiLabelReaderSwitchBusy=false;
+let sharedDeviceCredentialsReady=Promise.resolve();
+function geminiActivationHint(){
+ const cfg=loadGeminiSettings();
+ if(!cfg.workerUrl)return "Add your Cloudflare Worker URL in Settings, then tap Gemini to test and enable cloud label reading.";
+ if(!cfg.appToken)return "Connect this installation to the shared profile or add its private app access code in Settings, then tap Gemini.";
+ return "Tap Gemini to enable cloud label reading. MacroTrack checks the Worker only when a current successful check is missing.";
+}
 function renderLabelReaderToggle(){
  const toggle=document.getElementById("labelReaderToggle");
  if(!toggle)return;
- const available=!!geminiReadyConfig();
- const useGemini=getLabelReaderMode()==="gemini"&&available;
+ const useGemini=getLabelReaderMode()==="gemini"&&!!geminiReadyConfig();
  toggle.checked=useGemini;
- toggle.disabled=!available||geminiLabelReaderSwitchBusy;
+ // Keep the switch tappable even before a health check. The tap is what starts
+ // the check; disabling it here would make the automatic path unreachable.
+ toggle.disabled=geminiLabelReaderSwitchBusy;
  const localText=document.getElementById("labelReaderLocalText");
  const geminiText=document.getElementById("labelReaderGeminiText");
  if(localText)localText.classList.toggle("active",!useGemini);
  if(geminiText)geminiText.classList.toggle("active",useGemini);
  const hint=document.getElementById("labelReaderHint");
- if(hint){hint.classList.toggle("hidden",available);}
+ if(hint){hint.textContent=geminiActivationHint();hint.classList.toggle("hidden",useGemini);}
 }
 async function setLabelReaderMode(useGemini){
  if(geminiLabelReaderSwitchBusy)return;
@@ -2609,20 +2657,31 @@ async function setLabelReaderMode(useGemini){
   if(sharedWorkspaceState&&!sharedProfileLoading)persist();
   return;
  }
- const cfg=geminiReadyConfig();
+ // Lock the control immediately after the explicit tap, including while paired-device
+ // credentials are being restored from IndexedDB. This prevents double activation.
+ geminiLabelReaderSwitchBusy=true;
+ renderLabelReaderToggle();
+ try{await sharedDeviceCredentialsReady}catch{}
+ const cfg=geminiActivationConfig();
  if(!cfg){
+  geminiLabelReaderSwitchBusy=false;
   try{localStorage.setItem(LABEL_READER_MODE_KEY,"device")}catch{}
   renderLabelReaderToggle();
-  showToast("Enable Gemini and configure its Worker in Settings first.");
+  const settings=loadGeminiSettings();
+  showToast(!settings.workerUrl
+   ?"Add your Cloudflare Worker URL in Settings before enabling Gemini."
+   :!settings.appToken
+    ?"Connect this installation to the shared profile or add the private app access code in Settings."
+    :"Enter a valid base HTTPS Cloudflare Worker URL in Settings.");
   return;
  }
  if(!currentGeminiConnectionTest(cfg.workerUrl)){
-  geminiLabelReaderSwitchBusy=true;
-  renderLabelReaderToggle();
   showToast("Checking the Cloud AI connection…");
-  const check=await checkGeminiWorkerConnection(cfg.workerUrl,false);
-  geminiLabelReaderSwitchBusy=false;
+  let check;
+  try{check=await checkGeminiWorkerConnection(cfg.workerUrl,false)}
+  catch(error){check={configured:false,reachable:false,message:error?.message||"Connection check failed."}}
   if(!check.configured){
+   geminiLabelReaderSwitchBusy=false;
    try{localStorage.setItem(LABEL_READER_MODE_KEY,"device")}catch{}
    renderLabelReaderToggle();
    showToast(check.reachable
@@ -2631,7 +2690,18 @@ async function setLabelReaderMode(useGemini){
    return;
   }
  }
- try{localStorage.setItem(LABEL_READER_MODE_KEY,"gemini")}catch{}
+ // Tapping Gemini is explicit opt-in. Persist the Settings-level master flag
+ // here so it no longer blocks the Home Screen switch after a successful test.
+ try{
+  localStorage.setItem("macrotrack_gemini_enabled_v1","true");
+  localStorage.setItem(LABEL_READER_MODE_KEY,"gemini");
+ }catch(error){
+  geminiLabelReaderSwitchBusy=false;
+  renderLabelReaderToggle();
+  showToast("Gemini was verified, but this device could not save the setting. Check Safari storage permissions.");
+  return;
+ }
+ geminiLabelReaderSwitchBusy=false;
  renderLabelReaderToggle();
  if(sharedWorkspaceState&&!sharedProfileLoading)persist();
 }
@@ -3506,7 +3576,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.45";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.49";
 const appVersionFooter=document.getElementById("appVersionFooter");if(appVersionFooter)appVersionFooter.textContent=`v${APP_VERSION}`;
 const APPEARANCE_KEY="macrotrack_appearance_mode_v1";
 let settingsInitialSnapshot=null;
@@ -3884,10 +3954,84 @@ function renderWeightByPhase(host,entries,unit,model,legend,chartKey="weightCycl
  host.innerHTML=`<svg class="tracking-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Weight measurements grouped by estimated menstrual cycle phase">${grid}${dots}${xLabels}<text x="${W-R}" y="12" text-anchor="end">${unit}</text></svg><div class="tracking-phase-summary">${cards}</div>`;
  if(legend)legend.innerHTML=legendHtml+`<span class="tracking-legend-item">Outlined dots = logged bleeding</span>`;
 }
+function loadAnalyticsCustomFilters(){
+ try{
+  const value=JSON.parse(localStorage.getItem(ANALYTICS_FILTERS_KEY)||"[]");
+  if(!Array.isArray(value))return [];
+  const allowed=new Set(ANALYTICS_COMPARE_SERIES.map(series=>series.key));
+  return value.filter(filter=>filter&&typeof filter.id==="string"&&typeof filter.name==="string"&&Array.isArray(filter.keys))
+   .map(filter=>({id:filter.id.slice(0,90),name:filter.name.trim().slice(0,32),keys:[...new Set(filter.keys.filter(key=>allowed.has(key)))],updatedAt:String(filter.updatedAt||"")}))
+   .filter(filter=>filter.name&&filter.keys.length);
+ }catch{return []}
+}
+function saveAnalyticsCustomFilters(filters){
+ try{localStorage.setItem(ANALYTICS_FILTERS_KEY,JSON.stringify(filters));persist();return true}
+ catch(error){showToast("Could not save the custom filter. Check available storage.");return false}
+}
+function analyticsCompareKeysForPreset(preset){
+ if(ANALYTICS_COMPARE_PRESETS[preset])return ANALYTICS_COMPARE_PRESETS[preset];
+ if(String(preset||"").startsWith("custom:")){
+  const id=String(preset).slice(7),filter=loadAnalyticsCustomFilters().find(item=>item.id===id);
+  return filter?.keys||null;
+ }
+ return null;
+}
+function setAnalyticsComparePreset(preset,render=true){
+ let keys=analyticsCompareKeysForPreset(preset);
+ if(!keys?.length){preset="weightCalories";keys=ANALYTICS_COMPARE_PRESETS.weightCalories;}
+ analyticsComparePreset=preset;
+ const visible=new Set(keys);
+ analyticsVisibility.compare=Object.fromEntries(ANALYTICS_COMPARE_SERIES.map(series=>[series.key,visible.has(series.key)]));
+ if(render)renderAnalyticsScreen();
+}
+function renderAnalyticsCompareControls(){
+ const select=document.getElementById("analyticsComparePreset");if(!select)return;
+ const custom=loadAnalyticsCustomFilters();
+ const presetOptions=[
+  ["weightCalories","Weight & calories"],
+  ["caloriesOverTime","Calories over time"],
+  ["macronutrients","Macronutrients"],
+  ["otherNutrients","Other nutrients"],
+  ["minerals","Minerals and other values"]
+ ];
+ select.innerHTML=presetOptions.map(([value,label])=>`<option value="${value}">${label}</option>`).join("")+
+  (custom.length?`<optgroup label="Custom filters">${custom.map(filter=>`<option value="custom:${escapeHTML(filter.id)}">${escapeHTML(filter.name)}</option>`).join("")}</optgroup>`:"");
+ if(!analyticsCompareKeysForPreset(analyticsComparePreset)){setAnalyticsComparePreset("weightCalories",false);}
+ select.value=analyticsComparePreset;
+ const remove=document.getElementById("analyticsDeleteFilterActions");if(remove)remove.classList.toggle("hidden",!analyticsComparePreset.startsWith("custom:"));
+}
+function handleAnalyticsComparePresetChange(){const value=document.getElementById("analyticsComparePreset")?.value||"weightCalories";setAnalyticsComparePreset(value,true)}
+function openAnalyticsCustomFilterEditor(){
+ const editor=document.getElementById("analyticsCustomFilterEditor"),input=document.getElementById("analyticsCustomFilterName");
+ if(!editor||!input)return;editor.classList.remove("hidden");input.value="";input.focus();
+}
+function cancelAnalyticsCustomFilterEditor(){document.getElementById("analyticsCustomFilterEditor")?.classList.add("hidden");const input=document.getElementById("analyticsCustomFilterName");if(input)input.value=""}
+function saveAnalyticsCustomFilter(){
+ const input=document.getElementById("analyticsCustomFilterName"),name=String(input?.value||"").trim().replace(/\s+/g," ").slice(0,32);
+ if(!name){showToast("Enter a name for this custom filter.");input?.focus();return;}
+ const keys=ANALYTICS_COMPARE_SERIES.filter(series=>analyticsSeriesOn("compare",series.key)).map(series=>series.key);
+ if(!keys.length){showToast("Select at least one graph item in the legend first.");return;}
+ const filters=loadAnalyticsCustomFilters();
+ if(filters.some(filter=>filter.name.toLowerCase()===name.toLowerCase())){showToast("A custom filter with that name already exists. Choose another name.");input?.focus();return;}
+ if(filters.length>=30){showToast("You can save up to 30 custom filters per profile.");return;}
+ const id=crypto.randomUUID?crypto.randomUUID():`filter_${Date.now().toString(36)}_${Math.random().toString(36).slice(2,8)}`;
+ filters.push({id,name,keys,updatedAt:new Date().toISOString()});
+ if(!saveAnalyticsCustomFilters(filters))return;
+ analyticsComparePreset=`custom:${id}`;cancelAnalyticsCustomFilterEditor();renderAnalyticsScreen();showToast(`Saved custom filter “${name}”.`);
+}
+function deleteSelectedAnalyticsCustomFilter(){
+ if(!analyticsComparePreset.startsWith("custom:"))return;
+ const id=analyticsComparePreset.slice(7),filter=loadAnalyticsCustomFilters().find(item=>item.id===id);if(!filter)return;
+ if(!confirm(`Delete the custom filter “${filter.name}”?`))return;
+ if(!saveAnalyticsCustomFilters(loadAnalyticsCustomFilters().filter(item=>item.id!==id)))return;
+ setAnalyticsComparePreset("weightCalories",false);renderAnalyticsScreen();showToast("Custom filter deleted.");
+}
 function analyticsAllDates(){return [...new Set([...foods,...weightEntries,...cycleEntries].map(e=>e.date).filter(validIsoDate))].sort()}
 function openAnalyticsScreen(){
  const dates=analyticsAllDates(),start=document.getElementById("analyticsStartDate"),end=document.getElementById("analyticsEndDate");
  start.value=dates[0]||today();end.value=dates[dates.length-1]||today();
+ setAnalyticsComparePreset("weightCalories",false);
+ cancelAnalyticsCustomFilterEditor();
  document.getElementById("analyticsScreen").classList.remove("hidden");renderAnalyticsScreen();
 }
 function closeAnalyticsScreen(){document.getElementById("analyticsScreen").classList.add("hidden")}
@@ -3915,30 +4059,11 @@ function renderAnalyticsScreen(){
  const start=document.getElementById("analyticsStartDate")?.value||"",end=document.getElementById("analyticsEndDate")?.value||"";
  const rangeInvalid=start&&end&&start>end,rows=rangeInvalid?[]:analyticsDailyRows(start,end);
  const summary=document.getElementById("analyticsRangeSummary");if(summary)summary.textContent=rangeInvalid?"Choose a start date before the end date.":`${rows.length} date${rows.length===1?"":"s"} with recorded activity in this range.`;
- const calories=[{key:"calories",label:"Calories",color:"#60a5fa",unit:"kcal"}];
- const macros=[{key:"carbs",label:"Carbs",color:"#fbbf24"},{key:"fat",label:"Fat",color:"#f472b6"},{key:"protein",label:"Protein",color:"#34d399"}];
- const nutrients=[{key:"fiber",label:"Fiber",color:"#22d3ee"},{key:"sugar",label:"Total sugars",color:"#c084fc"},{key:"satFat",label:"Saturated fat",color:"#fb923c"},{key:"polyFat",label:"Polyunsaturated fat",color:"#60a5fa"},{key:"monoFat",label:"Monounsaturated fat",color:"#a78bfa"},{key:"transFat",label:"Trans fat",color:"#f87171"},{key:"addedSugar",label:"Added sugars",color:"#e879f9"},{key:"salt",label:"Salt",color:"#a3e635"}];
- const minerals=[{key:"sodium",label:"Sodium",color:"#60a5fa"},{key:"potassium",label:"Potassium",color:"#34d399"},{key:"cholesterol",label:"Cholesterol",color:"#fbbf24"}];
- const compareDefs=[
-  {source:"weightKg",key:"idx_weight",label:"Weight",color:"#60a5fa"},
-  {source:"calories",key:"idx_calories",label:"Calories",color:"#fbbf24"},
-  {source:"carbs",key:"idx_carbs",label:"Carbs",color:"#f472b6"},
-  {source:"fat",key:"idx_fat",label:"Fat",color:"#34d399"},
-  {source:"protein",key:"idx_protein",label:"Protein",color:"#a78bfa"},
-  {source:"fiber",key:"idx_fiber",label:"Fiber",color:"#22d3ee"},
-  {source:"sugar",key:"idx_sugar",label:"Sugars",color:"#fb923c"},
-  {source:"satFat",key:"idx_satFat",label:"Saturated fat",color:"#e879f9"},
-  {source:"salt",key:"idx_salt",label:"Salt",color:"#a3e635"},
-  {source:"sodium",key:"idx_sodium",label:"Sodium",color:"#38bdf8"},
-  {source:"potassium",key:"idx_potassium",label:"Potassium",color:"#fda4af"}
- ];
+ const compareDefs=ANALYTICS_COMPARE_SERIES;
  const compareBases={};compareDefs.forEach(d=>{compareBases[d.key]=rows.find(r=>Number.isFinite(r[d.source])&&r[d.source]>0)?.[d.source]||null});
  const compareRows=rows.map(r=>{const o={date:r.date};compareDefs.forEach(d=>{const base=compareBases[d.key],v=r[d.source];o[d.key]=base&&Number.isFinite(v)?v/base*100:null});return o});
+ renderAnalyticsCompareControls();
  renderAnalyticsSeriesChart("analyticsCompareChart","analyticsCompareLegend",compareRows,"compare",compareDefs,"index");
- renderAnalyticsSeriesChart("analyticsCaloriesChart","analyticsCaloriesLegend",rows,"calories",calories,"kcal");
- renderAnalyticsSeriesChart("analyticsMacrosChart","analyticsMacrosLegend",rows,"macros",macros,"g");
- renderAnalyticsSeriesChart("analyticsNutrientsChart","analyticsNutrientsLegend",rows,"nutrients",nutrients,"g");
- renderAnalyticsSeriesChart("analyticsMineralsChart","analyticsMineralsLegend",rows,"minerals",minerals,"mg");
  const unit=document.getElementById("analyticsWeightUnit").value||"lb";
  const tabs={timeline:"analyticsWeightTimelineTab",cycleDay:"analyticsWeightCycleDayTab",phase:"analyticsWeightPhaseTab"};
  Object.entries(tabs).forEach(([view,id])=>{const el=document.getElementById(id),active=view===analyticsWeightView;el.classList.toggle("active",active);el.setAttribute("aria-selected",active?"true":"false")});
@@ -4618,14 +4743,15 @@ const SHARED_DEVICE_ID_KEY = "macrotrack_shared_device_id_v1";
 const SHARED_PROFILE_KEYS = [
  STORAGE_KEY, GOAL_KEY, WEIGHT_KEY, CYCLE_KEY,
  "macrotrack_weight_unit_v1", "macrotrack_cycle_estimate_refreshed_at_v1",
- APPEARANCE_KEY, "macrotrack_gemini_enabled_v1", "macrotrack_gemini_worker_url_v1", LABEL_READER_MODE_KEY
+ APPEARANCE_KEY, "macrotrack_gemini_enabled_v1", "macrotrack_gemini_worker_url_v1", LABEL_READER_MODE_KEY,
+ ANALYTICS_FILTERS_KEY
  ];
  // These non-secret preferences are encrypted in the shared workspace and follow
  // the selected profile. Master tokens, third-party API keys and backup passwords
  // deliberately remain local to each installation.
  const SHARED_PROFILE_PREFERENCE_KEYS = [
  APPEARANCE_KEY, "macrotrack_gemini_enabled_v1", "macrotrack_gemini_worker_url_v1",
- LABEL_READER_MODE_KEY, "macrotrack_weight_unit_v1"
+ LABEL_READER_MODE_KEY, "macrotrack_weight_unit_v1", ANALYTICS_FILTERS_KEY
  ];
 const SHARED_SAVED_FOODS_KEY = "sharedSavedFoods";
 const SHARED_RECENT_FOODS_KEY = "sharedRecentFoods";
@@ -4758,11 +4884,18 @@ function markCurrentProfileChanges() {
   const collections={
     [STORAGE_KEY]:foods,
     [WEIGHT_KEY]:weightEntries,
-    [CYCLE_KEY]:cycleEntries
+    [CYCLE_KEY]:cycleEntries,
+    [ANALYTICS_FILTERS_KEY]:loadAnalyticsCustomFilters()
   };
   const now=new Date().toISOString();
   for(const [key,current] of Object.entries(collections)){
-    let previous=[];try{previous=JSON.parse(localStorage.getItem(key)||"[]")}catch{}
+    // Custom filters write to localStorage before persist() reaches this hook.
+    // Compare them with the last encrypted profile snapshot so a deletion is
+    // still detected and can become a shared-workspace tombstone.
+    const previousRaw=key===ANALYTICS_FILTERS_KEY
+      ?(profile.storage?.[key]??localStorage.getItem(key))
+      :localStorage.getItem(key);
+    let previous=[];try{previous=JSON.parse(previousRaw||"[]")}catch{}
     if(!Array.isArray(previous))previous=[];
     const currentIds=new Set((current||[]).map(x=>String(x.id)));
     const previousById=new Map(previous.map(x=>[String(x.id),x]));
@@ -4776,6 +4909,11 @@ function markCurrentProfileChanges() {
         const idx=profile.tombstones.findIndex(t=>t.key===key&&String(t.id)===String(old.id));
         if(idx>=0)profile.tombstones[idx]=marker;else profile.tombstones.push(marker);
       }
+    }
+    // loadAnalyticsCustomFilters() returns normalized copies; persist any
+    // conflict timestamps assigned above before the profile snapshot is taken.
+    if(key===ANALYTICS_FILTERS_KEY){
+      try{localStorage.setItem(key,JSON.stringify(current||[]))}catch{}
     }
   }
   profile.tombstones=profile.tombstones.filter(t=>Date.now()-Date.parse(t.deletedAt||0)<120*86400000).slice(-5000);
@@ -5315,10 +5453,13 @@ async function initSharedWorkspace(){
   if(sharedWorkspaceState&&activeId&&sharedProfileById(activeId)){
     const p=sharedProfileById(activeId);document.body.dataset.profileTheme=p.theme==="pink"?"pink":"blue";applyAppearanceMode(getSavedAppearanceMode());
   }
-  try{
-    const keyRecord=await readSharedIndexedRecord("shared-workspace-key"),deviceRecord=await readSharedIndexedRecord("shared-device-token");
-    if(keyRecord?.keyHex&&deviceRecord?.token){sharedWorkspaceKeyRaw=keyRecord.keyHex;sharedDeviceToken=deviceRecord.token;sharedDeviceProfileId=deviceRecord.profileId||"";sharedWorkspaceUrl=localStorage.getItem(SHARED_WORKER_URL_KEY)||"";}
-  }catch(error){recordDiagnostic("shared_device_storage_unavailable",{message:error?.message||String(error)})}
+  sharedDeviceCredentialsReady=(async()=>{
+    try{
+      const keyRecord=await readSharedIndexedRecord("shared-workspace-key"),deviceRecord=await readSharedIndexedRecord("shared-device-token");
+      if(keyRecord?.keyHex&&deviceRecord?.token){sharedWorkspaceKeyRaw=keyRecord.keyHex;sharedDeviceToken=deviceRecord.token;sharedDeviceProfileId=deviceRecord.profileId||"";sharedWorkspaceUrl=localStorage.getItem(SHARED_WORKER_URL_KEY)||"";}
+    }catch(error){recordDiagnostic("shared_device_storage_unavailable",{message:error?.message||String(error)})}
+  })();
+  await sharedDeviceCredentialsReady;
   renderSharedProfilePicker();renderSharedSettings();renderCloudBackupStatus();renderCloudBackupControls();
   if(sharedWorkspaceState&&sharedDeviceToken&&sharedWorkspaceKeyRaw){
     const savedRevisionRaw=localStorage.getItem(SHARED_REVISION_KEY);
@@ -5341,6 +5482,7 @@ async function initSharedWorkspace(){
     else await checkSharedWorkspaceRevision();
     startSharedRevisionPolling();
   }else if(sharedWorkspaceState){setSharedWorkspaceMessage("Local shared profile data is present, but this browser is not connected to sync.",true)}
+  renderLabelReaderToggle();
 }
 const macroTrackOriginalOpenSettings=openSettings;
 openSettings=function(){macroTrackOriginalOpenSettings();renderSharedSettings();settingsInitialSnapshot=getSettingsFormSnapshot();};
@@ -5803,12 +5945,12 @@ function renderMealEditor(){
 }
 function updateMealLabelReaderToggle(){
  const input=document.getElementById("mealLabelReaderToggle");if(!input)return;
- const available=!!geminiReadyConfig(),useGemini=getLabelReaderMode()==="gemini"&&available;
- input.checked=useGemini;input.disabled=!available||geminiLabelReaderSwitchBusy;
+ const useGemini=getLabelReaderMode()==="gemini"&&!!geminiReadyConfig();
+ input.checked=useGemini;input.disabled=geminiLabelReaderSwitchBusy;
  const localText=document.getElementById("mealLabelReaderLocalText"),geminiText=document.getElementById("mealLabelReaderGeminiText");
  if(localText)localText.classList.toggle("active",!useGemini);
  if(geminiText)geminiText.classList.toggle("active",useGemini);
- const hint=document.getElementById("mealLabelReaderHint");if(hint)hint.classList.toggle("hidden",available);
+ const hint=document.getElementById("mealLabelReaderHint");if(hint){hint.textContent=geminiActivationHint();hint.classList.toggle("hidden",useGemini);}
 }
 function renderMealLabelReaderToggle(){updateMealLabelReaderToggle();}
 function saveMealDraft(options={}){
@@ -5873,7 +6015,8 @@ function openNewMealIngredient(){if(!mealDraft)return;mealIngredientCaptureMode=
 function scanNewMealIngredient(){
  if(!mealDraft)return;
  mealIngredientCaptureMode=true;mealIngredientTargetId=null;document.body.classList.add("meal-ingredient-mode");
- document.getElementById("mealEditorScreen").classList.add("hidden");
+ // Keep the meal editor visible behind the native iOS photo chooser and the
+ // food modal. This preserves the originating screen when the chooser returns.
  const input=document.getElementById("photoInput");if(input){input.value="";input.click();}
 }
 function commitMealIngredient(base,multiplier){
