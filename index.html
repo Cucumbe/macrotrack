@@ -1516,7 +1516,7 @@ const CLOUD_BACKUP_DEBOUNCE_MS=15*1000; // Coalesce a short burst of local saves
 const CLOUD_BACKUP_RECOVERY_VERSION_KEY="macrotrack_cloud_backup_recovery_version_v1";
 const CLOUD_KEY_DB_NAME="macrotrack-cloud-key-v1",CLOUD_KEY_STORE="keys";
 const CLOUD_KDF_ITERATIONS=310000,CLOUD_BACKUP_FORMAT="MacroTrack-encrypted-cloud-backup",CLOUD_BACKUP_VERSION=1;
-let cloudBackupKey=null,cloudBackupKeyRecord=null,cloudBackupTimer=null,cloudBackupBusy=false,cloudBackupPending=false,cloudBackupInitPromise=null;
+let cloudBackupKey=null,cloudBackupKeyRecord=null,cloudBackupTimer=null,cloudBackupBusy=false,cloudBackupPending=false,cloudBackupManualPending=false,cloudBackupInitPromise=null;
 
 function today(){return dateString(new Date())}
 function dateString(d){return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-")}
@@ -3198,7 +3198,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.29";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.31";
 const APPEARANCE_KEY="macrotrack_appearance_mode_v1";
 let settingsInitialSnapshot=null;
 let goalEditorLastSource="initial";
@@ -4102,7 +4102,12 @@ async function decryptCloudBackup(blob){
  return {checked,record,createdAt:envelope.createdAt||backup.exportedAt||""};
 }
 async function cloudBackupNow(options={}){
- if(cloudBackupBusy){cloudBackupPending=true;return}
+ if(cloudBackupBusy){cloudBackupPending=true;if(options.manual)cloudBackupManualPending=true;return}
+ if(sharedSyncHasPriority()){
+  cloudBackupPending=true;if(options.manual)cloudBackupManualPending=true;
+  setCloudBackupStatus("Cloud backup is queued behind shared-profile sync. Your changes are saved locally.");
+  return;
+ }
  if(!cloudBackupKey){setCloudBackupStatus("Unlock your recovery password before backing up.",true);showToast("Cloud backup is locked.");return}
  if(!getCloudWorkerConfig()){setCloudBackupStatus("Save your Worker URL and APP_TOKEN in AI settings first.",true);showToast("Cloud backup needs the Worker URL and APP_TOKEN.");return}
  if(!options.manual&&!cloudBackupEnabled())return;
@@ -4123,11 +4128,21 @@ async function cloudBackupNow(options={}){
   if(snapshot.recovery)localStorage.setItem(CLOUD_BACKUP_RECOVERY_VERSION_KEY,"1");
   setCloudBackupStatus(`Encrypted backup complete · ${new Date(result.createdAt||Date.now()).toLocaleString()} · ${result.retained||"?"} retained.`);await refreshCloudBackupUsage();
  }catch(error){recordDiagnostic("cloud_backup_upload_failed",{message:error.message||String(error)});setCloudBackupStatus(error.message||"Cloud backup failed. Local data remains on this device.",true);showToast(error.message||"Cloud backup failed.")}
- finally{cloudBackupBusy=false;if(cloudBackupPending){cloudBackupPending=false;scheduleCloudBackup(5000)}}
+ finally{
+  cloudBackupBusy=false;
+  if(cloudBackupPending&&!sharedSyncHasPriority()){
+   const runManual=cloudBackupManualPending;cloudBackupPending=false;cloudBackupManualPending=false;
+   if(runManual)cloudBackupNow({manual:true});else scheduleCloudBackup(5000);
+  }
+ }
 }
 function scheduleCloudBackup(delay=CLOUD_BACKUP_DEBOUNCE_MS,options={}){
  if(!cloudBackupEnabled())return;cloudBackupPending=true;try{localStorage.setItem(CLOUD_BACKUP_DIRTY_KEY,"1")}catch{}
  if(!cloudBackupKey){renderCloudBackupStatus();return}
+ if(sharedSyncHasPriority()){
+  setCloudBackupStatus("Automatic backup is queued behind shared-profile sync. Your changes are saved locally.");
+  return;
+ }
  const force=Boolean(options.force);
  let wait=Math.max(0,Number(delay)||0);
  if(!force){
@@ -4234,6 +4249,8 @@ function exportCSV(){
 const SHARED_WORKSPACE_KEY = "macrotrack_shared_workspace_v1";
 const SHARED_ACTIVE_PROFILE_KEY = "macrotrack_shared_active_profile_v1";
 const SHARED_WORKER_URL_KEY = "macrotrack_shared_worker_url_v1";
+const SHARED_REVISION_KEY = "macrotrack_shared_revision_v1";
+const SHARED_SYNC_DIRTY_KEY = "macrotrack_shared_sync_dirty_v1";
 const SHARED_DEVICE_ID_KEY = "macrotrack_shared_device_id_v1";
 // Diary, goals, weight, cycle data and their display preferences belong to one
 // profile only. Saved foods and recent foods are workspace-wide collections.
@@ -4249,10 +4266,28 @@ let sharedDeviceToken = "";
 let sharedDeviceProfileId = "";
 let sharedWorkspaceUrl = "";
 let sharedRevision = 0;
+let sharedRevisionCheckBusy = false;
+let sharedRevisionPollTimer = null;
 let sharedSyncTimer = null;
 let sharedSyncBusy = false;
 let sharedSyncPending = false;
+let sharedSyncNeedsPriority = false;
 let sharedProfileLoading = false;
+function setSharedRevision(value){
+  const revision=Number(value);
+  if(!Number.isSafeInteger(revision)||revision<0)return;
+  sharedRevision=revision;
+  try{localStorage.setItem(SHARED_REVISION_KEY,String(revision))}catch{}
+}
+function sharedSyncHasPriority(){
+  return Boolean(sharedWorkspaceState&&(sharedSyncNeedsPriority||sharedSyncBusy||sharedSyncPending||sharedSyncTimer));
+}
+function resumeDeferredCloudBackupAfterSync(){
+  if(!cloudBackupPending||!cloudBackupEnabled()||!cloudBackupKey||sharedSyncHasPriority())return;
+  const runManual=cloudBackupManualPending;cloudBackupPending=false;cloudBackupManualPending=false;
+  if(runManual)cloudBackupNow({manual:true});
+  else scheduleCloudBackup(1500);
+}
 
 function sharedId(prefix="id") {
   const id = crypto.randomUUID ? crypto.randomUUID() : (Date.now().toString(36)+Math.random().toString(36).slice(2));
@@ -4598,11 +4633,13 @@ async function createSharedWorkspace(){
   ],sharedFoods:[],sharedSavedFoods:sharedJsonCopy(savedFoods),sharedRecentFoods:sharedJsonCopy(recentFoods),sharedFoodTombstones:[],foodCollectionsVersion:1};
   try{
     const response=await sharedFetch(cfg.workerUrl,"/shared/create",{method:"POST",body:JSON.stringify({workspaceId,profileId:ownerProfileId,deviceId})},cfg.appToken);
-    sharedWorkspaceState=state;sharedWorkspaceKeyRaw=keyHex;sharedDeviceToken=response.deviceToken;sharedDeviceProfileId=ownerProfileId;sharedWorkspaceUrl=cfg.workerUrl;sharedRevision=0;
+    sharedWorkspaceState=state;sharedWorkspaceKeyRaw=keyHex;sharedDeviceToken=response.deviceToken;sharedDeviceProfileId=ownerProfileId;sharedWorkspaceUrl=cfg.workerUrl;setSharedRevision(0);
     await writeSharedIndexedRecord({id:"shared-workspace-key",keyHex,workspaceId});
     await writeSharedIndexedRecord({id:"shared-device-token",token:sharedDeviceToken,workspaceId,deviceId,profileId:ownerProfileId});
     localStorage.setItem(SHARED_WORKER_URL_KEY,sharedWorkspaceUrl);localStorage.setItem(SHARED_ACTIVE_PROFILE_KEY,ownerProfileId);persistSharedWorkspaceLocal();renderSharedProfilePicker();renderSharedSettings();
+    try{localStorage.setItem(SHARED_SYNC_DIRTY_KEY,"1")}catch{}
     await syncSharedWorkspaceNow(true);
+    startSharedRevisionPolling();
     showToast("Shared space created. Generate an invitation for your partner.");
   }catch(error){
     recordDiagnostic("shared_workspace_create_failed",{message:error?.message||String(error)});
@@ -4638,7 +4675,7 @@ async function joinSharedWorkspace(){
     const keyHex=await unwrapSharedWorkspaceKey(joined.wrappedKey,inviteToken);
     const remote=await sharedFetch(workerUrl,"/shared/state",{method:"GET"},joined.deviceToken);
     if(!remote.encryptedSnapshot)throw new Error("The shared space does not have an initial snapshot yet. Ask the person who created it to open MacroTrack and sync again.");
-    sharedWorkspaceKeyRaw=keyHex;sharedDeviceToken=joined.deviceToken;sharedDeviceProfileId=joined.profileId;sharedWorkspaceUrl=workerUrl;sharedRevision=Number(remote.revision)||0;
+    sharedWorkspaceKeyRaw=keyHex;sharedDeviceToken=joined.deviceToken;sharedDeviceProfileId=joined.profileId;sharedWorkspaceUrl=workerUrl;setSharedRevision(Number(remote.revision)||0);
     sharedWorkspaceState=await sharedDecryptState(remote.encryptedSnapshot);
     await writeSharedIndexedRecord({id:"shared-workspace-key",keyHex,workspaceId:joined.workspaceId});
     await writeSharedIndexedRecord({id:"shared-device-token",token:sharedDeviceToken,workspaceId:joined.workspaceId,deviceId,profileId:joined.profileId});
@@ -4664,7 +4701,9 @@ async function joinSharedWorkspace(){
     }
     localStorage.setItem("macrotrack_gemini_worker_url_v1",workerUrl);
     localStorage.setItem(SHARED_ACTIVE_PROFILE_KEY,joined.profileId);persistSharedWorkspaceLocal();loadActiveProfileFromState();renderSharedSettings();
+    try{localStorage.setItem(SHARED_SYNC_DIRTY_KEY,"1")}catch{}
     await syncSharedWorkspaceNow(false);
+    startSharedRevisionPolling();
     showToast(`Joined ${joined.profileName||"the shared space"}. Your diary and tracking history were imported into your profile; saved and recent foods are shared.`);
   }catch(error){recordDiagnostic("shared_workspace_join_failed",{message:error?.message||String(error)});showToast(error.message||"Could not join the shared space.");setSharedWorkspaceMessage(error.message||"Join failed.",true)}
 }
@@ -4702,10 +4741,32 @@ persist=function(){
 };
 function scheduleSharedSync(delay=3500){
   if(!sharedWorkspaceState||!sharedDeviceToken||!sharedWorkspaceKeyRaw)return;
+  sharedSyncNeedsPriority=true;
+  try{localStorage.setItem(SHARED_SYNC_DIRTY_KEY,"1")}catch{}
   if(sharedSyncTimer)clearTimeout(sharedSyncTimer);
   sharedSyncTimer=setTimeout(()=>{sharedSyncTimer=null;syncSharedWorkspaceNow(false)},delay);
 }
 async function fetchRemoteSharedState(){return sharedRequest("/shared/state",{method:"GET"})}
+async function checkSharedWorkspaceRevision(){
+  if(document.hidden||navigator.onLine===false||!sharedWorkspaceState||!sharedDeviceToken||!sharedWorkspaceKeyRaw||sharedSyncHasPriority()||sharedSyncBusy||sharedRevisionCheckBusy)return false;
+  sharedRevisionCheckBusy=true;
+  try{
+    const remote=await sharedRequest("/shared/revision",{method:"GET"});
+    // A local edit or sync may have started while the lightweight request was in flight.
+    // In that case, let the normal merge/push cycle resolve both devices first.
+    if(document.hidden||sharedSyncHasPriority()||sharedSyncBusy)return false;
+    const revision=Number(remote.revision);
+    if(Number.isSafeInteger(revision)&&revision>sharedRevision)return await syncSharedWorkspaceNow(false);
+    return true;
+  }catch(error){
+    recordDiagnostic("shared_revision_check_failed",{message:error?.message||String(error)});
+    return false;
+  }finally{sharedRevisionCheckBusy=false}
+}
+function startSharedRevisionPolling(){
+  if(sharedRevisionPollTimer)clearInterval(sharedRevisionPollTimer);
+  sharedRevisionPollTimer=window.setInterval(()=>{checkSharedWorkspaceRevision()},15000);
+}
 async function pushSharedSnapshot(expectedRevision){
   const encryptedSnapshot=await sharedEncryptState(sharedWorkspaceState);
   return sharedRequest("/shared/state",{method:"POST",body:JSON.stringify({expectedRevision,encryptedSnapshot})});
@@ -4713,7 +4774,7 @@ async function pushSharedSnapshot(expectedRevision){
 function applyMergedSharedState(merged,remoteRevision){
   const before=JSON.stringify(sharedWorkspaceState?.profiles?.find(p=>p.id===activeSharedProfile()?.id)?.storage||{});
   const beforeFoods=JSON.stringify({saved:savedFoods,recent:recentFoods});
-  sharedWorkspaceState=merged;sharedRevision=remoteRevision;persistSharedWorkspaceLocal();
+  sharedWorkspaceState=merged;setSharedRevision(remoteRevision);persistSharedWorkspaceLocal();
   syncSharedFoodCollectionsFromState();
   const current=activeSharedProfile(),after=JSON.stringify(current?.storage||{});
   if(before!==after&&current){setProfileStorageSnapshot(current.storage||{});syncSharedFoodCollectionsFromState();render();}
@@ -4721,9 +4782,10 @@ function applyMergedSharedState(merged,remoteRevision){
   renderSharedProfilePicker();
 }
 async function syncSharedWorkspaceNow(manual=false){
-  if(!sharedWorkspaceState||!sharedDeviceToken||!sharedWorkspaceKeyRaw){if(manual)showToast("This device is not connected to a shared space.");return;}
-  if(sharedSyncBusy){sharedSyncPending=true;return;}
+  if(!sharedWorkspaceState||!sharedDeviceToken||!sharedWorkspaceKeyRaw){if(manual)showToast("This device is not connected to a shared space.");return false;}
+  if(sharedSyncBusy){sharedSyncPending=true;sharedSyncNeedsPriority=true;return false;}
   sharedSyncBusy=true;
+  let syncSucceeded=false;
   try{
     captureActiveProfileToWorkspace();
     const remote=await fetchRemoteSharedState();
@@ -4731,16 +4793,26 @@ async function syncSharedWorkspaceNow(manual=false){
       const remoteState=await sharedDecryptState(remote.encryptedSnapshot),localState=sharedJsonCopy(sharedWorkspaceState),merged=mergeSharedStates(remoteState,localState),diff=JSON.stringify(merged)!==JSON.stringify(remoteState);
       applyMergedSharedState(merged,Number(remote.revision)||0);
       if(diff){
-        try{const saved=await pushSharedSnapshot(sharedRevision);sharedRevision=Number(saved.revision)||sharedRevision+1;}
-        catch(error){if(error.message?.includes("HTTP 409")||error.message?.includes("updated the shared space")){const latest=await fetchRemoteSharedState(),latestState=await sharedDecryptState(latest.encryptedSnapshot),mergedAgain=mergeSharedStates(latestState,sharedWorkspaceState);applyMergedSharedState(mergedAgain,Number(latest.revision)||0);const retry=await pushSharedSnapshot(sharedRevision);sharedRevision=Number(retry.revision)||sharedRevision+1;}else throw error;}
+        try{const saved=await pushSharedSnapshot(sharedRevision);setSharedRevision(Number(saved.revision)||sharedRevision+1);}
+        catch(error){if(error.message?.includes("HTTP 409")||error.message?.includes("updated the shared space")){const latest=await fetchRemoteSharedState(),latestState=await sharedDecryptState(latest.encryptedSnapshot),mergedAgain=mergeSharedStates(latestState,sharedWorkspaceState);applyMergedSharedState(mergedAgain,Number(latest.revision)||0);const retry=await pushSharedSnapshot(sharedRevision);setSharedRevision(Number(retry.revision)||sharedRevision+1);}else throw error;}
       }
     }else{
-      const saved=await pushSharedSnapshot(Number(remote.revision)||0);sharedRevision=Number(saved.revision)||1;
+      const saved=await pushSharedSnapshot(Number(remote.revision)||0);setSharedRevision(Number(saved.revision)||1);
     }
-    persistSharedWorkspaceLocal();setSharedWorkspaceMessage(`Synced · ${new Date().toLocaleTimeString([], {hour:"numeric",minute:"2-digit"})}`);renderSharedProfilePicker();
+    persistSharedWorkspaceLocal();syncSucceeded=true;
+    if(!sharedSyncPending&&!sharedSyncTimer){
+      sharedSyncNeedsPriority=false;
+      try{localStorage.removeItem(SHARED_SYNC_DIRTY_KEY)}catch{}
+    }
+    setSharedWorkspaceMessage(`Synced · ${new Date().toLocaleTimeString([], {hour:"numeric",minute:"2-digit"})}`);renderSharedProfilePicker();
     if(manual)showToast("Shared profiles are up to date.");
-  }catch(error){recordDiagnostic("shared_sync_failed",{message:error?.message||String(error)});setSharedWorkspaceMessage(error.message||"Could not sync shared data. Changes remain on this device.",true);if(manual)showToast(error.message||"Shared sync failed.");}
-  finally{sharedSyncBusy=false;if(sharedSyncPending){sharedSyncPending=false;scheduleSharedSync(1500)}}
+  }catch(error){sharedSyncNeedsPriority=true;recordDiagnostic("shared_sync_failed",{message:error?.message||String(error)});setSharedWorkspaceMessage(error.message||"Could not sync shared data. Changes remain on this device.",true);if(manual)showToast(error.message||"Shared sync failed.");}
+  finally{
+    sharedSyncBusy=false;
+    if(sharedSyncPending){sharedSyncPending=false;sharedSyncNeedsPriority=true;scheduleSharedSync(1500)}
+    else if(syncSucceeded&&!sharedSyncNeedsPriority)resumeDeferredCloudBackupAfterSync();
+  }
+  return syncSucceeded;
 }
 async function initSharedWorkspace(){
   sharedWorkspaceState=readSharedWorkspaceLocal();
@@ -4755,9 +4827,25 @@ async function initSharedWorkspace(){
   }catch(error){recordDiagnostic("shared_device_storage_unavailable",{message:error?.message||String(error)})}
   renderSharedProfilePicker();renderSharedSettings();
   if(sharedWorkspaceState&&sharedDeviceToken&&sharedWorkspaceKeyRaw){
-    window.addEventListener("online",()=>scheduleSharedSync(1000));
-    document.addEventListener("visibilitychange",()=>{if(!document.hidden)syncSharedWorkspaceNow(false)});
-    await syncSharedWorkspaceNow(false);
+    const savedRevisionRaw=localStorage.getItem(SHARED_REVISION_KEY);
+    const savedRevision=savedRevisionRaw===null||savedRevisionRaw===""?NaN:Number(savedRevisionRaw);
+    const hasSavedRevision=Number.isSafeInteger(savedRevision)&&savedRevision>=0;
+    if(hasSavedRevision)sharedRevision=savedRevision;
+    const localSyncPending=localStorage.getItem(SHARED_SYNC_DIRTY_KEY)==="1";
+    sharedSyncNeedsPriority=localSyncPending||!hasSavedRevision;
+    window.addEventListener("online",()=>{
+      if(sharedSyncHasPriority())scheduleSharedSync(1000);
+      else checkSharedWorkspaceRevision();
+    });
+    document.addEventListener("visibilitychange",()=>{
+      if(!document.hidden){
+        if(sharedSyncHasPriority())syncSharedWorkspaceNow(false);
+        else checkSharedWorkspaceRevision();
+      }
+    });
+    if(sharedSyncNeedsPriority)await syncSharedWorkspaceNow(false);
+    else await checkSharedWorkspaceRevision();
+    startSharedRevisionPolling();
   }else if(sharedWorkspaceState){setSharedWorkspaceMessage("Local shared profile data is present, but this browser is not connected to sync.",true)}
 }
 const macroTrackOriginalOpenSettings=openSettings;
@@ -4844,7 +4932,7 @@ loadGeminiSettings=function(){
 
 function renderSharedProfileStartup(){
   sharedWorkspaceState=readSharedWorkspaceLocal();
-  if(sharedWorkspaceState)migrateSharedFoodCollections();
+  if(sharedWorkspaceState){sharedSyncNeedsPriority=true;migrateSharedFoodCollections();}
   renderSharedProfilePicker();renderSharedSettings();
 }
 // Apply the saved appearance before first paint, then follow system changes when selected.

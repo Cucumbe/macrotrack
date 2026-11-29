@@ -449,6 +449,14 @@ export default {
         return json({ ok: true, revoked: Number(result?.meta?.changes || 0) });
       }
 
+      if (url.pathname === "/shared/revision" && request.method === "GET") {
+        const device = await getSharedDevice(request, env.USAGE_DB);
+        if (!device) return json({ ok: false, error: "This device is not authorized for the shared space." }, 401);
+        const row = await env.USAGE_DB.prepare(`SELECT revision, updated_at FROM mt_shared_spaces WHERE workspace_id = ?`).bind(device.workspace_id).first();
+        if (!row) return json({ ok: false, error: "Shared space not found." }, 404);
+        return json({ ok: true, revision: Number(row.revision || 0), updatedAt: row.updated_at || "" });
+      }
+
       if (url.pathname === "/shared/state" && request.method === "GET") {
         const device = await getSharedDevice(request, env.USAGE_DB);
         if (!device) return json({ ok: false, error: "This device is not authorized for the shared space." }, 401);
