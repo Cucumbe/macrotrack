@@ -1715,6 +1715,19 @@ function changeDate(offset){const d=new Date(selectedDate+"T12:00:00");d.setDate
 function setSelectedDate(value){if(!/^\d{4}-\d{2}-\d{2}$/.test(value))return;const d=new Date(value+"T12:00:00");if(!Number.isFinite(d.getTime())||dateString(d)!==value)return;selectedDate=value;render();if(!document.getElementById("nutritionDetails").classList.contains("hidden"))renderNutritionDetails()}
 function renderDate(){const d=new Date(selectedDate+"T12:00:00"),isToday=selectedDate===today();document.getElementById("dateLabel").textContent=isToday?"Today":d.toLocaleDateString(undefined,{weekday:"long",month:"short",day:"numeric"});document.getElementById("dateSubtitle").textContent=d.toLocaleDateString(undefined,{year:"numeric",month:"long",day:"numeric"});document.getElementById("mainDatePicker").value=selectedDate;document.getElementById("nextDate").disabled=false}
 function dailyFoods(){return foods.filter(f=>f.date===selectedDate)}
+function diaryEntryTimestamp(entry){
+ const raw=entry?.timestamp??entry?.updatedAt??entry?.createdAt??"";
+ if(typeof raw==="number"&&Number.isFinite(raw))return raw<1e12?raw*1000:raw;
+ const value=String(raw||"").trim();
+ if(/^\d{10,13}$/.test(value)){const numeric=Number(value);return value.length<=10?numeric*1000:numeric;}
+ const parsed=Date.parse(value);
+ return Number.isFinite(parsed)?parsed:0;
+}
+function sortDiaryEntriesNewestFirst(entries){
+ return entries.map((entry,index)=>({entry,index,time:diaryEntryTimestamp(entry)}))
+  .sort((a,b)=>b.time-a.time||b.index-a.index)
+  .map(item=>item.entry);
+}
 function totals(){return dailyFoods().reduce((t,f)=>{t.calories+=Number(f.calories)||0;t.protein+=Number(f.protein)||0;t.carbs+=Number(f.carbs)||0;t.fat+=Number(f.fat)||0;return t},{calories:0,protein:0,carbs:0,fat:0})}
 function progress(v,g){return Math.min(100,g>0?v/g*100:0)}
 function setProgress(id,v,g){document.getElementById(id).style.width=progress(v,g)+"%"}
@@ -1722,7 +1735,7 @@ function render(){renderDate();const t=totals();document.getElementById("calorie
 [["carbs",t.carbs,"carbsTotal","carbsBar","carbsGoalLabel"],["fat",t.fat,"fatTotal","fatBar","fatGoalLabel"],["protein",t.protein,"proteinTotal","proteinBar","proteinGoalLabel"]].forEach(([k,v,tid,bid,gid])=>{document.getElementById(tid).textContent=fmt(v)+"g";setProgress(bid,v,goals[k]);document.getElementById(gid).textContent=fmt(v)+" / "+fmt(goals[k])+"g"});renderFoods();renderSavedFoods();renderFoodSearch();renderMeals()}
 function escapeHTML(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function renderFoods(){
- const entries=dailyFoods(),countLabel=entries.length+(entries.length===1?" item":" items");
+ const entries=sortDiaryEntriesNewestFirst(dailyFoods()),countLabel=entries.length+(entries.length===1?" item":" items");
  const count=document.getElementById("foodCount"),expandedCount=document.getElementById("foodDiaryExpandedCount");
  const expandedDate=document.getElementById("foodDiaryExpandedDate");
  if(count)count.textContent=countLabel;
@@ -3654,7 +3667,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.51";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.52";
 const appVersionFooter=document.getElementById("appVersionFooter");if(appVersionFooter)appVersionFooter.textContent=`v${APP_VERSION}`;
 const APPEARANCE_KEY="macrotrack_appearance_mode_v1";
 let settingsInitialSnapshot=null;
