@@ -331,6 +331,137 @@ export default {
     if (url.pathname.startsWith("/shared/")) {
       if (!env.USAGE_DB) return json({ ok: false, error: "D1 binding USAGE_DB is unavailable." }, 503);
 
+      if (url.pathname === "/shared/device/recover" && request.method === "POST") {
+        let body;
+        try { body = await request.json(); } catch { return json({ ok: false, error: "Invalid JSON body." }, 400); }
+        const priorDeviceId = body?.priorDeviceId;
+        const newDeviceId = body?.newDeviceId;
+        const deviceToken = String(body?.newDeviceToken || "");
+        if (!validSharedId(priorDeviceId) || !validSharedId(newDeviceId) || newDeviceId === priorDeviceId || !/^[a-f0-9]{64}$/i.test(deviceToken)) {
+          return json({ ok: false, error: "The recovery identifiers or replacement device token are invalid." }, 400);
+        }
+        const tokenHash = await sha256Hex(deviceToken);
+        try {
+          const device = await getSharedDevice(request, env.USAGE_DB);
+          if (!device) {
+            // A previous request may have committed just before the browser lost
+            // its response. A locally persisted pending token can safely confirm
+            // that exact replacement without reviving the old token.
+            const replacement = await env.USAGE_DB.prepare(`
+              SELECT profile_id, role FROM mt_shared_devices
+              WHERE token_hash = ? AND workspace_id = ? AND device_id = ? AND revoked_at IS NULL
+              LIMIT 1
+            `).bind(tokenHash, body?.workspaceId || "", newDeviceId).first();
+            if (replacement && replacement.profile_id === body?.profileId &&
+                await env.USAGE_DB.prepare(`SELECT device_id FROM mt_shared_devices WHERE workspace_id = ? AND profile_id = ? AND device_id = ? AND role = ? LIMIT 1`)
+                  .bind(body.workspaceId, body.profileId, priorDeviceId, replacement.role).first()) {
+              return json({ ok: true, workspaceId: body.workspaceId, profileId: replacement.profile_id, deviceId: newDeviceId, deviceToken, role: replacement.role, recoveredExistingRotation: true });
+            }
+            return json({ ok: false, error: "This device is not authorized for the shared space, and the pending replacement could not be verified." }, 401);
+          }
+          if (priorDeviceId !== device.device_id || body?.workspaceId !== device.workspace_id || body?.profileId !== device.profile_id) {
+            return json({ ok: false, error: "The recovery file does not match this authorized device or shared profile." }, 400);
+          }
+          const existingToken = await env.USAGE_DB.prepare("SELECT token_hash FROM mt_shared_devices WHERE token_hash = ? LIMIT 1").bind(tokenHash).first();
+          if (existingToken) return json({ ok: false, error: "The replacement device token has already been used. Start the recovery again from its encrypted file." }, 409);
+          const workspaceCount = await env.USAGE_DB.prepare(`
+            SELECT COUNT(*) AS n FROM mt_shared_devices
+            WHERE workspace_id = ? AND revoked_at IS NULL AND token_hash <> ?
+          `).bind(device.workspace_id, device.token_hash).first();
+          if (Number(workspaceCount?.n || 0) >= MAX_SHARED_DEVICES_PER_WORKSPACE) {
+            return json({ ok: false, error: "The shared space has no free device slot for this replacement. Revoke an obsolete installation first." }, 409);
+          }
+          const profileCount = await env.USAGE_DB.prepare(`
+            SELECT COUNT(*) AS n FROM mt_shared_devices
+            WHERE workspace_id = ? AND profile_id = ? AND revoked_at IS NULL AND token_hash <> ?
+          `).bind(device.workspace_id, device.profile_id, device.token_hash).first();
+          if (Number(profileCount?.n || 0) >= MAX_SHARED_DEVICES_PER_PROFILE) {
+            return json({ ok: false, error: "This profile has no free installation slot for the replacement." }, 409);
+          }
+          const collision = await env.USAGE_DB.prepare(`
+            SELECT device_id FROM mt_shared_devices
+            WHERE workspace_id = ? AND device_id = ? AND revoked_at IS NULL
+            LIMIT 1
+          `).bind(device.workspace_id, newDeviceId).first();
+          if (collision) return json({ ok: false, error: "The replacement device identifier is already in use. Try again." }, 409);
+          const now = new Date().toISOString();
+          // D1 batch is transactional. The INSERT is conditional on the previous
+          // UPDATE revoking exactly one active token; a recovery file cannot be replayed.
+          const results = await env.USAGE_DB.batch([
+            env.USAGE_DB.prepare(`
+              UPDATE mt_shared_devices SET revoked_at = ?
+              WHERE token_hash = ? AND workspace_id = ? AND device_id = ? AND revoked_at IS NULL
+            `).bind(now, device.token_hash, device.workspace_id, device.device_id),
+            env.USAGE_DB.prepare(`
+              INSERT INTO mt_shared_devices (token_hash, workspace_id, device_id, profile_id, role, created_at)
+              SELECT ?, ?, ?, ?, ?, ? WHERE changes() = 1
+            `).bind(tokenHash, device.workspace_id, newDeviceId, device.profile_id, device.role, now)
+          ]);
+          if (Number(results?.[0]?.meta?.changes || 0) !== 1 || Number(results?.[1]?.meta?.changes || 0) !== 1) {
+            return json({ ok: false, error: "This recovery file has already been used or its device token is no longer active." }, 409);
+          }
+          return json({ ok: true, workspaceId: device.workspace_id, profileId: device.profile_id, deviceId: newDeviceId, deviceToken, role: device.role, rotatedAt: now });
+        } catch (error) {
+          return json({ ok: false, error: "Could not replace the recovered device credential. The shared workspace was not changed. " + (error?.message || "") }, 503);
+        }
+      }
+
+      if (url.pathname === "/shared/owner/recover" && request.method === "POST") {
+        if (!env.APP_TOKEN || !safeEqual(bearerToken(request), env.APP_TOKEN)) {
+          return json({ ok: false, error: "Owner recovery requires the private APP_TOKEN." }, 401);
+        }
+        let body;
+        try { body = await request.json(); } catch { return json({ ok: false, error: "Invalid JSON body." }, 400); }
+        const workspaceId = body?.workspaceId;
+        const profileId = body?.profileId;
+        const priorDeviceId = body?.priorDeviceId;
+        const newDeviceId = body?.newDeviceId;
+        if (!validSharedId(workspaceId) || !validSharedId(profileId) || !validSharedId(priorDeviceId) || !validSharedId(newDeviceId)) {
+          return json({ ok: false, error: "Workspace, owner profile, or device identifier is invalid." }, 400);
+        }
+        if (body?.confirmRotateOwnerDevices !== true) {
+          return json({ ok: false, error: "Owner recovery requires explicit confirmation to rotate previous owner-device credentials." }, 400);
+        }
+        try {
+          const space = await env.USAGE_DB.prepare("SELECT workspace_id FROM mt_shared_spaces WHERE workspace_id = ?").bind(workspaceId).first();
+          if (!space) return json({ ok: false, error: "The existing shared space was not found. Owner recovery cannot create a replacement workspace." }, 404);
+          // The encrypted backup identifies a device that previously held the
+          // owner role. Require that historical record; never promote an arbitrary
+          // member profile or create a new owner profile through this endpoint.
+          const priorOwner = await env.USAGE_DB.prepare(`
+            SELECT device_id FROM mt_shared_devices
+            WHERE workspace_id = ? AND profile_id = ? AND device_id = ? AND role = 'owner'
+            ORDER BY created_at ASC LIMIT 1
+          `).bind(workspaceId, profileId, priorDeviceId).first();
+          if (!priorOwner) return json({ ok: false, error: "The backup does not identify a previously authorized owner installation for this shared space." }, 403);
+          const otherActive = await env.USAGE_DB.prepare(`
+            SELECT COUNT(*) AS n FROM mt_shared_devices
+            WHERE workspace_id = ? AND revoked_at IS NULL AND NOT (role = 'owner' AND profile_id = ?)
+          `).bind(workspaceId, profileId).first();
+          if (Number(otherActive?.n || 0) >= MAX_SHARED_DEVICES_PER_WORKSPACE) {
+            return json({ ok: false, error: "The shared space has no available device slot for owner recovery. Revoke an obsolete partner installation first." }, 409);
+          }
+          const deviceToken = randomHex(32);
+          const tokenHash = await sha256Hex(deviceToken);
+          const now = new Date().toISOString();
+          // D1 batch is transactional: all active owner tokens are revoked and
+          // exactly one replacement token is inserted, or neither change commits.
+          await env.USAGE_DB.batch([
+            env.USAGE_DB.prepare(`
+              UPDATE mt_shared_devices SET revoked_at = ?
+              WHERE workspace_id = ? AND profile_id = ? AND role = 'owner' AND revoked_at IS NULL
+            `).bind(now, workspaceId, profileId),
+            env.USAGE_DB.prepare(`
+              INSERT INTO mt_shared_devices (token_hash, workspace_id, device_id, profile_id, role, created_at)
+              VALUES (?, ?, ?, ?, 'owner', ?)
+            `).bind(tokenHash, workspaceId, newDeviceId, profileId, now)
+          ]);
+          return json({ ok: true, workspaceId, profileId, deviceId: newDeviceId, deviceToken, role: "owner", rotatedAt: now });
+        } catch (error) {
+          return json({ ok: false, error: "Could not recover owner access. The existing shared workspace was not replaced. " + (error?.message || "") }, 503);
+        }
+      }
+
       if (url.pathname === "/shared/create" && request.method === "POST") {
         if (!env.APP_TOKEN || !safeEqual(bearerToken(request), env.APP_TOKEN)) {
           return json({ ok: false, error: "The workspace creator must provide the private APP_TOKEN." }, 401);
