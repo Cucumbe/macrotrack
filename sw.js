@@ -1,12 +1,14 @@
-// MacroTrack 2.16.45 service worker.
+// MacroTrack 2.16.56 service worker.
 // Every release bumps BUILD_VERSION. A new worker only waits after all required
 // app-shell assets are fetched, version-matched, and safely cached.
-const BUILD_VERSION = "2.16.53";
+const BUILD_VERSION = "2.16.56";
 const CACHE_NAME = `macrotrack-shell-${BUILD_VERSION}`;
 const ROOT_URL = new URL("./", self.registration.scope).href;
 const INDEX_URL = new URL("./index.html", self.registration.scope).href;
 const SW_URL = new URL("./sw.js", self.registration.scope).href;
 const VERSION_URL = new URL("./version.json", self.registration.scope).href;
+const APPLE_TOUCH_ICON_URL = new URL("./apple-touch-icon-2.16.56.png", self.registration.scope).href;
+const FAVICON_URL = new URL("./favicon-32-2.16.56.png", self.registration.scope).href;
 const OPTIONAL_EXTERNAL_ASSETS = [
   "https://cdn.tailwindcss.com",
   "https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"
@@ -60,19 +62,23 @@ async function preserveCachedExternalAssets(newCache, oldCacheName) {
 
 async function verifyStagedCache() {
   const cache = await caches.open(CACHE_NAME);
-  const [indexResponse, versionResponse, swResponse] = await Promise.all([
+  const [indexResponse, versionResponse, swResponse, appleTouchIconResponse, faviconResponse] = await Promise.all([
     cache.match(INDEX_URL),
     cache.match(VERSION_URL),
-    cache.match(SW_URL)
+    cache.match(SW_URL),
+    cache.match(APPLE_TOUCH_ICON_URL),
+    cache.match(FAVICON_URL)
   ]);
-  if (!indexResponse || !versionResponse || !swResponse) {
-    throw new Error("The staged app shell is incomplete.");
+  if (!indexResponse || !versionResponse || !swResponse || !appleTouchIconResponse || !faviconResponse) {
+    throw new Error("The staged app shell or icon assets are incomplete.");
   }
-  const [html, manifest, indexHash, swHash] = await Promise.all([
+  const [html, manifest, indexHash, swHash, appleTouchIconHash, faviconHash] = await Promise.all([
     indexResponse.clone().text(),
     versionResponse.clone().json(),
     sha256Hex(await indexResponse.clone().arrayBuffer()),
-    sha256Hex(await swResponse.clone().arrayBuffer())
+    sha256Hex(await swResponse.clone().arrayBuffer()),
+    sha256Hex(await appleTouchIconResponse.clone().arrayBuffer()),
+    sha256Hex(await faviconResponse.clone().arrayBuffer())
   ]);
   if (manifest?.version !== BUILD_VERSION || extractAppVersion(html) !== BUILD_VERSION) {
     throw new Error("The staged app version does not match this service worker.");
@@ -86,7 +92,13 @@ async function verifyStagedCache() {
   if (!/^[a-f0-9]{64}$/.test(String(manifest.swSha256 || "")) || swHash !== manifest.swSha256) {
     throw new Error("The staged sw.js SHA-256 check failed.");
   }
-  return { version: BUILD_VERSION, assets: ["index.html", "sw.js", "version.json"] };
+  if (!/^[a-f0-9]{64}$/.test(String(manifest.appleTouchIconSha256 || "")) || appleTouchIconHash !== manifest.appleTouchIconSha256) {
+    throw new Error("The staged Apple touch icon SHA-256 check failed.");
+  }
+  if (!/^[a-f0-9]{64}$/.test(String(manifest.faviconSha256 || "")) || faviconHash !== manifest.faviconSha256) {
+    throw new Error("The staged favicon SHA-256 check failed.");
+  }
+  return { version: BUILD_VERSION, assets: ["index.html", "sw.js", "version.json", `apple-touch-icon-${BUILD_VERSION}.png`, `favicon-32-${BUILD_VERSION}.png`] };
 }
 
 self.addEventListener("install", event => {
@@ -94,10 +106,12 @@ self.addEventListener("install", event => {
     try {
       // Fetch the manifest and page from the same deployment and validate that
       // they belong to this exact worker release before caching either one.
-      const [versionResponse, indexResponse, swResponse] = await Promise.all([
+      const [versionResponse, indexResponse, swResponse, appleTouchIconResponse, faviconResponse] = await Promise.all([
         fetchRequiredAsset(VERSION_URL),
         fetchRequiredAsset(INDEX_URL),
-        fetchRequiredAsset(SW_URL)
+        fetchRequiredAsset(SW_URL),
+        fetchRequiredAsset(APPLE_TOUCH_ICON_URL),
+        fetchRequiredAsset(FAVICON_URL)
       ]);
       const [manifest, html] = await Promise.all([
         versionResponse.clone().json(),
@@ -114,7 +128,9 @@ self.addEventListener("install", event => {
         cache.put(ROOT_URL, indexResponse.clone()),
         cache.put(INDEX_URL, indexResponse.clone()),
         cache.put(SW_URL, swResponse.clone()),
-        cache.put(VERSION_URL, versionResponse.clone())
+        cache.put(VERSION_URL, versionResponse.clone()),
+        cache.put(APPLE_TOUCH_ICON_URL, appleTouchIconResponse.clone()),
+        cache.put(FAVICON_URL, faviconResponse.clone())
       ]);
       await cacheOptionalExternalAssets(cache);
       const staged = await verifyStagedCache();
@@ -197,6 +213,16 @@ self.addEventListener("fetch", event => {
         status: 503,
         headers: { "Content-Type": "text/plain; charset=utf-8" }
       });
+    })());
+    return;
+  }
+
+  if (isSameOrigin && (url.href === APPLE_TOUCH_ICON_URL || url.href === FAVICON_URL)) {
+    event.respondWith((async () => {
+      const cache = await caches.open(CACHE_NAME);
+      const cached = await cache.match(request);
+      if (cached) return cached;
+      return fetch(request);
     })());
     return;
   }
