@@ -24,6 +24,22 @@
     .food-diary-preview-scroll::-webkit-scrollbar{width:5px}
     .food-diary-preview-scroll::-webkit-scrollbar-thumb{background:#64748b66;border-radius:99px}
     #foodDiaryExpandedList .food-row:first-child{padding-top:4px}
+    .meal-preview-scroll{max-height:min(28vh,250px);min-height:64px;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scrollbar-width:thin;padding-right:3px}
+    .meal-preview-scroll::-webkit-scrollbar{width:5px}
+    .meal-preview-scroll::-webkit-scrollbar-thumb{background:#64748b66;border-radius:99px}
+    .meal-stat{min-width:0;border:1px solid #34445c;border-radius:12px;background:#0b1320;padding:10px}
+    .meal-stat .value{font-size:18px;font-weight:750;line-height:1.2;margin-top:5px}
+    .meal-action-button{min-height:43px;padding:10px 12px;font-size:13px;font-weight:650;border-radius:11px}
+    .meal-ingredient-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 0;border-bottom:1px solid #64748b35}
+    .meal-ingredient-row:last-child{border-bottom:0}
+    .meal-builder-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+    .meal-builder-actions button:last-child{grid-column:1/-1}
+    #foodModal.meal-modal-overlay{z-index:100}
+    body.meal-ingredient-mode #foodModal{z-index:100}
+    #mealIngredientPicker{z-index:95}
+    body[data-color-mode="light"] .meal-stat{background:#f8fafc;border-color:#d8e0ec}
+    body[data-color-mode="light"][data-profile-theme="pink"] .meal-stat{background:#fff4f8;border-color:#efcddd}
+    body[data-profile-theme="pink"] .meal-stat{background:#211520;border-color:#67465a}
 
     .quick{background:#253247;border:1px solid #35465f;border-radius:10px;padding:9px 5px;font-size:13px;font-weight:600}
     .quick.selected{background:#1d4ed8;border-color:#3b82f6}
@@ -919,6 +935,15 @@
       <div id="foodList"><div class="text-center muted text-sm py-8">No food logged yet.<br><span class="text-xs">Your entries will appear here.</span></div></div>
     </div>
   </section>
+  <section class="panel p-4 mb-5" id="mealsPreviewPanel">
+    <button type="button" class="food-diary-open-button flex w-full justify-between items-center gap-3 mb-2 text-left" onclick="openMealsScreen()" aria-label="Open expanded meals library">
+      <span class="font-bold text-lg">My meals <span class="text-xs muted font-normal ml-1">↗</span></span>
+      <span class="text-xs muted whitespace-nowrap" id="mealCount">0 meals</span>
+    </button>
+    <div class="meal-preview-scroll" aria-label="Saved meals preview">
+      <div id="mealPreviewList"><div class="text-center muted text-sm py-6">No meals created yet.<br><span class="text-xs">Create a meal from your foods and save it here.</span></div></div>
+    </div>
+  </section>
   <section class="grid grid-cols-2 gap-3 mb-3">
     <button onclick="openWeightScreen()" class="secondary py-3 text-sm font-semibold">＋ Weight &amp; cycle graphs</button>
     <button onclick="openCycleScreen()" class="secondary py-3 text-sm font-semibold">＋ Cycle tracker</button>
@@ -944,6 +969,78 @@
     <section class="panel p-4">
       <div id="foodDiaryExpandedList"><div class="text-center muted text-sm py-8">No food logged yet.</div></div>
     </section>
+  </div>
+</div>
+
+<div id="mealsScreen" class="detail-screen hidden" aria-label="Saved meals">
+  <div class="detail-header">
+    <button type="button" onclick="closeMealsScreen()" class="secondary rounded-full w-12 h-12 text-2xl" aria-label="Back to dashboard">‹</button>
+    <h2 class="text-center text-lg font-bold">My meals</h2>
+    <button type="button" onclick="openMealEditor()" class="primary rounded-full px-3 py-2 text-sm">＋ New</button>
+  </div>
+  <div class="detail-body">
+    <label class="compact-label" for="mealLibrarySearch">Search meals</label>
+    <input id="mealLibrarySearch" class="field mb-4" type="search" autocomplete="off" placeholder="Search your meals..." oninput="renderMealsScreen()">
+    <div id="mealLibraryList"></div>
+  </div>
+</div>
+
+<div id="mealEditorScreen" class="detail-screen hidden" aria-label="Create or edit meal">
+  <div class="detail-header">
+    <button type="button" onclick="closeMealEditor()" class="secondary rounded-full w-12 h-12 text-2xl" aria-label="Back to meals">‹</button>
+    <h2 class="text-center text-lg font-bold" id="mealEditorTitle">Create meal</h2>
+    <button type="button" onclick="saveMealDraft()" class="text-sm font-semibold text-blue-300">Save</button>
+  </div>
+  <div class="detail-body">
+    <div class="max-w-xl mx-auto space-y-4">
+      <section class="panel p-4 space-y-3">
+        <div><label class="compact-label" for="mealNameInput">Name</label><input id="mealNameInput" class="field" maxlength="80" placeholder="e.g. Chicken and rice" autocomplete="off"></div>
+        <div><label class="compact-label" for="mealDescriptionInput">Description (optional)</label><textarea id="mealDescriptionInput" class="field" rows="2" maxlength="240" placeholder="e.g. Lunch for work"></textarea></div>
+        <div><label class="compact-label" for="mealServingsInput">Servings in this recipe</label><input id="mealServingsInput" class="field" type="number" min="0.1" max="100" step="0.1" value="1" inputmode="decimal"></div>
+      </section>
+      <section class="grid grid-cols-4 gap-2" id="mealNutritionSummary">
+        <div class="meal-stat"><div class="text-xs text-emerald-400">Calories</div><div class="value" id="mealTotalCalories">0</div><div class="text-xs muted">kcal/serving</div></div>
+        <div class="meal-stat"><div class="text-xs text-amber-400">Carbs</div><div class="value" id="mealTotalCarbs">0g</div></div>
+        <div class="meal-stat"><div class="text-xs text-blue-400">Protein</div><div class="value" id="mealTotalProtein">0g</div></div>
+        <div class="meal-stat"><div class="text-xs text-pink-400">Fat</div><div class="value" id="mealTotalFat">0g</div></div>
+      </section>
+      <section class="panel p-4">
+        <div class="flex items-center justify-between gap-3 mb-2"><h3 class="font-semibold">Food products</h3><span class="text-xs muted" id="mealIngredientCount">0 ingredients</span></div>
+        <div id="mealEditorIngredients" class="text-sm muted">No ingredients added yet.</div>
+        <div class="meal-builder-actions mt-4">
+          <button type="button" class="secondary meal-action-button" onclick="openMealIngredientPicker()">＋ Add existing ingredient</button>
+          <button type="button" class="secondary meal-action-button" onclick="openNewMealIngredient()">＋ Add new ingredient</button>
+          <button type="button" class="meal-action-button" style="background:#17365e;border:1px solid #2c5d98;color:#93c5fd" onclick="scanNewMealIngredient()">▧ Scan new ingredient</button>
+        </div>
+        <div class="label-reader-row mt-3">
+          <span class="muted">Label reader</span>
+          <label class="label-reader-control" for="mealLabelReaderToggle">
+            <span class="label-reader-option" id="mealLabelReaderLocalText">On-device</span>
+            <input id="mealLabelReaderToggle" type="checkbox" class="label-reader-switch" aria-label="Use Gemini for meal ingredient scanning" onchange="setLabelReaderMode(this.checked)">
+            <span class="label-reader-option" id="mealLabelReaderGeminiText">Gemini</span>
+          </label>
+        </div>
+        <p id="mealLabelReaderHint" class="text-xs muted mt-2 hidden">Enable Gemini and configure your Worker in Settings to use cloud label reading.</p>
+      </section>
+      <section class="panel p-4 space-y-2">
+        <label class="compact-label" for="mealAmountEatenInput">Amount eaten</label>
+        <div class="flex items-center gap-3"><input id="mealAmountEatenInput" class="field" type="number" min="0.1" max="1000" step="0.1" value="1" inputmode="decimal" oninput="updateMealAmountPreview()"><span class="text-sm muted shrink-0">servings</span></div>
+        <p id="mealAmountPreview" class="text-sm muted">1 serving · 0 kcal</p>
+      </section>
+      <div class="grid grid-cols-2 gap-2 pb-6">
+        <button type="button" class="secondary py-3 font-semibold" onclick="saveMealDraft()">Save meal</button>
+        <button type="button" class="primary py-3 font-semibold" onclick="saveMealAndLog()">Save &amp; add to diary</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="mealIngredientPicker" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="mealIngredientPickerTitle">
+  <div class="modal-content" style="max-height:82dvh">
+    <div class="flex items-center justify-between gap-3"><h2 id="mealIngredientPickerTitle" class="text-lg font-bold">Add existing ingredient</h2><button type="button" onclick="closeMealIngredientPicker()" class="muted text-2xl px-2" aria-label="Close">×</button></div>
+    <input id="mealIngredientSearch" class="field mt-3" type="search" autocomplete="off" placeholder="Search saved and recent foods..." oninput="renderMealIngredientPicker()">
+    <div id="mealIngredientPickerList" class="mt-3" style="max-height:48dvh;overflow-y:auto;-webkit-overflow-scrolling:touch"></div>
+    <div class="grid grid-cols-2 gap-2 mt-3"><button type="button" class="secondary meal-action-button" onclick="closeMealIngredientPicker();openNewMealIngredient()">＋ Add new</button><button type="button" class="meal-action-button" style="background:#17365e;border:1px solid #2c5d98;color:#93c5fd" onclick="closeMealIngredientPicker();scanNewMealIngredient()">▧ Scan new</button></div>
   </div>
 </div>
 
@@ -1521,10 +1618,11 @@
 <div id="toast" class="hidden" role="status" aria-live="polite"></div>
 
 <script>
-const STORAGE_KEY="macrotrack_food_v1",GOAL_KEY="macrotrack_goals_v1",WEIGHT_KEY="macrotrack_weight_entries_v1",CYCLE_KEY="macrotrack_cycle_entries_v1";
+const STORAGE_KEY="macrotrack_food_v1",GOAL_KEY="macrotrack_goals_v1",WEIGHT_KEY="macrotrack_weight_entries_v1",CYCLE_KEY="macrotrack_cycle_entries_v1",MEALS_KEY="macrotrack_meals_v1";
 const defaultOtherNutrientGoals={fiber:38,sugar:75,satFat:22,polyFat:null,monoFat:null,transFat:0,cholesterol:300,sodium:2300,potassium:3500,vitaminA:100,vitaminC:100,calcium:100,iron:100};
 const defaultGoals={calories:2000,protein:150,carbs:200,fat:65,macroMode:"grams",macroPercent:{carbs:40,fat:30,protein:30},otherNutrients:{...defaultOtherNutrientGoals}};
-let goals=loadGoals(),foods=loadFoods(),savedFoods=loadSavedFoods(),recentFoods=loadRecentFoods(),weightEntries=loadWeightEntries(),cycleEntries=loadCycleEntries(),selectedDate=today(),editingId=null,editingSavedFoodId=null,editingWeightId=null,editingCycleId=null,toastTimer=null,weightCycleView="timeline";
+let goals=loadGoals(),foods=loadFoods(),savedFoods=loadSavedFoods(),recentFoods=loadRecentFoods(),weightEntries=loadWeightEntries(),cycleEntries=loadCycleEntries(),meals=loadMeals(),selectedDate=today(),editingId=null,editingSavedFoodId=null,editingWeightId=null,editingCycleId=null,toastTimer=null,weightCycleView="timeline";
+let mealDraft=null,mealDraftOriginal="",mealPickerCandidates=[],mealIngredientCaptureMode=false,mealIngredientTargetId=null,mealEditorReturnTo="meals",mealAmountEaten=1;
 let pendingLabelPhotoUrl=null; // Temporary object URL; never persisted with food data.
 let analyticsWeightView="timeline";
 const analyticsVisibility={};
@@ -1556,7 +1654,8 @@ function loadSavedFoods(){try{const s=JSON.parse(localStorage.getItem("macrotrac
 function loadRecentFoods(){try{const s=JSON.parse(localStorage.getItem("macrotrack_recent_foods_v1"));return Array.isArray(s)?s.filter(f=>String(f?.name||"").trim()):[]}catch{return []}}
 function loadWeightEntries(){try{const s=JSON.parse(localStorage.getItem(WEIGHT_KEY)||"[]");return Array.isArray(s)?s:[]}catch{return []}}
 function loadCycleEntries(){try{const s=JSON.parse(localStorage.getItem(CYCLE_KEY)||"[]");return Array.isArray(s)?s:[]}catch{return []}}
-function persist(){try{localStorage.setItem(STORAGE_KEY,JSON.stringify(foods));localStorage.setItem(GOAL_KEY,JSON.stringify(goals));localStorage.setItem("macrotrack_saved_foods_v1",JSON.stringify(savedFoods));localStorage.setItem("macrotrack_recent_foods_v1",JSON.stringify(recentFoods));localStorage.setItem(WEIGHT_KEY,JSON.stringify(weightEntries));localStorage.setItem(CYCLE_KEY,JSON.stringify(cycleEntries));scheduleCloudBackup()}catch(e){recordDiagnostic("storage_write_failed");showToast("Storage full. Export your data.")}}
+function loadMeals(){try{const s=JSON.parse(localStorage.getItem(MEALS_KEY)||"[]");return Array.isArray(s)?s:[]}catch{return []}}
+function persist(){try{localStorage.setItem(STORAGE_KEY,JSON.stringify(foods));localStorage.setItem(GOAL_KEY,JSON.stringify(goals));localStorage.setItem("macrotrack_saved_foods_v1",JSON.stringify(savedFoods));localStorage.setItem("macrotrack_recent_foods_v1",JSON.stringify(recentFoods));localStorage.setItem(WEIGHT_KEY,JSON.stringify(weightEntries));localStorage.setItem(CYCLE_KEY,JSON.stringify(cycleEntries));localStorage.setItem(MEALS_KEY,JSON.stringify(meals));scheduleCloudBackup()}catch(e){recordDiagnostic("storage_write_failed");showToast("Storage full. Export your data.")}}
 function number(id){return Math.max(0,parseFloat(document.getElementById(id).value)||0)}
 function fmt(n){return Number(n||0).toLocaleString(undefined,{maximumFractionDigits:1})}
 function showToast(msg){const el=document.getElementById("toast");el.textContent=msg;el.classList.remove("hidden");clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.add("hidden"),2600)}
@@ -1569,7 +1668,7 @@ function totals(){return dailyFoods().reduce((t,f)=>{t.calories+=Number(f.calori
 function progress(v,g){return Math.min(100,g>0?v/g*100:0)}
 function setProgress(id,v,g){document.getElementById(id).style.width=progress(v,g)+"%"}
 function render(){renderDate();const t=totals();document.getElementById("calorieTotal").textContent=fmt(t.calories);document.getElementById("calorieRemaining").textContent=t.calories<=goals.calories?fmt(goals.calories-t.calories)+" kcal remaining":fmt(t.calories-goals.calories)+" kcal over goal";const cp=progress(t.calories,goals.calories);document.getElementById("caloriePercent").textContent=Math.round(cp)+"%";document.getElementById("calorieRing").style.setProperty("--progress",cp+"%");document.getElementById("calorieBar").style.width=cp+"%";document.getElementById("calorieGoalLabel").textContent="Goal: "+fmt(goals.calories)+" kcal";
-[["carbs",t.carbs,"carbsTotal","carbsBar","carbsGoalLabel"],["fat",t.fat,"fatTotal","fatBar","fatGoalLabel"],["protein",t.protein,"proteinTotal","proteinBar","proteinGoalLabel"]].forEach(([k,v,tid,bid,gid])=>{document.getElementById(tid).textContent=fmt(v)+"g";setProgress(bid,v,goals[k]);document.getElementById(gid).textContent=fmt(v)+" / "+fmt(goals[k])+"g"});renderFoods();renderSavedFoods();renderFoodSearch()}
+[["carbs",t.carbs,"carbsTotal","carbsBar","carbsGoalLabel"],["fat",t.fat,"fatTotal","fatBar","fatGoalLabel"],["protein",t.protein,"proteinTotal","proteinBar","proteinGoalLabel"]].forEach(([k,v,tid,bid,gid])=>{document.getElementById(tid).textContent=fmt(v)+"g";setProgress(bid,v,goals[k]);document.getElementById(gid).textContent=fmt(v)+" / "+fmt(goals[k])+"g"});renderFoods();renderSavedFoods();renderFoodSearch();renderMeals()}
 function escapeHTML(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function renderFoods(){
  const entries=dailyFoods(),countLabel=entries.length+(entries.length===1?" item":" items");
@@ -3233,7 +3332,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.40";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.41";
 const APPEARANCE_KEY="macrotrack_appearance_mode_v1";
 let settingsInitialSnapshot=null;
 let goalEditorLastSource="initial";
@@ -4351,6 +4450,7 @@ const SHARED_PROFILE_KEYS = [
  ];
 const SHARED_SAVED_FOODS_KEY = "sharedSavedFoods";
 const SHARED_RECENT_FOODS_KEY = "sharedRecentFoods";
+const SHARED_MEALS_KEY = "sharedMeals";
 let sharedWorkspaceState = null;
 let sharedWorkspaceKeyRaw = "";
 let sharedDeviceToken = "";
@@ -4543,6 +4643,18 @@ function mergeSharedFoodRows(a,b,kind="saved",tombstones=[]){
   const rows=[...byIdentity.values()].sort((x,y)=>kind==="recent"?sharedRecordStamp(y)-sharedRecordStamp(x):String(x.name||"").localeCompare(String(y.name||"")));
   return kind==="recent"?rows.slice(0,50):rows.slice(0,500);
 }
+function mergeSharedMealRows(a,b,tombstones=[]){
+  const byId=new Map();
+  for(const row of [...parseSharedFoodRows(a),...parseSharedFoodRows(b)]){
+    if(!row||row.id==null||!String(row.name||"").trim())continue;
+    const id=String(row.id),old=byId.get(id);
+    if(!old||sharedRecordStamp(row)>=sharedRecordStamp(old))byId.set(id,row);
+  }
+  const deleted=new Map();
+  for(const marker of tombstones||[]){if(marker?.id==null)continue;const id=String(marker.id),stamp=Date.parse(marker.deletedAt||0)||0;deleted.set(id,Math.max(deleted.get(id)||0,stamp));}
+  for(const [id,row] of byId){if(deleted.has(id)&&deleted.get(id)>=sharedRecordStamp(row))byId.delete(id);}
+  return [...byId.values()].sort((x,y)=>sharedRecordStamp(y)-sharedRecordStamp(x)).slice(0,300);
+}
 function mergeSharedStates(a,b) {
   if(!a)return sharedJsonCopy(b);
   if(!b)return sharedJsonCopy(a);
@@ -4586,7 +4698,12 @@ function mergeSharedStates(a,b) {
   const sharedFoods=[];
   const sharedSavedFoods=mergeSharedFoodRows([...(a[SHARED_SAVED_FOODS_KEY]||[]),...(b[SHARED_SAVED_FOODS_KEY]||[]),...legacySaved],[],"saved",retainedFoodTombstones);
   const sharedRecentFoods=mergeSharedFoodRows([...(a[SHARED_RECENT_FOODS_KEY]||[]),...(b[SHARED_RECENT_FOODS_KEY]||[]),...legacyRecent],[],"recent");
-  return {format:"MacroTrack-shared-workspace",version:2,foodCollectionsVersion:1,workspaceId:a.workspaceId,createdAt:a.createdAt||b.createdAt,updatedAt:[a.updatedAt,b.updatedAt].filter(Boolean).sort().slice(-1)[0]||new Date().toISOString(),profiles,sharedFoods,sharedSavedFoods,sharedRecentFoods,sharedFoodTombstones:retainedFoodTombstones};
+  const mealTombstones=[...(a.sharedMealTombstones||[]),...(b.sharedMealTombstones||[])];
+  const mealTombstoneMap=new Map();
+  for(const marker of mealTombstones){if(marker?.id==null)continue;const id=String(marker.id),old=mealTombstoneMap.get(id);if(!old||(Date.parse(marker.deletedAt||0)>Date.parse(old.deletedAt||0)))mealTombstoneMap.set(id,marker);}
+  const retainedMealTombstones=[...mealTombstoneMap.values()].filter(x=>Date.now()-(Date.parse(x.deletedAt||0)||0)<120*86400000).slice(-2000);
+  const sharedMeals=mergeSharedMealRows([...(a[SHARED_MEALS_KEY]||[]),...(b[SHARED_MEALS_KEY]||[])],[],retainedMealTombstones);
+  return {format:"MacroTrack-shared-workspace",version:2,foodCollectionsVersion:1,workspaceId:a.workspaceId,createdAt:a.createdAt||b.createdAt,updatedAt:[a.updatedAt,b.updatedAt].filter(Boolean).sort().slice(-1)[0]||new Date().toISOString(),profiles,sharedFoods,sharedSavedFoods,sharedRecentFoods,sharedFoodTombstones:retainedFoodTombstones,sharedMeals,sharedMealTombstones:retainedMealTombstones};
 }
 function persistSharedWorkspaceLocal(){if(sharedWorkspaceState)localStorage.setItem(SHARED_WORKSPACE_KEY,JSON.stringify(sharedWorkspaceState));}
 function readSharedWorkspaceLocal(){try{const x=JSON.parse(localStorage.getItem(SHARED_WORKSPACE_KEY)||"null");return x?.format==="MacroTrack-shared-workspace"&&Array.isArray(x.profiles)?x:null}catch{return null}}
@@ -4594,7 +4711,8 @@ function syncSharedFoodCollectionsFromState(){
   if(!sharedWorkspaceState)return;
   savedFoods=mergeSharedFoodRows(sharedWorkspaceState.sharedSavedFoods||[],[],"saved",sharedWorkspaceState.sharedFoodTombstones||[]);
   recentFoods=mergeSharedFoodRows(sharedWorkspaceState.sharedRecentFoods||[],[],"recent");
-  try{localStorage.setItem("macrotrack_saved_foods_v1",JSON.stringify(savedFoods));localStorage.setItem("macrotrack_recent_foods_v1",JSON.stringify(recentFoods))}catch{}
+  meals=mergeSharedMealRows(sharedWorkspaceState.sharedMeals||[],[],sharedWorkspaceState.sharedMealTombstones||[]);
+  try{localStorage.setItem("macrotrack_saved_foods_v1",JSON.stringify(savedFoods));localStorage.setItem("macrotrack_recent_foods_v1",JSON.stringify(recentFoods));localStorage.setItem(MEALS_KEY,JSON.stringify(meals))}catch{}
 }
 function captureSharedFoodCollectionsToState(){
   if(!sharedWorkspaceState)return;
@@ -4606,6 +4724,14 @@ function captureSharedFoodCollectionsToState(){
   sharedWorkspaceState.sharedFoodTombstones=tombstones.filter(t=>Date.now()-(Date.parse(t.deletedAt||0)||0)<120*86400000).slice(-2000);
   sharedWorkspaceState.sharedSavedFoods=newSaved.map(row=>({...row,updatedAt:row.updatedAt||now}));
   sharedWorkspaceState.sharedRecentFoods=mergeSharedFoodRows([],recentFoods,"recent");
+  const oldMeals=parseSharedFoodRows(sharedWorkspaceState.sharedMeals||[]),newMeals=parseSharedFoodRows(meals).map(row=>({...row,updatedAt:row.updatedAt||now}));
+  const currentMealIds=new Set(newMeals.map(row=>String(row.id)));
+  const mealTombstones=Array.isArray(sharedWorkspaceState.sharedMealTombstones)?sharedWorkspaceState.sharedMealTombstones:[];
+  for(const old of oldMeals)if(old?.id!=null&&!currentMealIds.has(String(old.id)))mealTombstones.push({id:String(old.id),deletedAt:now});
+  const latestMealTombstones=new Map();
+  for(const marker of mealTombstones){if(marker?.id==null)continue;const id=String(marker.id),prior=latestMealTombstones.get(id);if(!prior||(Date.parse(marker.deletedAt||0)>Date.parse(prior.deletedAt||0)))latestMealTombstones.set(id,marker);}
+  sharedWorkspaceState.sharedMealTombstones=[...latestMealTombstones.values()].filter(x=>Date.now()-(Date.parse(x.deletedAt||0)||0)<120*86400000).slice(-2000);
+  sharedWorkspaceState.sharedMeals=mergeSharedMealRows(sharedWorkspaceState.sharedMeals||[],newMeals,sharedWorkspaceState.sharedMealTombstones);
   sharedWorkspaceState.foodCollectionsVersion=1;
   sharedWorkspaceState.updatedAt=now;
   persistSharedWorkspaceLocal();
@@ -4961,12 +5087,12 @@ async function pushSharedSnapshot(expectedRevision){
 }
 function applyMergedSharedState(merged,remoteRevision){
   const before=JSON.stringify(sharedWorkspaceState?.profiles?.find(p=>p.id===activeSharedProfile()?.id)?.storage||{});
-  const beforeFoods=JSON.stringify({saved:savedFoods,recent:recentFoods});
+  const beforeFoods=JSON.stringify({saved:savedFoods,recent:recentFoods,meals});
   sharedWorkspaceState=merged;setSharedRevision(remoteRevision);persistSharedWorkspaceLocal();
   syncSharedFoodCollectionsFromState();
   const current=activeSharedProfile(),after=JSON.stringify(current?.storage||{});
  if(before!==after&&current){setProfileStorageSnapshot(current.storage||{});syncSharedFoodCollectionsFromState();render();renderLabelReaderToggle();}
- else if(beforeFoods!==JSON.stringify({saved:savedFoods,recent:recentFoods})){render();}
+ else if(beforeFoods!==JSON.stringify({saved:savedFoods,recent:recentFoods,meals})){render();}
  renderSharedProfilePicker();renderCloudBackupStatus();
 }
 async function syncSharedWorkspaceNow(manual=false){
@@ -5279,6 +5405,9 @@ function canSafelyApplyMacroTrackUpdate(){
   if(onlineSearchBusy)return false;
   const scanStatus=document.getElementById("scanStatus");
   if(scanStatus&&!scanStatus.classList.contains("hidden"))return false;
+  const mealEditor=document.getElementById("mealEditorScreen");
+  if(mealEditor&&!mealEditor.classList.contains("hidden"))return false;
+  if(mealDraft&&JSON.stringify(mealDraft)!==mealDraftOriginal)return false;
   if(appUpdateHasVisibleModal()||appUpdateHasFocusedEditor()||appUpdateHasUnsavedInlineEntry())return false;
   return true;
 }
@@ -5413,6 +5542,176 @@ if("serviceWorker" in navigator&&location.protocol==="https:"){
   },2*60*1000);
 }
 
+
+
+// ---------------- MEALS ----------------
+const MEAL_NUTRIENTS=["calories","protein","carbs","fat","salt","sodium","fiber","sugar","satFat","cholesterol","addedSugar","potassium","polyFat","monoFat","transFat","vitaminA","vitaminC","calcium","iron"];
+function mealId(){return "meal_"+(crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2));}
+function mealTotals(meal){
+ const totals=Object.fromEntries(MEAL_NUTRIENTS.map(key=>[key,0]));
+ for(const ingredient of meal?.ingredients||[]){const amount=Math.max(0,Number(ingredient.multiplier)||0);for(const key of MEAL_NUTRIENTS)totals[key]+=(Number(ingredient[key])||0)*amount;}
+ return totals;
+}
+function mealRecipeServings(meal){const v=Number(meal?.servings);return Number.isFinite(v)&&v>0?Math.min(100,v):1;}
+function mealPerServingTotals(meal){const totals=mealTotals(meal),servings=mealRecipeServings(meal);return Object.fromEntries(MEAL_NUTRIENTS.map(key=>[key,totals[key]/servings]));}
+function mealTotalWeightGrams(meal){return (meal?.ingredients||[]).reduce((sum,ingredient)=>{const grams=Number(ingredient.servingGrams)||parseServingMeta(ingredient.serving||"").grams||0;return sum+Math.max(0,Number(ingredient.multiplier)||0)*Math.max(0,grams)},0);}
+function mealAmountNumber(value){const amount=Number(value);return Number.isFinite(amount)&&amount>0&&amount<=1000?amount:0;}
+function fmtMealAmount(value){return Number(value||0).toLocaleString(undefined,{maximumFractionDigits:2});}
+function updateMealAmountPreview(){
+ const input=document.getElementById("mealAmountEatenInput");if(input)mealAmountEaten=mealAmountNumber(input.value);
+ const output=document.getElementById("mealAmountPreview");if(!output||!mealDraft)return;
+ if(!mealAmountEaten){output.textContent="Enter an amount greater than zero.";output.classList.add("text-rose-400");return;}
+ output.classList.remove("text-rose-400");
+ const per=mealPerServingTotals(mealDraft),calories=per.calories*mealAmountEaten,grams=mealTotalWeightGrams(mealDraft)/mealRecipeServings(mealDraft)*mealAmountEaten;
+ output.textContent=`${fmtMealAmount(mealAmountEaten)} ${mealAmountEaten===1?"serving":"servings"} · ${fmt(calories)} kcal${grams>0?` · approx. ${fmt(grams)} g`:""}`;
+}
+function mealTime(row){return Date.parse(row?.updatedAt||row?.createdAt||0)||0;}
+function mealFoodText(food){return `${escapeHTML(food.name||"Unnamed food")}${food.brand?` <span class="food-brand-inline">· ${escapeHTML(food.brand)}</span>`:""}`;}
+function renderMeals(){
+ const count=document.getElementById("mealCount"),root=document.getElementById("mealPreviewList");
+ if(count)count.textContent=`${meals.length} ${meals.length===1?"meal":"meals"}`;
+ if(!root)return;
+ if(!meals.length){root.innerHTML='<div class="text-center muted text-sm py-6">No meals created yet.<br><span class="text-xs">Create a meal from your foods and save it here.</span><button type="button" class="primary mt-3 px-4 py-2 text-xs" onclick="openMealsScreen();openMealEditor()">＋ Create meal</button></div>';return;}
+ const preview=[...meals].sort((a,b)=>mealTime(b)-mealTime(a)).slice(0,8);
+ root.innerHTML=preview.map(meal=>{const per=mealPerServingTotals(meal),count=(meal.ingredients||[]).length;return `<div class="food-row flex items-center justify-between gap-3"><button type="button" class="text-left min-w-0 flex-1" onclick="openMealEditor('${escapeHTML(meal.id)}')"><div class="font-semibold text-sm break-words">${escapeHTML(meal.name)}</div><div class="text-xs muted mt-1">${fmt(per.calories)} kcal/serving · ${count} ${count===1?"ingredient":"ingredients"}${meal.description?` · ${escapeHTML(meal.description)}`:""}</div></button><div class="flex items-center gap-2 shrink-0"><button type="button" class="primary px-3 py-2 text-xs" onclick="logSavedMeal('${escapeHTML(meal.id)}')">Log</button><button type="button" class="secondary px-2 py-2 text-xs" aria-label="Edit ${escapeHTML(meal.name)}" onclick="openMealEditor('${escapeHTML(meal.id)}')">Edit</button></div></div>`}).join("");
+}
+function openMealsScreen(){renderMealsScreen();document.getElementById("mealsScreen").classList.remove("hidden");}
+function closeMealsScreen(){document.getElementById("mealsScreen").classList.add("hidden");}
+function renderMealsScreen(){
+ const root=document.getElementById("mealLibraryList"),search=document.getElementById("mealLibrarySearch");if(!root)return;
+ const q=String(search?.value||"").trim().toLowerCase();
+ const list=[...meals].sort((a,b)=>mealTime(b)-mealTime(a)).filter(m=>!q||String(m.name||"").toLowerCase().includes(q)||String(m.description||"").toLowerCase().includes(q));
+ root.innerHTML=list.length?list.map(meal=>{const per=mealPerServingTotals(meal),n=(meal.ingredients||[]).length;return `<section class="panel p-4 mb-3"><button type="button" class="w-full text-left" onclick="openMealEditor('${escapeHTML(meal.id)}')"><div class="flex items-start justify-between gap-3"><div class="min-w-0"><div class="font-semibold">${escapeHTML(meal.name)}</div>${meal.description?`<div class="text-xs muted mt-1">${escapeHTML(meal.description)}</div>`:""}<div class="text-sm mt-2">${fmt(per.calories)} kcal per serving</div><div class="text-xs muted mt-1">C ${fmt(per.carbs)}g · P ${fmt(per.protein)}g · F ${fmt(per.fat)}g · ${n} ingredients</div></div><span class="muted">›</span></div></button><div class="flex gap-2 mt-3"><button type="button" class="primary flex-1 py-2 text-sm" onclick="logSavedMeal('${escapeHTML(meal.id)}')">Add to diary</button><button type="button" class="secondary px-4 py-2 text-sm" onclick="openMealEditor('${escapeHTML(meal.id)}')">Edit</button><button type="button" class="secondary px-3 py-2 text-sm" onclick="deleteSavedMeal('${escapeHTML(meal.id)}')" aria-label="Delete ${escapeHTML(meal.name)}">×</button></div></section>`}).join(""):'<div class="panel p-5 text-center muted text-sm">No meals match your search. Create a meal to get started.</div>';
+}
+function openMealEditor(id=null){
+ mealAmountEaten=1;
+ mealEditorReturnTo=document.getElementById("mealsScreen").classList.contains("hidden")?"home":"meals";
+ const existing=id?meals.find(x=>String(x.id)===String(id)):null;
+ mealDraft=existing?JSON.parse(JSON.stringify(existing)):{id:mealId(),name:"",description:"",servings:1,ingredients:[],createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()};
+ mealDraftOriginal=JSON.stringify(mealDraft);
+ document.getElementById("mealsScreen").classList.add("hidden");
+ document.getElementById("mealEditorTitle").textContent=existing?"Edit meal":"Create meal";
+ document.getElementById("mealNameInput").value=mealDraft.name||"";
+ document.getElementById("mealDescriptionInput").value=mealDraft.description||"";
+ document.getElementById("mealServingsInput").value=String(mealRecipeServings(mealDraft));
+ renderMealEditor();renderMealLabelReaderToggle();document.getElementById("mealEditorScreen").classList.remove("hidden");
+}
+function closeMealEditor(){
+ if(mealDraft&&JSON.stringify(mealDraft)!==mealDraftOriginal&&!confirm("Discard unsaved changes to this meal?"))return;
+ document.getElementById("mealEditorScreen").classList.add("hidden");mealDraft=null;mealDraftOriginal="";
+ if(mealEditorReturnTo==="meals")openMealsScreen();
+}
+function renderMealEditor(){
+ if(!mealDraft)return;
+ const root=document.getElementById("mealEditorIngredients"),items=mealDraft.ingredients||[],totals=mealPerServingTotals(mealDraft);
+ document.getElementById("mealIngredientCount").textContent=`${items.length} ${items.length===1?"ingredient":"ingredients"}`;
+ document.getElementById("mealTotalCalories").textContent=fmt(totals.calories);
+ document.getElementById("mealTotalCarbs").textContent=fmt(totals.carbs)+"g";
+ document.getElementById("mealTotalProtein").textContent=fmt(totals.protein)+"g";
+ document.getElementById("mealTotalFat").textContent=fmt(totals.fat)+"g";
+ const amountInput=document.getElementById("mealAmountEatenInput");if(amountInput)amountInput.value=mealAmountEaten?String(mealAmountEaten):"";
+ updateMealAmountPreview();
+ root.innerHTML=items.length?items.map(ingredient=>{const kcal=(Number(ingredient.calories)||0)*(Number(ingredient.multiplier)||0);return `<div class="meal-ingredient-row"><div class="min-w-0 flex-1"><div class="font-semibold text-sm break-words">${mealFoodText(ingredient)}</div><div class="text-xs muted mt-1">${escapeHTML(ingredient.portionLabel||`${fmt(ingredient.multiplier)} × ${ingredient.serving||"serving"}`)} · ${fmt(kcal)} kcal</div></div><div class="flex items-center gap-1 shrink-0"><button type="button" class="secondary px-2 py-2 text-xs" onclick="editMealIngredient('${escapeHTML(ingredient.id)}')">Edit</button><button type="button" class="text-red-400 px-2 py-2" onclick="removeMealIngredient('${escapeHTML(ingredient.id)}')" aria-label="Remove ${escapeHTML(ingredient.name)}">×</button></div></div>`}).join(""):'<div class="text-center muted text-sm py-7">No ingredients added yet.</div>';
+}
+function updateMealLabelReaderToggle(){
+ const input=document.getElementById("mealLabelReaderToggle");if(!input)return;
+ const available=!!geminiReadyConfig(),useGemini=getLabelReaderMode()==="gemini"&&available;
+ input.checked=useGemini;input.disabled=!available;
+ const localText=document.getElementById("mealLabelReaderLocalText"),geminiText=document.getElementById("mealLabelReaderGeminiText");
+ if(localText)localText.classList.toggle("active",!useGemini);
+ if(geminiText)geminiText.classList.toggle("active",useGemini);
+ const hint=document.getElementById("mealLabelReaderHint");if(hint)hint.classList.toggle("hidden",available);
+}
+function renderMealLabelReaderToggle(){updateMealLabelReaderToggle();}
+function saveMealDraft(options={}){
+ if(!mealDraft)return false;
+ const name=String(document.getElementById("mealNameInput").value||"").trim();
+ if(!name){showToast("Enter a name for this meal.");document.getElementById("mealNameInput").focus();return false;}
+ mealDraft.name=name;mealDraft.description=String(document.getElementById("mealDescriptionInput").value||"").trim();mealDraft.servings=mealRecipeServings({...mealDraft,servings:document.getElementById("mealServingsInput").value});mealDraft.updatedAt=new Date().toISOString();
+ const existingIndex=meals.findIndex(x=>String(x.id)===String(mealDraft.id));
+ if(existingIndex>=0)meals[existingIndex]=JSON.parse(JSON.stringify(mealDraft));else meals.push(JSON.parse(JSON.stringify(mealDraft)));
+ persist();mealDraftOriginal=JSON.stringify(mealDraft);renderMeals();renderMealsScreen();
+ if(!options.keepOpen){document.getElementById("mealEditorScreen").classList.add("hidden");mealDraft=null;mealDraftOriginal="";if(mealEditorReturnTo==="meals")openMealsScreen();}
+ showToast("Meal saved and synced.");return true;
+}
+function saveMealAndLog(){if(!mealDraft)return;if(!(mealDraft.ingredients||[]).length){showToast("Add at least one ingredient before logging this meal.");return;}const amount=mealAmountNumber(document.getElementById("mealAmountEatenInput")?.value);if(!amount){showToast("Enter an amount greater than zero.");document.getElementById("mealAmountEatenInput")?.focus();return;}if(!saveMealDraft({keepOpen:true}))return;const id=mealDraft.id;document.getElementById("mealEditorScreen").classList.add("hidden");mealDraft=null;mealDraftOriginal="";logSavedMeal(id,amount);}
+function removeMealIngredient(id){if(!mealDraft)return;mealDraft.ingredients=(mealDraft.ingredients||[]).filter(x=>String(x.id)!==String(id));renderMealEditor();}
+function deleteSavedMeal(id){const meal=meals.find(x=>String(x.id)===String(id));if(!meal)return;if(!confirm(`Delete “${meal.name}” from My meals?`))return;meals=meals.filter(x=>String(x.id)!==String(id));persist();renderMeals();renderMealsScreen();showToast("Meal deleted.");}
+function logSavedMeal(id,amountEaten=1){
+ const meal=meals.find(x=>String(x.id)===String(id));if(!meal)return;
+ const amount=mealAmountNumber(amountEaten);if(!amount){showToast("Enter an amount greater than zero.");return;}
+ const per=mealPerServingTotals(meal);if(!(meal.ingredients||[]).length){showToast("This meal has no ingredients yet.");return;}
+ const totals=Object.fromEntries(MEAL_NUTRIENTS.map(key=>[key,per[key]*amount]));
+ const active=activeSharedProfile(),now=new Date().toISOString(),recipeServings=mealRecipeServings(meal),servingGrams=mealTotalWeightGrams(meal)/recipeServings,grams=servingGrams*amount;
+ const serving=servingGrams>0?`Meal (${fmt(servingGrams)} g)`:"1 meal serving";
+ const entry={id:crypto.randomUUID?crypto.randomUUID():String(Date.now()),date:selectedDate,name:meal.name,brand:"",serving,servingGrams,portionLabel:`${fmtMealAmount(amount)}×`,source:"Saved meal",multiplier:amount,mealId:meal.id,...totals,timestamp:now,updatedAt:now};
+ foods.push(entry);persist();render();document.getElementById("mealEditorScreen").classList.add("hidden");document.getElementById("mealsScreen").classList.add("hidden");mealDraft=null;mealDraftOriginal="";showToast(`Logged ${meal.name} to ${active?.name||"this profile"}.`);
+}
+function mealFoodCandidates(){
+ const byIdentity=new Map();
+ for(const food of [...recentFoods,...savedFoods]){if(!String(food?.name||"").trim())continue;const key=foodIdentityKey(food);if(!key||key==="|")continue;const existing=byIdentity.get(key);if(!existing||sharedRecordStamp(food)>=sharedRecordStamp(existing))byIdentity.set(key,{...food});}
+ return [...byIdentity.values()].sort((a,b)=>String(a.name||"").localeCompare(String(b.name||"")));
+}
+function openMealIngredientPicker(){if(!mealDraft)return;document.getElementById("mealIngredientSearch").value="";renderMealIngredientPicker();document.getElementById("mealIngredientPicker").classList.remove("hidden");}
+function closeMealIngredientPicker(){document.getElementById("mealIngredientPicker").classList.add("hidden");}
+function renderMealIngredientPicker(){
+ const q=String(document.getElementById("mealIngredientSearch")?.value||"").trim(),root=document.getElementById("mealIngredientPickerList");if(!root)return;
+ const matches=mealFoodCandidates().filter(food=>!q||foodMatchesQuery(food.name,q)||foodMatchesQuery(food.brand||"",q));
+ mealPickerCandidates=matches;
+ root.innerHTML=matches.length?matches.map((food,index)=>`<button type="button" class="panel w-full text-left p-3 mb-2" onclick="selectMealIngredientCandidate(${index})"><div class="flex items-center justify-between gap-3"><div class="min-w-0"><div class="font-semibold text-sm break-words">${mealFoodText(food)}</div><div class="text-xs muted mt-1">${escapeHTML(food.serving||"per serving")} · ${fmt(food.calories)} kcal · C ${fmt(food.carbs)}g · P ${fmt(food.protein)}g · F ${fmt(food.fat)}g</div></div><span class="text-sm text-blue-300 shrink-0">Add ›</span></div></button>`).join(""):'<div class="text-center muted text-sm py-6">No saved or recent foods match. Add or scan a new ingredient.</div>';
+}
+function selectMealIngredientCandidate(index){const food=mealPickerCandidates[index];if(!food)return;closeMealIngredientPicker();openMealIngredientFood(food,null);}
+function editMealIngredient(id){const ingredient=mealDraft?.ingredients?.find(x=>String(x.id)===String(id));if(ingredient)openMealIngredientFood(ingredient,id);}
+function openMealIngredientFood(food,targetId){
+ mealIngredientCaptureMode=true;mealIngredientTargetId=targetId||null;
+ openFoodModal(true,food);
+ const amount=document.getElementById("portionAmount");if(amount)amount.value=String(targetId?(Number(food.multiplier)||1):1);
+ const unit=document.getElementById("portionUnit");if(unit&&[...unit.options].some(x=>x.value==="serving"))unit.value="serving";
+ updatePreview();
+}
+function openNewMealIngredient(){if(!mealDraft)return;mealIngredientCaptureMode=true;mealIngredientTargetId=null;openFoodModal(false);}
+function scanNewMealIngredient(){
+ if(!mealDraft)return;
+ mealIngredientCaptureMode=true;mealIngredientTargetId=null;document.body.classList.add("meal-ingredient-mode");
+ document.getElementById("mealEditorScreen").classList.add("hidden");
+ const input=document.getElementById("photoInput");if(input){input.value="";input.click();}
+}
+function commitMealIngredient(base,multiplier){
+ if(!mealDraft)return false;
+ if(!String(base?.name||"").trim()){showToast("Enter a name for this ingredient.");return false;}
+ if(!(multiplier>0)||!Number.isFinite(multiplier)){showToast("Enter a valid ingredient amount.");return false;}
+ const ingredient={...base,id:mealIngredientTargetId||("ing_"+(crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2))),multiplier,portionLabel:getPortionLabel(),updatedAt:new Date().toISOString()};
+ if(mealIngredientTargetId){mealDraft.ingredients=(mealDraft.ingredients||[]).map(row=>String(row.id)===String(mealIngredientTargetId)?ingredient:row);}else{mealDraft.ingredients=mealDraft.ingredients||[];mealDraft.ingredients.push(ingredient);}
+ addToRecents(base);persist();mealIngredientCaptureMode=false;mealIngredientTargetId=null;document.body.classList.remove("meal-ingredient-mode");closeFoodModal();document.getElementById("mealEditorScreen").classList.remove("hidden");renderMealEditor();showToast("Ingredient added to meal.");return true;
+}
+function saveMealIngredient(){const base=currentBaseFood(),multiplier=getMultiplier();commitMealIngredient(base,multiplier);}
+function saveMealIngredientAndTemplate(){
+ const base=currentBaseFood(),multiplier=getMultiplier();if(!String(base.name||"").trim()){showToast("Enter a food name before saving.");return;}if(!(multiplier>0)||!Number.isFinite(multiplier)){showToast("Enter a valid ingredient amount.");return;}
+ const identity=foodIdentityKey(base),existingIndex=savedFoods.findIndex(x=>foodIdentityKey(x)===identity);
+ if(existingIndex>=0&&!confirm("A saved food with this name and brand already exists. Replace that entry and add it to the meal?"))return;
+ const id=existingIndex>=0?savedFoods[existingIndex].id:(crypto.randomUUID?crypto.randomUUID():String(Date.now()));
+ const item={...base,id,updatedAt:new Date().toISOString()};if(existingIndex>=0)savedFoods[existingIndex]=item;else savedFoods.push(item);
+ if(commitMealIngredient(base,multiplier)){persist();renderSavedFoods();showToast("Food saved to My Foods and added to the meal.");}
+}
+function configureMealIngredientModal(){
+ const modal=document.getElementById("foodModal"),buttons=modal?.querySelectorAll(".food-modal-footer button");if(!buttons||buttons.length<2)return;
+ if(mealIngredientCaptureMode){document.body.classList.add("meal-ingredient-mode");document.getElementById("foodModalTitle").textContent=pendingLabelPhotoUrl?"Scan ingredient label":"Add meal ingredient";buttons[0].textContent="☆ Save to My Foods + Add";buttons[0].onclick=saveMealIngredientAndTemplate;buttons[1].textContent="Add ingredient";buttons[1].onclick=saveMealIngredient;}
+ else{document.body.classList.remove("meal-ingredient-mode");buttons[0].textContent="☆ Save to My Foods";buttons[0].onclick=saveFoodTemplate;buttons[1].textContent="Log Food";buttons[1].onclick=saveFood;}
+}
+const macroTrackMealOriginalOpenFoodModal=openFoodModal;
+openFoodModal=function(manual,data=null){macroTrackMealOriginalOpenFoodModal(manual,data);configureMealIngredientModal();};
+const macroTrackMealOriginalCloseFoodModal=closeFoodModal;
+closeFoodModal=function(){const wasMealIngredient=mealIngredientCaptureMode;mealIngredientCaptureMode=false;mealIngredientTargetId=null;document.body.classList.remove("meal-ingredient-mode");macroTrackMealOriginalCloseFoodModal();if(wasMealIngredient&&mealDraft){document.getElementById("mealEditorScreen").classList.remove("hidden");renderMealEditor();}};
+const macroTrackMealOriginalSaveFood=saveFood;
+saveFood=function(){if(mealIngredientCaptureMode){saveMealIngredient();return;}return macroTrackMealOriginalSaveFood();};
+const macroTrackMealOriginalScanLabel=scanLabel;
+scanLabel=async function(event){await macroTrackMealOriginalScanLabel(event);if(mealIngredientCaptureMode&&document.getElementById("foodModal").classList.contains("hidden")){mealIngredientCaptureMode=false;mealIngredientTargetId=null;document.body.classList.remove("meal-ingredient-mode");document.getElementById("mealEditorScreen").classList.remove("hidden");renderMealEditor();}};
+const mealPhotoInput=document.getElementById("photoInput");if(mealPhotoInput)mealPhotoInput.addEventListener("cancel",()=>{if(mealIngredientCaptureMode){mealIngredientCaptureMode=false;mealIngredientTargetId=null;document.body.classList.remove("meal-ingredient-mode");document.getElementById("mealEditorScreen").classList.remove("hidden");}});
+const mealNameInput=document.getElementById("mealNameInput");if(mealNameInput)mealNameInput.addEventListener("input",()=>{if(mealDraft)mealDraft.name=mealNameInput.value;});
+const mealDescriptionInput=document.getElementById("mealDescriptionInput");if(mealDescriptionInput)mealDescriptionInput.addEventListener("input",()=>{if(mealDraft)mealDraft.description=mealDescriptionInput.value;});
+const mealServingsInput=document.getElementById("mealServingsInput");if(mealServingsInput)mealServingsInput.addEventListener("input",()=>{if(mealDraft){mealDraft.servings=mealRecipeServings({...mealDraft,servings:mealServingsInput.value});renderMealEditor();}});
+const macroTrackMealOriginalRenderLabelReaderToggle=renderLabelReaderToggle;
+renderLabelReaderToggle=function(){macroTrackMealOriginalRenderLabelReaderToggle();renderMealLabelReaderToggle();};
 
 
 render();
