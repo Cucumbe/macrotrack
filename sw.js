@@ -1,7 +1,7 @@
-// MacroTrack 2.16.39 service worker.
+// MacroTrack 2.16.40 service worker.
 // Every release bumps BUILD_VERSION. A new worker only waits after all required
 // app-shell assets are fetched, version-matched, and safely cached.
-const BUILD_VERSION = "2.16.39";
+const BUILD_VERSION = "2.16.40";
 const CACHE_NAME = `macrotrack-shell-${BUILD_VERSION}`;
 const ROOT_URL = new URL("./", self.registration.scope).href;
 const INDEX_URL = new URL("./index.html", self.registration.scope).href;
@@ -77,7 +77,7 @@ async function verifyStagedCache() {
   if (manifest?.version !== BUILD_VERSION || extractAppVersion(html) !== BUILD_VERSION) {
     throw new Error("The staged app version does not match this service worker.");
   }
-  if (!html.includes("id=\"appUpdateModal\"") || !html.toLowerCase().includes("</html>")) {
+  if (!(html.includes("id=\"profileSwitchWrap\"") && html.includes("id=\"toast\"")) || !html.toLowerCase().includes("</html>")) {
     throw new Error("The staged app shell failed its structural integrity check.");
   }
   if (!/^[a-f0-9]{64}$/.test(String(manifest.indexSha256 || "")) || indexHash !== manifest.indexSha256) {
@@ -106,7 +106,7 @@ self.addEventListener("install", event => {
       if (manifest?.version !== BUILD_VERSION) {
         throw new Error(`Release manifest version ${manifest?.version || "missing"} does not match worker ${BUILD_VERSION}.`);
       }
-      if (extractAppVersion(html) !== BUILD_VERSION || !html.includes("id=\"appUpdateModal\"") || !html.toLowerCase().includes("</html>")) {
+      if (extractAppVersion(html) !== BUILD_VERSION || !(html.includes("id=\"profileSwitchWrap\"") && html.includes("id=\"toast\"")) || !html.toLowerCase().includes("</html>")) {
         throw new Error("The downloaded application file does not match the release or failed its integrity check.");
       }
       const cache = await caches.open(CACHE_NAME);
@@ -118,8 +118,8 @@ self.addEventListener("install", event => {
       ]);
       await cacheOptionalExternalAssets(cache);
       const staged = await verifyStagedCache();
-      // First install activates automatically. On updates, the browser keeps this
-      // worker in waiting until the app presents its one-action Update now prompt.
+      // On first install the worker activates automatically. On updates it remains
+      // waiting until the current app confirms that synchronization and editing are safe.
       if (!self.registration.active) await self.skipWaiting();
       console.info("MacroTrack staged release", staged.version);
     } catch (error) {
