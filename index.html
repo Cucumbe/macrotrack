@@ -1287,7 +1287,7 @@
       <input id="foodSource" type="hidden" value="Manual entry">
       <div class="nutrition-compact-wrap">
         <details id="nutritionFieldsDetails" class="nutrition-compact-details" open>
-          <summary>Nutrition values</summary>
+          <summary>Nutrition values per serving</summary>
           <div class="grid grid-cols-2 gap-2 pt-3">
             <div><label class="text-xs muted block mb-1" for="foodCalories">Calories (kcal)</label><input id="foodCalories" class="field" type="number" min="0" step="any" placeholder="0"></div>
             <div><label class="text-xs muted block mb-1" for="foodProtein">Protein (g)</label><input id="foodProtein" class="field" type="number" min="0" step="any" placeholder="0"></div>
@@ -1752,6 +1752,23 @@ function closeLabelPhotoViewer(){
  if(image)image.removeAttribute("src");
 }
 
+function trimTextEntryValue(value){return String(value??"").trim()}
+function trimTextEntryField(field){
+ if(!field||field.readOnly||field.disabled||typeof field.value!=="string")return;
+ const trimmed=trimTextEntryValue(field.value);
+ if(trimmed===field.value)return;
+ field.value=trimmed;
+ field.dispatchEvent(new Event("input",{bubbles:true}));
+ field.dispatchEvent(new Event("change",{bubbles:true}));
+}
+document.addEventListener("focusout",event=>{
+ const field=event.target;
+ if(!field)return;
+ const tag=String(field.tagName||"").toUpperCase();
+ const type=String(field.type||"").toLowerCase();
+ if(tag==="TEXTAREA"||(tag==="INPUT"&&["text","search","url","email","tel"].includes(type)))trimTextEntryField(field);
+});
+
 function syncFoodIdentityDisplay(){
  const name=document.getElementById("foodName"),brand=document.getElementById("foodBrand");
  const nameButton=document.getElementById("foodNameDisplay"),brandButton=document.getElementById("foodBrandDisplay");
@@ -1784,6 +1801,7 @@ function finishFoodIdentityEdit(which){
  const input=document.getElementById(which==="name"?"foodName":"foodBrand");
  const button=document.getElementById(which==="name"?"foodNameDisplay":"foodBrandDisplay");
  if(!input||!button)return;
+ input.value=trimTextEntryValue(input.value);
  input.classList.add("hidden");button.classList.remove("hidden");
  syncFoodIdentityDisplay();
 }
@@ -2503,6 +2521,25 @@ function renderGeminiScanCount(){
  const count=Math.max(0,Number(readGeminiScanUsage()[today()])||0);
  node.textContent=`AI attempts today · ${count} ↗`;
 }
+const GEMINI_CONNECTION_TEST_KEY="macrotrack_gemini_connection_test_v1";
+// Bump this only when a Gemini/Worker update changes what must be verified before enabling cloud scanning.
+const GEMINI_CONNECTION_CHECK_REVISION="2.16.44";
+function normalizeGeminiWorkerUrl(value){return String(value||"").trim().replace(/\/+$/,"")}
+function readGeminiConnectionTest(){
+ try{
+  const value=JSON.parse(localStorage.getItem(GEMINI_CONNECTION_TEST_KEY)||"null");
+  return value&&typeof value==="object"&&!Array.isArray(value)?value:null;
+ }catch{return null}
+}
+function currentGeminiConnectionTest(workerUrl){
+ const test=readGeminiConnectionTest();
+ const url=normalizeGeminiWorkerUrl(workerUrl);
+ return test&&test.configured===true&&test.workerUrl===url&&test.revision===GEMINI_CONNECTION_CHECK_REVISION&&test.model===GEMINI_MODEL?test:null;
+}
+function saveGeminiConnectionTest(workerUrl,result){
+ if(!result?.configured)return;
+ try{localStorage.setItem(GEMINI_CONNECTION_TEST_KEY,JSON.stringify({workerUrl:normalizeGeminiWorkerUrl(workerUrl),revision:GEMINI_CONNECTION_CHECK_REVISION,configured:true,model:String(result.model||GEMINI_MODEL).slice(0,100),testedAt:new Date().toISOString()}))}catch{}
+}
 function recordGeminiScanAttempt(){
  const usage=readGeminiScanUsage(),day=today();
  usage[day]=Math.max(0,Number(usage[day])||0)+1;
@@ -2540,13 +2577,14 @@ function getLabelReaderMode(){
  // Preserve the previous default behavior for users who already configured Gemini.
  return geminiReadyConfig()?"gemini":"device";
 }
+let geminiLabelReaderSwitchBusy=false;
 function renderLabelReaderToggle(){
  const toggle=document.getElementById("labelReaderToggle");
  if(!toggle)return;
  const available=!!geminiReadyConfig();
  const useGemini=getLabelReaderMode()==="gemini"&&available;
  toggle.checked=useGemini;
- toggle.disabled=!available;
+ toggle.disabled=!available||geminiLabelReaderSwitchBusy;
  const localText=document.getElementById("labelReaderLocalText");
  const geminiText=document.getElementById("labelReaderGeminiText");
  if(localText)localText.classList.toggle("active",!useGemini);
@@ -2554,13 +2592,39 @@ function renderLabelReaderToggle(){
  const hint=document.getElementById("labelReaderHint");
  if(hint){hint.classList.toggle("hidden",available);}
 }
-function setLabelReaderMode(useGemini){
- const available=!!geminiReadyConfig();
- const mode=useGemini&&available?"gemini":"device";
- try{localStorage.setItem(LABEL_READER_MODE_KEY,mode)}catch{}
+async function setLabelReaderMode(useGemini){
+ if(geminiLabelReaderSwitchBusy)return;
+ if(!useGemini){
+  try{localStorage.setItem(LABEL_READER_MODE_KEY,"device")}catch{}
+  renderLabelReaderToggle();
+  if(sharedWorkspaceState&&!sharedProfileLoading)persist();
+  return;
+ }
+ const cfg=geminiReadyConfig();
+ if(!cfg){
+  try{localStorage.setItem(LABEL_READER_MODE_KEY,"device")}catch{}
+  renderLabelReaderToggle();
+  showToast("Enable Gemini and configure its Worker in Settings first.");
+  return;
+ }
+ if(!currentGeminiConnectionTest(cfg.workerUrl)){
+  geminiLabelReaderSwitchBusy=true;
+  renderLabelReaderToggle();
+  showToast("Checking the Cloud AI connection…");
+  const check=await checkGeminiWorkerConnection(cfg.workerUrl,false);
+  geminiLabelReaderSwitchBusy=false;
+  if(!check.configured){
+   try{localStorage.setItem(LABEL_READER_MODE_KEY,"device")}catch{}
+   renderLabelReaderToggle();
+   showToast(check.reachable
+    ?"The Worker is reachable, but its Gemini secrets are missing. Check the Cloud AI settings."
+    :"Could not reach the Cloud AI Worker. On-device label reading remains selected.");
+   return;
+  }
+ }
+ try{localStorage.setItem(LABEL_READER_MODE_KEY,"gemini")}catch{}
  renderLabelReaderToggle();
  if(sharedWorkspaceState&&!sharedProfileLoading)persist();
- if(useGemini&&!available)showToast("Enable and configure Gemini in Settings first.");
 }
 async function prepareGeminiImage(file){
  let source=null,objectUrl=null;
@@ -2733,24 +2797,48 @@ async function requestGeminiLabel(file,cfg){
   return mapGeminiNutrition(payload.extraction);
  }finally{clearTimeout(timeout)}
 }
-async function testGeminiWorker(){
- const status=document.getElementById("geminiConnectionStatus");
- const workerUrl=document.getElementById("geminiWorkerUrl").value.trim().replace(/\/+$/,"");
+async function checkGeminiWorkerConnection(workerUrl,showSettingsStatus=false){
+ const status=showSettingsStatus?document.getElementById("geminiConnectionStatus"):null;
+ const baseUrl=normalizeGeminiWorkerUrl(workerUrl);
  let parsed;
- try{parsed=new URL(workerUrl);if(parsed.protocol!=="https:"||(parsed.pathname!=="/"&&parsed.pathname!==""))throw new Error("Use the base HTTPS Worker URL.");}
- catch{status.textContent="Enter a valid base HTTPS Worker URL.";return}
- status.textContent="Testing Worker…";
  try{
-  const response=await fetch(workerUrl+"/health",{method:"GET"});
-  const result=await response.json();
-  if(!response.ok||!result.ok)throw new Error(result.error||"Worker health check failed.");
-  status.textContent=`Connected · ${result.model||GEMINI_MODEL}${result.configured?" · secrets configured":" · add Worker secrets"}`;
-  showToast(result.configured?"Cloud AI Worker is reachable.":"Worker is live; add its two secrets in Cloudflare.");
+  parsed=new URL(baseUrl);
+  if(parsed.protocol!=="https:"||(parsed.pathname!=="/"&&parsed.pathname!=="")||parsed.search||parsed.hash)throw new Error("Use the base HTTPS Worker URL.");
  }catch(error){
-  status.textContent="Connection failed. Check the Worker URL and deployment.";
-  recordDiagnostic("gemini_worker_test_failed",{message:error.message});
+  const message="Enter a valid base HTTPS Worker URL.";
+  if(status)status.textContent=message;
+  return {ok:false,configured:false,reachable:false,message};
  }
+ if(status)status.textContent="Testing Worker…";
+ const controller=typeof AbortController==="function"?new AbortController():null;
+ const timeout=setTimeout(()=>controller?.abort(),10000);
+ try{
+  const response=await fetch(baseUrl+"/health",{method:"GET",cache:"no-store",...(controller?{signal:controller.signal}:{})});
+  let result;
+  try{result=await response.json()}catch{throw new Error("Worker returned an unreadable health response.")}
+  if(!response.ok||!result?.ok)throw new Error(result?.error||"Worker health check failed.");
+  const configured=Boolean(result.configured);
+  if(configured)saveGeminiConnectionTest(baseUrl,result);
+  const message=configured
+   ?`Connected · ${result.model||GEMINI_MODEL} · secrets configured`
+   :"Worker is live, but its Gemini secrets are not configured.";
+  if(status)status.textContent=configured?message:"Worker is live; add its two secrets in Cloudflare.";
+  return {ok:configured,configured,reachable:true,model:result.model||GEMINI_MODEL,message};
+ }catch(error){
+  const message=error?.name==="AbortError"?"Worker health check timed out.":(error?.message||"Worker health check failed.");
+  if(status)status.textContent="Connection failed. Check the Worker URL and deployment.";
+  recordDiagnostic("gemini_worker_test_failed",{message});
+  return {ok:false,configured:false,reachable:false,message};
+ }finally{clearTimeout(timeout)}
 }
+async function testGeminiWorker(){
+ const workerUrl=document.getElementById("geminiWorkerUrl")?.value||"";
+ const result=await checkGeminiWorkerConnection(workerUrl,true);
+ if(result.configured)showToast("Cloud AI Worker is reachable.");
+ else if(result.reachable)showToast("Worker is live, but its Gemini secrets are not configured.");
+ else showToast("Could not connect to the Cloud AI Worker. Check the URL and deployment.");
+}
+
 function extractSaltFromOcrText(raw){
  const text=String(raw||"").replace(/\u00a0/g," ").replace(/[|]/g," ");
  const patterns=[
@@ -3409,7 +3497,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.43";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.44";
 const appVersionFooter=document.getElementById("appVersionFooter");if(appVersionFooter)appVersionFooter.textContent=`v${APP_VERSION}`;
 const APPEARANCE_KEY="macrotrack_appearance_mode_v1";
 let settingsInitialSnapshot=null;
@@ -3616,7 +3704,10 @@ function openSettings(){
  document.getElementById("geminiEnabled").checked=read("macrotrack_gemini_enabled_v1")==="true";
  document.getElementById("geminiWorkerUrl").value=read("macrotrack_gemini_worker_url_v1");
  document.getElementById("geminiAppToken").value=read("macrotrack_gemini_app_token_v1");
- document.getElementById("geminiConnectionStatus").textContent="";
+ const geminiTest=currentGeminiConnectionTest(document.getElementById("geminiWorkerUrl").value);
+ document.getElementById("geminiConnectionStatus").textContent=geminiTest
+  ?`Previously verified · ${geminiTest.model||GEMINI_MODEL} · secrets configured`
+  :"";
  document.getElementById("cloudBackupEnabled").checked=localStorage.getItem(CLOUD_BACKUP_ENABLED_KEY)==="true";
  document.getElementById("cloudBackupPassword").value="";
  document.getElementById("cloudBackupPasswordConfirm").value="";
@@ -3663,6 +3754,7 @@ function saveSettings(){
   if(key)localStorage.setItem("macrotrack_fdc_key_v1",key);else localStorage.removeItem("macrotrack_fdc_key_v1");
   localStorage.setItem(APPEARANCE_KEY,["system","light","dark"].includes(appearance)?appearance:"dark");
   localStorage.setItem("macrotrack_gemini_enabled_v1",enabled?"true":"false");
+  if(!enabled)localStorage.removeItem(GEMINI_CONNECTION_TEST_KEY);
   localStorage.setItem("macrotrack_gemini_worker_url_v1",workerUrl);
   localStorage.setItem("macrotrack_gemini_app_token_v1",appToken);
   localStorage.setItem(CLOUD_BACKUP_ENABLED_KEY,document.getElementById("cloudBackupEnabled").checked?"true":"false");
@@ -5694,7 +5786,7 @@ function renderMealEditor(){
 function updateMealLabelReaderToggle(){
  const input=document.getElementById("mealLabelReaderToggle");if(!input)return;
  const available=!!geminiReadyConfig(),useGemini=getLabelReaderMode()==="gemini"&&available;
- input.checked=useGemini;input.disabled=!available;
+ input.checked=useGemini;input.disabled=!available||geminiLabelReaderSwitchBusy;
  const localText=document.getElementById("mealLabelReaderLocalText"),geminiText=document.getElementById("mealLabelReaderGeminiText");
  if(localText)localText.classList.toggle("active",!useGemini);
  if(geminiText)geminiText.classList.toggle("active",useGemini);
