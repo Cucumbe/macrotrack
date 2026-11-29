@@ -252,6 +252,9 @@
     @media(max-width:380px){.profile-switch-wrap{width:clamp(140px,42vw,164px);gap:3px;padding:2px}.profile-tab{gap:4px;min-height:34px;padding:6px 5px;font-size:10px}.profile-setup-button{font-size:11px;padding:8px 7px}}
     .profile-context{font-size:11px;letter-spacing:.02em;color:#94a3b8;margin:0 0 9px}
     .main-food-search-results-scroll{max-height:min(44vh,390px);min-height:48px;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scrollbar-width:thin;padding-right:3px;margin-top:12px}
+    .saved-food-home-scroll{max-height:164px;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scrollbar-width:thin;padding-right:3px}
+    .saved-food-home-scroll::-webkit-scrollbar{width:5px}
+    .saved-food-home-scroll::-webkit-scrollbar-thumb{background:#64748b66;border-radius:99px}
     .main-food-search-results-scroll::-webkit-scrollbar{width:5px}
     .main-food-search-results-scroll::-webkit-scrollbar-thumb{background:#64748b66;border-radius:99px}
     .food-library-online-button{white-space:nowrap;flex:0 0 auto}
@@ -946,10 +949,10 @@
   </section>
 
   <section class="panel p-4 mb-5" id="savedFoodsPanel">
-    <button type="button" class="w-full flex items-center justify-between gap-3 text-left mb-3" onclick="openFoodBrowse('saved')" aria-label="Browse and edit all saved foods">
+    <button type="button" class="w-full flex items-center justify-between gap-3 text-left mb-3" onclick="openSavedFoodLibrary()" aria-label="Browse and edit all saved foods">
       <span class="font-bold">My saved foods</span><span class="text-xs muted whitespace-nowrap" id="savedFoodCount">View all ›</span>
     </button>
-    <div id="savedFoodList" class="text-sm muted">No saved foods yet.</div>
+    <div id="savedFoodList" class="text-sm muted saved-food-home-scroll" role="region" aria-label="Saved foods on the home screen" tabindex="0">No saved foods yet.</div>
   </section>
 
   <section class="panel p-5 mb-5" id="foodDiaryPreviewPanel">
@@ -1211,7 +1214,7 @@
       <label for="foodLibrarySearch" class="compact-label">Find a food</label>
       <div class="flex gap-2">
         <div class="search-input-wrap">
-          <input id="foodLibrarySearch" class="field search-field" type="search" autocomplete="off" placeholder="Search saved and recent foods..." oninput="renderFoodBrowse();updateFoodSearchClearButton('library')" onkeydown="if(event.key==='Enter'){event.preventDefault();searchOnlineFoods('library')}">
+          <input id="foodLibrarySearch" class="field search-field" type="search" autocomplete="off" placeholder="Search saved and recent foods..." oninput="renderFoodBrowse();updateFoodSearchClearButton('library')" onkeydown="if(event.key==='Enter'){event.preventDefault();if(foodBrowseMode!=='saved')searchOnlineFoods('library')}">
           <button id="foodLibrarySearchClearButton" type="button" class="search-clear-button hidden" onclick="clearFoodSearch('library')" aria-label="Clear food search" title="Clear search">×</button>
         </div>
         <button id="foodLibraryOnlineSearchButton" type="button" class="primary food-library-online-button px-3" onclick="searchOnlineFoods('library')">Search online</button>
@@ -1799,15 +1802,15 @@ function closeFoodDiaryScreen(){
 }
 
 function renderSavedFoods(){
- const el=document.getElementById("savedFoodList"),count=document.getElementById("savedFoodCount");
+ const el=document.getElementById("savedFoodList"),count=document.getElementById("savedFoodCount");if(!el)return;
  if(count)count.textContent=savedFoods.length?`${savedFoods.length} saved · View all ›`:"View all ›";
+ el.classList.add("saved-food-home-scroll");
  if(!savedFoods.length){el.innerHTML='<p class="text-sm muted">No saved foods yet.</p>';return}
- const preview=[...savedFoods].slice(0,2);
+ const preview=[...savedFoods].slice(0,20);
  el.innerHTML=preview.map(f=>{
   const id=escapeHTML(String(f.id??""));
   return `<div class="food-row flex justify-between items-center gap-3"><div class="min-w-0"><div class="food-title-line"><span class="font-semibold text-sm">${escapeHTML(f.name)}</span>${f.brand?`<span class="food-brand-inline">· ${escapeHTML(f.brand)}</span>`:""}</div><div class="text-xs muted mt-1">${fmt(f.calories)} kcal · C ${fmt(f.carbs)}g · F ${fmt(f.fat)}g · P ${fmt(f.protein)}g</div></div><div class="flex items-center gap-2 shrink-0"><button type="button" class="primary px-3 py-2 text-xs" data-saved-action="add" data-saved-id="${id}">Add</button><button type="button" class="secondary px-3 py-2 text-xs" data-saved-action="edit" data-saved-id="${id}">Edit</button></div></div>`;
  }).join("");
- if(savedFoods.length>2)el.insertAdjacentHTML("beforeend",`<button type="button" class="text-xs text-blue-300 mt-3" onclick="openFoodBrowse('saved')">See all ${savedFoods.length} saved foods ›</button>`);
 }
 
 function useSavedFood(id){const f=savedFoods.find(x=>String(x.id)===String(id));if(!f)return;openFoodModal(true,f)}
@@ -2388,15 +2391,31 @@ function recentFoodCandidates(limit=Infinity){
  return [...byKey.values()].sort((a,b)=>String(b._recentSort||"").localeCompare(String(a._recentSort||""))).slice(0,limit).map(({_recentSort,...f})=>f);
 }
 let foodBrowseMode="all",foodBrowseMatches=[];
-function openFoodBrowse(mode="all"){
- foodBrowseMode=mode==="saved"?"saved":"all";
- document.getElementById("foodLibraryTitle").textContent=foodBrowseMode==="saved"?"My saved foods":"Browse foods";
- document.getElementById("foodLibrarySearch").value="";
+function openSavedFoodLibrary(){
+ foodBrowseMode="saved";
+ const screen=document.getElementById("foodLibraryScreen"),title=document.getElementById("foodLibraryTitle"),input=document.getElementById("foodLibrarySearch"),online=document.getElementById("foodLibraryOnlineResults"),status=document.getElementById("foodLibraryOnlineStatus"),onlineButton=document.getElementById("foodLibraryOnlineSearchButton");
+ if(title)title.textContent="My saved foods";
+ if(input){input.value="";input.placeholder="Search saved foods...";}
  updateFoodSearchClearButton("library");
- const online=document.getElementById("foodLibraryOnlineResults"),status=document.getElementById("foodLibraryOnlineStatus");
- if(online)online.innerHTML="";if(status){status.textContent="";status.classList.add("hidden");}
- if(displayedOnlineContext==="library"){onlineFoodSearchMatches=[];displayedOnlineQuery="";displayedOnlineBrand="";}
- document.getElementById("foodLibraryScreen").classList.remove("hidden");
+ if(online){online.innerHTML="";online.classList.add("hidden");}
+ if(status){status.textContent="";status.classList.add("hidden");}
+ if(onlineButton)onlineButton.classList.add("hidden");
+ if(displayedOnlineContext==="library"){onlineFoodSearchMatches=[];displayedOnlineQuery="";displayedOnlineBrand="";displayedOnlineContext="";}
+ if(screen)screen.classList.remove("hidden");
+ renderFoodBrowse();
+}
+function openFoodBrowse(mode="all"){
+ if(mode==="saved"){openSavedFoodLibrary();return;}
+ foodBrowseMode="all";
+ const screen=document.getElementById("foodLibraryScreen"),title=document.getElementById("foodLibraryTitle"),input=document.getElementById("foodLibrarySearch"),online=document.getElementById("foodLibraryOnlineResults"),status=document.getElementById("foodLibraryOnlineStatus"),onlineButton=document.getElementById("foodLibraryOnlineSearchButton");
+ if(title)title.textContent="Browse foods";
+ if(input){input.value="";input.placeholder="Search saved and recent foods...";}
+ updateFoodSearchClearButton("library");
+ if(online){online.innerHTML="";online.classList.remove("hidden");}
+ if(status){status.textContent="";status.classList.add("hidden");}
+ if(onlineButton)onlineButton.classList.remove("hidden");
+ if(displayedOnlineContext==="library"){onlineFoodSearchMatches=[];displayedOnlineQuery="";displayedOnlineBrand="";displayedOnlineContext="";}
+ if(screen)screen.classList.remove("hidden");
  renderFoodBrowse();
 }
 function closeFoodBrowse(){document.getElementById("foodLibraryScreen").classList.add("hidden")}
@@ -2451,7 +2470,7 @@ function renderFoodSearch(){
  const status=document.getElementById("foodSearchStatus");
  if(!navigator.onLine&&rawQuery)setFoodSearchStatus("Offline: searching your saved foods and recent history only.");
  else if(!rawQuery){status.classList.add("hidden");status.textContent=""}
- localFoodSearchMatches=rawQuery?localFoodCandidates(query,brand).slice(0,18):recentFoodCandidates(4);
+ localFoodSearchMatches=rawQuery?localFoodCandidates(query,brand).slice(0,18):recentFoodCandidates(20);
  const root=document.getElementById("foodSearchLocal");
  if(!rawQuery){
   if(!localFoodSearchMatches.length){root.innerHTML='<p class="text-sm muted">Recently logged foods will appear here.</p>';return}
@@ -3714,7 +3733,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.59";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.61";
 const appVersionFooter=document.getElementById("appVersionFooter");if(appVersionFooter)appVersionFooter.textContent=`v${APP_VERSION}`;
 const APPEARANCE_KEY="macrotrack_appearance_mode_v1";
 let settingsInitialSnapshot=null;
@@ -5923,12 +5942,18 @@ renderFoodBrowse=function(){
    return `<button type="button" class="secondary w-full text-left p-3 mb-2" data-library-action="select" data-food-index="${index}"><div class="flex justify-between gap-3"><div class="min-w-0"><div class="food-title-line"><span class="font-semibold text-sm">${escapeHTML(f.name||"Unnamed food")}</span>${brandText}</div><div class="text-xs muted mt-1">Recent · ${detail}</div></div><div class="text-right shrink-0"><div class="font-bold">${fmt(f.calories)}</div><div class="text-xs muted">kcal</div><div class="text-xs accent mt-2">Select ›</div></div></div></button>`;
  };
  if(foodBrowseMode==="saved"){
-   const matches=savedFoods.filter(f=>foodMatchesRecordQuery(f,query)&&(!brand||brandMatchInfo(f,brand).match));foodBrowseMatches=matches.map(food=>({food,kind:"saved"}));
-   document.getElementById("foodLibrarySummary").textContent=`${matches.length} shared saved ${matches.length===1?"food":"foods"}`;
+   const matches=savedFoods.filter(f=>foodMatchesRecordQuery(f,query)&&(!brand||brandMatchInfo(f,brand).match)).map(food=>({food,kind:"saved"}));
+   foodBrowseMatches=matches;
+   document.getElementById("foodLibrarySummary").textContent=`${matches.length} saved ${matches.length===1?"food":"foods"}`;
+   const onlineRoot=document.getElementById("foodLibraryOnlineResults"),onlineButton=document.getElementById("foodLibraryOnlineSearchButton");
+   if(onlineRoot){onlineRoot.innerHTML="";onlineRoot.classList.add("hidden");}
+   if(onlineButton)onlineButton.classList.add("hidden");
    root.innerHTML=matches.length?`<div class="food-library-group"><h3>Saved foods <span class="text-xs muted font-normal">(${matches.length})</span></h3>${matches.map((item,i)=>card(item,i)).join("")}</div>`:'<div class="text-sm muted py-3">No saved foods match this search.</div>';return;
  }
+ const onlineRoot=document.getElementById("foodLibraryOnlineResults"),onlineButton=document.getElementById("foodLibraryOnlineSearchButton");
+ if(onlineRoot)onlineRoot.classList.remove("hidden");if(onlineButton)onlineButton.classList.remove("hidden");
  const local=macroTrackOriginalLocalFoodCandidates(query,brand),saved=local.filter(f=>f._localKind==="saved").map(food=>({food,kind:"saved"})),recent=local.filter(f=>f._localKind==="recent").map(food=>({food,kind:"recent"}));
- // The expanded list uses one shared scroll region with strict priority: recent, saved, then online results.
+ // The full Browse foods view can include both collections; the dedicated My saved foods route never does.
  foodBrowseMatches=[...recent,...saved];
  document.getElementById("foodLibrarySummary").textContent=`${recent.length} recent · ${saved.length} saved`;
  const group=(label,rows)=>rows.length?`<section class="food-library-group"><h3>${label} <span class="text-xs muted font-normal">(${rows.length})</span></h3>${rows.map(item=>card(item,foodBrowseMatches.indexOf(item))).join("")}</section>`:"";
