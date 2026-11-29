@@ -1266,9 +1266,18 @@
         <div class="hidden" aria-hidden="true">
           <input id="gramsServing" type="hidden">
           <input id="piecesServing" type="hidden">
-          <input id="packageWeightG" type="hidden">
-          <input id="packagePieceCount" type="hidden">
         </div>
+        <div class="grid grid-cols-2 gap-2 mt-2">
+          <div class="min-w-0">
+            <label class="compact-label" for="packageWeightG">Package weight (g)</label>
+            <input id="packageWeightG" class="field" type="number" min="0" max="5000" step="any" inputmode="decimal" placeholder="e.g. 300" aria-describedby="packageMetadataHint">
+          </div>
+          <div class="min-w-0">
+            <label class="compact-label" for="packagePieceCount">Pieces per package</label>
+            <input id="packagePieceCount" class="field" type="number" min="0" max="500" step="1" inputmode="numeric" placeholder="e.g. 7" aria-describedby="packageMetadataHint">
+          </div>
+        </div>
+        <p id="packageMetadataHint" class="text-xs muted">Optional. Used to calculate whole-package and per-piece portions.</p>
       </div>
 
       <div class="grid grid-cols-[0.8fr_1.2fr] gap-2 items-end">
@@ -1938,6 +1947,14 @@ function servingDisplayText(){
  if(pieces.count>0)return pieces.text;
  return "label serving";
 }
+function packageWeightGrams(){
+ const field=document.getElementById("packageWeightG"),value=field?.value?.trim()===""?0:Number(field?.value);
+ return Number.isFinite(value)&&value>0&&value<=5000?value:0;
+}
+function packagePiecesCount(){
+ const field=document.getElementById("packagePieceCount"),value=field?.value?.trim()===""?0:Number(field?.value);
+ return Number.isInteger(value)&&value>0&&value<=500?value:0;
+}
 function refreshPortionUnits(preferredValue){
  const select=document.getElementById("portionUnit");
  const previous=preferredValue||select.value;
@@ -1947,7 +1964,7 @@ function refreshPortionUnits(preferredValue){
  const unitName=pieceInfo.unit||parsed.unit;
  const grams=number("gramsServing")||Number(parsed.grams)||0;
  const options=[];
- const packageWeight=number("packageWeightG"),packagePieceCount=number("packagePieceCount");
+ const packageWeight=packageWeightGrams(),packagePieceCount=packagePiecesCount();
  if(packageWeight>0&&grams>0&&Math.abs(packageWeight-grams)>0.0001){
   options.push({value:"packageWeight",label:`${fmt(packageWeight)} g`});
  }
@@ -1988,7 +2005,7 @@ function getMultiplier(){
  const parsed=parseServingMeta(document.getElementById("servingSize").value);
  if(unit==="packageWeight"||unit==="packagePiece"){
   const baseGrams=number("gramsServing")||Number(parsed.grams)||0;
-  const packageWeight=number("packageWeightG"),packagePieceCount=number("packagePieceCount");
+  const packageWeight=packageWeightGrams(),packagePieceCount=packagePiecesCount();
   if(!(baseGrams>0&&packageWeight>0))return 0;
   const selectedGrams=unit==="packagePiece"?(packagePieceCount>0?packageWeight/packagePieceCount:0):packageWeight;
   return selectedGrams>0?amount*selectedGrams/baseGrams:0;
@@ -2009,9 +2026,9 @@ function getMultiplier(){
 }
 function getPortionLabel(){
  const amount=number("portionAmount"),unit=document.getElementById("portionUnit").value;
- if(unit==="packageWeight")return `${fmt(amount*number("packageWeightG"))} g`;
+ if(unit==="packageWeight")return `${fmt(amount*packageWeightGrams())} g`;
  if(unit==="packagePiece"){
-  const totalGrams=number("packageWeightG"),count=number("packagePieceCount");
+  const totalGrams=packageWeightGrams(),count=packagePiecesCount();
   return `${fmt(amount)} ${pluralizeUnit("piece",amount)}${totalGrams>0&&count>0?` (${fmt(amount*totalGrams/count)} g)`:""}`;
  }
  if(unit==="piece"){
@@ -2044,7 +2061,7 @@ function updatePreview(){
  const parsed=parseServingMeta(document.getElementById("servingSize").value);
  const pieceCount=info.count||parsed.pieces;
  const pieceName=info.unit||parsed.unit;
- const packageWeight=number("packageWeightG"),packagePieces=number("packagePieceCount");
+ const packageWeight=packageWeightGrams(),packagePieces=packagePiecesCount();
  const hint=unit==="packageWeight"
   ? `Enter how many ${fmt(packageWeight)} g package amounts you ate. Nutrition values are scaled from ${fmt(grams)} g.`
   : unit==="packagePiece"
@@ -2059,6 +2076,10 @@ function updatePreview(){
 
 ["foodCalories","foodProtein","foodCarbs","foodFat"].forEach(id=>document.getElementById(id).addEventListener("input",updatePreview));
 document.getElementById("servingSize").addEventListener("change",updateServingDefinition);
+["packageWeightG","packagePieceCount"].forEach(id=>{
+ const field=document.getElementById(id);
+ if(field)field.addEventListener("input",()=>{refreshPortionUnits();updatePreview();});
+});
 function syncSaltSodium(changed){
  const saltEl=document.getElementById("foodSalt"),sodiumEl=document.getElementById("foodSodium");
  if(changed==="salt"){const v=saltEl.value.trim();sodiumEl.value=v===""?"":String(Math.round(Number(v)*400*10)/10)}
@@ -2070,7 +2091,7 @@ function currentBaseFood(){
  const saltText=document.getElementById("foodSalt").value.trim(),sodiumText=document.getElementById("foodSodium").value.trim();
  const saltValue=saltText!==""?Math.max(0,Number(saltText)):(sodiumText!==""?Math.max(0,Number(sodiumText)/400):0);
  const sodiumValue=saltText!==""?Math.round(saltValue*400*10)/10:(sodiumText!==""?Math.max(0,Number(sodiumText)):0);
- return {name:document.getElementById("foodName").value.trim(),brand:document.getElementById("foodBrand").value.trim(),serving:document.getElementById("servingSize").value.trim(),servingGrams:number("gramsServing")||parseServingMeta(document.getElementById("servingSize").value).grams||0,piecesPerServing:parseUnitServing(document.getElementById("piecesServing").value).count||parseServingMeta(document.getElementById("servingSize").value).pieces||0,piecesPerServingText:document.getElementById("piecesServing").value.trim(),packageWeightG:number("packageWeightG"),packagePieceCount:number("packagePieceCount"),calories:number("foodCalories"),protein:number("foodProtein"),carbs:number("foodCarbs"),fat:number("foodFat"),salt:saltValue,sodium:sodiumValue,fiber:number("foodFiber"),sugar:number("foodSugar"),satFat:number("foodSatFat"),cholesterol:number("foodCholesterol"),addedSugar:number("foodAddedSugar"),potassium:number("foodPotassium"),polyFat:number("foodPolyFat"),monoFat:number("foodMonoFat"),transFat:number("foodTransFat"),vitaminA:number("foodVitaminA"),vitaminC:number("foodVitaminC"),calcium:number("foodCalcium"),iron:number("foodIron"),source:document.getElementById("foodSource")?.value||"Manual entry"};
+ return {name:document.getElementById("foodName").value.trim(),brand:document.getElementById("foodBrand").value.trim(),serving:document.getElementById("servingSize").value.trim(),servingGrams:number("gramsServing")||parseServingMeta(document.getElementById("servingSize").value).grams||0,piecesPerServing:parseUnitServing(document.getElementById("piecesServing").value).count||parseServingMeta(document.getElementById("servingSize").value).pieces||0,piecesPerServingText:document.getElementById("piecesServing").value.trim(),packageWeightG:packageWeightGrams(),packagePieceCount:packagePiecesCount(),calories:number("foodCalories"),protein:number("foodProtein"),carbs:number("foodCarbs"),fat:number("foodFat"),salt:saltValue,sodium:sodiumValue,fiber:number("foodFiber"),sugar:number("foodSugar"),satFat:number("foodSatFat"),cholesterol:number("foodCholesterol"),addedSugar:number("foodAddedSugar"),potassium:number("foodPotassium"),polyFat:number("foodPolyFat"),monoFat:number("foodMonoFat"),transFat:number("foodTransFat"),vitaminA:number("foodVitaminA"),vitaminC:number("foodVitaminC"),calcium:number("foodCalcium"),iron:number("foodIron"),source:document.getElementById("foodSource")?.value||"Manual entry"};
 }
 function foodIdentityKey(food){return `${foodSearchNorm(food.name)}|${foodSearchNorm(food.brand||"")}`}
 function addToRecents(base){
@@ -3576,7 +3597,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.49";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.50";
 const appVersionFooter=document.getElementById("appVersionFooter");if(appVersionFooter)appVersionFooter.textContent=`v${APP_VERSION}`;
 const APPEARANCE_KEY="macrotrack_appearance_mode_v1";
 let settingsInitialSnapshot=null;
