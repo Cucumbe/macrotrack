@@ -585,10 +585,20 @@ export default {
     if (url.pathname.startsWith("/backup/")) {
       if (!env.APP_TOKEN) return json({ ok: false, error: "Worker access secret is not configured." }, 503);
       if (!env.BACKUPS) return json({ ok: false, error: "R2 binding BACKUPS is not configured." }, 503);
-      const auth = request.headers.get("Authorization") || "";
-      const suppliedToken = auth.replace(/^Bearer\s+/i, "");
-      if (!safeEqual(suppliedToken, env.APP_TOKEN)) {
-        return json({ ok: false, error: "Access code not accepted." }, 401);
+      const suppliedToken = bearerToken(request);
+      let backupAuthorized = Boolean(env.APP_TOKEN && safeEqual(suppliedToken, env.APP_TOKEN));
+      // Paired owner-profile installations can use their own revocable device token
+      // to reach the shared, client-encrypted backup vault. Member devices cannot.
+      if (!backupAuthorized && env.USAGE_DB && /^[a-f0-9]{64}$/i.test(suppliedToken)) {
+        try {
+          const device = await getSharedDevice(request, env.USAGE_DB);
+          backupAuthorized = Boolean(device && device.role === "owner");
+        } catch {
+          backupAuthorized = false;
+        }
+      }
+      if (!backupAuthorized) {
+        return json({ ok: false, error: "Access code not accepted. Cloud backups require the private APP_TOKEN or an active owner-profile device token." }, 401);
       }
 
       if (url.pathname === "/backup/usage" && request.method === "GET") {

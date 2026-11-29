@@ -1329,21 +1329,20 @@
         <p class="text-xs muted mb-3">When enabled, label photos are resized on your phone and sent to Google Gemini through your private Cloudflare Worker. Google’s free API tier may use submitted content to improve Google products. Do not send sensitive photos. If AI is disabled, offline, or unavailable, MacroTrack uses on-device OCR instead.</p>
         <label class="text-sm muted block mb-1" for="geminiWorkerUrl">Cloudflare Worker URL</label>
         <input id="geminiWorkerUrl" type="url" inputmode="url" autocomplete="url" class="field mb-3" placeholder="https://your-worker.your-name.workers.dev">
-        <label class="text-sm muted block mb-1" for="geminiAppToken">Private app access code</label>
-        <input id="geminiAppToken" type="password" autocomplete="off" class="field" placeholder="The APP_TOKEN you set in Cloudflare">
-        <p class="text-xs muted mt-2">These settings are stored only in this Safari browser. Never put the Gemini API key in this page or in GitHub.</p>
+ <label class="text-sm muted block mb-1" for="geminiAppToken">Private app access code (initial setup)</label>
+ <input id="geminiAppToken" type="password" autocomplete="off" class="field" placeholder="Only needed before connecting a shared profile">
+ <p class="text-xs muted mt-2">After connecting to a shared workspace, each installation uses its own revocable device token for Gemini and owner-only backups. The master APP_TOKEN is only needed for initial workspace setup; it is never copied between devices and must never be placed in GitHub. The Worker URL and Gemini preference sync with your encrypted profile.</p>
         <button type="button" onclick="testGeminiWorker()" class="secondary w-full py-3 mt-3">Test Cloud AI connection</button>
         <p id="geminiConnectionStatus" class="text-xs muted mt-2" aria-live="polite"></p>
       </div>
 
       <div class="border-t border-slate-700 pt-4">
         <h3 class="font-semibold mb-2">Encrypted cloud backup</h3>
-        <label class="flex items-center gap-3 text-sm mb-3" for="cloudBackupEnabled">
+        <label id="cloudBackupEnabledLabel" class="flex items-center gap-3 text-sm mb-3" for="cloudBackupEnabled">
           <input id="cloudBackupEnabled" type="checkbox" class="w-5 h-5 accent-blue-500" onchange="setCloudBackupEnabled(this.checked)">
           Automatically back up changes to Cloudflare
         </label>
-        <p class="text-xs muted mb-3">Your data is encrypted on this device before upload. Cloudflare stores encrypted data only. Your backup password is never sent to Cloudflare. Keep the password and your APP_TOKEN safe. Backups upload while MacroTrack is open; Safari may pause uploads when closed.</p>
-        <p class="text-xs muted mb-3">With shared coaching connected, one cloud backup from the owner device includes both profiles and the shared saved/recent foods. One backup password protects this combined backup; you do not need separate backups for each profile. Use Sync now first so the latest changes from both phones are included. The partner device does not need a separate cloud backup or the private APP_TOKEN.</p>
+ <p class="text-xs muted mb-3">With shared coaching connected, an owner-profile installation can use its own revocable device token for cloud-backup access; the master APP_TOKEN is not copied to paired devices. Your backup password remains separate and must be entered on each new installation to unlock existing encrypted backups. Partner-profile installations do not get cloud-backup access. Each owner installation uses its own revocable device token; after pairing, the private master APP_TOKEN is no longer used by that installation.</p>
         <p class="text-xs muted mb-3">Changes are saved on this device immediately. Automatic encrypted backups wait 15 seconds after the last change and upload at most once per hour, only when the backup contents have changed. If Safari is backgrounded or closed, uploads may pause; MacroTrack checks for pending changes when reopened or back online. For a confirmed cloud copy before leaving, use “Back up now” and wait for “Encrypted backup complete.”</p>
 
         <div id="cloudBackupDeviceUnlocked" class="hidden rounded-xl border border-emerald-800 bg-emerald-950/30 p-3 mb-3">
@@ -1382,6 +1381,8 @@
             </div>
             <button type="submit" class="secondary w-full py-3 mt-2">View available backups</button>
           </form>
+          <button type="button" class="primary w-full py-3 mt-2" onclick="unlockCloudBackupsOnThisDevice()">Unlock backup access (no restore)</button>
+          <p class="text-xs muted mt-2">Verifies your existing password and saves the encryption key on this installation. It does not restore or replace diary data.</p>
           <button type="button" class="text-blue-300 text-sm underline mt-3" onclick="openCloudBackupCreatePanel()">First time? Create a backup password</button>
         </div>
 
@@ -1406,7 +1407,7 @@
             <button type="button" onclick="loadCloudBackups()" class="secondary w-full py-3">View backups</button>
           </div>
         </div>
-        <button type="button" onclick="refreshCloudBackupUsage()" class="secondary w-full py-2 mt-2">Refresh backup usage</button>
+        <button id="cloudBackupUsageRefreshButton" type="button" onclick="refreshCloudBackupUsage()" class="secondary w-full py-2 mt-2">Refresh backup usage</button>
         <p id="cloudBackupStatus" class="text-xs muted mt-3" aria-live="polite">Cloud backups are not configured.</p>
         <div id="cloudBackupUsage" class="text-xs muted mt-2 whitespace-pre-line" aria-live="polite"></div>
         <div id="cloudBackupList" class="space-y-2 mt-3"></div>
@@ -1429,12 +1430,14 @@
         </div>
         <div id="sharedWorkspaceConnected" class="hidden rounded-xl border border-slate-700 p-3 mt-3">
           <div class="flex items-center justify-between gap-2"><strong id="sharedWorkspaceTitle" class="text-sm">Shared space connected</strong><span id="sharedSyncIndicator" class="text-xs text-emerald-300">Connected</span></div>
-          <p id="sharedWorkspaceStatus" class="text-xs muted mt-1">Each profile has separate tracking records. Only saved foods and recent foods are shared.</p>
-          <div class="grid grid-cols-2 gap-2 mt-3">
-            <button id="sharedInviteCreateButton" type="button" class="secondary py-3" onclick="createSharedInvitation()">Invite partner</button>
-            <button type="button" class="secondary py-3" onclick="syncSharedWorkspaceNow(true)">Sync now</button>
-          </div>
-          <button id="sharedAddDeviceButton" type="button" class="secondary w-full py-3 mt-2" onclick="createAdditionalDeviceInvitation()">Connect this profile on another device</button>
+ <p id="sharedWorkspaceStatus" class="text-xs muted mt-1">Each profile has separate tracking records and preferences. Saved foods and recent foods are shared.</p>
+ <div class="grid grid-cols-2 gap-2 mt-3">
+ <button id="sharedInviteCreateButton" type="button" class="secondary py-3" onclick="createSharedInvitation()">Invite partner</button>
+ <button type="button" class="secondary py-3" onclick="syncSharedWorkspaceNow(true)">Sync now</button>
+ </div>
+ <button id="sharedAddDeviceButton" type="button" class="secondary w-full py-3 mt-2" onclick="createAdditionalDeviceInvitation()">Connect this profile on another device</button>
+ <button id="sharedPublishPreferencesButton" type="button" class="secondary w-full py-3 mt-2" onclick="publishSharedProfilePreferences()">Publish settings from this installation</button>
+ <p class="text-xs muted mt-1">Use this once on the existing Safari installation that has your correct settings. Future changes sync automatically. Credentials and API keys are never published.</p>
           <button id="sharedRevokePartnerButton" type="button" class="text-xs text-rose-300 underline mt-2 hidden" onclick="revokeSharedPartnerDevice()">Revoke all partner devices</button>
           <div id="sharedInviteOutputPanel" class="hidden mt-3">
             <label id="sharedInviteCodeTitle" class="text-xs muted block mb-1" for="sharedInviteCodeOutput">One-time pairing code · expires in 15 minutes</label>
@@ -1460,7 +1463,7 @@
         <h3 class="font-semibold mb-2">Online food search</h3>
         <label class="text-sm muted block mb-1" for="fdcApiKey">USDA FoodData Central API key (optional)</label>
         <input id="fdcApiKey" type="password" autocomplete="off" class="field" placeholder="Leave blank to use the demo key">
-        <p class="text-xs muted mt-2">A free USDA key raises the demo search limit. It is stored only in this browser, not in the public GitHub file. <a class="text-blue-400 underline" href="https://api.data.gov/signup/" target="_blank" rel="noopener">Get a free key</a>.</p>
+ <p class="text-xs muted mt-2">A free USDA key raises the demo search limit. It stays local to this installation and is not included in shared settings or the public GitHub file. Add it separately on another device if you use a personal key. <a class="text-blue-400 underline" href="https://api.data.gov/signup/" target="_blank" rel="noopener">Get a free key</a>.</p>
       </div>
 
       <div class="border-t border-slate-700 pt-4">
@@ -2418,6 +2421,7 @@ function setLabelReaderMode(useGemini){
  const mode=useGemini&&available?"gemini":"device";
  try{localStorage.setItem(LABEL_READER_MODE_KEY,mode)}catch{}
  renderLabelReaderToggle();
+ if(sharedWorkspaceState&&!sharedProfileLoading)persist();
  if(useGemini&&!available)showToast("Enable and configure Gemini in Settings first.");
 }
 async function prepareGeminiImage(file){
@@ -3218,7 +3222,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.35";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.36";
 const APPEARANCE_KEY="macrotrack_appearance_mode_v1";
 let settingsInitialSnapshot=null;
 let goalEditorLastSource="initial";
@@ -3866,13 +3870,15 @@ function setCloudBackupStatus(message,isError=false){
  el.textContent=message;el.classList.toggle("text-red-300",!!isError);el.classList.toggle("text-emerald-300",!isError);
 }
 function renderCloudBackupControls(){
+ const backupAllowed=canUseCloudBackupOnThisInstallation();
+ if(!backupAllowed){for(const id of ["cloudBackupEnabledLabel","cloudBackupDeviceUnlocked","cloudBackupExistingPanel","cloudBackupCreatePanel","cloudBackupChangePanel","cloudBackupActions","cloudBackupUsageRefreshButton"]){document.getElementById(id)?.classList.add("hidden")}}
  const unlocked=!!(cloudBackupKey&&cloudBackupKeyRecord);
  const device=document.getElementById("cloudBackupDeviceUnlocked"),existing=document.getElementById("cloudBackupExistingPanel"),create=document.getElementById("cloudBackupCreatePanel"),actions=document.getElementById("cloudBackupActions"),change=document.getElementById("cloudBackupChangePanel");
- if(device)device.classList.toggle("hidden",!unlocked);
- if(existing)existing.classList.toggle("hidden",unlocked);
- if(actions)actions.classList.toggle("hidden",unlocked);
- if(unlocked&&create)create.classList.add("hidden");
- if(!unlocked&&change)change.classList.add("hidden");
+ if(device)device.classList.toggle("hidden",!backupAllowed||!unlocked);
+ if(existing)existing.classList.toggle("hidden",!backupAllowed||unlocked);
+ if(actions)actions.classList.add("hidden");
+ if(create&&(!backupAllowed||unlocked))create.classList.add("hidden");
+ if(change&&(!backupAllowed||!unlocked))change.classList.add("hidden");
  const password=document.getElementById("cloudBackupPassword");
  if(password){password.autocomplete="current-password";password.setAttribute("autofill","current-password")}
 }
@@ -3881,10 +3887,12 @@ function toggleCloudBackupPassword(id,button){
  const reveal=input.type==="password";input.type=reveal?"text":"password";if(button)button.textContent=reveal?"Hide":"Show";
 }
 function revealCloudBackupPasswordPanel(){
+ if(!canUseCloudBackupOnThisInstallation()){setCloudBackupStatus("Cloud backups are available only from an owner-profile installation.",true);return}
  const panel=document.getElementById("cloudBackupExistingPanel");if(panel)panel.classList.remove("hidden");
  const input=document.getElementById("cloudBackupPassword");if(input){input.autocomplete="current-password";input.focus()}
 }
 function openCloudBackupCreatePanel(){
+ if(!canUseCloudBackupOnThisInstallation()){setCloudBackupStatus("Cloud backups are available only from an owner-profile installation.",true);return}
  if(cloudBackupKey){openCloudBackupPasswordChange();return}
  const panel=document.getElementById("cloudBackupCreatePanel");if(panel)panel.classList.remove("hidden");
  const p=document.getElementById("cloudBackupPasswordConfirm");if(p){p.focus();p.autocomplete="new-password"}
@@ -3894,6 +3902,7 @@ function closeCloudBackupCreatePanel(){
  for(const id of ["cloudBackupPasswordConfirm","cloudBackupPasswordCreateConfirm"]){const input=document.getElementById(id);if(input)input.value=""}
 }
 function openCloudBackupPasswordChange(){
+ if(!canUseCloudBackupOnThisInstallation()){setCloudBackupStatus("Cloud backups are available only from an owner-profile installation.",true);return}
  if(!cloudBackupKey||!cloudBackupKeyRecord){setCloudBackupStatus("Unlock this device with your current backup password before changing it.",true);revealCloudBackupPasswordPanel();return}
  const panel=document.getElementById("cloudBackupChangePanel");if(panel)panel.classList.remove("hidden");
  const input=document.getElementById("cloudBackupPasswordChange");if(input){input.autocomplete="new-password";input.focus()}
@@ -3903,15 +3912,24 @@ function closeCloudBackupPasswordChange(){
  for(const id of ["cloudBackupPasswordChange","cloudBackupPasswordChangeConfirm"]){const input=document.getElementById(id);if(input)input.value=""}
 }
 function cloudBackupEnabled(){return localStorage.getItem(CLOUD_BACKUP_ENABLED_KEY)==="true"}
+function isSharedOwnerInstallation(){
+ const ownerProfile=sharedWorkspaceState?.profiles?.find(p=>p.theme==="blue")||sharedWorkspaceState?.profiles?.[0];
+ return Boolean(sharedDeviceToken&&sharedDeviceProfileId&&ownerProfile?.id===sharedDeviceProfileId);
+}
+function canUseCloudBackupOnThisInstallation(){return !sharedDeviceToken||isSharedOwnerInstallation()}
 function getCloudWorkerConfig(){
- const workerUrl=(localStorage.getItem("macrotrack_gemini_worker_url_v1")||"").trim().replace(/\/+$/,"");
- const appToken=localStorage.getItem("macrotrack_gemini_app_token_v1")||"";
+ const workerUrl=(localStorage.getItem("macrotrack_gemini_worker_url_v1")||localStorage.getItem("macrotrack_shared_worker_url_v1")||"").trim().replace(/\/+$/,"");
+ const storedAppToken=localStorage.getItem("macrotrack_gemini_app_token_v1")||"";
+ // Once paired, always use this installation's own token. It is independently
+ // revocable and is least-privilege compared with the workspace APP_TOKEN.
+ const appToken=sharedDeviceToken||storedAppToken;
  if(!workerUrl||!appToken)return null;
  try{const url=new URL(workerUrl);if(url.protocol!=="https:"||(url.pathname!=="/"&&url.pathname!==""))return null}catch{return null}
- return {workerUrl,appToken};
+ return {workerUrl,appToken,usesDeviceToken:Boolean(sharedDeviceToken),isOwnerInstallation:isSharedOwnerInstallation()};
 }
 async function cloudWorkerRequest(path,options={}){
- const cfg=getCloudWorkerConfig();if(!cfg)throw new Error("Enter and save your Cloudflare Worker URL and APP_TOKEN in the AI nutrition-label reader settings first. Gemini itself does not need to be enabled.");
+ const cfg=getCloudWorkerConfig();if(!cfg)throw new Error("Connect this installation to the shared workspace or configure its Worker URL and private app access code first. Gemini itself does not need to be enabled.");
+ if(path.startsWith("/backup/")&&!canUseCloudBackupOnThisInstallation())throw new Error("Cloud backups are available only from an owner-profile installation. This partner installation can still synchronize shared data and use Gemini.");
  const headers=new Headers(options.headers||{});headers.set("Authorization","Bearer "+cfg.appToken);
  const response=await fetch(cfg.workerUrl+path,{...options,headers,cache:"no-store"});
  const contentType=response.headers.get("content-type")||"";
@@ -3946,7 +3964,7 @@ async function createCloudBackupVault(){
  if(cloudBackupKey){setCloudBackupStatus("This device already has an unlocked backup key. Use Back up now or View backups.");renderCloudBackupControls();return}
  if(password.length<16||password.length>1024){setCloudBackupStatus("Use a unique password between 16 and 1,024 characters.",true);passwordInput?.focus();return}
  if(password!== (confirmInput?.value||"")){setCloudBackupStatus("The two new passwords do not match. Please try again.",true);confirmInput?.focus();return}
- if(!getCloudWorkerConfig()){setCloudBackupStatus("Save the Worker URL and APP_TOKEN in the AI settings above first.",true);return}
+ if(!getCloudWorkerConfig()){setCloudBackupStatus("Configure the Worker URL in AI settings and connect the owner profile first.",true);return}
  try{
   const existing=await readCloudKeyRecord().catch(()=>null);
   if(existing?.key&&existing?.salt){cloudBackupKeyRecord=existing;cloudBackupKey=existing.key;renderCloudBackupControls();setCloudBackupStatus("This device already has an unlocked backup key. Use Back up now or View backups.");return}
@@ -3973,7 +3991,7 @@ async function changeCloudBackupPassword(){
  if(!cloudBackupKey||!cloudBackupKeyRecord){setCloudBackupStatus("This device must be unlocked before its backup password can be changed.",true);renderCloudBackupControls();return}
  if(password.length<16||password.length>1024){setCloudBackupStatus("Use a new password between 16 and 1,024 characters.",true);passwordInput?.focus();return}
  if(password!==confirmation){setCloudBackupStatus("The new passwords do not match. Please try again.",true);confirmInput?.focus();return}
- if(!getCloudWorkerConfig()){setCloudBackupStatus("Save your Worker URL and APP_TOKEN in Settings before changing the backup password.",true);return}
+ if(!getCloudWorkerConfig()){setCloudBackupStatus("Connect the owner profile and configure the Worker URL before changing the backup password.",true);return}
  if(cloudBackupBusy){setCloudBackupStatus("A backup operation is already running. Try again when it finishes.",true);return}
  const confirmed=confirm("Change your MacroTrack cloud-backup password?\n\nMacroTrack will create and verify a new encrypted backup using the new password. Once verified, it will delete all older cloud snapshots because they were encrypted with the old password and cannot be opened with the new one. Your current local MacroTrack data will remain unchanged.\n\nDownload a local full backup first if you want to keep a separate copy of your data.\n\nContinue?");
  if(!confirmed)return;
@@ -4065,6 +4083,7 @@ async function changeCloudBackupPassword(){
 // Backward-compatible alias for older buttons or cached app tabs.
 async function setupCloudBackupKey(){return createCloudBackupVault()}
 function setCloudBackupEnabled(enabled){
+ if(!canUseCloudBackupOnThisInstallation()){setCloudBackupStatus("Cloud backups are available only from an owner-profile installation.",true);renderCloudBackupControls();return}
  try{localStorage.setItem(CLOUD_BACKUP_ENABLED_KEY,enabled?"true":"false")}catch{}
  if(enabled){if(cloudBackupKey){setCloudBackupStatus("Automatic encrypted backups enabled.");scheduleCloudBackup(1500)}else setCloudBackupStatus("Enable backups after setting up or unlocking your recovery password.",true)}
  else{if(cloudBackupTimer)clearTimeout(cloudBackupTimer);cloudBackupPending=false;setCloudBackupStatus("Automatic cloud backups are paused. Existing cloud backups remain stored.")}
@@ -4079,10 +4098,11 @@ async function refreshCloudBackupUsage(){
 }
 function renderCloudBackupStatus(){
  const enabled=cloudBackupEnabled(),last=localStorage.getItem(CLOUD_BACKUP_LAST_TIME_KEY),hasKey=!!(cloudBackupKey&&cloudBackupKeyRecord);
- let message=!getCloudWorkerConfig()?"Save your Worker URL and APP_TOKEN in AI settings above to use cloud backups.":hasKey?(enabled?"Automatic backups are on.":"Your backups are unlocked on this device. Automatic backups are paused."):"Enter your existing backup password to restore on this device, or create a password if this is your first setup.";
+ const backupConfig=getCloudWorkerConfig();
+ let message=!canUseCloudBackupOnThisInstallation()?"Cloud backups are available only from an owner-profile installation. This partner installation can still synchronize shared data and use Gemini.":!backupConfig?"Configure the Worker URL in AI settings, then connect the owner profile or use the private app access code to enable cloud backups.":hasKey?(enabled?"Automatic backups are on.":"Your backups are unlocked on this device. Automatic backups are paused."):"Enter your existing backup password to restore on this device, or create a password if this is your first setup.";
  if(last&&enabled)message+=` Last successful cloud backup: ${new Date(last).toLocaleString()}.`;
  if(enabled&&localStorage.getItem(CLOUD_BACKUP_DIRTY_KEY)==="1")message+=" Local changes are saved on this device and waiting for the next eligible cloud backup. Backups resume when MacroTrack is open and online.";
- setCloudBackupStatus(message,!getCloudWorkerConfig()||(!hasKey&&enabled));
+ setCloudBackupStatus(message,!canUseCloudBackupOnThisInstallation()||!getCloudWorkerConfig()||(!hasKey&&enabled));
 }
 async function cloudBackupSignature(snapshot){
  const payload=snapshot||await getCloudBackupStorageSnapshot();
@@ -4122,6 +4142,7 @@ async function decryptCloudBackup(blob){
  return {checked,record,createdAt:envelope.createdAt||backup.exportedAt||""};
 }
 async function cloudBackupNow(options={}){
+ if(!canUseCloudBackupOnThisInstallation()){setCloudBackupStatus("Cloud backups are available only from an owner-profile installation.",true);return false}
  if(cloudBackupBusy){cloudBackupPending=true;if(options.manual)cloudBackupManualPending=true;return}
  if(sharedSyncHasPriority()){
   cloudBackupPending=true;if(options.manual)cloudBackupManualPending=true;
@@ -4129,7 +4150,7 @@ async function cloudBackupNow(options={}){
   return;
  }
  if(!cloudBackupKey){setCloudBackupStatus("Unlock your recovery password before backing up.",true);showToast("Cloud backup is locked.");return}
- if(!getCloudWorkerConfig()){setCloudBackupStatus("Save your Worker URL and APP_TOKEN in AI settings first.",true);showToast("Cloud backup needs the Worker URL and APP_TOKEN.");return}
+ if(!getCloudWorkerConfig()){setCloudBackupStatus("Connect the owner profile or configure the Worker URL and private app access code first.",true);showToast("Cloud backup needs an authorized owner installation and Worker URL.");return}
  if(!options.manual&&!cloudBackupEnabled())return;
  if(!options.manual&&!options.force){
   const lastTime=Date.parse(localStorage.getItem(CLOUD_BACKUP_LAST_TIME_KEY)||"");
@@ -4181,6 +4202,37 @@ async function loadCloudBackups(){
   if(!data.backups?.length){host.innerHTML='<p class="text-xs muted">No cloud backups found yet. If this is your first setup, choose “Create a backup password” above.</p>';return}
   host.innerHTML='<p class="text-xs muted mb-2">Choose a backup to restore. Restoring replaces the data currently on this device.</p>'+data.backups.map((item,index)=>`<div class="rounded-xl border border-slate-700 p-3 flex items-center justify-between gap-2"><div class="min-w-0"><div class="font-medium text-sm">${escapeHTML(new Date(item.createdAt).toLocaleString())}${index===0?' · Latest':''}</div><div class="text-xs muted">${(Number(item.size)/1024).toFixed(1)} KB · encrypted</div></div><button type="button" class="secondary px-3 py-2 text-sm shrink-0" onclick="restoreCloudBackup('${escapeHTML(item.id)}')">Restore this backup</button></div>`).join("");
  }catch(error){if(host)host.innerHTML=`<p class="text-xs text-red-300">${escapeHTML(error.message||"Could not load cloud backups.")}</p>`;setCloudBackupStatus(error.message||"Cloud backup listing failed.",true)}
+}
+async function unlockCloudBackupsOnThisDevice(){
+ if(!canUseCloudBackupOnThisInstallation()){
+  setCloudBackupStatus("Cloud backups are available only from an owner-profile installation.",true);return false;
+ }
+ const passwordInput=document.getElementById("cloudBackupPassword"),password=passwordInput?.value||"";
+ if(password.length<16){revealCloudBackupPasswordPanel();setCloudBackupStatus("Enter the existing backup password (at least 16 characters). No data has been changed.",true);return false;}
+ if(!getCloudWorkerConfig()){setCloudBackupStatus("Configure the Worker URL and connect the owner profile before unlocking cloud backups.",true);return false;}
+ try{
+  setCloudBackupStatus("Checking the latest encrypted backup…");
+  const listResponse=await cloudWorkerRequest("/backup/list",{method:"GET"}),list=await listResponse.json();
+  if(!list?.ok)throw new Error(list?.error||"Could not list cloud backups.");
+  if(!Array.isArray(list.backups)||!list.backups.length)throw new Error("No existing cloud backups were found. Create a backup vault on the original installation first.");
+  const latest=list.backups[0];
+  const response=await cloudWorkerRequest("/backup/download?id="+encodeURIComponent(latest.id),{method:"GET"});
+  const decrypted=await decryptCloudBackup(await response.blob());
+  // decryptCloudBackup validates the backup and returns a locally-derived CryptoKey;
+  // deliberately do not apply decrypted.checked.storage or restore its workspace state.
+  try{await writeCloudKeyRecord(decrypted.record);cloudBackupKeyRecord=decrypted.record;cloudBackupKey=decrypted.record.key;}
+  catch(error){cloudBackupKeyRecord={...decrypted.record,memoryOnly:true};cloudBackupKey=decrypted.record.key;throw new Error("Password verified, but this browser could not persist the encryption key. Check its site-storage permissions before relying on future backups.");}
+  if(passwordInput)passwordInput.value="";
+  renderCloudBackupControls();renderCloudBackupStatus();
+  setCloudBackupStatus("Backup password verified. This installation is unlocked; no diary data was restored or replaced. Turn on automatic backups here if you want this device to upload backups.");
+  await refreshCloudBackupUsage();
+  showToast("Cloud backup access unlocked. Your diary was not changed.");
+  return true;
+ }catch(error){
+  recordDiagnostic("cloud_backup_unlock_failed",{message:error?.message||String(error)});
+  setCloudBackupStatus(error.message||"Could not unlock cloud backups.",true);
+  return false;
+ }
 }
 async function restoreCloudBackup(id){
  if(!/^macrotrack-backups\/\d{13}-[0-9a-f-]{36}\.mtbackup$/i.test(String(id||""))){showToast("Invalid cloud backup identifier.");return}
@@ -4275,9 +4327,17 @@ const SHARED_DEVICE_ID_KEY = "macrotrack_shared_device_id_v1";
 // Diary, goals, weight, cycle data and their display preferences belong to one
 // profile only. Saved foods and recent foods are workspace-wide collections.
 const SHARED_PROFILE_KEYS = [
-  STORAGE_KEY, GOAL_KEY, WEIGHT_KEY, CYCLE_KEY,
-  "macrotrack_weight_unit_v1", "macrotrack_cycle_estimate_refreshed_at_v1"
-];
+ STORAGE_KEY, GOAL_KEY, WEIGHT_KEY, CYCLE_KEY,
+ "macrotrack_weight_unit_v1", "macrotrack_cycle_estimate_refreshed_at_v1",
+ APPEARANCE_KEY, "macrotrack_gemini_enabled_v1", "macrotrack_gemini_worker_url_v1", LABEL_READER_MODE_KEY
+ ];
+ // These non-secret preferences are encrypted in the shared workspace and follow
+ // the selected profile. Master tokens, third-party API keys and backup passwords
+ // deliberately remain local to each installation.
+ const SHARED_PROFILE_PREFERENCE_KEYS = [
+ APPEARANCE_KEY, "macrotrack_gemini_enabled_v1", "macrotrack_gemini_worker_url_v1",
+ LABEL_READER_MODE_KEY, "macrotrack_weight_unit_v1"
+ ];
 const SHARED_SAVED_FOODS_KEY = "sharedSavedFoods";
 const SHARED_RECENT_FOODS_KEY = "sharedRecentFoods";
 let sharedWorkspaceState = null;
@@ -4386,9 +4446,10 @@ function setProfileStorageSnapshot(storage={}) {
   try {
     for(const key of SHARED_PROFILE_KEYS)localStorage.removeItem(key);
     for(const key of SHARED_PROFILE_KEYS)if(typeof storage[key]==="string")localStorage.setItem(key,storage[key]);
-    goals=loadGoals();foods=loadFoods();savedFoods=loadSavedFoods();recentFoods=loadRecentFoods();weightEntries=loadWeightEntries();cycleEntries=loadCycleEntries();
-  } finally { sharedProfileLoading=false; }
-}
+ goals=loadGoals();foods=loadFoods();savedFoods=loadSavedFoods();recentFoods=loadRecentFoods();weightEntries=loadWeightEntries();cycleEntries=loadCycleEntries();
+ } finally { sharedProfileLoading=false; }
+ renderLabelReaderToggle();
+ }
 function captureActiveProfileToWorkspace() {
   const profile=activeSharedProfile();if(!profile||sharedProfileLoading)return;
   profile.storage=getProfileStorageSnapshot();profile.updatedAt=new Date().toISOString();
@@ -4651,12 +4712,12 @@ function renderSharedSettings(){
   const inviteButton=document.getElementById("sharedInviteCreateButton");if(inviteButton)inviteButton.classList.toggle("hidden",!isOwnerDevice);
   const addDeviceButton=document.getElementById("sharedAddDeviceButton");if(addDeviceButton)addDeviceButton.classList.toggle("hidden",!sharedDeviceProfileId);
   const title=document.getElementById("sharedWorkspaceTitle");if(title)title.textContent="Shared space connected";
-  const status=document.getElementById("sharedWorkspaceStatus");if(status)status.textContent=`${sharedWorkspaceState.profiles.length} profiles · separate diaries and tracking · shared saved and recent foods · encrypted sync`;
+  const status=document.getElementById("sharedWorkspaceStatus");if(status)status.textContent=`${sharedWorkspaceState.profiles.length} profiles · separate diaries, goals and preferences · shared saved and recent foods · encrypted sync`;
   renderSharedProfilePicker();
 }
 async function createSharedWorkspace(){
   if(sharedWorkspaceState){showToast("A shared space is already connected on this device.");return;}
-  const cfg=getCloudWorkerConfig();if(!cfg){showToast("Save your Cloudflare Worker URL and APP_TOKEN in Settings first.");return;}
+  const cfg=getCloudWorkerConfig();if(!cfg){showToast("Configure the Worker URL and private app access code, or connect an existing shared workspace first.");return;}
   const ownerName=(document.getElementById("sharedMyName")?.value||"My profile").trim().slice(0,40)||"My profile";
   const partnerName=(document.getElementById("sharedPartnerName")?.value||"Partner").trim().slice(0,40)||"Partner";
   if(!confirm(`Create a shared space for ${ownerName} and ${partnerName}? Each profile will have its own diary, goals, weight, and cycle history. Saved foods and recent foods will be shared.`))return;
@@ -4759,7 +4820,7 @@ async function joinSharedWorkspace(){
 
     }
     localStorage.setItem("macrotrack_gemini_worker_url_v1",workerUrl);
-    localStorage.setItem(SHARED_ACTIVE_PROFILE_KEY,joined.profileId);persistSharedWorkspaceLocal();loadActiveProfileFromState();renderSharedSettings();
+    localStorage.setItem(SHARED_ACTIVE_PROFILE_KEY,joined.profileId);persistSharedWorkspaceLocal();loadActiveProfileFromState();renderSharedSettings();renderCloudBackupStatus();renderCloudBackupControls();
     try{localStorage.setItem(SHARED_SYNC_DIRTY_KEY,"1")}catch{}
     const initialSyncSucceeded=await syncSharedWorkspaceNow(false);
     startSharedRevisionPolling();
@@ -4774,6 +4835,24 @@ async function joinSharedWorkspace(){
     }
     recordDiagnostic("shared_workspace_join_failed",{message:error?.message||String(error)});showToast(error.message||"Could not join the shared space.");setSharedWorkspaceMessage(error.message||"Join failed.",true)
   }
+}
+async function publishSharedProfilePreferences(){
+  if(!sharedWorkspaceState||!sharedDeviceToken||!sharedWorkspaceKeyRaw){showToast("Connect this installation to the shared profile first.");return;}
+  const profile=activeSharedProfile();
+  if(!profile){showToast("The active profile could not be found.");return;}
+  if(!confirm(`Publish the current non-secret settings from this installation to ${profile.name||"this profile"}? Other installations using this profile will receive these preferences. Diary entries and nutrition goals are not replaced by this action. API keys, APP_TOKEN, device tokens and backup passwords are never published.`))return;
+  const storage={...(profile.storage||{})};
+  for(const key of SHARED_PROFILE_PREFERENCE_KEYS){
+    const value=localStorage.getItem(key);
+    if(value===null)delete storage[key];else storage[key]=value;
+  }
+  profile.storage=storage;profile.updatedAt=new Date().toISOString();
+  sharedWorkspaceState.updatedAt=profile.updatedAt;persistSharedWorkspaceLocal();
+  sharedSyncNeedsPriority=true;
+  try{localStorage.setItem(SHARED_SYNC_DIRTY_KEY,"1")}catch{}
+  if(sharedSyncTimer){clearTimeout(sharedSyncTimer);sharedSyncTimer=null;}
+  const synced=await syncSharedWorkspaceNow(true);
+  if(synced)showToast(`Settings from this installation are now shared with ${profile.name||"this profile"}.`);
 }
 function saveSharedProfileNames(){
   if(!sharedWorkspaceState)return;
@@ -4825,7 +4904,7 @@ async function disconnectSharedDevice(){
   await deleteSharedIndexedRecord("shared-device-token").catch(()=>{});await deleteSharedIndexedRecord("shared-workspace-key").catch(()=>{});
   sharedDeviceToken="";sharedWorkspaceKeyRaw="";sharedWorkspaceUrl="";sharedDeviceProfileId="";sharedDevicesCache=[];
   try{localStorage.removeItem(SHARED_SYNC_DIRTY_KEY)}catch{}
-  renderSharedSettings();setSharedWorkspaceMessage("This device is disconnected. Its locally stored profile data has been kept.",true);showToast("This device was disconnected. Local profile data was kept.");
+  renderSharedSettings();renderCloudBackupStatus();renderCloudBackupControls();setSharedWorkspaceMessage("This device is disconnected. Its locally stored profile data has been kept.",true);showToast("This device was disconnected. Local profile data was kept.");
 }
 function captureActiveProfileAndStamp(){
   if(!sharedWorkspaceState||sharedProfileLoading)return;
@@ -4875,9 +4954,9 @@ function applyMergedSharedState(merged,remoteRevision){
   sharedWorkspaceState=merged;setSharedRevision(remoteRevision);persistSharedWorkspaceLocal();
   syncSharedFoodCollectionsFromState();
   const current=activeSharedProfile(),after=JSON.stringify(current?.storage||{});
-  if(before!==after&&current){setProfileStorageSnapshot(current.storage||{});syncSharedFoodCollectionsFromState();render();}
-  else if(beforeFoods!==JSON.stringify({saved:savedFoods,recent:recentFoods})){render();}
-  renderSharedProfilePicker();
+ if(before!==after&&current){setProfileStorageSnapshot(current.storage||{});syncSharedFoodCollectionsFromState();render();renderLabelReaderToggle();}
+ else if(beforeFoods!==JSON.stringify({saved:savedFoods,recent:recentFoods})){render();}
+ renderSharedProfilePicker();renderCloudBackupStatus();
 }
 async function syncSharedWorkspaceNow(manual=false){
   if(!sharedWorkspaceState||!sharedDeviceToken||!sharedWorkspaceKeyRaw){if(manual)showToast("This device is not connected to a shared space.");return false;}
@@ -4924,7 +5003,7 @@ async function initSharedWorkspace(){
     const keyRecord=await readSharedIndexedRecord("shared-workspace-key"),deviceRecord=await readSharedIndexedRecord("shared-device-token");
     if(keyRecord?.keyHex&&deviceRecord?.token){sharedWorkspaceKeyRaw=keyRecord.keyHex;sharedDeviceToken=deviceRecord.token;sharedDeviceProfileId=deviceRecord.profileId||"";sharedWorkspaceUrl=localStorage.getItem(SHARED_WORKER_URL_KEY)||"";}
   }catch(error){recordDiagnostic("shared_device_storage_unavailable",{message:error?.message||String(error)})}
-  renderSharedProfilePicker();renderSharedSettings();
+  renderSharedProfilePicker();renderSharedSettings();renderCloudBackupStatus();renderCloudBackupControls();
   if(sharedWorkspaceState&&sharedDeviceToken&&sharedWorkspaceKeyRaw){
     const savedRevisionRaw=localStorage.getItem(SHARED_REVISION_KEY);
     const savedRevision=savedRevisionRaw===null||savedRevisionRaw===""?NaN:Number(savedRevisionRaw);
@@ -5113,7 +5192,7 @@ saveFood=function(){
 const macroTrackOriginalLoadGeminiSettings=loadGeminiSettings;
 loadGeminiSettings=function(){
  const cfg=macroTrackOriginalLoadGeminiSettings();
- if(sharedDeviceToken){cfg.workerUrl=cfg.workerUrl||sharedWorkerBaseUrl();cfg.appToken=cfg.appToken||sharedDeviceToken;}
+ if(sharedDeviceToken){cfg.workerUrl=cfg.workerUrl||sharedWorkerBaseUrl();cfg.appToken=sharedDeviceToken;}
  return cfg;
 };
 

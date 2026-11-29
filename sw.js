@@ -1,6 +1,6 @@
-// MacroTrack 2.16.35 service worker.
+// MacroTrack 2.16.36 service worker.
 // Bump the shell cache suffix whenever the worker's caching behavior changes.
-const CACHE_NAME = "macrotrack-shell-v2";
+const CACHE_NAME = "macrotrack-shell-v3";
 
 const SHELL_ASSETS = [
   "./",
