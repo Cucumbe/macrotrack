@@ -2259,6 +2259,10 @@ function foodMatchesQuery(name,query){
  const hits=terms.filter(q=>title.some(t=>tokenEquivalent(q,t))).length;
  return terms.length===1?hits===1:hits/terms.length>=0.6;
 }
+function foodMatchesRecordQuery(food,query){
+ const brand=getFoodBrandText(food||{});
+ return foodMatchesQuery([food?.name||"",brand].filter(Boolean).join(" "),query);
+}
 const RETAILER_BRAND_ALIASES={
  aldi:["aldi","kirkwood","simply nature","friendly farms","specially selected","benton's","bentons","clancy's","clancys","livegfree","fit & active","park street deli","earth grown","season's choice","seasons choice"],
  walmart:["walmart","great value","marketside","sam's choice","sams choice","bettergoods","freshness guaranteed"],
@@ -2318,15 +2322,15 @@ function historyFoodAsBase(entry){
 }
 function localFoodCandidates(query,brandQuery=""){
  const q=String(query||"").trim(),b=String(brandQuery||"").trim();
- const saved=savedFoods.filter(f=>foodMatchesQuery(f.name,q)&&(!b||brandMatchInfo(f,b).match)).map(f=>({...f,_localKind:"saved",_label:"My Foods"}));
+ const saved=savedFoods.filter(f=>foodMatchesRecordQuery(f,q)&&(!b||brandMatchInfo(f,b).match)).map(f=>({...f,_localKind:"saved",_label:"My Foods"}));
  const savedNames=new Set(savedFoods.map(foodIdentityKey));
  const recentByName=new Map();
  [...recentFoods].sort((a,b)=>String(b.lastUsed||"").localeCompare(String(a.lastUsed||""))).forEach(f=>{
-  const key=foodIdentityKey(f);if(!key||key==="|"||savedNames.has(key)||recentByName.has(key)||!foodMatchesQuery(f.name,q)||(b&&!brandMatchInfo(f,b).match))return;
+  const key=foodIdentityKey(f);if(!key||key==="|"||savedNames.has(key)||recentByName.has(key)||!foodMatchesRecordQuery(f,q)||(b&&!brandMatchInfo(f,b).match))return;
   recentByName.set(key,{...f,_localKind:"recent",_label:"Recent"});
  });
  [...foods].sort((a,b)=>String(b.timestamp||"").localeCompare(String(a.timestamp||""))).forEach(f=>{
-  const key=foodIdentityKey(f);if(!key||key==="|"||savedNames.has(key)||recentByName.has(key)||!foodMatchesQuery(f.name,q)||(b&&!brandMatchInfo(f,b).match))return;
+  const key=foodIdentityKey(f);if(!key||key==="|"||savedNames.has(key)||recentByName.has(key)||!foodMatchesRecordQuery(f,q)||(b&&!brandMatchInfo(f,b).match))return;
   recentByName.set(key,{...historyFoodAsBase(f),_localKind:"recent",_label:"Recent history"});
  });
  return [...saved,...[...recentByName.values()]];
@@ -2361,7 +2365,7 @@ function renderFoodBrowse(){
  const raw=input.value.trim(),parsed=parseCombinedFoodQuery(raw),query=parsed.foodQuery||raw,brand=parsed.brandQuery||"";
  const matches=[];
  if(foodBrowseMode==="saved"){
-  savedFoods.filter(f=>foodMatchesQuery(f.name,query)&&(!brand||brandMatchInfo(f,brand).match)).forEach(food=>matches.push({food,kind:"saved"}));
+  savedFoods.filter(f=>foodMatchesRecordQuery(f,query)&&(!brand||brandMatchInfo(f,brand).match)).forEach(food=>matches.push({food,kind:"saved"}));
  }else{
   localFoodCandidates(query,brand).forEach(food=>matches.push({food,kind:food._localKind==="saved"?"saved":"recent"}));
  }
@@ -2500,8 +2504,8 @@ async function searchOpenFoodFacts(query){
  if(!res.ok)throw new Error(`Open Food Facts returned ${res.status}`);
  const json=await res.json();return (json.products||[]).map(mapOFFProduct).filter(Boolean);
 }
-function loadOnlineCache(){try{return JSON.parse(localStorage.getItem("macrotrack_online_search_cache_v4")||"{}")}catch{return {}}}
-function saveOnlineCache(cache){try{const entries=Object.entries(cache).sort((a,b)=>(b[1]?.time||0)-(a[1]?.time||0)).slice(0,40);localStorage.setItem("macrotrack_online_search_cache_v4",JSON.stringify(Object.fromEntries(entries)))}catch{}}
+function loadOnlineCache(){try{return JSON.parse(localStorage.getItem("macrotrack_online_search_cache_v5")||"{}")}catch{return {}}}
+function saveOnlineCache(cache){try{const entries=Object.entries(cache).sort((a,b)=>(b[1]?.time||0)-(a[1]?.time||0)).slice(0,40);localStorage.setItem("macrotrack_online_search_cache_v5",JSON.stringify(Object.fromEntries(entries)))}catch{}}
 function foodFreshnessScore(food){
  const raw=food.updatedAt||food.createdAt||"",time=Date.parse(raw);if(!Number.isFinite(time))return 0;
  const ageDays=Math.max(0,(Date.now()-time)/86400000);if(ageDays<=90)return 6;if(ageDays<=365)return 4;if(ageDays<=730)return 2;if(ageDays<=1460)return 0;return -Math.min(8,Math.floor((ageDays-1460)/365)*2+2);
@@ -2509,16 +2513,19 @@ function foodFreshnessScore(food){
 function foodFreshnessLabel(food){const raw=food.updatedAt||food.createdAt||"",date=new Date(raw);return raw&&Number.isFinite(date.getTime())?`Updated ${date.toLocaleDateString(undefined,{month:"short",year:"numeric"})}`:""}
 function scoreOnlineFood(food,query,brandQuery=""){
  const terms=searchTokens(query);if(!terms.length)return 0;
- const title=searchTokens(food.name||"");
+ const title=searchTokens(food.name||""),brand=searchTokens(getFoodBrandText(food));
  const titleHits=terms.filter(term=>title.some(t=>tokenEquivalent(term,t))).length;
- const ratio=titleHits/terms.length;
- if(terms.length===1&&titleHits===0)return 0;
+ const brandHits=terms.filter(term=>brand.some(t=>tokenEquivalent(term,t))).length;
+ const recordHits=terms.filter(term=>title.some(t=>tokenEquivalent(term,t))||brand.some(t=>tokenEquivalent(term,t))).length;
+ const ratio=recordHits/terms.length;
+ if(terms.length===1&&recordHits===0)return 0;
  if(terms.length===2&&ratio<0.99)return 0;
  if(terms.length===3&&ratio<0.66)return 0;
  if(terms.length>=4&&ratio<0.6)return 0;
- let score=75+titleHits*10-(terms.length-titleHits)*15;
- const normalizedQuery=canonicalFoodText(query),normalizedTitle=canonicalFoodText(food.name||"");
+ let score=75+titleHits*10+brandHits*8-(terms.length-recordHits)*15;
+ const normalizedQuery=canonicalFoodText(query),normalizedTitle=canonicalFoodText(food.name||""),normalizedBrand=canonicalFoodText(getFoodBrandText(food));
  if(normalizedTitle.includes(normalizedQuery))score+=30;
+ if(normalizedBrand.includes(normalizedQuery))score+=24;
  if(terms.length>1&&titleHits===terms.length)score+=18;
  const brandInfo=brandMatchInfo(food,brandQuery);score+=brandInfo.score;
  food._brandMatch=brandInfo;
@@ -2621,7 +2628,7 @@ async function searchOnlineFoods(context="main"){
    cache[key]={time:Date.now(),results:onlineFoodSearchMatches};saveOnlineCache(cache);
    const brandHits=brand?onlineFoodSearchMatches.filter(f=>f._brandMatch?.match).length:0;
    const errors=branded.errors+off.errors+genericErrors;
-   updateStatus(brand?(brandHits?`${brandHits} likely ${brand} matches are prioritized; other close matches follow.`:"No exact brand record found; showing the closest food matches.")+(errors?" Some data providers were unavailable.":""):(errors?"Some data providers were unavailable. Results are ranked by food-name match and record quality.":"Results are ranked by food-name match, branded records, nutrition completeness, and freshness."));
+   updateStatus(brand?(brandHits?`${brandHits} likely ${brand} matches are prioritized; other close matches follow.`:"No exact brand record found; showing the closest food matches.")+(errors?" Some data providers were unavailable.":""):(errors?"Some data providers were unavailable. Results are ranked by food-name and brand match, and record quality.":"Results are ranked by food-name and brand match, branded records, nutrition completeness, and freshness."));
   }else if(branded.errors+off.errors+genericErrors)updateStatus("Food databases could not be reached or returned close matches. Try a shorter food name or use Manual Entry.");
   else updateStatus("No close matches found. Try a shorter name, another spelling, or include a brand or retailer in the same search.");
   renderOnlineFoodResults(resultsId,context);
@@ -3667,7 +3674,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.52";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.53";
 const appVersionFooter=document.getElementById("appVersionFooter");if(appVersionFooter)appVersionFooter.textContent=`v${APP_VERSION}`;
 const APPEARANCE_KEY="macrotrack_appearance_mode_v1";
 let settingsInitialSnapshot=null;
@@ -4330,7 +4337,7 @@ function validateFullBackup(backup){
  }
  const expectArray=[STORAGE_KEY,"macrotrack_saved_foods_v1","macrotrack_recent_foods_v1",WEIGHT_KEY,CYCLE_KEY,DIAG_KEY];
  for(const key of expectArray){if(storage[key]!==undefined){let value;try{value=JSON.parse(storage[key])}catch{throw new Error("The backup contains damaged data ("+key+").")};if(!Array.isArray(value))throw new Error("The backup contains an invalid list ("+key+").")}}
- for(const key of [GOAL_KEY,"macrotrack_online_search_cache_v3","macrotrack_online_search_cache_v4"]){if(storage[key]!==undefined){let value;try{value=JSON.parse(storage[key])}catch{throw new Error("The backup contains damaged settings ("+key+").")};if(!value||typeof value!=="object"||Array.isArray(value))throw new Error("The backup contains invalid settings ("+key+").")}}
+ for(const key of [GOAL_KEY,"macrotrack_online_search_cache_v3","macrotrack_online_search_cache_v5"]){if(storage[key]!==undefined){let value;try{value=JSON.parse(storage[key])}catch{throw new Error("The backup contains damaged settings ("+key+").")};if(!value||typeof value!=="object"||Array.isArray(value))throw new Error("The backup contains invalid settings ("+key+").")}}
  let recovery=null;
  if(backup.recovery!==undefined&&backup.recovery!==null){
   const r=backup.recovery;
@@ -5600,7 +5607,7 @@ renderFoodBrowse=function(){
    return `<button type="button" class="secondary w-full text-left p-3 mb-2" data-library-action="select" data-food-index="${index}"><div class="flex justify-between gap-3"><div class="min-w-0"><div class="food-title-line"><span class="font-semibold text-sm">${escapeHTML(f.name||"Unnamed food")}</span>${brandText}</div><div class="text-xs muted mt-1">Recent · ${detail}</div></div><div class="text-right shrink-0"><div class="font-bold">${fmt(f.calories)}</div><div class="text-xs muted">kcal</div><div class="text-xs accent mt-2">Select ›</div></div></div></button>`;
  };
  if(foodBrowseMode==="saved"){
-   const matches=savedFoods.filter(f=>foodMatchesQuery(f.name,query)&&(!brand||brandMatchInfo(f,brand).match));foodBrowseMatches=matches.map(food=>({food,kind:"saved"}));
+   const matches=savedFoods.filter(f=>foodMatchesRecordQuery(f,query)&&(!brand||brandMatchInfo(f,brand).match));foodBrowseMatches=matches.map(food=>({food,kind:"saved"}));
    document.getElementById("foodLibrarySummary").textContent=`${matches.length} shared saved ${matches.length===1?"food":"foods"}`;
    root.innerHTML=matches.length?`<div class="food-library-group"><h3>Saved foods <span class="text-xs muted font-normal">(${matches.length})</span></h3>${matches.map((item,i)=>card(item,i)).join("")}</div>`:'<div class="text-sm muted py-3">No saved foods match this search.</div>';return;
  }
@@ -6089,7 +6096,7 @@ function openMealIngredientPicker(){if(!mealDraft)return;document.getElementById
 function closeMealIngredientPicker(){document.getElementById("mealIngredientPicker").classList.add("hidden");}
 function renderMealIngredientPicker(){
  const q=String(document.getElementById("mealIngredientSearch")?.value||"").trim(),root=document.getElementById("mealIngredientPickerList");if(!root)return;
- const matches=mealFoodCandidates().filter(food=>!q||foodMatchesQuery(food.name,q)||foodMatchesQuery(food.brand||"",q));
+ const matches=mealFoodCandidates().filter(food=>!q||foodMatchesRecordQuery(food,q));
  mealPickerCandidates=matches;
  root.innerHTML=matches.length?matches.map((food,index)=>`<button type="button" class="panel w-full text-left p-3 mb-2" onclick="selectMealIngredientCandidate(${index})"><div class="flex items-center justify-between gap-3"><div class="min-w-0"><div class="font-semibold text-sm break-words">${mealFoodText(food)}</div><div class="text-xs muted mt-1">${escapeHTML(food.serving||"per serving")} · ${fmt(food.calories)} kcal · C ${fmt(food.carbs)}g · P ${fmt(food.protein)}g · F ${fmt(food.fat)}g</div></div><span class="text-sm text-blue-300 shrink-0">Add ›</span></div></button>`).join(""):'<div class="text-center muted text-sm py-6">No saved or recent foods match. Add or scan a new ingredient.</div>';
 }
