@@ -965,10 +965,13 @@
     </div>
   </section>
   <section class="panel p-4 mb-5" id="mealsPreviewPanel">
-    <button type="button" class="food-diary-open-button flex w-full justify-between items-center gap-3 mb-2 text-left" onclick="openMealsScreen()" aria-label="Open expanded meals library">
-      <span class="font-bold text-lg">My meals <span class="text-xs muted font-normal ml-1">↗</span></span>
-      <span class="text-xs muted whitespace-nowrap" id="mealCount">0 meals</span>
-    </button>
+    <div class="flex items-center justify-between gap-2 mb-2">
+      <button type="button" class="food-diary-open-button flex min-w-0 flex-1 justify-between items-center gap-3 text-left" onclick="openMealsScreen()" aria-label="Open expanded meals library">
+        <span class="font-bold text-lg">My meals <span class="text-xs muted font-normal ml-1">↗</span></span>
+        <span class="text-xs muted whitespace-nowrap" id="mealCount">0 meals</span>
+      </button>
+      <button type="button" class="secondary rounded-lg px-3 py-2 text-xs font-semibold shrink-0" onclick="openMealEditor()" aria-label="Create a new meal">＋ New</button>
+    </div>
     <div class="meal-preview-scroll" aria-label="Saved meals preview">
       <div id="mealPreviewList"><div class="text-center muted text-sm py-6">No meals created yet.<br><span class="text-xs">Create a meal from your foods and save it here.</span></div></div>
     </div>
@@ -1686,6 +1689,7 @@ const defaultOtherNutrientGoals={fiber:38,sugar:75,satFat:22,polyFat:null,monoFa
 const defaultGoals={calories:2000,protein:150,carbs:200,fat:65,macroMode:"grams",macroPercent:{carbs:40,fat:30,protein:30},otherNutrients:{...defaultOtherNutrientGoals}};
 let goals=loadGoals(),foods=loadFoods(),savedFoods=loadSavedFoods(),recentFoods=loadRecentFoods(),weightEntries=loadWeightEntries(),cycleEntries=loadCycleEntries(),meals=loadMeals(),selectedDate=today(),editingId=null,editingSavedFoodId=null,editingWeightId=null,editingCycleId=null,toastTimer=null,weightCycleView="timeline";
 let mealDraft=null,mealDraftOriginal="",mealPickerCandidates=[],mealPickerSelectedKeys=new Set(),mealIngredientCaptureMode=false,mealIngredientTargetId=null,mealEditorReturnTo="meals",mealAmountEaten=1;
+let editingRecentFoodId=null,editingRecentFoodOriginal=null;
 let pendingLabelPhotoUrl=null; // Temporary object URL; never persisted with food data.
 let scannedNutritionBaseline=null;
 const SCANNED_NUTRITION_FIELD_IDS=["foodCalories","foodProtein","foodCarbs","foodFat","foodSalt","foodSodium","foodFiber","foodSugar","foodSatFat","foodCholesterol","foodAddedSugar","foodPotassium","foodPolyFat","foodMonoFat","foodTransFat","foodVitaminA","foodVitaminC","foodCalcium","foodIron"];
@@ -2461,6 +2465,11 @@ document.getElementById("foodLibraryList").addEventListener("click",event=>{
  if(action==="add-saved"){closeFoodBrowse();useSavedFood(id)}
  else if(action==="edit-saved"){closeFoodBrowse();editSavedFood(id)}
  else if(action==="delete-saved"){deleteSavedFood(id);renderFoodBrowse()}
+ else if(action==="add-recent"||action==="edit-recent"){
+  const item=foodBrowseMatches[Number(button.dataset.foodIndex)];if(!item||item.kind!=="recent")return;
+  closeFoodBrowse();
+  if(action==="add-recent")openRecentFoodEntry(item.food);else editRecentFood(item.food);
+ }
 });
 
 function renderFoodSearch(){
@@ -3733,7 +3742,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.64";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.65";
 const appVersionFooter=document.getElementById("appVersionFooter");if(appVersionFooter)appVersionFooter.textContent=`v${APP_VERSION}`;
 const APPEARANCE_KEY="macrotrack_appearance_mode_v1";
 let settingsInitialSnapshot=null;
@@ -5937,26 +5946,31 @@ renderFoodBrowse=function(){
  const input=document.getElementById("foodLibrarySearch"),root=document.getElementById("foodLibraryList");if(!input||!root)return;
  const raw=input.value.trim(),parsed=parseCombinedFoodQuery(raw),query=parsed.foodQuery||raw,brand=parsed.brandQuery||"";
  if(displayedOnlineContext==="library"&&displayedOnlineQuery&&(`${foodSearchNorm(displayedOnlineQuery)}|${foodSearchNorm(displayedOnlineBrand)}`!==`${foodSearchNorm(raw)}|${foodSearchNorm(brand)}`)){onlineFoodSearchMatches=[];displayedOnlineQuery="";displayedOnlineBrand="";const onlineRoot=document.getElementById("foodLibraryOnlineResults");if(onlineRoot)onlineRoot.innerHTML="";}
- const card=(item,index)=>{const f=item.food,id=encodeURIComponent(String(f.id??"")),brandText=f.brand?`<span class="food-brand-inline">· ${escapeHTML(f.brand)}</span>`:"",detail=`${escapeHTML(f.serving||"per serving")} · ${fmt(f.calories)} kcal · C ${fmt(f.carbs)}g · F ${fmt(f.fat)}g · P ${fmt(f.protein)}g`;
-   if(item.kind==="saved")return `<div class="panel p-3 mb-2"><div class="flex justify-between items-start gap-3"><div class="min-w-0 flex-1"><div class="food-title-line"><span class="font-semibold text-sm">${escapeHTML(f.name||"Unnamed food")}</span>${brandText}</div><div class="text-xs muted mt-1">${detail}</div></div><div class="flex gap-1 shrink-0"><button type="button" class="primary px-3 py-2 text-xs" data-library-action="add-saved" data-food-id="${id}">Add</button><button type="button" class="secondary px-3 py-2 text-xs" data-library-action="edit-saved" data-food-id="${id}">Edit</button><button type="button" class="text-red-400 px-2" data-library-action="delete-saved" data-food-id="${id}" aria-label="Delete ${escapeHTML(f.name)}">×</button></div></div></div>`;
-   return `<button type="button" class="secondary w-full text-left p-3 mb-2" data-library-action="select" data-food-index="${index}"><div class="flex justify-between gap-3"><div class="min-w-0"><div class="food-title-line"><span class="font-semibold text-sm">${escapeHTML(f.name||"Unnamed food")}</span>${brandText}</div><div class="text-xs muted mt-1">Recent · ${detail}</div></div><div class="text-right shrink-0"><div class="font-bold">${fmt(f.calories)}</div><div class="text-xs muted">kcal</div><div class="text-xs accent mt-2">Select ›</div></div></div></button>`;
+ const row=(item,index)=>{
+  const f=item.food,id=encodeURIComponent(String(f.id??"")),brandText=f.brand?`<span class="food-brand-inline">· ${escapeHTML(f.brand)}</span>`:"";
+  const details=`${fmt(f.calories)} kcal · C ${fmt(f.carbs)}g · F ${fmt(f.fat)}g · P ${fmt(f.protein)}g`;
+  const actions=item.kind==="saved"
+   ?`<button type="button" class="primary px-3 py-2 text-xs" data-library-action="add-saved" data-food-id="${id}">Add</button><button type="button" class="secondary px-3 py-2 text-xs" data-library-action="edit-saved" data-food-id="${id}">Edit</button>${foodBrowseMode==="saved"||foodBrowseMode==="all"?`<button type="button" class="text-red-400 px-1.5 text-sm" data-library-action="delete-saved" data-food-id="${id}" aria-label="Delete ${escapeHTML(f.name||"saved food")}">×</button>`:""}`
+   :`<button type="button" class="primary px-3 py-2 text-xs" data-library-action="add-recent" data-food-index="${index}">Add</button><button type="button" class="secondary px-3 py-2 text-xs" data-library-action="edit-recent" data-food-index="${index}">Edit</button>`;
+  return `<div class="food-row flex justify-between items-center gap-3"><div class="min-w-0"><div class="food-title-line"><span class="font-semibold text-sm">${escapeHTML(f.name||"Unnamed food")}</span>${brandText}</div><div class="text-xs muted mt-1">${details}</div></div><div class="flex items-center gap-2 shrink-0">${actions}</div></div>`;
  };
  if(foodBrowseMode==="saved"){
-   const matches=savedFoods.filter(f=>foodMatchesRecordQuery(f,query)&&(!brand||brandMatchInfo(f,brand).match)).map(food=>({food,kind:"saved"}));
-   foodBrowseMatches=matches;
-   document.getElementById("foodLibrarySummary").textContent=`${matches.length} saved ${matches.length===1?"food":"foods"}`;
-   const onlineRoot=document.getElementById("foodLibraryOnlineResults"),onlineButton=document.getElementById("foodLibraryOnlineSearchButton");
-   if(onlineRoot){onlineRoot.innerHTML="";onlineRoot.classList.add("hidden");}
-   if(onlineButton)onlineButton.classList.add("hidden");
-   root.innerHTML=matches.length?`<div class="food-library-group"><h3>Saved foods <span class="text-xs muted font-normal">(${matches.length})</span></h3>${matches.map((item,i)=>card(item,i)).join("")}</div>`:'<div class="text-sm muted py-3">No saved foods match this search.</div>';return;
+  const matches=savedFoods.filter(f=>foodMatchesRecordQuery(f,query)&&(!brand||brandMatchInfo(f,brand).match)).map(food=>({food,kind:"saved"}));
+  foodBrowseMatches=matches;
+  document.getElementById("foodLibrarySummary").textContent=`${matches.length} saved ${matches.length===1?"food":"foods"}`;
+  const onlineRoot=document.getElementById("foodLibraryOnlineResults"),onlineButton=document.getElementById("foodLibraryOnlineSearchButton");
+  if(onlineRoot){onlineRoot.innerHTML="";onlineRoot.classList.add("hidden");}
+  if(onlineButton)onlineButton.classList.add("hidden");
+  root.innerHTML=matches.length?`<div class="food-library-group"><h3>Saved foods <span class="text-xs muted font-normal">(${matches.length})</span></h3>${matches.map((item,i)=>row(item,i)).join("")}</div>`:'<div class="text-sm muted py-3">No saved foods match this search.</div>';
+  return;
  }
  const onlineRoot=document.getElementById("foodLibraryOnlineResults"),onlineButton=document.getElementById("foodLibraryOnlineSearchButton");
  if(onlineRoot)onlineRoot.classList.remove("hidden");if(onlineButton)onlineButton.classList.remove("hidden");
  const local=macroTrackOriginalLocalFoodCandidates(query,brand),saved=local.filter(f=>f._localKind==="saved").map(food=>({food,kind:"saved"})),recent=local.filter(f=>f._localKind==="recent").map(food=>({food,kind:"recent"}));
- // The full Browse foods view can include both collections; the dedicated My saved foods route never does.
+ // Full Browse keeps both collections. My saved foods uses the dedicated saved-only mode above.
  foodBrowseMatches=[...recent,...saved];
  document.getElementById("foodLibrarySummary").textContent=`${recent.length} recent · ${saved.length} saved`;
- const group=(label,rows)=>rows.length?`<section class="food-library-group"><h3>${label} <span class="text-xs muted font-normal">(${rows.length})</span></h3>${rows.map(item=>card(item,foodBrowseMatches.indexOf(item))).join("")}</section>`:"";
+ const group=(label,items)=>items.length?`<section class="food-library-group"><h3>${label} <span class="text-xs muted font-normal">(${items.length})</span></h3>${items.map(item=>row(item,foodBrowseMatches.indexOf(item))).join("")}</section>`:"";
  root.innerHTML=group("Recent foods",recent)+group("Saved foods",saved)+(foodBrowseMatches.length?"":'<div class="text-sm muted py-3">No saved or recent foods match this search.</div>');
 };
 const macroTrackOriginalAddToRecents=addToRecents;
@@ -6337,7 +6351,7 @@ function renderMeals(){
  const count=document.getElementById("mealCount"),root=document.getElementById("mealPreviewList");
  if(count)count.textContent=`${meals.length} ${meals.length===1?"meal":"meals"}`;
  if(!root)return;
- if(!meals.length){root.innerHTML='<div class="text-center muted text-sm py-6">No meals created yet.<br><span class="text-xs">Create a meal from your foods and save it here.</span><button type="button" class="primary mt-3 px-4 py-2 text-xs" onclick="openMealEditor()">＋ Create meal</button></div>';return;}
+ if(!meals.length){root.innerHTML='<div class="text-center muted text-sm py-6">No meals created yet.<br><span class="text-xs">Create a meal from your foods and save it here.</span></div>';return;}
  const preview=[...meals].sort((a,b)=>mealTime(b)-mealTime(a)).slice(0,20);
  root.innerHTML=preview.map(meal=>{const per=mealPerServingTotals(meal),count=(meal.ingredients||[]).length;return `<div class="food-row flex items-center justify-between gap-3"><button type="button" class="text-left min-w-0 flex-1" onclick="openMealEditor('${escapeHTML(meal.id)}')"><div class="font-semibold text-sm break-words">${escapeHTML(meal.name)}</div><div class="text-xs muted mt-1">${fmt(per.calories)} kcal/serving · ${count} ${count===1?"ingredient":"ingredients"}${meal.description?` · ${escapeHTML(meal.description)}`:""}</div></button><div class="flex items-center gap-2 shrink-0"><button type="button" class="primary px-3 py-2 text-xs" onclick="logSavedMeal('${escapeHTML(meal.id)}')">Log</button><button type="button" class="secondary px-2 py-2 text-xs" aria-label="Edit ${escapeHTML(meal.name)}" onclick="openMealEditor('${escapeHTML(meal.id)}')">Edit</button></div></div>`}).join("");
 }
@@ -6562,6 +6576,60 @@ const mealServingSizeInput=document.getElementById("mealServingSizeInput");if(me
 const macroTrackMealOriginalRenderLabelReaderToggle=renderLabelReaderToggle;
 renderLabelReaderToggle=function(){macroTrackMealOriginalRenderLabelReaderToggle();renderMealLabelReaderToggle();};
 
+// Search and Browse use the same compact row layout as My saved foods.
+// Online database records keep their existing review/select card because they
+// are not yet persisted local records with an editable identity.
+const macroTrackOriginalFoodResultCard=foodResultCard;
+foodResultCard=function(food,index,kind,brandQuery=""){
+ if(kind!=="local")return macroTrackOriginalFoodResultCard(food,index,kind,brandQuery);
+ const brand=food.brand?`<span class="food-brand-inline">· ${escapeHTML(food.brand)}</span>`:"";
+ const details=`${fmt(food.calories)} kcal · C ${fmt(food.carbs)}g · F ${fmt(food.fat)}g · P ${fmt(food.protein)}g`;
+ return `<div class="food-row flex justify-between items-center gap-3"><div class="min-w-0"><div class="food-title-line"><span class="font-semibold text-sm">${escapeHTML(food.name||"Unnamed food")}</span>${brand}</div><div class="text-xs muted mt-1">${details}</div></div><div class="flex items-center gap-2 shrink-0"><button type="button" class="primary px-3 py-2 text-xs" onclick="addFoodSearchCandidate(${index})">Add</button><button type="button" class="secondary px-3 py-2 text-xs" onclick="editFoodSearchCandidate(${index})">Edit</button></div></div>`;
+};
+function addFoodSearchCandidate(index){
+ const food=localFoodSearchMatches[index];if(!food)return;
+ if(food._localKind==="saved")useSavedFood(food.id);else openRecentFoodEntry(food);
+}
+function editFoodSearchCandidate(index){
+ const food=localFoodSearchMatches[index];if(!food)return;
+ if(food._localKind==="saved")editSavedFood(food.id);else editRecentFood(food);
+}
+function openRecentFoodEntry(food){
+ if(!food)return;
+ const data={...food};delete data._localKind;delete data._label;delete data._searchScore;delete data._brandMatch;
+ openFoodModal(true,data);
+ document.getElementById("foodModalTitle").textContent="Add recent food";
+}
+function editRecentFood(value){
+ const source=value&&typeof value==="object"?value:recentFoods.find(item=>String(item.id)===String(value));if(!source)return;
+ const existing=recentFoods.find(item=>String(item.id)===String(source.id))||recentFoods.find(item=>foodIdentityKey(item)===foodIdentityKey(source));
+ const id=existing?.id||("recent-"+(crypto.randomUUID?crypto.randomUUID():Date.now()));
+ const data={...source};delete data._localKind;delete data._label;delete data._searchScore;delete data._brandMatch;
+ openFoodModal(true,data);
+ editingRecentFoodId=id;editingRecentFoodOriginal=existing?{...existing}:{...source,id};
+ document.getElementById("foodModalTitle").textContent="Edit recent food";
+ const saveButton=document.querySelector(".food-modal-footer button");
+ if(saveButton&&!mealIngredientCaptureMode){saveButton.textContent="Save changes";saveButton.onclick=saveRecentFoodChanges;}
+}
+function saveRecentFoodChanges(){
+ const id=editingRecentFoodId,old=editingRecentFoodOriginal||recentFoods.find(item=>String(item.id)===String(id));
+ if(id==null||!old){showToast("This recent food is no longer available.");return;}
+ const base=currentBaseFood();
+ if(!String(base.name||"").trim()){showToast("Enter a food name before saving.");return;}
+ const key=foodIdentityKey(base);
+ const duplicate=recentFoods.find(item=>String(item.id)!==String(id)&&foodIdentityKey(item)===key);
+ if(duplicate){showToast("Another recent food already has this name and brand. Edit that entry instead.");return;}
+ const now=new Date().toISOString();
+ const updated={...base,id,lastUsed:old.lastUsed||old.timestamp||old.updatedAt||now,updatedAt:now};
+ recentFoods=recentFoods.filter(item=>String(item.id)!==String(id)&&foodIdentityKey(item)!==key);
+ recentFoods.unshift(updated);recentFoods=recentFoods.slice(0,50);
+ editingRecentFoodId=null;editingRecentFoodOriginal=null;
+ persist();closeFoodModal();render();
+ if(!document.getElementById("foodLibraryScreen").classList.contains("hidden"))renderFoodBrowse();
+ showToast("Recent food updated. Existing diary entries were not changed.");
+}
+const macroTrackRecentOriginalCloseFoodModal=closeFoodModal;
+closeFoodModal=function(){editingRecentFoodId=null;editingRecentFoodOriginal=null;return macroTrackRecentOriginalCloseFoodModal();};
 
 render();
 renderFoodSearch();
