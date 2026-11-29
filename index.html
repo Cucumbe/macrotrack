@@ -1604,6 +1604,22 @@
         </div>
         <input id="fullBackupImportFile" type="file" accept=".json,application/json" class="hidden" onchange="importFullBackup(event)">
         <p class="text-xs muted mt-3">Backups include your food diary, saved foods, weight and cycle history, goals, app settings, and configured API access codes. The JSON file is not encrypted; store it privately. Temporary label photos are not included.</p>
+        <div class="border-t border-slate-700 mt-4 pt-4">
+          <h4 class="font-semibold mb-1">Encrypted device recovery</h4>
+          <p class="text-xs muted mb-3">For either shared profile, including partner devices. Creates a password-protected recovery file containing this installation's data and its own shared-space access. Export after Sync now succeeds, then save the file somewhere safe and keep its password separately. This file is not uploaded to Cloudflare.</p>
+          <label class="text-xs muted block mb-1" for="deviceRecoveryExportPassword">New recovery password (at least 16 characters)</label>
+          <input id="deviceRecoveryExportPassword" type="password" autocomplete="new-password" autocapitalize="none" autocorrect="off" spellcheck="false" minlength="16" maxlength="1024" class="field mb-2" placeholder="Create a recovery-file password">
+          <label class="text-xs muted block mb-1" for="deviceRecoveryExportPasswordConfirm">Confirm recovery password</label>
+          <input id="deviceRecoveryExportPasswordConfirm" type="password" autocomplete="new-password" autocapitalize="none" autocorrect="off" spellcheck="false" minlength="16" maxlength="1024" class="field mb-3" placeholder="Enter the same password again">
+          <button type="button" class="secondary w-full py-3" onclick="downloadEncryptedDeviceRecovery()">↓ Download encrypted device recovery</button>
+          <div class="border-t border-slate-700 mt-4 pt-4">
+            <label class="text-xs muted block mb-1" for="deviceRecoveryImportPassword">Recovery-file password</label>
+            <input id="deviceRecoveryImportPassword" type="password" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="1024" class="field mb-2" placeholder="Enter the password used for this file">
+            <button type="button" class="secondary w-full py-3" onclick="openEncryptedDeviceRecoveryImport()">↑ Restore encrypted device recovery</button>
+            <input id="deviceRecoveryImportFile" type="file" accept=".mtdevice,application/octet-stream,application/json" class="hidden" onchange="importEncryptedDeviceRecovery(event)">
+          </div>
+          <p id="deviceRecoveryStatus" class="text-xs muted mt-3" aria-live="polite">Restoring rotates the saved device token to this installation. If the browser closes during recovery, the app can resume using the locally saved pending token. A token already revoked by the owner requires a fresh invitation. Owner access can be recovered with APP_TOKEN and an existing encrypted cloud backup.</p>
+        </div>
       </div>
       <div class="border-t border-slate-700 pt-4 mt-2">
         <h3 class="font-semibold mb-2">Spreadsheet export</h3>
@@ -3676,7 +3692,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.56";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.57";
 const appVersionFooter=document.getElementById("appVersionFooter");if(appVersionFooter)appVersionFooter.textContent=`v${APP_VERSION}`;
 const APPEARANCE_KEY="macrotrack_appearance_mode_v1";
 let settingsInitialSnapshot=null;
@@ -4272,6 +4288,8 @@ function zipCsvFiles(files){
  return new Blob([...parts,...central,end],{type:"application/zip"});
 }
 const FULL_BACKUP_FORMAT="MacroTrack-full-backup",FULL_BACKUP_VERSION=1,FULL_BACKUP_PREFIX="macrotrack_";
+const DEVICE_RECOVERY_FORMAT="MacroTrack-encrypted-device-recovery",DEVICE_RECOVERY_VERSION=1,DEVICE_RECOVERY_MAX_BYTES=16*1024*1024;
+const DEVICE_RECOVERY_PENDING_KEY="mt_device_recovery_pending_v1";
 function getMacroTrackStorageSnapshot(){
  const storage={};
  for(let i=0;i<localStorage.length;i++){
@@ -4378,6 +4396,227 @@ async function importFullBackup(event){
  }catch(error){recordDiagnostic("full_backup_import_failed",{message:error?.message||String(error)});showToast(error?.message||"Could not restore this backup.");}
 }
 
+// ---------------- ENCRYPTED DEVICE RECOVERY EXPORT ----------------
+function setDeviceRecoveryStatus(message,isError=false){
+ const el=document.getElementById("deviceRecoveryStatus");if(!el)return;
+ el.textContent=message;el.classList.toggle("text-red-300",!!isError);el.classList.toggle("text-emerald-300",!isError);
+}
+function isValidRecoveryWorkerUrl(value){
+ try{const u=new URL(String(value||""));return u.protocol==="https:"&&(u.pathname==="/"||u.pathname==="")&&!u.search&&!u.hash?u.origin+u.pathname.replace(/\/$/,""):""}catch{return ""}
+}
+function deviceRecoveryPayloadFromSnapshot(snapshot,workerUrl){
+ const storage={...(snapshot?.storage||{})};
+ // The master workspace secret must remain in the owner's password manager/Cloudflare,
+ // not inside a partner's device export. Cloud-vault state is separately keyed in IDB.
+ delete storage["macrotrack_gemini_app_token_v1"];
+ for(const key of Object.keys(storage))if(key.startsWith("macrotrack_cloud_backup_"))delete storage[key];
+ const recovery=snapshot?.recovery;
+ if(!recovery||!recovery.workspaceId||!recovery.profileId||!/^([a-f0-9]{64})$/i.test(String(recovery.workspaceKeyHex||""))||!/^([a-f0-9]{64})$/i.test(String(recovery.deviceToken||""))||! /^[a-zA-Z0-9_-]{8,80}$/.test(String(recovery.deviceId||"")))throw new Error("This installation's shared-space recovery credentials are incomplete. Reconnect this device before exporting recovery.");
+ return {
+  format:FULL_BACKUP_FORMAT,backupVersion:FULL_BACKUP_VERSION,appVersion:APP_VERSION,
+  exportedAt:new Date().toISOString(),storage,recovery:{...recovery},workerUrl
+ };
+}
+async function encryptDeviceRecoveryPayload(payload,password){
+ const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));
+ const key=await deriveCloudBackupKey(password,salt,CLOUD_KDF_ITERATIONS);
+ const additionalData=new TextEncoder().encode(DEVICE_RECOVERY_FORMAT+":"+DEVICE_RECOVERY_VERSION);
+ const plaintext=new TextEncoder().encode(JSON.stringify(payload));
+ const encrypted=await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData},key,plaintext);
+ return {format:DEVICE_RECOVERY_FORMAT,version:DEVICE_RECOVERY_VERSION,kdf:"PBKDF2-SHA-256",iterations:CLOUD_KDF_ITERATIONS,salt:bytesToBase64(salt),iv:bytesToBase64(iv),ciphertext:bytesToBase64(new Uint8Array(encrypted)),createdAt:new Date().toISOString()};
+}
+async function downloadEncryptedDeviceRecovery(){
+ const password=document.getElementById("deviceRecoveryExportPassword")?.value||"";
+ const confirmPassword=document.getElementById("deviceRecoveryExportPasswordConfirm")?.value||"";
+ if(password.length<16||password.length>1024){setDeviceRecoveryStatus("Use a unique recovery password between 16 and 1,024 characters.",true);return}
+ if(password!==confirmPassword){setDeviceRecoveryStatus("The two recovery passwords do not match.",true);return}
+ if(!sharedWorkspaceState||!sharedDeviceToken||!sharedWorkspaceKeyRaw){setDeviceRecoveryStatus("Connect this installation to its shared profile before creating a device recovery file.",true);return}
+ try{
+  setDeviceRecoveryStatus("Synchronizing shared data before export…");
+  const synced=await syncSharedWorkspaceNow(true);
+  if(!synced)throw new Error("Shared data has not synchronized. Keep this installation online, use Sync now, and try again.");
+  const workerUrl=isValidRecoveryWorkerUrl(sharedWorkerBaseUrl());
+  if(!workerUrl)throw new Error("The shared Worker URL is missing or invalid.");
+  const snapshot=await getCloudBackupStorageSnapshot();
+  const payload=deviceRecoveryPayloadFromSnapshot(snapshot,workerUrl);
+  const envelope=await encryptDeviceRecoveryPayload(payload,password);
+  const blob=new Blob([JSON.stringify(envelope)],{type:"application/octet-stream"});
+  if(blob.size>DEVICE_RECOVERY_MAX_BYTES)throw new Error("The encrypted recovery file exceeds 16 MiB. Download a Full backup as an additional copy and contact support before replacing this installation.");
+  const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="MacroTrack-Device-Recovery-"+today()+".mtdevice";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1800);
+  for(const id of ["deviceRecoveryExportPassword","deviceRecoveryExportPasswordConfirm"]){const input=document.getElementById(id);if(input)input.value=""}
+  setDeviceRecoveryStatus("Encrypted device recovery downloaded. Save the file somewhere safe and keep its password separately.");
+ }catch(error){recordDiagnostic("device_recovery_export_failed",{message:error?.message||String(error)});setDeviceRecoveryStatus(error?.message||"Could not create the recovery file.",true)}
+}
+function openEncryptedDeviceRecoveryImport(){
+ const password=document.getElementById("deviceRecoveryImportPassword")?.value||"";
+ if(password.length<16){setDeviceRecoveryStatus("Enter the recovery-file password first.",true);document.getElementById("deviceRecoveryImportPassword")?.focus();return}
+ const input=document.getElementById("deviceRecoveryImportFile");if(input){input.value="";input.click()}
+}
+async function decryptDeviceRecoveryFile(file,password){
+ if(!file||file.size>DEVICE_RECOVERY_MAX_BYTES)throw new Error("The recovery file is missing or larger than 16 MiB.");
+ let envelope;try{envelope=JSON.parse(await file.text())}catch{throw new Error("The selected file is not a valid encrypted recovery file.")}
+ if(envelope?.format!==DEVICE_RECOVERY_FORMAT||envelope.version!==DEVICE_RECOVERY_VERSION||envelope.kdf!=="PBKDF2-SHA-256")throw new Error("This device recovery file format is not supported.");
+ if(!Number.isInteger(envelope.iterations)||envelope.iterations<100000||envelope.iterations>1000000)throw new Error("The recovery file has unsupported encryption settings.");
+ const salt=base64ToBytes(envelope.salt),iv=base64ToBytes(envelope.iv),ciphertext=base64ToBytes(envelope.ciphertext);
+ if(salt.length!==16||iv.length!==12||ciphertext.length<16)throw new Error("The recovery file is damaged or incomplete.");
+ let plaintext;
+ try{
+  const key=await deriveCloudBackupKey(password,salt,envelope.iterations);
+  plaintext=await crypto.subtle.decrypt({name:"AES-GCM",iv,additionalData:new TextEncoder().encode(DEVICE_RECOVERY_FORMAT+":"+DEVICE_RECOVERY_VERSION)},key,ciphertext);
+ }catch{throw new Error("That password did not unlock this recovery file. Nothing has been restored.")}
+ let payload;try{payload=JSON.parse(new TextDecoder().decode(plaintext))}catch{throw new Error("The decrypted recovery file is not valid MacroTrack data.")}
+ if(payload?.format!==FULL_BACKUP_FORMAT||payload.backupVersion!==FULL_BACKUP_VERSION||!payload.recovery)throw new Error("The recovery file does not contain supported MacroTrack device credentials.");
+ const checked=validateFullBackup(payload);
+ if(!/^[a-zA-Z0-9_-]{8,80}$/.test(String(checked.recovery?.deviceId||"")))throw new Error("The recovery file does not contain a valid device identifier.");
+ const workerUrl=isValidRecoveryWorkerUrl(payload.workerUrl);
+ if(!workerUrl)throw new Error("The recovery file does not contain a valid HTTPS Worker URL.");
+ return {checked,workerUrl,createdAt:envelope.createdAt||payload.exportedAt||""};
+}
+function isOwnerProfileInBackup(checked){
+ try{
+  const workspace=JSON.parse(checked.storage?.[SHARED_WORKSPACE_KEY]||"null");
+  const owner=workspace?.profiles?.find(p=>p?.theme==="blue")||workspace?.profiles?.[0];
+  return Boolean(owner&&owner.id===checked.recovery?.profileId);
+ }catch{return false}
+}
+function isSharedAuthorizationFailure(error){
+ const message=String(error?.message||error||"");
+ return /HTTP 401|not authorized for the shared space|not authorized\./i.test(message);
+}
+async function verifyRecoveryDeviceToken(workerUrl,recovery){
+ const remote=await sharedFetch(workerUrl,"/shared/state",{method:"GET"},recovery.deviceToken);
+ if(remote.workspaceId!==recovery.workspaceId||remote.profileId!==recovery.profileId||!remote.encryptedSnapshot)throw new Error("The saved device token does not match the shared workspace or profile in this recovery file.");
+ return remote;
+}
+function readPendingDeviceRecovery(recovery){
+ try{
+  const pending=JSON.parse(localStorage.getItem(DEVICE_RECOVERY_PENDING_KEY)||"null");
+  if(!pending||pending.workspaceId!==recovery?.workspaceId||pending.profileId!==recovery?.profileId||pending.priorDeviceId!==recovery?.deviceId||!/^([a-f0-9]{64})$/i.test(String(pending.newDeviceToken||""))||! /^[a-zA-Z0-9_-]{8,80}$/.test(String(pending.newDeviceId||"")))return null;
+  return pending;
+ }catch{return null}
+}
+async function rotateRecoveredDeviceToken(workerUrl,recovery){
+ let pending=readPendingDeviceRecovery(recovery);
+ if(pending){
+  const candidate={...recovery,deviceToken:pending.newDeviceToken,deviceId:pending.newDeviceId};
+  try{await verifyRecoveryDeviceToken(workerUrl,candidate);return candidate}
+  catch(error){if(!isSharedAuthorizationFailure(error))throw error;}
+ }else{
+  const standalone=navigator.standalone===true||Boolean(window.matchMedia?.("(display-mode: standalone)").matches);
+  const newDeviceId=sharedId(standalone?"home":"browser");
+  const newDeviceToken=bytesToHex(crypto.getRandomValues(new Uint8Array(32)));
+  pending={workspaceId:recovery.workspaceId,profileId:recovery.profileId,priorDeviceId:recovery.deviceId,newDeviceId,newDeviceToken,createdAt:new Date().toISOString()};
+  // Persist the replacement token before asking the Worker to revoke the old one.
+  // If the browser is interrupted after the server commits, the same recovery file
+  // can verify and finish with this already-issued token.
+  localStorage.setItem(DEVICE_RECOVERY_PENDING_KEY,JSON.stringify(pending));
+ }
+ const result=await sharedFetch(workerUrl,"/shared/device/recover",{method:"POST",body:JSON.stringify({workspaceId:recovery.workspaceId,profileId:recovery.profileId,priorDeviceId:recovery.deviceId,newDeviceId:pending.newDeviceId,newDeviceToken:pending.newDeviceToken})},recovery.deviceToken);
+ if(!result?.deviceToken||result.deviceToken!==pending.newDeviceToken||result.workspaceId!==recovery.workspaceId||result.profileId!==recovery.profileId||result.deviceId!==pending.newDeviceId||!result.role)throw new Error("The Worker did not return valid replacement device credentials.");
+ const replacement={...recovery,deviceToken:result.deviceToken,deviceId:pending.newDeviceId};
+ await verifyRecoveryDeviceToken(workerUrl,replacement);
+ return replacement;
+}
+async function recoverOwnerDeviceWithMasterToken(workerUrl,recovery){
+ const masterToken=String(localStorage.getItem("macrotrack_gemini_app_token_v1")||"");
+ if(masterToken.length<16)throw new Error("This owner device token is no longer active. Enter the private APP_TOKEN in Settings → AI nutrition-label reader, then retry owner recovery.");
+ const standalone=navigator.standalone===true||Boolean(window.matchMedia?.("(display-mode: standalone)").matches);
+ const newDeviceId=sharedId(standalone?"home":"browser");
+ const result=await sharedFetch(workerUrl,"/shared/owner/recover",{method:"POST",body:JSON.stringify({workspaceId:recovery.workspaceId,profileId:recovery.profileId,priorDeviceId:recovery.deviceId,newDeviceId,confirmRotateOwnerDevices:true})},masterToken);
+ if(!result?.deviceToken||result.workspaceId!==recovery.workspaceId||result.profileId!==recovery.profileId||result.deviceId!==newDeviceId)throw new Error("The Worker did not return valid replacement owner credentials.");
+ const replacement={...recovery,deviceToken:result.deviceToken,deviceId:newDeviceId};
+ await verifyRecoveryDeviceToken(workerUrl,replacement);
+ return replacement;
+}
+async function restoreDeviceRecoveryPayload(restored,options={}){
+ const checked=restored.checked,recovery=checked.recovery,workerUrl=restored.workerUrl;
+ if(!recovery)throw new Error("The recovery file does not contain shared-device credentials.");
+ let finalRecovery={...recovery},ownerRecoveryNeeded=false,deviceRotationNeeded=false;
+ await sharedDeviceCredentialsReady;
+ const currentKey=await readSharedIndexedRecord("shared-workspace-key").catch(()=>null);
+ const currentDevice=await readSharedIndexedRecord("shared-device-token").catch(()=>null);
+ const ownerBackup=isOwnerProfileInBackup(checked);
+ const masterToken=String(localStorage.getItem("macrotrack_gemini_app_token_v1")||"");
+ const pendingRecovery=readPendingDeviceRecovery(recovery);
+ let pendingRotationVerified=false;
+ if(pendingRecovery){
+  const pendingCandidate={...recovery,deviceToken:pendingRecovery.newDeviceToken,deviceId:pendingRecovery.newDeviceId};
+  try{await verifyRecoveryDeviceToken(workerUrl,pendingCandidate);finalRecovery=pendingCandidate;pendingRotationVerified=true}
+  catch(error){if(!isSharedAuthorizationFailure(error))throw error;}
+ }
+ if(!pendingRotationVerified&&currentKey?.workspaceId&&currentDevice?.token){
+  if(currentKey.workspaceId!==recovery.workspaceId||currentDevice.workspaceId!==recovery.workspaceId||currentDevice.profileId!==recovery.profileId)throw new Error("This browser is already connected to a different shared profile. Disconnect it deliberately before restoring another profile.");
+  finalRecovery={...recovery,workspaceKeyHex:currentKey.keyHex,deviceToken:currentDevice.token,deviceId:currentDevice.deviceId||recovery.deviceId};
+  try{await verifyRecoveryDeviceToken(workerUrl,finalRecovery)}
+  catch(tokenError){
+   if(!isSharedAuthorizationFailure(tokenError))throw tokenError;
+   // If the current token is revoked, try the saved token. It may still be active
+   // and can be rotated to this installation after the user confirms.
+   finalRecovery={...recovery};
+   try{await verifyRecoveryDeviceToken(workerUrl,finalRecovery);deviceRotationNeeded=true}
+   catch(fileTokenError){
+    if(!isSharedAuthorizationFailure(fileTokenError))throw fileTokenError;
+    if(ownerBackup&&masterToken.length>=16)ownerRecoveryNeeded=true;
+    else if(ownerBackup)throw new Error("The owner device token has been revoked. Enter the private APP_TOKEN in AI settings to recover owner access.");
+    else throw new Error("This partner device token has been revoked. The data in this file is intact, but the owner must create a fresh invitation for this profile before it can reconnect.");
+   }
+  }
+ }else if(!pendingRotationVerified){
+  try{await verifyRecoveryDeviceToken(workerUrl,finalRecovery);deviceRotationNeeded=true}
+  catch(tokenError){
+   if(!isSharedAuthorizationFailure(tokenError))throw tokenError;
+   if(ownerBackup&&masterToken.length>=16)ownerRecoveryNeeded=true;
+   else if(ownerBackup)throw new Error("The owner device token has been revoked. Enter the private APP_TOKEN in AI settings to recover owner access.");
+   else throw new Error("This partner device token has been revoked. The data in this file is intact, but the owner must create a fresh invitation for this profile before it can reconnect.");
+  }
+ }
+ const date=restored.createdAt?new Date(restored.createdAt).toLocaleString():"unknown date";
+ const impact=ownerRecoveryNeeded?"\n\nOWNER RECOVERY: This will use the private APP_TOKEN to register a replacement owner device and revoke all previous owner-profile device tokens. Partner devices remain connected; other owner installations will need to pair again.":deviceRotationNeeded?"\n\nDEVICE RECOVERY: This will replace the device token in this recovery file with a new token for this installation and revoke the old token. Other devices and the shared workspace remain unchanged.":"";
+ const message="Restore this encrypted MacroTrack device recovery file?\n\nExported: "+date+"\nProfile: "+(ownerBackup?"Owner":"Partner")+"\n\nThis replaces the MacroTrack data currently stored in this browser and restores this profile's shared-space credentials."+impact+"\n\nContinue?";
+ if(!confirm(message))return false;
+ // All authorization-changing actions occur only after explicit confirmation.
+ if(deviceRotationNeeded)finalRecovery=await rotateRecoveredDeviceToken(workerUrl,finalRecovery);
+ if(ownerRecoveryNeeded)finalRecovery=await recoverOwnerDeviceWithMasterToken(workerUrl,recovery);
+ const previous=getMacroTrackStorageSnapshot();
+ const previousSharedKey=await readSharedIndexedRecord("shared-workspace-key").catch(()=>null);
+ const previousSharedDevice=await readSharedIndexedRecord("shared-device-token").catch(()=>null);
+ try{
+  for(let i=localStorage.length-1;i>=0;i--){const key=localStorage.key(i);if(key&&key.startsWith(FULL_BACKUP_PREFIX))localStorage.removeItem(key)}
+  Object.entries(checked.storage).forEach(([key,value])=>localStorage.setItem(key,value));
+  localStorage.setItem(SHARED_WORKER_URL_KEY,workerUrl);
+  localStorage.setItem("macrotrack_gemini_worker_url_v1",workerUrl);
+  localStorage.setItem(SHARED_DEVICE_ID_KEY,finalRecovery.deviceId);
+  localStorage.removeItem("macrotrack_gemini_app_token_v1");
+  await writeSharedIndexedRecord({id:"shared-workspace-key",keyHex:finalRecovery.workspaceKeyHex,workspaceId:finalRecovery.workspaceId});
+  await writeSharedIndexedRecord({id:"shared-device-token",token:finalRecovery.deviceToken,workspaceId:finalRecovery.workspaceId,deviceId:finalRecovery.deviceId,profileId:finalRecovery.profileId});
+  try{localStorage.removeItem(SHARED_SYNC_DIRTY_KEY);localStorage.removeItem(DEVICE_RECOVERY_PENDING_KEY)}catch{}
+ }catch(writeError){
+  try{
+   for(let i=localStorage.length-1;i>=0;i--){const key=localStorage.key(i);if(key&&key.startsWith(FULL_BACKUP_PREFIX))localStorage.removeItem(key)}
+   Object.entries(previous).forEach(([key,value])=>localStorage.setItem(key,value));
+   if(previousSharedKey)await writeSharedIndexedRecord(previousSharedKey);else await deleteSharedIndexedRecord("shared-workspace-key").catch(()=>{});
+   if(previousSharedDevice)await writeSharedIndexedRecord(previousSharedDevice);else await deleteSharedIndexedRecord("shared-device-token").catch(()=>{});
+  }catch(rollbackError){recordDiagnostic("device_recovery_rollback_failed",{message:rollbackError?.message||String(rollbackError)})}
+  throw new Error("The device recovery could not be fully restored. The app attempted to put the previous local data and device credentials back. "+(writeError?.message||""));
+ }
+ return true;
+}
+async function importEncryptedDeviceRecovery(event){
+ const input=event?.target||document.getElementById("deviceRecoveryImportFile"),file=input?.files?.[0];
+ if(input)input.value="";if(!file)return;
+ const password=document.getElementById("deviceRecoveryImportPassword")?.value||"";
+ if(password.length<16){setDeviceRecoveryStatus("Enter the recovery-file password (at least 16 characters).",true);return}
+ try{
+  setDeviceRecoveryStatus("Decrypting and checking the device recovery file…");
+  const restored=await decryptDeviceRecoveryFile(file,password);
+  const done=await restoreDeviceRecoveryPayload(restored);
+  if(!done){setDeviceRecoveryStatus("Restore cancelled. Nothing was changed.");return}
+  const p=document.getElementById("deviceRecoveryImportPassword");if(p)p.value="";
+  setDeviceRecoveryStatus("Device recovery restored. Reopening MacroTrack…");
+  showToast("Device recovery restored. Reloading MacroTrack…");setTimeout(()=>location.reload(),400);
+ }catch(error){recordDiagnostic("device_recovery_import_failed",{message:error?.message||String(error)});setDeviceRecoveryStatus(error?.message||"Could not restore device recovery.",true)}
+}
+
 // ---------------- ENCRYPTED CLOUD BACKUP ----------------
 function setCloudBackupStatus(message,isError=false){
  const el=document.getElementById("cloudBackupStatus");if(!el)return;
@@ -4445,7 +4684,14 @@ async function cloudWorkerRequest(path,options={}){
  const cfg=getCloudWorkerConfig();if(!cfg)throw new Error("Connect this installation to the shared workspace or configure its Worker URL and private app access code first. Gemini itself does not need to be enabled.");
  if(path.startsWith("/backup/")&&!canUseCloudBackupOnThisInstallation())throw new Error("Cloud backups are available only from an owner-profile installation. This partner installation can still synchronize shared data and use Gemini.");
  const headers=new Headers(options.headers||{});headers.set("Authorization","Bearer "+cfg.appToken);
- const response=await fetch(cfg.workerUrl+path,{...options,headers,cache:"no-store"});
+ let response=await fetch(cfg.workerUrl+path,{...options,headers,cache:"no-store"});
+ // If an owner device token has been revoked, allow the owner to reach the
+ // encrypted backup vault through APP_TOKEN. Never use this fallback for
+ // partner profiles or any shared-workspace write operation.
+ if(!response.ok&&response.status===401&&path.startsWith("/backup/")&&cfg.usesDeviceToken&&canUseCloudBackupOnThisInstallation()){
+  const masterToken=String(localStorage.getItem("macrotrack_gemini_app_token_v1")||"");
+  if(masterToken.length>=16&&masterToken!==cfg.appToken){const retryHeaders=new Headers(options.headers||{});retryHeaders.set("Authorization","Bearer "+masterToken);response=await fetch(cfg.workerUrl+path,{...options,headers:retryHeaders,cache:"no-store"})}
+ }
  const contentType=response.headers.get("content-type")||"";
  if(!response.ok){let message="Cloud backup request failed (HTTP "+response.status+").";if(contentType.includes("json")){try{const body=await response.json();if(body?.error)message=body.error}catch{}}throw new Error(message)}
  return response;
@@ -4752,25 +4998,71 @@ async function restoreCloudBackup(id){
  if(!/^macrotrack-backups\/\d{13}-[0-9a-f-]{36}\.mtbackup$/i.test(String(id||""))){showToast("Invalid cloud backup identifier.");return}
  try{
   const response=await cloudWorkerRequest("/backup/download?id="+encodeURIComponent(id),{method:"GET"}),blob=await response.blob(),decrypted=await decryptCloudBackup(blob),checked=decrypted.checked,date=decrypted.createdAt?new Date(decrypted.createdAt).toLocaleString():"unknown date";
-  const message="Restore this encrypted MacroTrack cloud backup?\n\nBackup date: "+date+"\nCreated by app version: "+checked.appVersion+"\nStored items: "+checked.count+"\n\nThis will REPLACE all MacroTrack data and settings currently stored in this browser. Download a local backup first if you want a separate safety copy. Continue?";
-  if(!confirm(message))return;const previous=getMacroTrackStorageSnapshot();
-  const previousSharedKey=await readSharedIndexedRecord("shared-workspace-key").catch(()=>null);
-  const previousSharedDevice=await readSharedIndexedRecord("shared-device-token").catch(()=>null);
+  await sharedDeviceCredentialsReady;
+  const currentSharedKey=await readSharedIndexedRecord("shared-workspace-key").catch(()=>null);
+  const currentSharedDevice=await readSharedIndexedRecord("shared-device-token").catch(()=>null);
+  const hasMatchingCurrentDevice=Boolean(currentSharedKey?.workspaceId===checked.recovery?.workspaceId&&currentSharedDevice?.workspaceId===checked.recovery?.workspaceId&&currentSharedDevice?.profileId===checked.recovery?.profileId&&currentSharedKey?.keyHex);
+  const backupIsOwner=checked.recovery&&isOwnerProfileInBackup(checked);
+  const masterToken=String(localStorage.getItem("macrotrack_gemini_app_token_v1")||"");
+  const recoveryImpact=backupIsOwner&&masterToken.length>=16
+   ?"\n\nOWNER RECOVERY SAFEGUARD: If the saved owner device token is still active, MacroTrack will rotate only that device token. If it has already been revoked, MacroTrack will use APP_TOKEN to register a replacement owner device and revoke all other active owner-profile device tokens. Partner devices remain connected. Other owner installations may need to be paired again."
+   :"";
+  const message="Restore this encrypted MacroTrack cloud backup?\n\nBackup date: "+date+"\nCreated by app version: "+checked.appVersion+"\nStored items: "+checked.count+"\n\nThis will REPLACE all MacroTrack data and settings currently stored in this browser. Download a local backup first if you want a separate safety copy. Continue?"+recoveryImpact;
+  if(!confirm(message))return;
+  const previous=getMacroTrackStorageSnapshot();
+  const previousSharedKey=currentSharedKey;
+  const previousSharedDevice=currentSharedDevice;
+  let finalRecovery=checked.recovery?{...checked.recovery}:null,recoveryWorkerUrl="",deviceRotationUsed=false,ownerRotationUsed=false;
   try{
-   Object.keys(previous).forEach(key=>localStorage.removeItem(key));Object.entries(checked.storage).forEach(([key,value])=>localStorage.setItem(key,value));
+   if(finalRecovery){
+    recoveryWorkerUrl=isValidRecoveryWorkerUrl(getCloudWorkerConfig()?.workerUrl||localStorage.getItem(SHARED_WORKER_URL_KEY)||localStorage.getItem("macrotrack_gemini_worker_url_v1"));
+    if(!recoveryWorkerUrl)throw new Error("The backup contains shared-space credentials, but this installation does not have a valid Worker URL. Add the Worker URL in AI settings before restoring.");
+    const pendingRecovery=readPendingDeviceRecovery(checked.recovery);
+    if(pendingRecovery){
+     const pendingCandidate={...finalRecovery,deviceToken:pendingRecovery.newDeviceToken,deviceId:pendingRecovery.newDeviceId};
+     try{await verifyRecoveryDeviceToken(recoveryWorkerUrl,pendingCandidate);finalRecovery=pendingCandidate;deviceRotationUsed=true}
+     catch(error){if(!isSharedAuthorizationFailure(error))throw error;}
+    }
+    if(!deviceRotationUsed&&hasMatchingCurrentDevice){
+     finalRecovery={...finalRecovery,workspaceKeyHex:currentSharedKey.keyHex,deviceToken:currentSharedDevice.token,deviceId:currentSharedDevice.deviceId||finalRecovery.deviceId};
+     try{await verifyRecoveryDeviceToken(recoveryWorkerUrl,finalRecovery)}
+     catch(tokenError){
+      if(!isSharedAuthorizationFailure(tokenError))throw tokenError;
+      try{await verifyRecoveryDeviceToken(recoveryWorkerUrl,checked.recovery);finalRecovery=await rotateRecoveredDeviceToken(recoveryWorkerUrl,checked.recovery);deviceRotationUsed=true}
+      catch(savedTokenError){
+       if(!isSharedAuthorizationFailure(savedTokenError))throw savedTokenError;
+       if(backupIsOwner&&masterToken.length>=16){finalRecovery=await recoverOwnerDeviceWithMasterToken(recoveryWorkerUrl,checked.recovery);ownerRotationUsed=true}
+       else throw new Error("This device token is no longer authorized. For owner recovery, enter the private APP_TOKEN in AI settings and retry.");
+      }
+     }
+    }else if(!deviceRotationUsed&&!hasMatchingCurrentDevice){
+     try{await verifyRecoveryDeviceToken(recoveryWorkerUrl,checked.recovery);finalRecovery=await rotateRecoveredDeviceToken(recoveryWorkerUrl,checked.recovery);deviceRotationUsed=true}
+     catch(savedTokenError){
+      if(!isSharedAuthorizationFailure(savedTokenError))throw savedTokenError;
+      if(backupIsOwner&&masterToken.length>=16){finalRecovery=await recoverOwnerDeviceWithMasterToken(recoveryWorkerUrl,checked.recovery);ownerRotationUsed=true}
+      else throw new Error("The saved partner device token is no longer authorized. The encrypted backup is intact, but the owner must issue a fresh invitation for this profile.");
+     }
+    }
+   }
+   for(let i=localStorage.length-1;i>=0;i--){const key=localStorage.key(i);if(key&&key.startsWith(FULL_BACKUP_PREFIX))localStorage.removeItem(key)}
+   Object.entries(checked.storage).forEach(([key,value])=>localStorage.setItem(key,value));
+   // APP_TOKEN is a root secret, not a paired-device credential. The recovered
+   // installation uses the newly issued revocable device token instead.
+   localStorage.removeItem("macrotrack_gemini_app_token_v1");
    try{await writeCloudKeyRecord(decrypted.record);cloudBackupKeyRecord=decrypted.record}catch{cloudBackupKeyRecord={...decrypted.record,memoryOnly:true}}
    cloudBackupKey=decrypted.record.key;
-   if(checked.recovery){
-    await writeSharedIndexedRecord({id:"shared-workspace-key",keyHex:checked.recovery.workspaceKeyHex,workspaceId:checked.recovery.workspaceId});
-    await writeSharedIndexedRecord({id:"shared-device-token",token:checked.recovery.deviceToken,workspaceId:checked.recovery.workspaceId,deviceId:checked.recovery.deviceId,profileId:checked.recovery.profileId});
+   if(finalRecovery){
+    if(recoveryWorkerUrl){localStorage.setItem(SHARED_WORKER_URL_KEY,recoveryWorkerUrl);localStorage.setItem("macrotrack_gemini_worker_url_v1",recoveryWorkerUrl)}
+    localStorage.setItem(SHARED_DEVICE_ID_KEY,finalRecovery.deviceId);
+    await writeSharedIndexedRecord({id:"shared-workspace-key",keyHex:finalRecovery.workspaceKeyHex,workspaceId:finalRecovery.workspaceId});
+    await writeSharedIndexedRecord({id:"shared-device-token",token:finalRecovery.deviceToken,workspaceId:finalRecovery.workspaceId,deviceId:finalRecovery.deviceId,profileId:finalRecovery.profileId});
+    localStorage.removeItem(DEVICE_RECOVERY_PENDING_KEY);
     localStorage.setItem(CLOUD_BACKUP_RECOVERY_VERSION_KEY,"1");
    }else if(checked.storage["macrotrack_shared_workspace_v1"]){
     localStorage.removeItem(CLOUD_BACKUP_RECOVERY_VERSION_KEY);
     recordDiagnostic("cloud_backup_shared_recovery_missing",{backupVersion:checked.appVersion||"unknown"});
    }
-   const restoredSnapshot=checked.recovery
-    ? await getCloudBackupStorageSnapshot()
-    : {storage:getMacroTrackStorageSnapshot(),recovery:null};
+   const restoredSnapshot=finalRecovery?await getCloudBackupStorageSnapshot():{storage:getMacroTrackStorageSnapshot(),recovery:null};
    const restoredSig=await cloudBackupSignature(restoredSnapshot);localStorage.setItem(CLOUD_BACKUP_LAST_SIG_KEY,restoredSig);localStorage.setItem(CLOUD_BACKUP_LAST_TIME_KEY,decrypted.createdAt||new Date().toISOString());localStorage.setItem(CLOUD_BACKUP_LAST_ID_KEY,id);localStorage.removeItem(CLOUD_BACKUP_DIRTY_KEY);
   }catch(writeError){
    try{
@@ -4779,10 +5071,10 @@ async function restoreCloudBackup(id){
     if(previousSharedKey)await writeSharedIndexedRecord(previousSharedKey);else await deleteSharedIndexedRecord("shared-workspace-key").catch(()=>{});
     if(previousSharedDevice)await writeSharedIndexedRecord(previousSharedDevice);else await deleteSharedIndexedRecord("shared-device-token").catch(()=>{});
    }catch(rollbackError){recordDiagnostic("cloud_restore_rollback_failed",{message:rollbackError?.message||String(rollbackError)})}
-   throw new Error("The cloud backup could not be fully restored. The app attempted to restore the previous local data and shared-device authorization. "+(writeError?.message||""))
+   throw new Error("The cloud backup could not be fully restored. The app attempted to restore the previous local data and shared-device authorization. "+(writeError?.message||""));
   }
   if(cloudBackupKeyRecord?.memoryOnly){setCloudBackupStatus("Backup restored, but Safari could not save the unlock key. Keep this page open and check browser storage before relying on automatic backups.",true)}
-  else if(checked.recovery){setCloudBackupStatus("Backup restored, including the shared-workspace device access needed to reconnect this phone.");}
+  else if(finalRecovery){setCloudBackupStatus(ownerRotationUsed?"Backup restored. Owner access was recovered with APP_TOKEN; other owner installations must be paired again.":deviceRotationUsed?"Backup restored. The saved device credential was rotated for this installation; other installations remain connected.":"Backup restored, including a verified shared-workspace device credential.");}
   else if(checked.storage["macrotrack_shared_workspace_v1"]){setCloudBackupStatus("Backup restored. This older backup did not include shared-device recovery credentials, so this phone may need to be re-paired before shared syncing resumes.",true)}
   showToast("Cloud backup restored. Reloading MacroTrack…");setTimeout(()=>location.reload(),400);
  }catch(error){recordDiagnostic("cloud_backup_restore_failed",{message:error.message||String(error)});showToast(error.message||"Could not restore cloud backup.");setCloudBackupStatus(error.message||"Cloud restore failed.",true)}
