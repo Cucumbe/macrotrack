@@ -17,6 +17,8 @@
 const ALLOWED_ORIGIN = "https://cucumbe.github.io";
 const MODEL = "gemini-3.5-flash-lite";
 const MAX_IMAGE_BASE64_CHARS = 2_100_000;
+const MAX_SHARED_DEVICES_PER_PROFILE = 2;
+const MAX_SHARED_DEVICES_PER_WORKSPACE = 4;
 
 // Cloud-backup safeguards. There is no daily upload cap.
 // Storage is bounded by retaining at most 10 snapshots, each no larger than
@@ -115,10 +117,9 @@ function safeEqual(a, b) {
 }
 
 // Shared-workspace authentication. Device tokens are random 256-bit values;
-// only SHA-256 hashes are stored in D1. A workspace is limited to two active
-// devices (one owner and one partner). The encrypted workspace snapshot is
-// opaque to this Worker and is decrypted only by authorized browsers. Joined
-// device tokens may also authorize that device's Gemini image-label requests.
+// only SHA-256 hashes are stored in D1. Each of the two profiles may use up to
+// two authorized installations (four devices total). The encrypted workspace
+// snapshot is opaque to this Worker and is decrypted only by authorized browsers.
 async function sha256Hex(value) {
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(value))));
   return [...digest].map(x => x.toString(16).padStart(2, "0")).join("");
@@ -304,6 +305,10 @@ export default {
         sharedWorkspaceConfigured: Boolean(env.USAGE_DB),
         sharedWorkspaceReady,
         sharedWorkspaceStorage: "encrypted D1 snapshots (does not use R2 Class A/B budgets)",
+        sharedWorkspaceLimits: {
+          devicesPerProfile: MAX_SHARED_DEVICES_PER_PROFILE,
+          devicesPerWorkspace: MAX_SHARED_DEVICES_PER_WORKSPACE
+        },
         backupLimits: {
           maxBackupBytes: MAX_BACKUP_BYTES,
           maxRetainedBackups: MAX_BACKUPS_RETAINED,
@@ -354,13 +359,12 @@ export default {
       if (url.pathname === "/shared/invite" && request.method === "POST") {
         const device = await getSharedDevice(request, env.USAGE_DB);
         if (!device) return json({ ok: false, error: "This device is not authorized for the shared space." }, 401);
-        if (device.role !== "owner") return json({ ok: false, error: "Only the workspace owner can create or replace the partner invitation." }, 403);
         let body;
         try { body = await request.json(); } catch { return json({ ok: false, error: "Invalid JSON body." }, 400); }
         const inviteToken = String(body?.inviteToken || "");
         const wrappedKey = body?.wrappedKey;
         const profileId = body?.profileId;
-        const profileName = String(body?.profileName || "Partner").slice(0, 60);
+        const profileName = String(body?.profileName || "Profile").slice(0, 60);
         if (!/^[a-f0-9]{64}$/i.test(inviteToken) || !validSharedId(profileId) || !wrappedKey || typeof wrappedKey !== "object") {
           return json({ ok: false, error: "Invitation information is incomplete or invalid." }, 400);
         }
@@ -368,18 +372,32 @@ export default {
         if (wrappedText.length > 6000 || !wrappedKey.salt || !wrappedKey.iv || !wrappedKey.ciphertext) {
           return json({ ok: false, error: "Wrapped workspace key is invalid." }, 400);
         }
-        if (profileId === device.profile_id) return json({ ok: false, error: "The invitation must target the partner profile, not the owner profile." }, 400);
-        const assigned = await env.USAGE_DB.prepare(`
-          SELECT token_hash FROM mt_shared_devices
-          WHERE workspace_id = ? AND profile_id = ? AND revoked_at IS NULL LIMIT 1
+        // Any authorized installation may pair another installation for its
+        // own profile. Only an owner installation may invite the other profile.
+        if (profileId !== device.profile_id && device.role !== "owner") {
+          return json({ ok: false, error: "You can only pair another device for your own profile." }, 403);
+        }
+        const activeProfileCount = await env.USAGE_DB.prepare(`
+          SELECT COUNT(*) AS n FROM mt_shared_devices
+          WHERE workspace_id = ? AND profile_id = ? AND revoked_at IS NULL
         `).bind(device.workspace_id, profileId).first();
-        if (assigned) return json({ ok: false, error: "The partner profile already has an active device. Revoke that device before inviting a replacement." }, 409);
+        if (Number(activeProfileCount?.n || 0) >= MAX_SHARED_DEVICES_PER_PROFILE) {
+          return json({ ok: false, error: `This profile already has ${MAX_SHARED_DEVICES_PER_PROFILE} active devices. Revoke an installation before adding another.` }, 409);
+        }
+        const activeWorkspaceCount = await env.USAGE_DB.prepare(`
+          SELECT COUNT(*) AS n FROM mt_shared_devices
+          WHERE workspace_id = ? AND revoked_at IS NULL
+        `).bind(device.workspace_id).first();
+        if (Number(activeWorkspaceCount?.n || 0) >= MAX_SHARED_DEVICES_PER_WORKSPACE) {
+          return json({ ok: false, error: `This shared space has reached its ${MAX_SHARED_DEVICES_PER_WORKSPACE}-device limit. Revoke an installation before adding another.` }, 409);
+        }
         const inviteHash = await sha256Hex(inviteToken);
         const now = new Date();
         const createdAt = now.toISOString();
         const expiresAt = new Date(now.getTime() + 15 * 60 * 1000).toISOString();
         try {
-          // Only one outstanding invitation exists for the partner profile.
+          // Keep one outstanding invitation per profile. Invitations are
+          // single-use and carry only a wrapped copy of the workspace key.
           await env.USAGE_DB.prepare(`
             UPDATE mt_shared_invites SET used_at = ?
             WHERE workspace_id = ? AND profile_id = ? AND used_at IS NULL
@@ -414,23 +432,80 @@ export default {
           const exists = await env.USAGE_DB.prepare("SELECT workspace_id FROM mt_shared_spaces WHERE workspace_id = ?").bind(invite.workspace_id).first();
           if (!exists) return json({ ok: false, error: "The shared space no longer exists." }, 404);
           const activeCount = await env.USAGE_DB.prepare(`SELECT COUNT(*) AS n FROM mt_shared_devices WHERE workspace_id = ? AND revoked_at IS NULL`).bind(invite.workspace_id).first();
-          if (Number(activeCount?.n || 0) >= 2) throw new Error("This shared space already has two active devices.");
-          const existingProfileDevice = await env.USAGE_DB.prepare(`SELECT token_hash FROM mt_shared_devices WHERE workspace_id = ? AND profile_id = ? AND revoked_at IS NULL LIMIT 1`).bind(invite.workspace_id, invite.profile_id).first();
-          if (existingProfileDevice) throw new Error("This profile already has an active device. Ask the owner to revoke it before joining a replacement device.");
+          const profileCount = await env.USAGE_DB.prepare(`SELECT COUNT(*) AS n FROM mt_shared_devices WHERE workspace_id = ? AND profile_id = ? AND revoked_at IS NULL`).bind(invite.workspace_id, invite.profile_id).first();
+          if (Number(activeCount?.n || 0) >= MAX_SHARED_DEVICES_PER_WORKSPACE) throw new Error(`This shared space already has ${MAX_SHARED_DEVICES_PER_WORKSPACE} active devices. Revoke an installation before joining.`);
+          if (Number(profileCount?.n || 0) >= MAX_SHARED_DEVICES_PER_PROFILE) throw new Error(`This profile already has ${MAX_SHARED_DEVICES_PER_PROFILE} active devices. Revoke an installation before joining.`);
+          const existingProfileDevice = await env.USAGE_DB.prepare(`
+            SELECT role FROM mt_shared_devices
+            WHERE workspace_id = ? AND profile_id = ? AND revoked_at IS NULL
+            ORDER BY created_at ASC LIMIT 1
+          `).bind(invite.workspace_id, invite.profile_id).first();
+          const inheritedRole = existingProfileDevice?.role === "owner" ? "owner" : "member";
           let wrappedKey;
           try { wrappedKey = JSON.parse(invite.wrapped_key); } catch { throw new Error("The invitation key package is damaged."); }
           const deviceToken = randomHex(32);
           const tokenHash = await sha256Hex(deviceToken);
           await env.USAGE_DB.prepare(`
             INSERT INTO mt_shared_devices (token_hash, workspace_id, device_id, profile_id, role, created_at)
-            VALUES (?, ?, ?, ?, 'member', ?)
-          `).bind(tokenHash, invite.workspace_id, deviceId, invite.profile_id, now).run();
-          return json({ ok: true, workspaceId: invite.workspace_id, profileId: invite.profile_id, profileName: invite.profile_name, deviceId, deviceToken, wrappedKey });
+            VALUES (?, ?, ?, ?, ?, ?)
+          `).bind(tokenHash, invite.workspace_id, deviceId, invite.profile_id, inheritedRole, now).run();
+          return json({ ok: true, workspaceId: invite.workspace_id, profileId: invite.profile_id, profileName: invite.profile_name, deviceId, deviceToken, wrappedKey, role: inheritedRole, isAdditionalDevice: Number(profileCount?.n || 0) > 0 });
         } catch (error) {
           // Do not burn the one-time invitation if joining failed before a device was created.
           try { await env.USAGE_DB.prepare("UPDATE mt_shared_invites SET used_at = NULL WHERE invite_hash = ? AND used_at = ?").bind(await sha256Hex(String(body?.inviteToken || "")), now).run(); } catch {}
           return json({ ok: false, error: error?.message || "Could not join this shared space." }, 409);
         }
+      }
+
+      if (url.pathname === "/shared/devices" && request.method === "GET") {
+        const device = await getSharedDevice(request, env.USAGE_DB);
+        if (!device) return json({ ok: false, error: "This device is not authorized for the shared space." }, 401);
+        const result = await env.USAGE_DB.prepare(`
+          SELECT token_hash, device_id, profile_id, role, created_at
+          FROM mt_shared_devices
+          WHERE workspace_id = ? AND revoked_at IS NULL
+          ORDER BY created_at ASC
+        `).bind(device.workspace_id).all();
+        const devices = (result?.results || []).map(row => ({
+          deviceId: row.device_id,
+          profileId: row.profile_id,
+          role: row.role,
+          createdAt: row.created_at,
+          isCurrent: row.token_hash === device.token_hash
+        }));
+        return json({ ok: true, devices, limits: { perProfile: MAX_SHARED_DEVICES_PER_PROFILE, perWorkspace: MAX_SHARED_DEVICES_PER_WORKSPACE } });
+      }
+
+      if (url.pathname === "/shared/device/revoke" && request.method === "POST") {
+        const device = await getSharedDevice(request, env.USAGE_DB);
+        if (!device) return json({ ok: false, error: "This device is not authorized for the shared space." }, 401);
+        let body;
+        try { body = await request.json(); } catch { return json({ ok: false, error: "Invalid JSON body." }, 400); }
+        const targetDeviceId = String(body?.deviceId || "");
+        if (!validSharedId(targetDeviceId)) return json({ ok: false, error: "Device identifier is invalid." }, 400);
+        const target = await env.USAGE_DB.prepare(`
+          SELECT token_hash, profile_id, role FROM mt_shared_devices
+          WHERE workspace_id = ? AND device_id = ? AND revoked_at IS NULL
+          LIMIT 1
+        `).bind(device.workspace_id, targetDeviceId).first();
+        if (!target) return json({ ok: false, error: "That device is no longer active." }, 404);
+        if (target.token_hash === device.token_hash) return json({ ok: false, error: "You cannot revoke the installation you are currently using." }, 400);
+        if (device.role !== "owner" && target.profile_id !== device.profile_id) {
+          return json({ ok: false, error: "You can only revoke other installations belonging to your own profile." }, 403);
+        }
+        if (target.role === "owner") {
+          const ownerCount = await env.USAGE_DB.prepare(`
+            SELECT COUNT(*) AS n FROM mt_shared_devices
+            WHERE workspace_id = ? AND role = 'owner' AND revoked_at IS NULL
+          `).bind(device.workspace_id).first();
+          if (Number(ownerCount?.n || 0) <= 1) return json({ ok: false, error: "The last owner installation cannot be revoked. Pair another owner installation first." }, 409);
+        }
+        const now = new Date().toISOString();
+        const revoked = await env.USAGE_DB.prepare(`
+          UPDATE mt_shared_devices SET revoked_at = ?
+          WHERE token_hash = ? AND revoked_at IS NULL
+        `).bind(now, target.token_hash).run();
+        return json({ ok: true, revoked: Number(revoked?.meta?.changes || 0) });
       }
 
       if (url.pathname === "/shared/revoke-partner" && request.method === "POST") {

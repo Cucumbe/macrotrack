@@ -1431,14 +1431,20 @@
           <div class="flex items-center justify-between gap-2"><strong id="sharedWorkspaceTitle" class="text-sm">Shared space connected</strong><span id="sharedSyncIndicator" class="text-xs text-emerald-300">Connected</span></div>
           <p id="sharedWorkspaceStatus" class="text-xs muted mt-1">Each profile has separate tracking records. Only saved foods and recent foods are shared.</p>
           <div class="grid grid-cols-2 gap-2 mt-3">
-            <button id="sharedInviteCreateButton" type="button" class="secondary py-3" onclick="createSharedInvitation()">Invite / re-invite</button>
+            <button id="sharedInviteCreateButton" type="button" class="secondary py-3" onclick="createSharedInvitation()">Invite partner</button>
             <button type="button" class="secondary py-3" onclick="syncSharedWorkspaceNow(true)">Sync now</button>
           </div>
-          <button id="sharedRevokePartnerButton" type="button" class="text-xs text-rose-300 underline mt-2 hidden" onclick="revokeSharedPartnerDevice()">Revoke partner's current device</button>
+          <button id="sharedAddDeviceButton" type="button" class="secondary w-full py-3 mt-2" onclick="createAdditionalDeviceInvitation()">Connect this profile on another device</button>
+          <button id="sharedRevokePartnerButton" type="button" class="text-xs text-rose-300 underline mt-2 hidden" onclick="revokeSharedPartnerDevice()">Revoke all partner devices</button>
           <div id="sharedInviteOutputPanel" class="hidden mt-3">
-            <label class="text-xs muted block mb-1" for="sharedInviteCodeOutput">One-time invitation · expires in 15 minutes</label>
+            <label id="sharedInviteCodeTitle" class="text-xs muted block mb-1" for="sharedInviteCodeOutput">One-time pairing code · expires in 15 minutes</label>
             <textarea id="sharedInviteCodeOutput" class="field text-xs" rows="3" readonly></textarea>
-            <button type="button" class="secondary w-full py-2 mt-2" onclick="copySharedInvitation()">Copy invitation code</button>
+            <button type="button" class="secondary w-full py-2 mt-2" onclick="copySharedInvitation()">Copy pairing code</button>
+          </div>
+          <div class="border-t border-slate-700 mt-3 pt-3">
+            <div class="flex items-center justify-between gap-2 mb-2"><strong class="text-sm">Connected devices</strong><button type="button" class="text-xs accent underline" onclick="loadSharedDevices()">Refresh</button></div>
+            <p class="text-xs muted mb-2">Up to two installations per profile. You can revoke individual devices without disconnecting the other installations.</p>
+            <div id="sharedDeviceList" class="space-y-2"><p class="text-xs muted">Select Refresh to load connected devices.</p></div>
           </div>
           <div class="border-t border-slate-700 mt-3 pt-3">
             <label class="text-xs muted block mb-1" for="sharedOwnerNameEdit">Profile 1</label><input id="sharedOwnerNameEdit" class="field mb-2" maxlength="40">
@@ -3212,7 +3218,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.34";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.35";
 const APPEARANCE_KEY="macrotrack_appearance_mode_v1";
 let settingsInitialSnapshot=null;
 let goalEditorLastSource="initial";
@@ -4287,6 +4293,7 @@ let sharedSyncBusy = false;
 let sharedSyncPending = false;
 let sharedSyncNeedsPriority = false;
 let sharedProfileLoading = false;
+let sharedDevicesCache = [];
 function setSharedRevision(value){
   const revision=Number(value);
   if(!Number.isSafeInteger(revision)||revision<0)return;
@@ -4306,6 +4313,20 @@ function resumeDeferredCloudBackupAfterSync(){
 function sharedId(prefix="id") {
   const id = crypto.randomUUID ? crypto.randomUUID() : (Date.now().toString(36)+Math.random().toString(36).slice(2));
   return `${prefix}_${id}`;
+}
+function sharedInstallDeviceId() {
+  let id = localStorage.getItem(SHARED_DEVICE_ID_KEY) || "";
+  if (id && /^[a-zA-Z0-9_-]{8,80}$/.test(id)) return id;
+  const standalone = navigator.standalone === true || Boolean(window.matchMedia?.("(display-mode: standalone)").matches);
+  id = sharedId(standalone ? "home" : "browser");
+  localStorage.setItem(SHARED_DEVICE_ID_KEY, id);
+  return id;
+}
+function sharedDeviceInstallLabel(deviceId) {
+  const id = String(deviceId || "");
+  if (id.startsWith("home_")) return "Home Screen app";
+  if (id.startsWith("browser_")) return "Safari / browser";
+  return "Existing browser/app install";
 }
 function sharedJsonCopy(value) { return JSON.parse(JSON.stringify(value)); }
 function sharedProfileById(id) { return sharedWorkspaceState?.profiles?.find(p => p.id === id) || null; }
@@ -4628,6 +4649,7 @@ function renderSharedSettings(){
   const isOwnerDevice=sharedDeviceProfileId===p1?.id;
   const revokeButton=document.getElementById("sharedRevokePartnerButton");if(revokeButton)revokeButton.classList.toggle("hidden",!isOwnerDevice);
   const inviteButton=document.getElementById("sharedInviteCreateButton");if(inviteButton)inviteButton.classList.toggle("hidden",!isOwnerDevice);
+  const addDeviceButton=document.getElementById("sharedAddDeviceButton");if(addDeviceButton)addDeviceButton.classList.toggle("hidden",!sharedDeviceProfileId);
   const title=document.getElementById("sharedWorkspaceTitle");if(title)title.textContent="Shared space connected";
   const status=document.getElementById("sharedWorkspaceStatus");if(status)status.textContent=`${sharedWorkspaceState.profiles.length} profiles · separate diaries and tracking · shared saved and recent foods · encrypted sync`;
   renderSharedProfilePicker();
@@ -4638,8 +4660,7 @@ async function createSharedWorkspace(){
   const ownerName=(document.getElementById("sharedMyName")?.value||"My profile").trim().slice(0,40)||"My profile";
   const partnerName=(document.getElementById("sharedPartnerName")?.value||"Partner").trim().slice(0,40)||"Partner";
   if(!confirm(`Create a shared space for ${ownerName} and ${partnerName}? Each profile will have its own diary, goals, weight, and cycle history. Saved foods and recent foods will be shared.`))return;
-  const workspaceId=sharedId("space"),ownerProfileId=sharedId("profile"),partnerProfileId=sharedId("profile"),deviceId=localStorage.getItem(SHARED_DEVICE_ID_KEY)||sharedId("device");
-  localStorage.setItem(SHARED_DEVICE_ID_KEY,deviceId);
+  const workspaceId=sharedId("space"),ownerProfileId=sharedId("profile"),partnerProfileId=sharedId("profile"),deviceId=sharedInstallDeviceId();
   const rawKey=crypto.getRandomValues(new Uint8Array(32)),keyHex=bytesToHex(rawKey),now=new Date().toISOString();
   const state={format:"MacroTrack-shared-workspace",version:1,workspaceId,createdAt:now,updatedAt:now,profiles:[
     {id:ownerProfileId,name:ownerName,theme:"blue",updatedAt:now,storage:getProfileStorageSnapshot(),tombstones:[]},
@@ -4661,31 +4682,50 @@ async function createSharedWorkspace(){
   }
 }
 function setSharedWorkspaceMessage(message,isError=false){const el=document.getElementById("sharedWorkspaceStatus");if(el)el.textContent=message;const dot=document.getElementById("sharedSyncIndicator");if(dot){dot.textContent=isError?"Setup issue":"Connected";dot.className=isError?"text-xs text-rose-300":"text-xs text-emerald-300"}}
+async function createSharedInvitationForProfile(profileId,profileName,purposeLabel){
+  if(!sharedWorkspaceState||!sharedDeviceToken||!sharedWorkspaceKeyRaw){showToast("Create or join a shared space first.");return;}
+  const synced=await syncSharedWorkspaceNow(false);
+  if(!synced)throw new Error("The latest local changes have not synchronized yet. Use Sync now and try again before pairing another device.");
+  const inviteToken=bytesToHex(crypto.getRandomValues(new Uint8Array(32)));
+  const wrappedKey=await wrapSharedWorkspaceKey(sharedWorkspaceKeyRaw,inviteToken);
+  await sharedRequest("/shared/invite",{method:"POST",body:JSON.stringify({inviteToken,wrappedKey,profileId,profileName:profileName||"Profile"})});
+  const code="MT-SHARE-1."+base64UrlEncode(JSON.stringify({workerUrl:sharedWorkerBaseUrl(),inviteToken}));
+  const panel=document.getElementById("sharedInviteOutputPanel"),output=document.getElementById("sharedInviteCodeOutput"),title=document.getElementById("sharedInviteCodeTitle");
+  if(title)title.textContent=`${purposeLabel||"One-time pairing code"} · expires in 15 minutes`;
+  if(panel)panel.classList.remove("hidden");if(output)output.value=code;
+  showToast("One-time pairing code created. It expires in 15 minutes.");
+}
 async function createSharedInvitation(){
   if(!sharedWorkspaceState||!sharedDeviceToken||!sharedWorkspaceKeyRaw){showToast("Create or join a shared space first.");return;}
+  if(sharedDeviceProfileId!==(sharedWorkspaceState.profiles.find(p=>p.theme==="blue")||sharedWorkspaceState.profiles[0])?.id){showToast("Only an owner installation can invite the partner profile.");return;}
   const partner=sharedWorkspaceState.profiles.find(p=>p.theme==="pink")||sharedWorkspaceState.profiles.find(p=>p.id!==sharedDeviceProfileId)||sharedWorkspaceState.profiles[1];
   if(!partner){showToast("The partner profile could not be found.");return;}
-  try{
-    const inviteToken=bytesToHex(crypto.getRandomValues(new Uint8Array(32)));
-    const wrappedKey=await wrapSharedWorkspaceKey(sharedWorkspaceKeyRaw,inviteToken);
-    await sharedRequest("/shared/invite",{method:"POST",body:JSON.stringify({inviteToken,wrappedKey,profileId:partner.id,profileName:partner.name||"Partner"})});
-    const code="MT-SHARE-1."+base64UrlEncode(JSON.stringify({workerUrl:sharedWorkerBaseUrl(),inviteToken}));
-    const panel=document.getElementById("sharedInviteOutputPanel"),output=document.getElementById("sharedInviteCodeOutput");if(panel)panel.classList.remove("hidden");if(output)output.value=code;
-    showToast("One-time invitation created. It expires in 15 minutes.");
-  }catch(error){setSharedWorkspaceMessage(error.message||"Could not create invitation.",true);showToast(error.message||"Could not create invitation.")}
+  try{await createSharedInvitationForProfile(partner.id,partner.name||"Partner",`Pair a device with ${partner.name||"the partner profile"}`)}
+  catch(error){setSharedWorkspaceMessage(error.message||"Could not create invitation.",true);showToast(error.message||"Could not create invitation.")}
 }
-async function copySharedInvitation(){const value=document.getElementById("sharedInviteCodeOutput")?.value||"";if(!value)return;try{await navigator.clipboard.writeText(value);showToast("Invitation copied. Send it privately to your partner.")}catch{const el=document.getElementById("sharedInviteCodeOutput");el?.select();showToast("Select and copy the invitation code.")}}
+async function createAdditionalDeviceInvitation(){
+  if(!sharedWorkspaceState||!sharedDeviceToken||!sharedWorkspaceKeyRaw||!sharedDeviceProfileId){showToast("This installation is not connected to a profile.");return;}
+  const profile=sharedProfileById(sharedDeviceProfileId);
+  if(!profile){showToast("The profile assigned to this installation could not be found.");return;}
+  try{await createSharedInvitationForProfile(profile.id,profile.name||"Profile",`Pair another installation with ${profile.name||"this profile"}`)}
+  catch(error){setSharedWorkspaceMessage(error.message||"Could not create pairing code.",true);showToast(error.message||"Could not create pairing code.")}
+}
+async function copySharedInvitation(){const value=document.getElementById("sharedInviteCodeOutput")?.value||"";if(!value)return;try{await navigator.clipboard.writeText(value);showToast("Pairing code copied. Send it privately to the other device.")}catch{const el=document.getElementById("sharedInviteCodeOutput");el?.select();showToast("Select and copy the pairing code.")}}
 async function joinSharedWorkspace(){
-  if(sharedWorkspaceState){showToast("This device is already connected to a shared space.");return;}
+  if(sharedDeviceToken&&sharedWorkspaceKeyRaw){showToast("This device is already connected to a shared space.");return;}
+  // A standalone install may contain disconnected local data. Preserve it and
+  // merge it into the invited profile after downloading the canonical cloud state.
   const preJoinStorage=getProfileStorageSnapshot();
   const preJoinSavedFoods=sharedJsonCopy(savedFoods),preJoinRecentFoods=sharedJsonCopy(recentFoods);
+  let pendingJoinAccess=null;
   const raw=(document.getElementById("sharedInviteCodeInput")?.value||"").trim();
   if(!raw.startsWith("MT-SHARE-1.")){showToast("Paste the full MacroTrack invitation code.");return;}
   try{
     const payload=JSON.parse(base64UrlDecode(raw.slice("MT-SHARE-1.".length))),workerUrl=String(payload.workerUrl||"").replace(/\/+$/, ""),inviteToken=String(payload.inviteToken||"");
     const parsed=new URL(workerUrl);if(parsed.protocol!=="https:"||!/^https:\/\//.test(workerUrl)||!/^([a-f0-9]{64})$/i.test(inviteToken))throw new Error("The invitation code is malformed.");
-    const deviceId=localStorage.getItem(SHARED_DEVICE_ID_KEY)||sharedId("device");localStorage.setItem(SHARED_DEVICE_ID_KEY,deviceId);
+    const deviceId=sharedInstallDeviceId();
     const joined=await sharedFetch(workerUrl,"/shared/join",{method:"POST",body:JSON.stringify({inviteToken,deviceId})});
+    pendingJoinAccess={workerUrl,deviceToken:joined.deviceToken};
     const keyHex=await unwrapSharedWorkspaceKey(joined.wrappedKey,inviteToken);
     const remote=await sharedFetch(workerUrl,"/shared/state",{method:"GET"},joined.deviceToken);
     if(!remote.encryptedSnapshot)throw new Error("The shared space does not have an initial snapshot yet. Ask the person who created it to open MacroTrack and sync again.");
@@ -4702,8 +4742,13 @@ async function joinSharedWorkspace(){
         let a=[],b=[];try{a=JSON.parse(prior[key]||"[]")}catch{}try{b=JSON.parse(preJoinStorage[key]||"[]")}catch{}
         if(Array.isArray(a)||Array.isArray(b))migrated[key]=JSON.stringify(mergeSharedArray(key,a,b,joiningProfile.tombstones||[]));
       }
-      if(preJoinStorage[GOAL_KEY])migrated[GOAL_KEY]=preJoinStorage[GOAL_KEY];
-      for(const key of ["macrotrack_weight_unit_v1","macrotrack_cycle_estimate_refreshed_at_v1"])if(preJoinStorage[key])migrated[key]=preJoinStorage[key];
+      // For a profile's first installation, import local goals and preferences.
+      // When pairing a second installation, the existing cloud profile remains
+      // authoritative so stale/default local settings cannot overwrite it.
+      if(!joined.isAdditionalDevice&&preJoinStorage[GOAL_KEY])migrated[GOAL_KEY]=preJoinStorage[GOAL_KEY];
+      for(const key of ["macrotrack_weight_unit_v1","macrotrack_cycle_estimate_refreshed_at_v1"]){
+        if(!joined.isAdditionalDevice&&preJoinStorage[key])migrated[key]=preJoinStorage[key];
+      }
       joiningProfile.storage=migrated;joiningProfile.updatedAt=new Date().toISOString();
       // The joining partner's diary, goals, weight and cycle history stay in
       // their profile. Saved and recent foods are merged into workspace-wide lists.
@@ -4716,10 +4761,19 @@ async function joinSharedWorkspace(){
     localStorage.setItem("macrotrack_gemini_worker_url_v1",workerUrl);
     localStorage.setItem(SHARED_ACTIVE_PROFILE_KEY,joined.profileId);persistSharedWorkspaceLocal();loadActiveProfileFromState();renderSharedSettings();
     try{localStorage.setItem(SHARED_SYNC_DIRTY_KEY,"1")}catch{}
-    await syncSharedWorkspaceNow(false);
+    const initialSyncSucceeded=await syncSharedWorkspaceNow(false);
     startSharedRevisionPolling();
-    showToast(`Joined ${joined.profileName||"the shared space"}. Your diary and tracking history were imported into your profile; saved and recent foods are shared.`);
-  }catch(error){recordDiagnostic("shared_workspace_join_failed",{message:error?.message||String(error)});showToast(error.message||"Could not join the shared space.");setSharedWorkspaceMessage(error.message||"Join failed.",true)}
+    pendingJoinAccess=null;
+    if(initialSyncSucceeded)showToast(`Connected ${joined.profileName||"the profile"}. Local diary history was merged and the cloud workspace is synchronized.`);
+    else showToast("Device connected. Local data is retained and still needs to sync; keep MacroTrack open and use Sync now if necessary.");
+  }catch(error){
+    if(pendingJoinAccess){
+      try{await sharedFetch(pendingJoinAccess.workerUrl,"/shared/leave",{method:"POST",body:"{}"},pendingJoinAccess.deviceToken)}catch{}
+      await deleteSharedIndexedRecord("shared-device-token").catch(()=>{});await deleteSharedIndexedRecord("shared-workspace-key").catch(()=>{});
+      sharedDeviceToken="";sharedWorkspaceKeyRaw="";sharedDeviceProfileId="";sharedWorkspaceUrl="";
+    }
+    recordDiagnostic("shared_workspace_join_failed",{message:error?.message||String(error)});showToast(error.message||"Could not join the shared space.");setSharedWorkspaceMessage(error.message||"Join failed.",true)
+  }
 }
 function saveSharedProfileNames(){
   if(!sharedWorkspaceState)return;
@@ -4727,20 +4781,50 @@ function saveSharedProfileNames(){
   if(p1)p1.name=n1||"Profile 1";if(p2)p2.name=n2||"Profile 2";
   const now=new Date().toISOString();sharedWorkspaceState.profiles.forEach(p=>p.updatedAt=now);storeSharedWorkspaceState();renderSharedProfilePicker();renderSharedSettings();scheduleSharedSync(500);showToast("Profile names updated.");
 }
+function renderSharedDevices(){
+  const root=document.getElementById("sharedDeviceList");if(!root)return;
+  if(!sharedDevicesCache.length){root.innerHTML='<p class="text-xs muted">No active device records were returned.</p>';return;}
+  const ownerProfile=sharedWorkspaceState?.profiles?.find(p=>p.theme==="blue")||sharedWorkspaceState?.profiles?.[0];
+  const isOwner=sharedDeviceProfileId===ownerProfile?.id;
+  root.innerHTML=sharedDevicesCache.map(device=>{
+    const profile=sharedProfileById(device.profileId),profileName=profile?.name||"Profile";
+    const label=sharedDeviceInstallLabel(device.deviceId),current=Boolean(device.isCurrent);
+    const mayRevoke=!current&&(isOwner||device.profileId===sharedDeviceProfileId);
+    const date=device.createdAt?new Date(device.createdAt).toLocaleString():"Date unavailable";
+    return `<div class="rounded-lg border border-slate-700 p-2 flex items-start justify-between gap-2"><div class="min-w-0"><div class="text-sm font-semibold">${escapeHTML(label)}${current?' <span class="text-xs text-emerald-300">· This device</span>':''}</div><div class="text-xs muted">${escapeHTML(profileName)} · ${device.role==="owner"?"Owner":"Member"}</div><div class="text-xs muted">Added ${escapeHTML(date)} · ID …${escapeHTML(String(device.deviceId||"").slice(-6))}</div></div>${mayRevoke?`<button type="button" class="text-xs text-rose-300 underline shrink-0" onclick="revokeSharedDevice('${escapeHTML(device.deviceId)}')">Revoke</button>`:""}</div>`;
+  }).join("");
+}
+async function loadSharedDevices(){
+  const root=document.getElementById("sharedDeviceList");if(root)root.innerHTML='<p class="text-xs muted">Loading devices…</p>';
+  try{const result=await sharedRequest("/shared/devices",{method:"GET"});sharedDevicesCache=Array.isArray(result.devices)?result.devices:[];renderSharedDevices();}
+  catch(error){if(root)root.innerHTML=`<p class="text-xs text-rose-300">${escapeHTML(error.message||"Could not load devices.")}</p>`;throw error;}
+}
+async function revokeSharedDevice(deviceId){
+  const target=sharedDevicesCache.find(device=>device.deviceId===deviceId);
+  if(!target||target.isCurrent){showToast("Select another installation to revoke.");return;}
+  const profile=sharedProfileById(target.profileId),name=sharedDeviceInstallLabel(target.deviceId),profileName=profile?.name||"this profile";
+  if(!confirm(`Revoke ${name} for ${profileName}? It will immediately lose access to shared synchronization. Its local data will remain on that installation.`))return;
+  try{
+    const result=await sharedRequest("/shared/device/revoke",{method:"POST",body:JSON.stringify({deviceId})});
+    if(!result.revoked)throw new Error("That device was not revoked. Refresh the device list and try again.");
+    await loadSharedDevices();showToast(`${name} access revoked.`);setSharedWorkspaceMessage("Device access updated. Its local data remains on that installation.");
+  }catch(error){showToast(error.message||"Could not revoke device.");setSharedWorkspaceMessage(error.message||"Could not revoke device.",true)}
+}
 async function revokeSharedPartnerDevice(){
   if(!sharedWorkspaceState||!sharedDeviceToken||!sharedDeviceProfileId)return;
   const owner=sharedWorkspaceState.profiles.find(p=>p.theme==="blue"),partner=sharedWorkspaceState.profiles.find(p=>p.theme==="pink");
   if(sharedDeviceProfileId!==owner?.id){showToast("Only the device that created the shared space can revoke the partner device.");return;}
   if(!partner){showToast("Partner profile was not found.");return;}
-  if(!confirm(`Revoke ${partner.name||"the partner"}'s current device? It will immediately lose cloud-sync access. Their records will remain in the shared space.`))return;
-  try{const result=await sharedRequest("/shared/revoke-partner",{method:"POST",body:JSON.stringify({profileId:partner.id})});if(!result.revoked){showToast("No active partner device was found.");return;}showToast("Partner device revoked. You can now create a fresh invitation.");setSharedWorkspaceMessage("Partner device access revoked. Generate a new invitation when ready.");}
+  if(!confirm(`Revoke all active devices for ${partner.name||"the partner"}? They will immediately lose cloud-sync access. Their records will remain in the shared space.`))return;
+  try{const result=await sharedRequest("/shared/revoke-partner",{method:"POST",body:JSON.stringify({profileId:partner.id})});if(!result.revoked){showToast("No active partner devices were found.");return;}await loadSharedDevices();showToast("All partner device access revoked.");setSharedWorkspaceMessage("Partner devices revoked. Generate a new invitation when ready.");}
   catch(error){showToast(error.message||"Could not revoke partner device.");setSharedWorkspaceMessage(error.message||"Could not revoke partner device.",true)}
 }
 async function disconnectSharedDevice(){
   if(!confirm("Disconnect this browser from shared syncing? Its local data will remain on this device, but it will stop receiving updates."))return;
   try{if(sharedDeviceToken)await sharedRequest("/shared/leave",{method:"POST",body:"{}"})}catch{}
   await deleteSharedIndexedRecord("shared-device-token").catch(()=>{});await deleteSharedIndexedRecord("shared-workspace-key").catch(()=>{});
-  sharedDeviceToken="";sharedWorkspaceKeyRaw="";sharedWorkspaceUrl="";sharedDeviceProfileId="";
+  sharedDeviceToken="";sharedWorkspaceKeyRaw="";sharedWorkspaceUrl="";sharedDeviceProfileId="";sharedDevicesCache=[];
+  try{localStorage.removeItem(SHARED_SYNC_DIRTY_KEY)}catch{}
   renderSharedSettings();setSharedWorkspaceMessage("This device is disconnected. Its locally stored profile data has been kept.",true);showToast("This device was disconnected. Local profile data was kept.");
 }
 function captureActiveProfileAndStamp(){
@@ -4826,6 +4910,7 @@ async function syncSharedWorkspaceNow(manual=false){
     if(sharedSyncPending){sharedSyncPending=false;sharedSyncNeedsPriority=true;scheduleSharedSync(1500)}
     else if(syncSucceeded&&!sharedSyncNeedsPriority)resumeDeferredCloudBackupAfterSync();
   }
+  if(syncSucceeded&&typeof applyPendingMacroTrackUpdate==="function")window.setTimeout(applyPendingMacroTrackUpdate,500);
   return syncSucceeded;
 }
 async function initSharedWorkspace(){
@@ -5045,13 +5130,77 @@ renderSharedProfileStartup();
 initSharedWorkspace().catch(error=>{recordDiagnostic("shared_workspace_init_failed",{message:error?.message||String(error)});setSharedWorkspaceMessage(error.message||"Shared workspace initialization failed.",true)});
 
 
-if("serviceWorker" in navigator&&location.protocol==="https:"){
- window.addEventListener("load",()=>{
-  navigator.serviceWorker.register("./sw.js").then(()=>recordDiagnostic("offline_worker_registered")).catch(error=>{
-   recordDiagnostic("offline_worker_registration_failed",{message:error.message});
-  });
- });
+// Automatic install updates. The service worker refreshes the app shell while
+// online; version.json lets an already-open Safari tab or Home Screen app notice
+// a GitHub Pages deployment even when its HTML is not being navigated.
+let macroTrackServiceWorkerRegistration=null;
+let macroTrackUpdatePending=false;
+let macroTrackUpdateCheckBusy=false;
+let macroTrackUpdateNoticeShown=false;
+let macroTrackUpdateReloading=false;
+function compareMacroTrackVersions(a,b){
+  const aa=String(a||"").split(".").map(Number),bb=String(b||"").split(".").map(Number);
+  if(!aa.length||!bb.length||aa.some(n=>!Number.isInteger(n)||n<0)||bb.some(n=>!Number.isInteger(n)||n<0))return 0;
+  for(let i=0;i<Math.max(aa.length,bb.length);i++){const x=aa[i]||0,y=bb[i]||0;if(x!==y)return x>y?1:-1;}
+  return 0;
 }
+function canApplyMacroTrackUpdate(){
+  if(document.hidden||navigator.onLine===false)return false;
+  const hasAuthorizedSharedDevice=Boolean(sharedDeviceToken&&sharedWorkspaceKeyRaw);
+  if(hasAuthorizedSharedDevice&&typeof sharedSyncHasPriority==="function"&&sharedSyncHasPriority())return false;
+  if(hasAuthorizedSharedDevice&&(sharedSyncBusy||sharedSyncPending||sharedSyncTimer))return false;
+  try{if(hasAuthorizedSharedDevice&&localStorage.getItem(SHARED_SYNC_DIRTY_KEY)==="1")return false;}catch{}
+  if(cloudBackupBusy||cloudBackupManualPending)return false;
+  if(document.querySelector(".modal:not(.hidden)"))return false;
+  return true;
+}
+function applyPendingMacroTrackUpdate(){
+  if(!macroTrackUpdatePending||macroTrackUpdateReloading||!canApplyMacroTrackUpdate())return false;
+  macroTrackUpdateReloading=true;
+  recordDiagnostic("app_update_applying",{version:APP_VERSION});
+  window.location.reload();
+  return true;
+}
+async function checkMacroTrackBuildVersion(){
+  if(macroTrackUpdateCheckBusy||document.hidden||navigator.onLine===false)return;
+  macroTrackUpdateCheckBusy=true;
+  try{
+    const response=await fetch(`./version.json?check=${Date.now()}`,{cache:"no-store",headers:{"Cache-Control":"no-cache"}});
+    if(!response.ok)return;
+    const release=await response.json(),remoteVersion=String(release?.version||"");
+    if(!/^\d+(?:\.\d+){1,3}$/.test(remoteVersion)||compareMacroTrackVersions(remoteVersion,APP_VERSION)<=0)return;
+    macroTrackUpdatePending=true;
+    if(macroTrackServiceWorkerRegistration)macroTrackServiceWorkerRegistration.update().catch(()=>{});
+    if(!canApplyMacroTrackUpdate()&&!macroTrackUpdateNoticeShown){
+      macroTrackUpdateNoticeShown=true;
+      showToast("A new MacroTrack version is available. It will install after pending syncs and open dialogs finish.");
+    }
+    applyPendingMacroTrackUpdate();
+  }catch(error){recordDiagnostic("app_update_check_failed",{message:error?.message||String(error)});}
+  finally{macroTrackUpdateCheckBusy=false;}
+}
+if("serviceWorker" in navigator&&location.protocol==="https:"){
+  window.addEventListener("load",async()=>{
+    try{
+      macroTrackServiceWorkerRegistration=await navigator.serviceWorker.register("./sw.js",{updateViaCache:"none"});
+      recordDiagnostic("offline_worker_registered");
+      macroTrackServiceWorkerRegistration.update().catch(()=>{});
+    }catch(error){recordDiagnostic("offline_worker_registration_failed",{message:error.message});}
+    checkMacroTrackBuildVersion();
+  });
+  const refreshInstalledApp=()=>{
+    if(document.hidden||navigator.onLine===false)return;
+    if(macroTrackServiceWorkerRegistration)macroTrackServiceWorkerRegistration.update().catch(()=>{});
+    checkMacroTrackBuildVersion();
+    applyPendingMacroTrackUpdate();
+  };
+  window.addEventListener("focus",refreshInstalledApp);
+  window.addEventListener("online",refreshInstalledApp);
+  document.addEventListener("visibilitychange",()=>{if(!document.hidden)refreshInstalledApp()});
+  window.setInterval(()=>{if(!document.hidden&&navigator.onLine!==false){if(macroTrackServiceWorkerRegistration)macroTrackServiceWorkerRegistration.update().catch(()=>{});checkMacroTrackBuildVersion();}},5*60*1000);
+  window.setInterval(()=>{if(macroTrackUpdatePending)applyPendingMacroTrackUpdate()},12000);
+}
+
 
 render();
 renderFoodSearch();
