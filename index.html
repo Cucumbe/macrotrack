@@ -133,6 +133,7 @@
     .calorie-ring:before{content:"";position:absolute;inset:9px;background:#131c2b;border-radius:50%}.ring-content{position:relative;text-align:center}
     .detail-screen{position:fixed;inset:0;z-index:70;background:#171923;color:#f1f5f9;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}
     .detail-screen.hidden{display:none!important}
+    #nutritionDetails{touch-action:pan-y;overscroll-behavior-x:contain}
     .detail-header{height:76px;flex-shrink:0;display:grid;grid-template-columns:76px 1fr 76px;align-items:center;padding:0 12px;border-bottom:1px solid #303442}
     .detail-tabs{display:grid;grid-template-columns:repeat(3,1fr);flex-shrink:0;border-bottom:1px solid #303442}
     .detail-tab{padding:16px 4px;text-align:center;color:#cbd5e1;border-bottom:3px solid transparent}
@@ -4081,6 +4082,38 @@ const nutrientReferenceGoals={
 function getOtherNutrientGoal(key){return Object.prototype.hasOwnProperty.call(goals.otherNutrients||{},key)?goals.otherNutrients[key]:defaultOtherNutrientGoals[key]??null}
 function openNutritionDetails(){document.getElementById("nutritionDetails").classList.remove("hidden");renderNutritionDetails()}
 function closeNutritionDetails(){document.getElementById("nutritionDetails").classList.add("hidden")}
+const NUTRITION_DETAIL_EDGE_ZONE=28,NUTRITION_DETAIL_EDGE_DISTANCE=76;
+let nutritionDetailEdgePointer=null;
+function nutritionDetailEdgeSwipeQualifies(startX,startY,endX,endY){
+ const dx=Number(endX)-Number(startX),dy=Number(endY)-Number(startY);
+ return Number(startX)>=0&&Number(startX)<=NUTRITION_DETAIL_EDGE_ZONE&&dx>=NUTRITION_DETAIL_EDGE_DISTANCE&&dx>Math.abs(dy)*1.25;
+}
+document.addEventListener("pointerdown",event=>{
+ const screen=document.getElementById("nutritionDetails");
+ if(!screen||screen.classList.contains("hidden")){nutritionDetailEdgePointer=null;return;}
+ if(event.isPrimary===false||(event.pointerType==="mouse"&&event.button!==0)||!Number.isFinite(event.clientX)||event.clientX>NUTRITION_DETAIL_EDGE_ZONE)return;
+ nutritionDetailEdgePointer={pointerId:event.pointerId,startX:event.clientX,startY:event.clientY,horizontal:false};
+},{capture:true,passive:true});
+document.addEventListener("pointermove",event=>{
+ const state=nutritionDetailEdgePointer;if(!state||event.pointerId!==state.pointerId)return;
+ const dx=event.clientX-state.startX,dy=event.clientY-state.startY;
+ if(!state.horizontal){
+  if(dx>=10&&dx>Math.abs(dy)*1.25)state.horizontal=true;
+  else if(Math.abs(dy)>=18&&Math.abs(dy)>dx*1.25){nutritionDetailEdgePointer=null;return;}
+ }
+ if(state.horizontal&&event.cancelable)event.preventDefault();
+},{capture:true,passive:false});
+document.addEventListener("pointerup",event=>{
+ const state=nutritionDetailEdgePointer;if(!state||event.pointerId!==state.pointerId)return;nutritionDetailEdgePointer=null;
+ const screen=document.getElementById("nutritionDetails");
+ if(screen&&!screen.classList.contains("hidden")&&nutritionDetailEdgeSwipeQualifies(state.startX,state.startY,event.clientX,event.clientY)){
+  if(event.cancelable)event.preventDefault();
+  closeNutritionDetails();
+ }
+},{capture:true});
+document.addEventListener("pointercancel",event=>{
+ if(nutritionDetailEdgePointer&&event.pointerId===nutritionDetailEdgePointer.pointerId)nutritionDetailEdgePointer=null;
+},{capture:true});
 function setDetailTab(){renderNutritionDetails()}
 function dailyNutrientTotals(){
  const keys=["calories","protein","carbs","fat","fiber","sugar","satFat","cholesterol","sodium","salt","addedSugar","potassium","polyFat","monoFat","transFat","vitaminA","vitaminC","calcium","iron"];
@@ -4097,14 +4130,14 @@ function dailyNutrientTotals(){
 }
 function detailPercent(value,goal){return goal>0?Math.min(100,value/goal*100):0}
 function detailRow(label,value,goal){
- const goalText=goal==null?"—":fmt(goal);
- const remaining=goal==null?"0":fmt(Math.max(0,Number(goal)-Number(value||0)));
+ const goalText=goal==null?"—":fmtWhole(goal);
+ const remaining=goal==null?"0":fmtWhole(Math.max(0,Number(goal)-Number(value||0)));
  const tracked=Number(goal)>0;
  const width=tracked?detailPercent(Number(value)||0,Number(goal)):0;
  return `<div class="mfp-nutrient-row">
   <div class="mfp-nutrient-values">
    <div class="mfp-nutrient-label">${label}</div>
-   <div class="mfp-nutrient-number">${fmt(value)}</div>
+   <div class="mfp-nutrient-number">${fmtWhole(value)}</div>
    <div class="mfp-nutrient-number">${goalText}</div>
    <div class="mfp-nutrient-number">${remaining}</div>
   </div>
@@ -4143,7 +4176,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.90";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.92";
 const appVersionFooter=document.getElementById("appVersionFooter");if(appVersionFooter)appVersionFooter.textContent=`v${APP_VERSION}`;
 const APPEARANCE_KEY="macrotrack_appearance_mode_v1";
 let settingsInitialSnapshot=null;
