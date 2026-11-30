@@ -2475,40 +2475,76 @@ function historyFoodAsBase(entry){
  base.source=entry.source||"Your food history";
  return base;
 }
+function diaryHistoryFoodRows(){
+ const rows=[];
+ const storageKey=typeof STORAGE_KEY==="string"?STORAGE_KEY:"macrotrack_food_v1";
+ const profiles=typeof sharedWorkspaceState!=="undefined"&&Array.isArray(sharedWorkspaceState?.profiles)?sharedWorkspaceState.profiles.slice(0,2):[];
+ for(const profile of profiles){
+  const raw=profile?.storage?.[storageKey];let entries=[];
+  try{entries=Array.isArray(raw)?raw:JSON.parse(raw||"[]")}catch{}
+  if(Array.isArray(entries))rows.push(...entries);
+ }
+ // Always include the currently loaded diary. persist() normally captures it
+ // into the active profile snapshot, but this also covers the interval before
+ // a just-made local change has been snapshotted.
+ if(typeof foods!=="undefined"&&Array.isArray(foods))rows.push(...foods);
+ return rows;
+}
 function localFoodCandidates(query,brandQuery=""){
  const q=String(query||"").trim(),b=String(brandQuery||"").trim();
  const saved=savedFoods.filter(f=>foodMatchesRecordQuery(f,q)&&(!b||brandMatchInfo(f,b).match)).map(f=>({...f,_localKind:"saved",_label:"My Foods"}));
  const savedNames=new Set(savedFoods.map(foodIdentityKey));
+ const diaryRows=diaryHistoryFoodRows(),diaryNames=new Set(diaryRows.map(foodIdentityKey));
+ const ingredientByName=new Map();
+ // Meal ingredient snapshots are searchable on demand. A matching ingredient
+ // is kept out of the Recent group unless that food was also logged in a diary.
+ if(q&&typeof meals!=="undefined"&&Array.isArray(meals))for(const meal of meals){
+  for(const ingredient of meal?.ingredients||[]){
+   const key=foodIdentityKey(ingredient);
+   const stamp=ingredient.updatedAt||meal.updatedAt||meal.createdAt||"";
+   if(!key||key==="|"||savedNames.has(key)||diaryNames.has(key)||isRecentFoodTombstoned(ingredient,stamp)||!foodMatchesRecordQuery(ingredient,q)||(b&&!brandMatchInfo(ingredient,b).match))continue;
+   const existing=ingredientByName.get(key),time=String(stamp||ingredient.timestamp||ingredient.createdAt||"");
+   if(!existing||time>existing.time)ingredientByName.set(key,{food:ingredient,time});
+  }
+ }
  const recentByName=new Map();
  const considerRecent=(food,stamp,isDiaryHistory)=>{
   const key=foodIdentityKey(food);
-  if(!key||key==="|"||savedNames.has(key)||isRecentFoodTombstoned(food,stamp)||!foodMatchesRecordQuery(food,q)||(b&&!brandMatchInfo(food,b).match))return;
+  // Recipe-only rows also live in the legacy shared recent cache. Keep them in
+  // the dedicated ingredient group unless an actual diary entry exists.
+  if(!key||key==="|"||savedNames.has(key)||(!isDiaryHistory&&ingredientByName.has(key))||isRecentFoodTombstoned(food,stamp)||!foodMatchesRecordQuery(food,q)||(b&&!brandMatchInfo(food,b).match))return;
   const time=String(stamp||food.lastUsed||food.timestamp||food.updatedAt||food.createdAt||food.date||"");
   const existing=recentByName.get(key);
   if(!existing||time>existing.time)recentByName.set(key,{food,time,isDiaryHistory});
  };
- // Filter raw diary rows before building per-serving snapshots. This keeps
- // one-character live searches lightweight while still considering all local
- // history and preserving the latest timestamp for each food identity.
- recentFoods.forEach(food=>considerRecent(food,food.lastUsed||food.timestamp||food.updatedAt||food.createdAt||food.date,false));
- foods.forEach(food=>considerRecent(food,food.timestamp||food.date,true));
+ // Typed searches can use shared recents and the two independent diary histories.
+ // Empty-search previews are supplied separately by recentFoodCandidates().
+ if(q)recentFoods.forEach(food=>considerRecent(food,food.lastUsed||food.timestamp||food.updatedAt||food.createdAt||food.date,false));
+ diaryRows.forEach(food=>considerRecent(food,food.timestamp||food.updatedAt||food.date,true));
  const recent=[...recentByName.values()].sort((a,b)=>b.time.localeCompare(a.time)).map(item=>{
   const food=item.isDiaryHistory?historyFoodAsBase(item.food):item.food;
   return {...food,_localKind:"recent",_label:item.isDiaryHistory?"Recent history":food.source==="Saved meal"?"Recent meal":"Recent"};
  });
- return [...saved,...recent];
+ const ingredients=[...ingredientByName.values()].sort((a,b)=>b.time.localeCompare(a.time)).map(({food})=>({...food,_localKind:"ingredient",_label:"Recipe ingredient"}));
+ return [...saved,...recent,...ingredients];
 }
 function recentFoodCandidates(limit=Infinity){
  const byKey=new Map();
- const add=(food,stamp)=>{
-  const key=foodIdentityKey(food);if(!key||key==="|"||isRecentFoodTombstoned(food,stamp))return;
-  const time=String(stamp||food.lastUsed||food.timestamp||"");
+ const add=(entry)=>{
+  if(!String(entry?.name||"").trim())return;
+  const key=foodIdentityKey(entry),stamp=entry.timestamp||entry.updatedAt||entry.date||"";
+  if(!key||key==="|"||isRecentFoodTombstoned(entry,stamp))return;
+  const time=String(stamp||"");
   const existing=byKey.get(key);
-  if(!existing||time>existing._recentSort){byKey.set(key,{...food,_localKind:"recent",_label:"Recent",lastUsed:time,_recentSort:time})}
+  if(!existing||time>existing._recentSort){
+   const food=historyFoodAsBase(entry);
+   byKey.set(key,{...food,_localKind:"recent",_label:food.source==="Saved meal"?"Recent meal":"Recent history",lastUsed:time,_recentSort:time});
+  }
  };
- recentFoods.forEach(f=>add(f,f.lastUsed));
- foods.forEach(f=>add(historyFoodAsBase(f),f.timestamp||f.date));
- return [...byKey.values()].sort((a,b)=>String(b._recentSort||"").localeCompare(String(a._recentSort||""))).slice(0,limit).map(({_recentSort,...f})=>f);
+ // The blank-search preview is derived only from actual diary rows. In a
+ // shared workspace, include both profile diaries without merging their data.
+ diaryHistoryFoodRows().forEach(add);
+ return [...byKey.values()].sort((a,b)=>String(b._recentSort||"").localeCompare(String(a._recentSort||""))).slice(0,limit).map(({_recentSort,...food})=>food);
 }
 let foodBrowseMode="all",foodBrowseMatches=[];
 function openSavedFoodLibrary(){
@@ -2582,7 +2618,7 @@ document.getElementById("foodLibraryList").addEventListener("click",event=>{
  else if(action==="edit-saved"){closeFoodBrowse();editSavedFood(id)}
  else if(action==="delete-saved"){deleteSavedFood(id);renderFoodBrowse()}
  else if(action==="add-recent"||action==="edit-recent"){
-  const item=foodBrowseMatches[Number(button.dataset.foodIndex)];if(!item||item.kind!=="recent")return;
+  const item=foodBrowseMatches[Number(button.dataset.foodIndex)];if(!item||item.kind==="saved")return;
   closeFoodBrowse();
   if(action==="add-recent")openRecentFoodEntry(item.food);else editRecentFood(item.food);
  }
@@ -2593,7 +2629,7 @@ function renderFoodSearch(){
  const parsed=parseCombinedFoodQuery(rawQuery),query=parsed.foodQuery||rawQuery,brand=parsed.brandQuery;
  if(displayedOnlineContext==="main"&&displayedOnlineQuery&&(`${foodSearchNorm(displayedOnlineQuery)}|${foodSearchNorm(displayedOnlineBrand)}`!==`${foodSearchNorm(rawQuery)}|${foodSearchNorm(brand)}`)){onlineFoodSearchMatches=[];displayedOnlineQuery="";displayedOnlineBrand="";document.getElementById("foodSearchOnline").innerHTML="";const scroller=document.getElementById("foodSearchResultsScroll");if(scroller)scroller.scrollTop=0;}
  const status=document.getElementById("foodSearchStatus");
- if(!navigator.onLine&&rawQuery)setFoodSearchStatus("Offline: searching your saved foods and recent history only.");
+ if(!navigator.onLine&&rawQuery)setFoodSearchStatus("Offline: searching saved foods, recent history, and meal ingredients only.");
  else if(!rawQuery){status.classList.add("hidden");status.textContent=""}
  localFoodSearchMatches=rawQuery?localFoodCandidates(query,brand).slice(0,18):recentFoodCandidates(20);
  const root=document.getElementById("foodSearchLocal");
@@ -2602,12 +2638,13 @@ function renderFoodSearch(){
   root.innerHTML=`<div class="mb-2 text-xs font-bold muted uppercase tracking-wide">Recently logged</div>${localFoodSearchMatches.map((f,i)=>foodResultCard(f,i,"local")).join("")}`;
   return;
  }
- if(!localFoodSearchMatches.length){root.innerHTML='<p class="text-sm muted">No matches in your saved foods or recent history.</p>';return}
+ if(!localFoodSearchMatches.length){root.innerHTML='<p class="text-sm muted">No matches in your saved foods, recent history, or meal ingredients.</p>';return}
  const savedRows=localFoodSearchMatches.map((f,i)=>({f,i})).filter(x=>x.f._localKind==="saved");
  const recentRows=localFoodSearchMatches.map((f,i)=>({f,i})).filter(x=>x.f._localKind==="recent");
+ const ingredientRows=localFoodSearchMatches.map((f,i)=>({f,i})).filter(x=>x.f._localKind==="ingredient");
  const group=(label,rows)=>rows.length?`<div class="mb-3"><div class="text-xs font-bold muted uppercase tracking-wide mb-2">${label}</div>${rows.map(({f,i})=>foodResultCard(f,i,"local",brand)).join("")}</div>`:"";
- // Keep the most useful personal matches first; online results render after this local section.
- root.innerHTML=group("Recent foods",recentRows)+group("My saved foods",savedRows);
+ // Existing recents remain first and saved foods last; recipe-only matches sit between them.
+ root.innerHTML=group("Recent foods",recentRows)+group("Recipe ingredients",ingredientRows)+group("My saved foods",savedRows);
 }
 
 function foodResultCard(food,index,kind,brandQuery=""){
@@ -2626,7 +2663,7 @@ function selectFoodSearchResult(kind,index){
  if(kind==="browse-online")closeFoodBrowse();
  const data={...food};delete data._localKind;delete data._label;delete data._searchScore;delete data._brandMatch;
  openFoodModal(false,data);
- document.getElementById("foodModalTitle").textContent=isLocal?(food._localKind==="saved"?"Review saved food":food._localKind==="shared"?"Review shared food":"Review recent food"):`Review ${food.sourceLabel||"online result"}`;
+ document.getElementById("foodModalTitle").textContent=isLocal?(food._localKind==="saved"?"Review saved food":food._localKind==="ingredient"?"Review recipe ingredient":food._localKind==="shared"?"Review shared food":"Review recent food"):`Review ${food.sourceLabel||"online result"}`;
 }
 function setFoodSearchStatus(text,targetId="foodSearchStatus"){const el=document.getElementById(targetId);if(el){el.textContent=text;el.classList.remove("hidden")}}
 function getFdcNutrient(food,ids,names){
@@ -2833,7 +2870,7 @@ function renderOnlineFoodResults(targetId="foodSearchOnline",context="main"){
  if(!library){const scroller=document.getElementById("foodSearchResultsScroll");if(scroller)scroller.scrollTop=0;}
 }
 window.addEventListener("online",()=>setFoodSearchStatus("Internet available. Search your foods instantly or tap Search for online results."));
-window.addEventListener("offline",()=>{onlineFoodSearchMatches=[];const main=document.getElementById("foodSearchOnline"),browse=document.getElementById("foodLibraryOnlineResults");if(main)main.innerHTML="";if(browse)browse.innerHTML="";setFoodSearchStatus("Offline: searching your saved foods and recent history only.");setFoodSearchStatus("Offline: online food search is unavailable.","foodLibraryOnlineStatus")});
+window.addEventListener("offline",()=>{onlineFoodSearchMatches=[];const main=document.getElementById("foodSearchOnline"),browse=document.getElementById("foodLibraryOnlineResults");if(main)main.innerHTML="";if(browse)browse.innerHTML="";setFoodSearchStatus("Offline: searching saved foods, recent history, and meal ingredients only.");setFoodSearchStatus("Offline: online food search is unavailable.","foodLibraryOnlineStatus")});
 
 // ---------------- CLOUD-FIRST AI LABEL READING ----------------
 const GEMINI_MODEL="gemini-3.5-flash-lite";
@@ -3858,7 +3895,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.74";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.75";
 const appVersionFooter=document.getElementById("appVersionFooter");if(appVersionFooter)appVersionFooter.textContent=`v${APP_VERSION}`;
 const APPEARANCE_KEY="macrotrack_appearance_mode_v1";
 let settingsInitialSnapshot=null;
@@ -5405,7 +5442,7 @@ function renderSharedProfilePicker() {
   const weightHint=document.getElementById("weightProfileHint"),cycleHint=document.getElementById("cycleProfileHint");
   if(weightHint){weightHint.textContent=`Logging weight for ${current?.name||"this profile"}`;weightHint.classList.toggle("hidden",!connected)}
   if(cycleHint){cycleHint.textContent=`Logging cycle information for ${current?.name||"this profile"}`;cycleHint.classList.toggle("hidden",!connected)}
-  // Food logging always targets the selected profile. Only food templates and recents are shared.
+  // Food logging always targets the selected profile. Search suggestions may read diary history from both profiles, but the diary entries remain in their own profile storage.
   renderFoodLogTargetOptions();
 }
 function getProfileStorageSnapshot() {
@@ -5966,12 +6003,14 @@ async function pushSharedSnapshot(expectedRevision){
 }
 function applyMergedSharedState(merged,remoteRevision){
   const before=JSON.stringify(sharedWorkspaceState?.profiles?.find(p=>p.id===activeSharedProfile()?.id)?.storage||{});
+  const beforeProfileDiaries=JSON.stringify((sharedWorkspaceState?.profiles||[]).map(profile=>[profile.id,profile.storage?.[STORAGE_KEY]||"[]"]));
   const beforeFoods=JSON.stringify({saved:savedFoods,recent:recentFoods,meals});
   sharedWorkspaceState=merged;setSharedRevision(remoteRevision);persistSharedWorkspaceLocal();
   syncSharedFoodCollectionsFromState();
   const current=activeSharedProfile(),after=JSON.stringify(current?.storage||{});
+  const afterProfileDiaries=JSON.stringify((sharedWorkspaceState?.profiles||[]).map(profile=>[profile.id,profile.storage?.[STORAGE_KEY]||"[]"]));
  if(before!==after&&current){setProfileStorageSnapshot(current.storage||{});syncSharedFoodCollectionsFromState();render();renderLabelReaderToggle();}
- else if(beforeFoods!==JSON.stringify({saved:savedFoods,recent:recentFoods,meals})){render();}
+ else if(beforeFoods!==JSON.stringify({saved:savedFoods,recent:recentFoods,meals})||beforeProfileDiaries!==afterProfileDiaries){render();}
  renderSharedProfilePicker();renderCloudBackupStatus();
 }
 async function syncSharedWorkspaceNow(manual=false){
@@ -6056,7 +6095,8 @@ localFoodCandidates=function(query,brandQuery=""){
 };
 const macroTrackOriginalRecentFoodCandidates=recentFoodCandidates;
 recentFoodCandidates=function(limit=Infinity){
-  // recentFoods is a workspace-wide collection when shared coaching is active.
+  // The underlying helper reads diary history from both profile snapshots and
+  // excludes recipe-only ingredient records from the blank-search preview.
   return macroTrackOriginalRecentFoodCandidates(limit);
 };
 const macroTrackOriginalRenderFoodSearch=renderFoodSearch;
@@ -6087,12 +6127,12 @@ renderFoodBrowse=function(){
  }
  const onlineRoot=document.getElementById("foodLibraryOnlineResults"),onlineButton=document.getElementById("foodLibraryOnlineSearchButton");
  if(onlineRoot)onlineRoot.classList.remove("hidden");if(onlineButton)onlineButton.classList.remove("hidden");
- const local=macroTrackOriginalLocalFoodCandidates(query,brand),saved=local.filter(f=>f._localKind==="saved").map(food=>({food,kind:"saved"})),recent=local.filter(f=>f._localKind==="recent").map(food=>({food,kind:"recent"}));
- // Full Browse keeps both collections. My saved foods uses the dedicated saved-only mode above.
- foodBrowseMatches=[...recent,...saved];
- document.getElementById("foodLibrarySummary").textContent=`${recent.length} recent · ${saved.length} saved`;
+ const local=macroTrackOriginalLocalFoodCandidates(query,brand),saved=local.filter(f=>f._localKind==="saved").map(food=>({food,kind:"saved"})),recent=local.filter(f=>f._localKind==="recent").map(food=>({food,kind:"recent"})),ingredients=local.filter(f=>f._localKind==="ingredient").map(food=>({food,kind:"ingredient"}));
+ // Full Browse keeps the established recents-before-saved order. Recipe-only matches appear in their own group only after typing.
+ foodBrowseMatches=[...recent,...ingredients,...saved];
+ document.getElementById("foodLibrarySummary").textContent=`${recent.length} recent · ${ingredients.length} recipe ingredients · ${saved.length} saved`;
  const group=(label,items)=>items.length?`<section class="food-library-group"><h3>${label} <span class="text-xs muted font-normal">(${items.length})</span></h3>${items.map(item=>row(item,foodBrowseMatches.indexOf(item))).join("")}</section>`:"";
- root.innerHTML=group("Recent foods",recent)+group("Saved foods",saved)+(foodBrowseMatches.length?"":'<div class="text-sm muted py-3">No saved or recent foods match this search.</div>');
+ root.innerHTML=group("Recent foods",recent)+group("Recipe ingredients",ingredients)+group("Saved foods",saved)+(foodBrowseMatches.length?"":'<div class="text-sm muted py-3">No saved, recent, or recipe ingredients match this search.</div>');
 };
 const macroTrackOriginalAddToRecents=addToRecents;
 addToRecents=function(base){
