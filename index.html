@@ -955,7 +955,7 @@
         <h2 class="text-lg font-bold">Add food</h2>
         <details class="add-food-info">
           <summary aria-label="Add food information" title="Information">i</summary>
-          <div class="add-food-info-popover">With Gemini enabled, label photos can be read in Dutch, French, German, and English, including EU nutrition declarations per 100 g. Review extracted values before logging.</div>
+          <div class="add-food-info-popover">With Gemini enabled, upload nutrition labels or screenshots of nutrition estimates. Numeric ranges are averaged; single estimates are used as shown. Review values before logging.</div>
         </details>
       </div>
       <a id="geminiScanCount" href="https://aistudio.google.com/usage" target="_blank" rel="noopener noreferrer" class="text-xs muted" style="text-decoration:none;white-space:nowrap" title="MacroTrack Gemini requests attempted on this browser today. Open Google AI Studio for your project-wide usage and rate limits.">AI attempts today · 0 ↗</a>
@@ -3084,7 +3084,7 @@ async function prepareGeminiImage(file){
   }
   const width=source.width||source.naturalWidth,height=source.height||source.naturalHeight;
   if(!width||!height)throw new Error("The selected photo has no readable dimensions.");
-  const maxSide=1600,scale=Math.min(1,maxSide/Math.max(width,height));
+  const maxSide=2200,scale=Math.min(1,maxSide/Math.max(width,height));
   const canvas=document.createElement("canvas");
   canvas.width=Math.max(1,Math.round(width*scale));
   canvas.height=Math.max(1,Math.round(height*scale));
@@ -3103,7 +3103,7 @@ async function prepareGeminiImage(file){
   if(!blob)throw new Error("The photo could not be compressed.");
   if(blob.size>1400000){
    const resized=document.createElement("canvas");
-   const reduce=1250/Math.max(canvas.width,canvas.height);
+   const reduce=1800/Math.max(canvas.width,canvas.height);
    resized.width=Math.max(1,Math.round(canvas.width*reduce));
    resized.height=Math.max(1,Math.round(canvas.height*reduce));
    const rctx=resized.getContext("2d");
@@ -3151,7 +3151,7 @@ function mapGeminiNutrition(extraction){
  const explicitSodium=get("sodium_mg");
  // EU nutrition declarations usually list salt rather than sodium.
  // Sodium is estimated as salt ÷ 2.5 (400 mg sodium per 1 g salt).
- const sodium=salt!==""?Math.round(salt*400*10)/10:explicitSodium;
+ const sodium=explicitSodium!==""?explicitSodium:(salt!==""?Math.round(salt*400*10)/10:"");
  const normalizedSalt=salt!==""?salt:(explicitSodium!==""?Math.round(explicitSodium/400*1000)/1000:"");
  const confidence=String(extraction.confidence||"not stated").toLowerCase();
  const uncertain=Array.isArray(extraction.uncertain_fields)?extraction.uncertain_fields:[];
@@ -3939,7 +3939,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.76";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.77";
 const appVersionFooter=document.getElementById("appVersionFooter");if(appVersionFooter)appVersionFooter.textContent=`v${APP_VERSION}`;
 const APPEARANCE_KEY="macrotrack_appearance_mode_v1";
 let settingsInitialSnapshot=null;

@@ -41,23 +41,23 @@ const MAX_REQUESTS_PER_WINDOW = 12;
 const nutritionSchema = {
   type: "object",
   properties: {
-    food_name: { type: "string", description: "Visible product name from the package, in its original language; empty if not readable." },
-    nutrition_basis: { type: "string", description: "Exactly one of: per_100g, per_100ml, per_serving, per_package, unknown. Identify the basis printed beside the nutrition declaration." },
+    food_name: { type: "string", description: "Visible food or product name from the package or main heading of a written nutrition summary; empty if not readable." },
+    nutrition_basis: { type: "string", description: "Exactly one of: per_100g, per_100ml, per_serving, per_package, unknown. Identify the basis printed on the label or clearly stated in the written summary." },
     serving_description: { type: "string", description: "Exact printed serving amount if the declaration is per serving or package. For a per-100-g declaration use 100 g. Empty if not stated." },
     serving_weight_g: { type: "string", description: "Serving mass in grams only when explicitly printed; for per_100g use 100; empty otherwise." },
     serving_quantity: { type: "string", description: "Count in the printed serving, such as 1 or 2, only when explicitly printed; empty otherwise." },
     serving_unit: { type: "string", description: "Serving unit such as pastry, piece, scoop, slice, or cup; empty if not stated." },
     package_weight_g: { type: "string", description: "Net package weight or clearly identified full-container nutrition-column amount in grams; do not use an ordinary portion size." },
     package_piece_count: { type: "string", description: "Total number of individual pieces in the complete package (for example 7 in '80 g ℮ - 7 pièces/stuks/Stück'); only when explicitly printed, otherwise empty." },
-    calories_kcal: { type: "string", description: "Energy in kcal for the identified nutrition_basis. When kJ and kcal are both printed, use the kcal number, never the kJ number. Empty if unreadable." },
+    calories_kcal: { type: "string", description: "Energy in kcal for the identified nutrition_basis, including a midpoint when the source gives a range. When kJ and kcal are both shown, use kcal, never kJ. Empty if unreadable." },
     protein_g: { type: "string", description: "Protein / eiwitten / protéines / Eiweiß grams for the identified nutrition_basis." },
     carbohydrates_g: { type: "string", description: "Carbohydrate / koolhydraten / glucides / Kohlenhydrate grams for the identified nutrition_basis." },
     total_fat_g: { type: "string", description: "Total fat / vetten / matières grasses / Fett grams for the identified nutrition_basis." },
     saturated_fat_g: { type: "string", description: "Saturated fat / verzadigde vetzuren / acides gras saturés / gesättigte Fettsäuren grams." },
     cholesterol_mg: { type: "string", description: "Cholesterol milligrams when explicitly listed; empty if absent." },
-    sodium_mg: { type: "string", description: "Sodium milligrams only if sodium is explicitly listed; do not treat salt as sodium." },
+    sodium_mg: { type: "string", description: "Sodium in milligrams only if sodium is explicitly provided; convert an explicitly stated sodium gram amount to milligrams. Do not treat salt as sodium." },
     salt_g: { type: "string", description: "Salt / zout / sel / Salz grams for the identified nutrition_basis, if printed. Do not confuse with sodium." },
-    salt_label_entry: { type: "string", description: "Copy the exact printed salt entry from the nutrition declaration, including the multilingual label and numeric value plus unit, for example zout/sel/Salz: 0,66 g. Empty only if no salt entry is visible." },
+    salt_label_entry: { type: "string", description: "Copy the exact visible salt entry from the label or written summary, including its label and number or range plus unit, for example zout/sel/Salz: 0,66 g. Empty only if no salt entry is visible." },
     dietary_fiber_g: { type: "string", description: "Dietary fiber / voedingsvezels / fibres alimentaires / Ballaststoffe grams, if printed." },
     total_sugars_g: { type: "string", description: "Total sugars / suikers / sucres / Zucker grams, if printed." },
     added_sugars_g: { type: "string", description: "Added sugars only if explicitly listed; empty if absent." },
@@ -84,15 +84,75 @@ const nutritionSchema = {
   ]
 };
 
+const NUTRIENT_ESTIMATE_FIELDS = Object.freeze([
+  "calories_kcal", "protein_g", "carbohydrates_g", "total_fat_g", "saturated_fat_g",
+  "cholesterol_mg", "sodium_mg", "salt_g", "dietary_fiber_g", "total_sugars_g",
+  "added_sugars_g", "potassium_mg", "polyunsaturated_fat_g", "monounsaturated_fat_g",
+  "trans_fat_g", "vitamin_a_percent_dv", "vitamin_c_percent_dv", "calcium_percent_dv", "iron_percent_dv"
+]);
+
+function numericEstimateToken(value) {
+  const number = Number(String(value || "").replace(/[<>≤≥~≈]/g, "").replace(/\s+/g, "").replace(",", "."));
+  return Number.isFinite(number) && number >= 0 ? number : NaN;
+}
+
+function formatNutritionEstimate(value) {
+  if (!Number.isFinite(value) || value < 0) return "";
+  return String(Number(value.toFixed(4)));
+}
+
+const MILLIGRAM_NUTRIENT_FIELDS = new Set(["cholesterol_mg", "sodium_mg", "potassium_mg"]);
+const GRAM_NUTRIENT_FIELDS = new Set([
+  "protein_g", "carbohydrates_g", "total_fat_g", "saturated_fat_g", "salt_g",
+  "dietary_fiber_g", "total_sugars_g", "added_sugars_g", "polyunsaturated_fat_g",
+  "monounsaturated_fat_g", "trans_fat_g"
+]);
+
+export function normalizeNutritionField(field, value) {
+  const normalized = normalizeNutritionEstimate(value);
+  if (normalized === "") return "";
+  const raw = String(value || "");
+  const hasMilligrams = /\bmg\b/i.test(raw);
+  const hasGrams = /\b(?:g|grams?)\b/i.test(raw);
+  let amount = Number(normalized);
+  if (MILLIGRAM_NUTRIENT_FIELDS.has(field) && hasGrams && !hasMilligrams) amount *= 1000;
+  if (GRAM_NUTRIENT_FIELDS.has(field) && hasMilligrams && !hasGrams) amount /= 1000;
+  return formatNutritionEstimate(amount);
+}
+
+// Convert a single estimate or range to one numeric string. When a range is
+// supplied, average its first two endpoints; ignore later parenthetical values.
+export function normalizeNutritionEstimate(value) {
+  if (value === null || value === undefined || String(value).trim() === "") return "";
+  const raw = String(value).replace(/\u00a0/g, " ").replace(/−/g, "–").trim();
+  const first = raw.match(/[<>≤≥~≈]?\s*\d+(?:[.,]\d+)?/);
+  if (!first) return "";
+
+  const low = numericEstimateToken(first[0]);
+  if (!Number.isFinite(low)) return "";
+
+  const remainder = raw.slice(first.index + first[0].length);
+  const range = remainder.match(/^\s*(?:(?:kcal|kilocalories?|g|mg|mcg|μg|µg|%|kj|kJ)\s*)?(?:–|—|-|\bto\b)\s*[~≈]?\s*([<>≤≥]?\s*\d+(?:[.,]\d+)?)/i);
+  if (range) {
+    const high = numericEstimateToken(range[1]);
+    if (Number.isFinite(high)) return formatNutritionEstimate((low + high) / 2);
+  }
+  return formatNutritionEstimate(low);
+}
+
 function parseSaltLabelEntry(text) {
-  const value = String(text || "");
-  // EU multilingual declarations often print the three translations together:
-  // "zout/sel/Salz: 0,66 g". Require an explicit g or mg unit.
-  const match = value.match(/\b(?:zout|sel|salz|salt)(?:\s*\/\s*(?:zout|sel|salz|salt))*\s*[:=]?\s*(\d+(?:[.,]\d+)?)\s*(mg|g)\b/i);
+  const value = String(text || "").replace(/\u00a0/g, " ");
+  // Accept both a single printed value and a range from a nutrition summary,
+  // including formats that repeat the unit after both range endpoints.
+  const match = value.match(/\b(?:zout|sel|salz|salt)(?:\s*\/\s*(?:zout|sel|salz|salt))*\s*[:=]?\s*([<>≤≥~≈]?\s*\d+(?:[.,]\d+)?)\s*(mg|g)?\s*(?:[–—-]\s*([<>≤≥~≈]?\s*\d+(?:[.,]\d+)?)\s*(mg|g)?)?/i);
   if (!match) return "";
-  const amount = Number(match[1].replace(",", "."));
-  if (!Number.isFinite(amount) || amount < 0) return "";
-  return String(match[2].toLowerCase() === "mg" ? amount / 1000 : amount);
+  const first = numericEstimateToken(match[1]);
+  const second = match[3] ? numericEstimateToken(match[3]) : NaN;
+  if (!Number.isFinite(first)) return "";
+  const amount = Number.isFinite(second) ? (first + second) / 2 : first;
+  const unit = String(match[4] || match[2] || "").toLowerCase();
+  if (unit !== "g" && unit !== "mg") return "";
+  return String(Number((unit === "mg" ? amount / 1000 : amount).toFixed(4)));
 }
 
 function json(data, status = 200, origin = ALLOWED_ORIGIN) {
@@ -885,26 +945,30 @@ export default {
     }
 
     const prompt = [
-      "You are reading food-package nutrition labels from many countries, including European multilingual labels.",
-      "First locate the actual nutrition declaration. It may appear at the very bottom of a dense ingredients block, after ingredients and allergen warnings. Do not mistake ingredient text for nutrition values.",
+      "You extract nutrition information from either (1) a photo of a food-package nutrition declaration or (2) a screenshot/photo of a written nutrition summary, search result, AI response, table, or bulleted list. Both source types are valid; do not require a printed package label.",
+      "For a package label, locate the actual nutrition declaration. It may appear at the very bottom of a dense ingredients block, after ingredients and allergen warnings. Do not mistake ingredient text for nutrition values.",
+      "For a written summary or screenshot, read the visible headings, tables, bullets, approximate values, and numeric ranges as nutrition data. A leading tilde (~), approximately, about, or similar means the displayed single number is an estimate; use that number as-is.",
+      "When a nutrient is expressed as a range (for example 189–246 kcal, 9.6–11.8 g, or 0.75–0.94 g), calculate the arithmetic midpoint of its two endpoints and return that one value. Calculate each nutrient midpoint independently. Never concatenate the endpoints or return the range itself. Keep up to four decimal places when needed, use a period as the decimal separator, and omit units from numeric fields.",
+      "When a nutrient is shown as one estimate without a range (for example ~218 kcal or about 11.3 g), use the displayed number unchanged. Do not create a range, average unrelated foods, or infer a missing nutrient. Do not mark a clear approximate value as uncertain solely because it is approximate or was averaged from a range.",
+      "If the image contains multiple foods, product variants, or comparison sections, identify the main food from the most specific heading and use its primary nutrition block. Do not combine values from different variants or from a secondary comparison/example-serving block. Prefer a clearly identified per-100-g or per-100-ml set when one is provided; otherwise use the main item's stated serving or package basis.",
+      "Set food_name to the visible product name. In a written summary without a package name, use the main food/product named in the heading or the most specific matching section. Do not use the search engine name or source website as the food name.",
       "Read Dutch, French, German, and English headings. Common equivalents include: gemiddelde voedingswaarde / valeurs nutritionnelles moyennes / durchschnittliche Nährwerte; energie / énergie / Energie; vetten / matières grasses / Fett; waarvan verzadigde vetzuren / acides gras saturés / davon gesättigte Fettsäuren; koolhydraten / glucides / Kohlenhydrate; waarvan suikers / sucres / davon Zucker; voedingsvezels / fibres alimentaires / Ballaststoffe; eiwitten / protéines / Eiweiß; zout / sel / Salz.",
-      "Identify the exact reference basis printed on the nutrition declaration. If it says per 100 g, per 100g, or equivalent, set nutrition_basis to per_100g, serving_description to 100 g, and serving_weight_g to 100. Return every nutrient exactly as stated per 100 g. Do not scale these values to the 500 g package.",
-      "If the declaration is per 100 ml, set nutrition_basis to per_100ml. If it is per portion/serving, set nutrition_basis to per_serving and read the serving amount and mass. If it is per package, set per_package. If no reference basis is legible, use unknown. Never guess a basis.",
+      "Identify the reference basis. If the selected declaration or summary explicitly says per 100 g, per 100g, or equivalent, set nutrition_basis to per_100g, serving_description to 100 g, and serving_weight_g to 100. If it says per 100 ml, set per_100ml. If it is per portion/serving, set per_serving and read the serving amount and mass. If it is per package, set per_package. If no reference basis is legible, use unknown. Never guess a basis.",
       "When the energy row gives both kJ and kcal, extract the kcal value. For example, 621 kJ / 148 kcal means calories_kcal is 148, not 621.",
-      "European labels often report salt rather than sodium. Put the printed salt amount in salt_g and leave sodium_mg empty unless sodium itself is explicitly printed. Never copy salt directly into sodium.",
-      "CRITICAL SALT CHECK: Do not stop reading after protein. On many EU packages the nutrition values are printed as one continuous line with no line breaks, and salt is the final item after protein. Search the far right end of the complete nutrition declaration for zout, sel, Salz, or salt. A common exact pattern is 'eiwitten/protéines/Eiweiß: 4,9 g, zout/sel/Salz: 0,66 g'. When a salt entry is visible, populate BOTH salt_g with its numeric gram value and salt_label_entry with the exact printed salt label, number, and unit (for example 'zout/sel/Salz: 0,66 g'). Read comma decimals as decimals. Only leave both fields empty if there is genuinely no legible salt entry.",
-      "Before returning JSON, perform a final right-to-left check of the nutrition declaration specifically for the salt entry, including values that follow protein on the same line. Ignore salt mentions in the ingredients list; only use the salt value in the nutrition declaration.",
-      "Read calories, protein, carbohydrates, total fat, saturated fat, polyunsaturated fat, monounsaturated fat, trans fat, cholesterol, sodium if explicitly printed, salt if printed, dietary fiber, total sugars, added sugars, potassium, vitamin A, vitamin C, calcium, and iron when present.",
-      "For polyunsaturated fat, monounsaturated fat, and trans fat, capture grams only when each is separately printed; do not infer them from total fat.",
-      "For vitamin A, vitamin C, calcium, and iron, return percent U.S. Daily Value (not the raw amount) in the *_percent_dv fields. Prefer a printed U.S. %DV. If only amounts are printed, use these U.S. Daily Values: vitamin A 900 mcg RAE, vitamin C 90 mg, calcium 1,300 mg, and iron 18 mg. Convert amount / U.S. Daily Value × 100. For vitamin A in IU, do not convert unless the vitamin A form is explicitly specified and the conversion is unambiguous; otherwise leave it empty.",
-      "If the label identifies the percentage as European NRV, RI, or VNR rather than U.S. %DV, convert it to U.S. %DV using EU reference amounts: vitamin A 800 mcg, vitamin C 80 mg, calcium 800 mg, and iron 14 mg. Prefer a clearly printed absolute amount when available and convert that amount using the U.S. Daily Values above.",
-      "Read the decimal separator correctly. A comma may be a decimal mark: 5,4 g means 5.4 g. Return numeric strings using a period as the decimal separator, with no unit text.",
+      "European labels often report salt rather than sodium. Put the salt amount in salt_g and leave sodium_mg empty unless sodium itself is explicitly provided. If a summary explicitly gives sodium in grams, convert that sodium estimate to milligrams. Never copy salt directly into sodium.",
+      "CRITICAL SALT CHECK: Do not stop reading after protein. On many EU packages the nutrition values are printed as one continuous line with no line breaks, and salt is the final item after protein. Search the far right end of the complete nutrition declaration for zout, sel, Salz, or salt. A common exact pattern is 'eiwitten/protéines/Eiweiß: 4,9 g, zout/sel/Salz: 0,66 g'. When a salt entry is visible, populate BOTH salt_g with its numeric value (or range midpoint) and salt_label_entry with the exact visible salt entry. Read comma decimals as decimals. Only leave both fields empty if there is genuinely no legible salt entry.",
+      "Before returning JSON, perform a final right-to-left check of the nutrition declaration specifically for the salt entry, including values that follow protein on the same line. Ignore salt mentions in the ingredients list; only use the salt value in the nutrition declaration. In written summaries, use the salt value from the selected main nutrition block.",
+      "Read calories, protein, carbohydrates, total fat, saturated fat, polyunsaturated fat, monounsaturated fat, trans fat, cholesterol, sodium if explicitly provided, salt if provided, dietary fiber, total sugars, added sugars, potassium, vitamin A, vitamin C, calcium, and iron when present.",
+      "For polyunsaturated fat, monounsaturated fat, and trans fat, capture grams only when each is separately provided; do not infer them from total fat.",
+      "For vitamin A, vitamin C, calcium, and iron, return percent U.S. Daily Value (not the raw amount) in the *_percent_dv fields. Prefer a printed U.S. %DV. If only amounts are provided, use these U.S. Daily Values: vitamin A 900 mcg RAE, vitamin C 90 mg, calcium 1,300 mg, and iron 18 mg. Convert amount / U.S. Daily Value × 100. For vitamin A in IU, do not convert unless the vitamin A form is explicitly specified and the conversion is unambiguous; otherwise leave it empty.",
+      "If a package label identifies the percentage as European NRV, RI, or VNR rather than U.S. %DV, convert it to U.S. %DV using EU reference amounts: vitamin A 800 mcg, vitamin C 80 mg, calcium 800 mg, and iron 14 mg. Prefer a clearly printed absolute amount when available and convert that amount using the U.S. Daily Values above.",
+      "For every nutrient field, return one numeric string only, using a period as the decimal separator and no unit text. For ranges, return the midpoint, not either endpoint. For single estimates, return the number shown. Do not return explanatory text, a range, or a tilde in numeric fields.",
       "Read the net weight of the complete package into package_weight_g. If the nutrition declaration has both a per-100-g column and a clearly identified second column explicitly calculated for the complete container (for example the full 300-g bottle), package_weight_g may use that full-container amount. Do not use an ordinary suggested serving size or guess package weight.",
-      "Read the total number of individual food pieces in the complete package into package_piece_count only when explicitly printed. Examples include '80 g ℮ - 7 pièces/stuks/Stück', '7 pieces (80 g)', or '7 pcs'. Use the package total, not a serving count. If no clear package count is printed, return an empty string. Keep the per-100-g nutrient values unchanged when the label gives them per 100 g.",
-      "Ignore percentages, ingredient quantities, allergen warnings, preparation instructions, barcodes, and marketing claims. Do not use values from the ingredients list as nutrition values.",
-      "If a value cannot be read with reasonable confidence, return an empty string and add the field name to uncertain_fields. Use '0' only when the nutrition declaration explicitly prints zero.",
-      "If the label is bilingual or trilingual, use all languages to identify the same row but extract each nutrient only once. If multiple nutrition declarations appear, use the complete declaration with its reference basis.",
-      "Set confidence to high, medium, or low based on legibility and completeness."
+      "Read the total number of individual food pieces in the complete package into package_piece_count only when explicitly stated. Use the package total, not a serving count. If no clear package count is shown, return an empty string. Keep per-100-g nutrient values unchanged when the label gives them per 100 g.",
+      "Ignore percentages unrelated to a nutrient amount, ingredient quantities, allergen warnings, preparation instructions, barcodes, and marketing claims. Do not use values from the ingredients list as nutrition values.",
+      "If a value cannot be read with reasonable confidence, return an empty string and add the field name to uncertain_fields. Use '0' only when zero is explicitly shown. A clearly readable range midpoint or single approximate estimate is usable and should not be marked uncertain solely for being an estimate.",
+      "If a label is bilingual or trilingual, use all languages to identify the same row but extract each nutrient only once. If multiple declarations appear, use the complete declaration with its reference basis. For a written summary with multiple candidate sections, use only the primary matching food's complete nutrition set.",
+      "Set confidence to high, medium, or low based on legibility and completeness. Use medium when the selected values are explicitly estimates or ranges rather than label figures."
     ].join(" ");
 
     const geminiRequest = {
@@ -958,9 +1022,15 @@ export default {
       return json({ ok: false, error: "Gemini response was not valid nutrition JSON." }, 502);
     }
 
-    // Use the numeric value parsed from the verbatim label transcription as
-    // the canonical salt value. This also corrects a conflicting structured
-    // salt_g value when the model transcribed the printed entry accurately.
+    // Normalize estimate strings before the app maps them to numeric fields.
+    // This converts any model-returned range to its arithmetic midpoint and
+    // keeps single approximate values as the displayed number.
+    for (const field of NUTRIENT_ESTIMATE_FIELDS) {
+      extraction[field] = normalizeNutritionField(field, extraction[field]);
+    }
+
+    // Prefer the numeric salt value from the exact transcribed salt entry when
+    // available. Range transcriptions are midpoint-normalized by the parser.
     const recoveredSalt = parseSaltLabelEntry(extraction.salt_label_entry);
     if (recoveredSalt !== "") extraction.salt_g = recoveredSalt;
 
