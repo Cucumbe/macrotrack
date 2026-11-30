@@ -20,11 +20,19 @@
     .field{width:100%;background:#0b1320;border:1px solid #34445c;border-radius:10px;padding:11px;outline:none;min-width:0;color:#f1f5f9}
     .field:focus{border-color:#60a5fa}.macro-bar{height:7px;background:#273449;border-radius:99px;overflow:hidden}.macro-fill{height:100%;border-radius:99px;transition:width .25s}
     :root{--macro-carbs-color:#fbbf24;--macro-fat-color:#f472b6;--macro-protein-color:#34d399}
-    .calorie-progress-bar{display:flex}
+    .calorie-progress-bar{display:block}
+    .calorie-progress-fill{display:flex;height:100%;width:0;min-width:0;overflow:hidden;border-radius:0;transition:width .25s}
     .calorie-progress-segment{height:100%;flex:0 0 auto;min-width:0;transition:width .25s}
+    .calorie-progress-segment.is-progress-leading{border-radius:0 999px 999px 0}
     .calorie-progress-carbs{background:var(--macro-carbs-color)}
     .calorie-progress-fat{background:var(--macro-fat-color)}
     .calorie-progress-protein{background:var(--macro-protein-color)}
+    .calorie-macro-legend{display:flex;align-items:center;gap:7px;min-width:0;white-space:nowrap;font-variant-numeric:tabular-nums}
+    .calorie-macro-legend>span{font-size:11px;line-height:1.2;font-weight:650;letter-spacing:-.01em}
+    .calorie-macro-legend-carbs{color:var(--macro-carbs-color)}
+    .calorie-macro-legend-fat{color:var(--macro-fat-color)}
+    .calorie-macro-legend-protein{color:var(--macro-protein-color)}
+    .calorie-macro-legend-separator{color:#94a3b8;font-weight:400!important}
     .food-row{border-bottom:1px solid #273449;padding:14px 0}.food-row:last-child{border-bottom:0}
     .food-diary-open-button{min-height:34px;border-radius:8px;touch-action:manipulation}
     .food-diary-open-button:active{opacity:.78}
@@ -128,7 +136,7 @@
     .hidden{display:none!important}.spinner{border:3px solid #334155;border-top-color:#60a5fa;border-radius:50%;width:22px;height:22px;animation:spin .8s linear infinite}
     @keyframes spin{to{transform:rotate(360deg)}}button:disabled{opacity:.5}
     .calorie-ring{width:116px;height:116px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(#3b82f6 var(--progress),#273449 0);position:relative}
-    .calorie-ring:before{content:"";position:absolute;inset:8px;background:#131c2b;border-radius:50%}.ring-content{position:relative;text-align:center}
+    .calorie-ring:before{content:"";position:absolute;inset:9px;background:#131c2b;border-radius:50%}.ring-content{position:relative;text-align:center}
     .detail-screen{position:fixed;inset:0;z-index:70;background:#171923;color:#f1f5f9;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}
     .detail-screen.hidden{display:none!important}
     .detail-header{height:76px;flex-shrink:0;display:grid;grid-template-columns:76px 1fr 76px;align-items:center;padding:0 12px;border-bottom:1px solid #303442}
@@ -929,12 +937,23 @@
     @media(prefers-reduced-motion:reduce){.food-swipe-front,.food-swipe-delete::before{transition:none}}
 
   
-    /* 2.16.86: the ring now uses the same macro segments as the calorie bar.
-       Keep only the neutral track color theme-aware; macro colors stay consistent across themes. */
-    .calorie-ring{--calorie-track-color:#273449}
+    /* 2.16.89: macro joins stay square; one color-matched cap rounds only the full ring's leading edge. */
+    .calorie-ring{--calorie-track-color:#273449;background:transparent!important;box-shadow:none!important}
     body[data-color-mode="light"] .calorie-ring{--calorie-track-color:#dce4ef}
     body[data-color-mode="dark"][data-profile-theme="pink"] .calorie-ring{--calorie-track-color:#503b4a}
-    body[data-color-mode][data-profile-theme] .calorie-ring{background:var(--calorie-ring-gradient)!important;box-shadow:0 0 0 3px var(--calorie-track-color)!important}
+    body[data-color-mode][data-profile-theme] .calorie-ring{background:transparent!important;box-shadow:none!important}
+    .calorie-ring:before{z-index:1}
+    .calorie-ring-graphic{position:absolute;inset:0;width:100%;height:100%;overflow:visible;transform:rotate(-90deg);z-index:0;pointer-events:none}
+    .calorie-ring-track{fill:none;stroke:var(--calorie-track-color);stroke-width:9}
+    .calorie-ring-segment{fill:none;stroke-width:9;stroke-linecap:butt;stroke-linejoin:round;transition:stroke-dasharray .25s,stroke-dashoffset .25s,opacity .2s}
+    .calorie-ring-carbs{stroke:var(--macro-carbs-color)}
+    .calorie-ring-fat{stroke:var(--macro-fat-color)}
+    .calorie-ring-protein{stroke:var(--macro-protein-color)}
+    .calorie-ring-leading-cap{stroke:none;pointer-events:none;transition:cx .25s,cy .25s,opacity .2s}
+    .calorie-ring-leading-cap-carbs{fill:var(--macro-carbs-color)}
+    .calorie-ring-leading-cap-fat{fill:var(--macro-fat-color)}
+    .calorie-ring-leading-cap-protein{fill:var(--macro-protein-color)}
+    .ring-content{position:relative;z-index:2;text-align:center}
   </style>
 </head>
 <body>
@@ -961,10 +980,10 @@
   <section class="panel p-5 mb-4 cursor-pointer" role="button" tabindex="0" aria-label="Open detailed nutrition summary" onclick="openNutritionDetails()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openNutritionDetails()}">
     <div class="flex items-center justify-between mb-4">
       <div><p class="text-sm muted">Daily calories</p><p class="text-3xl font-bold mt-1" id="calorieTotal">0</p><p class="text-xs muted mt-1" id="calorieRemaining">0 kcal remaining</p></div>
-      <div class="calorie-ring" id="calorieRing" style="--progress:0%;--calorie-ring-gradient:conic-gradient(var(--calorie-track-color) 0% 100%)" role="img" aria-label="0% of daily calorie goal"><div class="ring-content"><div id="caloriePercent" class="text-2xl font-bold">0%</div><div class="text-xs muted">of goal</div></div></div>
+      <div class="calorie-ring" id="calorieRing" role="img" aria-label="0% of daily calorie goal"><svg class="calorie-ring-graphic" viewBox="0 0 116 116" aria-hidden="true" focusable="false"><circle class="calorie-ring-track" cx="58" cy="58" r="53.5"></circle><circle id="calorieRingCarbsSegment" class="calorie-ring-segment calorie-ring-carbs" cx="58" cy="58" r="53.5" stroke-dasharray="0 336.15" stroke-dashoffset="0" opacity="0"></circle><circle id="calorieRingFatSegment" class="calorie-ring-segment calorie-ring-fat" cx="58" cy="58" r="53.5" stroke-dasharray="0 336.15" stroke-dashoffset="0" opacity="0"></circle><circle id="calorieRingProteinSegment" class="calorie-ring-segment calorie-ring-protein" cx="58" cy="58" r="53.5" stroke-dasharray="0 336.15" stroke-dashoffset="0" opacity="0"></circle><circle id="calorieRingLeadingCap" class="calorie-ring-leading-cap" cx="58" cy="4.5" r="4.5" opacity="0"></circle></svg><div class="ring-content"><div id="caloriePercent" class="text-2xl font-bold">0%</div><div class="text-xs muted">of goal</div></div></div>
     </div>
-    <div class="macro-bar calorie-progress-bar" id="calorieBar" role="progressbar" aria-label="Daily calorie goal progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="calorieCarbsSegment" class="calorie-progress-segment calorie-progress-carbs" style="width:0%"></div><div id="calorieFatSegment" class="calorie-progress-segment calorie-progress-fat" style="width:0%"></div><div id="calorieProteinSegment" class="calorie-progress-segment calorie-progress-protein" style="width:0%"></div></div>
-    <div class="flex justify-between text-xs muted mt-2"><span>0 kcal</span><span id="calorieGoalLabel">Goal: 2,000 kcal</span></div>
+    <div class="macro-bar calorie-progress-bar" id="calorieBar" role="progressbar" aria-label="Daily calorie goal progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="calorieProgressFill" class="calorie-progress-fill" style="width:0%" aria-hidden="true"><div id="calorieCarbsSegment" class="calorie-progress-segment calorie-progress-carbs" style="width:0%"></div><div id="calorieFatSegment" class="calorie-progress-segment calorie-progress-fat" style="width:0%"></div><div id="calorieProteinSegment" class="calorie-progress-segment calorie-progress-protein" style="width:0%"></div></div></div>
+    <div class="flex items-center justify-between text-xs mt-2 gap-2"><div id="calorieMacroLegend" class="calorie-macro-legend" role="img" aria-label="Macro calorie distribution: carbohydrates 0%, fat 0%, protein 0%"><span class="calorie-macro-legend-carbs">0% C</span><span class="calorie-macro-legend-separator" aria-hidden="true">·</span><span class="calorie-macro-legend-fat">0% F</span><span class="calorie-macro-legend-separator" aria-hidden="true">·</span><span class="calorie-macro-legend-protein">0% P</span></div><span id="calorieGoalLabel" class="muted">Goal: 2,000 kcal</span></div>
   </section>
 
   <section class="grid grid-cols-3 gap-3 mb-5">
@@ -1887,28 +1906,93 @@ function progress(v,g){return Math.min(100,g>0?v/g*100:0)}
 function setProgress(id,v,g){document.getElementById(id).style.width=progress(v,g)+"%"}
 // Split the capped calorie-goal fill by the current calorie contribution of each macro.
 // This is display-only: diary totals and their full-precision values are unchanged.
-function calorieMacroProgressWidths(t,fillPercent){
- const fill=Math.max(0,Math.min(100,Number(fillPercent)||0));
+function calorieMacroEnergyShares(t){
  const energy={carbs:Math.max(0,Number(t?.carbs)||0)*4,fat:Math.max(0,Number(t?.fat)||0)*9,protein:Math.max(0,Number(t?.protein)||0)*4};
  const total=energy.carbs+energy.fat+energy.protein;
- if(!(total>0)||!(fill>0))return {carbs:0,fat:0,protein:0,filled:fill};
- const carbs=fill*energy.carbs/total,fat=fill*energy.fat/total;
- return {carbs,fat,protein:Math.max(0,fill-carbs-fat),filled:fill};
+ if(!(total>0))return {carbs:0,fat:0,protein:0};
+ return {carbs:energy.carbs/total*100,fat:energy.fat/total*100,protein:energy.protein/total*100};
 }
-function calorieMacroRingGradient(widths){
- const carbs=Math.max(0,Math.min(100,Number(widths?.carbs)||0));
- const fatEnd=Math.max(carbs,Math.min(100,carbs+(Number(widths?.fat)||0)));
- const filled=Math.max(fatEnd,Math.min(100,Number(widths?.filled)||0));
- return `conic-gradient(var(--macro-carbs-color) 0% ${carbs}%,var(--macro-fat-color) ${carbs}% ${fatEnd}%,var(--macro-protein-color) ${fatEnd}% ${filled}%,var(--calorie-track-color) ${filled}% 100%)`;
+function calorieMacroLegendPercentages(t){
+ const shares=calorieMacroEnergyShares(t),keys=["carbs","fat","protein"];
+ if(!(shares.carbs+shares.fat+shares.protein>0))return {carbs:0,fat:0,protein:0};
+ const rounded={};let used=0;
+ const remainders=keys.map((key,index)=>{const whole=Math.floor(shares[key]);rounded[key]=whole;used+=whole;return {key,index,fraction:shares[key]-whole};});
+ remainders.sort((a,b)=>b.fraction-a.fraction||a.index-b.index);
+ for(let i=0;i<100-used;i++)rounded[remainders[i%remainders.length].key]++;
+ return rounded;
+}
+function calorieMacroProgressWidths(t,fillPercent){
+ const fill=Math.max(0,Math.min(100,Number(fillPercent)||0));
+ const shares=calorieMacroEnergyShares(t);
+ const total=shares.carbs+shares.fat+shares.protein;
+ if(!(total>0)||!(fill>0))return {carbs:0,fat:0,protein:0,filled:fill};
+ let carbs=fill*shares.carbs/100,fat=fill*shares.fat/100,protein=0;
+ if(shares.protein>0)protein=Math.max(0,fill-carbs-fat);
+ else if(shares.fat>0)fat=Math.max(0,fill-carbs);
+ else if(shares.carbs>0)carbs=fill;
+ return {carbs,fat,protein,filled:fill};
+}
+function calorieMacroLeadingKey(t){
+ const shares=calorieMacroEnergyShares(t);
+ return shares.protein>0?"protein":shares.fat>0?"fat":shares.carbs>0?"carbs":null;
+}
+const CALORIE_RING_RADIUS=53.5;
+const CALORIE_RING_CIRCUMFERENCE=2*Math.PI*CALORIE_RING_RADIUS;
+function calorieRingDash(percent,startPercent){
+ const safePercent=Math.max(0,Math.min(100,Number(percent)||0));
+ const safeStart=Math.max(0,Math.min(100,Number(startPercent)||0));
+ const length=CALORIE_RING_CIRCUMFERENCE*safePercent/100;
+ const gap=Math.max(0,CALORIE_RING_CIRCUMFERENCE-length);
+ const offset=-CALORIE_RING_CIRCUMFERENCE*safeStart/100;
+ return {dasharray:length.toFixed(3)+" "+gap.toFixed(3),dashoffset:offset.toFixed(3)};
+}
+function calorieRingLeadingCapPosition(fillPercent){
+ const fill=Math.max(0,Math.min(100,Number(fillPercent)||0));
+ if(!(fill>0)||fill>=100)return null;
+ const angle=2*Math.PI*fill/100;
+ return {cx:Number((58+CALORIE_RING_RADIUS*Math.cos(angle)).toFixed(3)),cy:Number((58+CALORIE_RING_RADIUS*Math.sin(angle)).toFixed(3))};
+}
+function setCalorieRingSegment(id,percent,startPercent){
+ const segment=document.getElementById(id),dash=calorieRingDash(percent,startPercent);
+ segment.setAttribute("stroke-dasharray",dash.dasharray);
+ segment.setAttribute("stroke-dashoffset",dash.dashoffset);
+ segment.setAttribute("opacity",percent>0?"1":"0");
 }
 function renderCalorieMacroProgress(t,fillPercent){
  const widths=calorieMacroProgressWidths(t,fillPercent);
- document.getElementById("calorieCarbsSegment").style.width=widths.carbs+"%";
- document.getElementById("calorieFatSegment").style.width=widths.fat+"%";
- document.getElementById("calorieProteinSegment").style.width=widths.protein+"%";
+ const fill=document.getElementById("calorieProgressFill");
+ fill.style.width=widths.filled+"%";
+ const segmentScale=widths.filled>0?100/widths.filled:0;
+ const barSegments=[
+  {id:"calorieCarbsSegment",key:"carbs",width:widths.carbs},
+  {id:"calorieFatSegment",key:"fat",width:widths.fat},
+  {id:"calorieProteinSegment",key:"protein",width:widths.protein}
+ ];
+ let barLeading=null;
+ for(const item of barSegments){
+  const node=document.getElementById(item.id);
+  node.style.width=(item.width*segmentScale)+"%";
+  node.classList.remove("is-progress-leading");
+  if(item.width>0)barLeading=node;
+ }
+ if(barLeading)barLeading.classList.add("is-progress-leading");
+ setCalorieRingSegment("calorieRingCarbsSegment",widths.carbs,0);
+ setCalorieRingSegment("calorieRingFatSegment",widths.fat,widths.carbs);
+ setCalorieRingSegment("calorieRingProteinSegment",widths.protein,widths.carbs+widths.fat);
+ const ringCap=document.getElementById("calorieRingLeadingCap");
+ const capPosition=calorieRingLeadingCapPosition(widths.filled),leadingKey=calorieMacroLeadingKey(t);
+ if(capPosition&&leadingKey){
+  ringCap.setAttribute("cx",String(capPosition.cx));
+  ringCap.setAttribute("cy",String(capPosition.cy));
+  ringCap.setAttribute("class",`calorie-ring-leading-cap calorie-ring-leading-cap-${leadingKey}`);
+  ringCap.setAttribute("opacity","1");
+ }else{
+  ringCap.setAttribute("opacity","0");
+ }
+ const shares=calorieMacroLegendPercentages(t),legend=document.getElementById("calorieMacroLegend");
+ legend.innerHTML=`<span class="calorie-macro-legend-carbs">${shares.carbs}% C</span><span class="calorie-macro-legend-separator" aria-hidden="true">·</span><span class="calorie-macro-legend-fat">${shares.fat}% F</span><span class="calorie-macro-legend-separator" aria-hidden="true">·</span><span class="calorie-macro-legend-protein">${shares.protein}% P</span>`;
+ legend.setAttribute("aria-label",`Macro calorie distribution: carbohydrates ${shares.carbs}%, fat ${shares.fat}%, protein ${shares.protein}%`);
  const ring=document.getElementById("calorieRing");
- ring.style.setProperty("--progress",widths.filled+"%");
- ring.style.setProperty("--calorie-ring-gradient",calorieMacroRingGradient(widths));
  ring.setAttribute("aria-label",Math.round(widths.filled)+"% of daily calorie goal");
  const bar=document.getElementById("calorieBar");
  bar.setAttribute("aria-valuenow",String(Math.round(widths.filled)));
@@ -4077,7 +4161,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.86";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.89";
 const appVersionFooter=document.getElementById("appVersionFooter");if(appVersionFooter)appVersionFooter.textContent=`v${APP_VERSION}`;
 const APPEARANCE_KEY="macrotrack_appearance_mode_v1";
 let settingsInitialSnapshot=null;
