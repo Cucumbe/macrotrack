@@ -881,6 +881,28 @@
     body[data-color-mode="light"][data-profile-theme="pink"] .food-search-row-details{color:#8b6277}
     @media(max-width:380px){.food-search-local-row{gap:7px;padding:9px}.food-search-row-actions{gap:5px}.food-search-row-actions button{padding:6px 8px;font-size:10px}}
 
+    /* Swipe-to-remove for saved and recent food rows. Short swipes expose the
+       red trash action; a longer swipe opens the same confirmation automatically. */
+    .food-swipe-item{position:relative;isolation:isolate;overflow:hidden;border-radius:13px;background:#dc2626;margin:0 0 8px;min-width:0;touch-action:pan-y;overscroll-behavior:contain;-webkit-user-select:none;user-select:none}
+    .food-swipe-action{position:absolute;inset:0;background:#dc2626}
+    .food-swipe-delete{position:absolute;z-index:1;right:0;top:0;bottom:0;width:76px;display:flex;align-items:center;justify-content:center;background:#dc2626;color:#fff;visibility:hidden;touch-action:manipulation}
+    .food-swipe-delete:active{background:#b91c1c}
+    .food-swipe-delete svg{width:22px;height:22px;display:block}
+    .food-swipe-front{position:relative;z-index:2;min-width:0;transform:translate3d(var(--food-swipe-x,0px),0,0);transition:transform .18s cubic-bezier(.2,.75,.25,1);will-change:transform;touch-action:pan-y;background:transparent}
+    .food-swipe-item.is-dragging .food-swipe-front{transition:none}
+    .food-swipe-item.is-open .food-swipe-delete,.food-swipe-item.is-dragging .food-swipe-delete{visibility:visible}
+    .food-swipe-item .food-search-local-row{margin:0}
+    .food-swipe-item--plain{border-radius:0;margin:0;background:transparent}
+    .food-swipe-item--plain .food-swipe-front{background:#131c2b}
+    .food-swipe-item--plain .food-row{border-bottom:1px solid #273449}
+    .food-swipe-item--plain:last-child .food-row{border-bottom:0}
+    body[data-profile-theme="pink"] .food-swipe-item--plain .food-swipe-front{background:#211722}
+    body[data-color-mode="light"] .food-swipe-item--plain .food-swipe-front{background:#fff}
+    body[data-color-mode="light"] .food-swipe-item--plain .food-row{border-color:#e2e8f0}
+    body[data-color-mode="light"][data-profile-theme="pink"] .food-swipe-item--plain .food-swipe-front{background:#fff}
+    body[data-color-mode="light"][data-profile-theme="pink"] .food-swipe-item--plain .food-row{border-color:#efcddd}
+    @media(prefers-reduced-motion:reduce){.food-swipe-front{transition:none}}
+
   </style>
 </head>
 <body>
@@ -1707,6 +1729,7 @@
 <script>
 const STORAGE_KEY="macrotrack_food_v1",GOAL_KEY="macrotrack_goals_v1",WEIGHT_KEY="macrotrack_weight_entries_v1",CYCLE_KEY="macrotrack_cycle_entries_v1",MEALS_KEY="macrotrack_meals_v1";
 const ANALYTICS_FILTERS_KEY="macrotrack_analytics_custom_filters_v1";
+const RECENT_FOOD_TOMBSTONES_KEY="macrotrack_recent_food_tombstones_v1";
 const defaultOtherNutrientGoals={fiber:38,sugar:75,satFat:22,polyFat:null,monoFat:null,transFat:0,cholesterol:300,sodium:2300,potassium:3500,vitaminA:100,vitaminC:100,calcium:100,iron:100};
 const defaultGoals={calories:2000,protein:150,carbs:200,fat:65,macroMode:"grams",macroPercent:{carbs:40,fat:30,protein:30},otherNutrients:{...defaultOtherNutrientGoals}};
 let goals=loadGoals(),foods=loadFoods(),savedFoods=loadSavedFoods(),recentFoods=loadRecentFoods(),weightEntries=loadWeightEntries(),cycleEntries=loadCycleEntries(),meals=loadMeals(),selectedDate=today(),editingId=null,editingSavedFoodId=null,editingWeightId=null,editingCycleId=null,toastTimer=null,weightCycleView="timeline";
@@ -1835,7 +1858,8 @@ function renderSavedFoods(){
  const preview=[...savedFoods].slice(0,20);
  el.innerHTML=preview.map(f=>{
   const id=escapeHTML(String(f.id??""));
-  return `<div class="food-row flex justify-between items-center gap-3"><div class="min-w-0"><div class="food-title-line"><span class="font-semibold text-sm">${escapeHTML(f.name)}</span>${f.brand?`<span class="food-brand-inline">· ${escapeHTML(f.brand)}</span>`:""}</div><div class="text-xs muted mt-1">${fmt(f.calories)} kcal · C ${fmt(f.carbs)}g · F ${fmt(f.fat)}g · P ${fmt(f.protein)}g</div></div><div class="flex items-center gap-2 shrink-0"><button type="button" class="primary px-3 py-2 text-xs" data-saved-action="add" data-saved-id="${id}">Add</button><button type="button" class="secondary px-3 py-2 text-xs" data-saved-action="edit" data-saved-id="${id}">Edit</button></div></div>`;
+  const content=`<div class="food-row flex justify-between items-center gap-3"><div class="min-w-0"><div class="food-title-line"><span class="font-semibold text-sm">${escapeHTML(f.name)}</span>${f.brand?`<span class="food-brand-inline">· ${escapeHTML(f.brand)}</span>`:""}</div><div class="text-xs muted mt-1">${fmt(f.calories)} kcal · C ${fmt(f.carbs)}g · F ${fmt(f.fat)}g · P ${fmt(f.protein)}g</div></div><div class="flex items-center gap-2 shrink-0"><button type="button" class="primary px-3 py-2 text-xs" data-saved-action="add" data-saved-id="${id}">Log</button><button type="button" class="secondary px-3 py-2 text-xs" data-saved-action="edit" data-saved-id="${id}">Edit</button></div></div>`;
+  return foodSwipeRow(f,"saved",content,true);
  }).join("");
 }
 
@@ -2221,6 +2245,37 @@ function currentBaseFood(){
  return {name:document.getElementById("foodName").value.trim(),brand:document.getElementById("foodBrand").value.trim(),serving:document.getElementById("servingSize").value.trim(),servingGrams:number("gramsServing")||parseServingMeta(document.getElementById("servingSize").value).grams||0,piecesPerServing:parseUnitServing(document.getElementById("piecesServing").value).count||parseServingMeta(document.getElementById("servingSize").value).pieces||0,piecesPerServingText:document.getElementById("piecesServing").value.trim(),packageWeightG:packageWeightGrams(),packagePieceCount:packagePiecesCount(),calories:number("foodCalories"),protein:number("foodProtein"),carbs:number("foodCarbs"),fat:number("foodFat"),salt:saltValue,sodium:sodiumValue,fiber:number("foodFiber"),sugar:number("foodSugar"),satFat:number("foodSatFat"),cholesterol:number("foodCholesterol"),addedSugar:number("foodAddedSugar"),potassium:number("foodPotassium"),polyFat:number("foodPolyFat"),monoFat:number("foodMonoFat"),transFat:number("foodTransFat"),vitaminA:number("foodVitaminA"),vitaminC:number("foodVitaminC"),calcium:number("foodCalcium"),iron:number("foodIron"),source:document.getElementById("foodSource")?.value||"Manual entry"};
 }
 function foodIdentityKey(food){return `${foodSearchNorm(food.name)}|${foodSearchNorm(food.brand||"")}`}
+function loadLocalRecentFoodTombstones(){try{const value=JSON.parse(localStorage.getItem(RECENT_FOOD_TOMBSTONES_KEY)||"[]");return Array.isArray(value)?value:[]}catch{return []}}
+function getActiveRecentFoodTombstones(){
+ const rows=(sharedWorkspaceState&&Array.isArray(sharedWorkspaceState.sharedFoodTombstones))?sharedWorkspaceState.sharedFoodTombstones:loadLocalRecentFoodTombstones();
+ return rows.filter(item=>item?.collection==="recent"&&item.identity&&(Date.parse(item.deletedAt||0)||0)>0);
+}
+function isRecentFoodTombstoned(food,stamp=""){
+ const identity=foodIdentityKey(food);if(!identity||identity==="|")return false;
+ let deletedAt=0;for(const item of getActiveRecentFoodTombstones())if(item.identity===identity)deletedAt=Math.max(deletedAt,Date.parse(item.deletedAt||0)||0);
+ if(!deletedAt)return false;
+ const value=stamp||food?.lastUsed||food?.timestamp||food?.updatedAt||food?.createdAt||food?.date||"";
+ const recordAt=Date.parse(value)||0;
+ return deletedAt>=recordAt;
+}
+function recordRecentFoodTombstone(identity){
+ if(!identity||identity==="|")return;
+ const marker={collection:"recent",identity,deletedAt:new Date().toISOString()};
+ if(sharedWorkspaceState){
+  const rows=Array.isArray(sharedWorkspaceState.sharedFoodTombstones)?sharedWorkspaceState.sharedFoodTombstones:[];
+  const map=new Map();for(const item of [...rows,marker]){if(!item?.identity||!item?.collection)continue;const key=`${item.collection}|${item.identity}`,old=map.get(key);if(!old||(Date.parse(item.deletedAt||0)||0)>(Date.parse(old.deletedAt||0)||0))map.set(key,item)}
+  sharedWorkspaceState.sharedFoodTombstones=[...map.values()].filter(item=>item.collection==="recent"||Date.now()-(Date.parse(item.deletedAt||0)||0)<120*86400000).slice(-2000);
+  persistSharedWorkspaceLocal();
+ }else{
+  const rows=loadLocalRecentFoodTombstones(),map=new Map();for(const item of [...rows,marker]){if(item?.identity&&item?.collection){const key=`${item.collection}|${item.identity}`,old=map.get(key);if(!old||(Date.parse(item.deletedAt||0)||0)>(Date.parse(old.deletedAt||0)||0))map.set(key,item)}}
+  try{localStorage.setItem(RECENT_FOOD_TOMBSTONES_KEY,JSON.stringify([...map.values()].filter(item=>item.collection==="recent"||Date.now()-(Date.parse(item.deletedAt||0)||0)<120*86400000).slice(-2000)))}catch{}
+ }
+}
+function foodSwipeRow(food,kind,innerHtml,plain=false){
+ const type=kind==="saved"?"saved":"recent",id=String(food?.id??""),identity=foodIdentityKey(food),name=String(food?.name||"Unnamed food");
+ const label=type==="saved"?"My saved foods":"Recently Logged Foods";
+ return `<div class="food-swipe-item${plain?" food-swipe-item--plain":""}" data-food-swipe data-food-kind="${type}" data-food-id="${escapeHTML(encodeURIComponent(id))}" data-food-identity="${escapeHTML(encodeURIComponent(identity))}" data-food-name="${escapeHTML(encodeURIComponent(name))}"><div class="food-swipe-action" aria-hidden="true"></div><button type="button" class="food-swipe-delete" data-food-swipe-delete tabindex="-1" aria-label="Remove ${escapeHTML(name)} from ${label}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="m19 6-1 14H6L5 6"/><path d="M10 11v5M14 11v5"/></svg></button><div class="food-swipe-front">${innerHtml}</div></div>`;
+}
 function addToRecents(base){
  if(!String(base?.name||"").trim())return;
  const key=foodIdentityKey(base);
@@ -2395,11 +2450,11 @@ function localFoodCandidates(query,brandQuery=""){
  const savedNames=new Set(savedFoods.map(foodIdentityKey));
  const recentByName=new Map();
  [...recentFoods].sort((a,b)=>String(b.lastUsed||"").localeCompare(String(a.lastUsed||""))).forEach(f=>{
-  const key=foodIdentityKey(f);if(!key||key==="|"||savedNames.has(key)||recentByName.has(key)||!foodMatchesRecordQuery(f,q)||(b&&!brandMatchInfo(f,b).match))return;
+  const key=foodIdentityKey(f);if(!key||key==="|"||isRecentFoodTombstoned(f,f.lastUsed||f.updatedAt||f.timestamp)||savedNames.has(key)||recentByName.has(key)||!foodMatchesRecordQuery(f,q)||(b&&!brandMatchInfo(f,b).match))return;
   recentByName.set(key,{...f,_localKind:"recent",_label:"Recent"});
  });
  [...foods].sort((a,b)=>String(b.timestamp||"").localeCompare(String(a.timestamp||""))).forEach(f=>{
-  const key=foodIdentityKey(f);if(!key||key==="|"||savedNames.has(key)||recentByName.has(key)||!foodMatchesRecordQuery(f,q)||(b&&!brandMatchInfo(f,b).match))return;
+  const key=foodIdentityKey(f);if(!key||key==="|"||isRecentFoodTombstoned(f,f.timestamp||f.date)||savedNames.has(key)||recentByName.has(key)||!foodMatchesRecordQuery(f,q)||(b&&!brandMatchInfo(f,b).match))return;
   recentByName.set(key,{...historyFoodAsBase(f),_localKind:"recent",_label:"Recent history"});
  });
  return [...saved,...[...recentByName.values()]];
@@ -2407,7 +2462,7 @@ function localFoodCandidates(query,brandQuery=""){
 function recentFoodCandidates(limit=Infinity){
  const byKey=new Map();
  const add=(food,stamp)=>{
-  const key=foodIdentityKey(food);if(!key||key==="|")return;
+  const key=foodIdentityKey(food);if(!key||key==="|"||isRecentFoodTombstoned(food,stamp))return;
   const time=String(stamp||food.lastUsed||food.timestamp||"");
   const existing=byKey.get(key);
   if(!existing||time>existing._recentSort){byKey.set(key,{...food,_localKind:"recent",_label:"Recent",lastUsed:time,_recentSort:time})}
@@ -2461,7 +2516,7 @@ function renderFoodBrowse(){
   const f=item.food,id=encodeURIComponent(String(f.id??""));
   const brandText=f.brand?`<span class="food-brand-inline">· ${escapeHTML(f.brand)}</span>`:"";
   const detail=`${escapeHTML(f.serving||"per serving")} · ${fmt(f.calories)} kcal · C ${fmt(f.carbs)}g · F ${fmt(f.fat)}g · P ${fmt(f.protein)}g`;
-  if(foodBrowseMode==="saved")return `<div class="panel p-3 mb-2"><div class="flex justify-between items-start gap-3"><div class="min-w-0 flex-1"><div class="food-title-line"><span class="font-semibold text-sm">${escapeHTML(f.name||"Unnamed food")}</span>${brandText}</div><div class="text-xs muted mt-1">${detail}</div></div><div class="flex gap-1 shrink-0"><button type="button" class="primary px-3 py-2 text-xs" data-library-action="add-saved" data-food-id="${id}">Add</button><button type="button" class="secondary px-3 py-2 text-xs" data-library-action="edit-saved" data-food-id="${id}">Edit</button><button type="button" class="text-red-400 px-2" data-library-action="delete-saved" data-food-id="${id}" aria-label="Delete ${escapeHTML(f.name)}">×</button></div></div></div>`;
+  if(foodBrowseMode==="saved")return `<div class="panel p-3 mb-2"><div class="flex justify-between items-start gap-3"><div class="min-w-0 flex-1"><div class="food-title-line"><span class="font-semibold text-sm">${escapeHTML(f.name||"Unnamed food")}</span>${brandText}</div><div class="text-xs muted mt-1">${detail}</div></div><div class="flex gap-1 shrink-0"><button type="button" class="primary px-3 py-2 text-xs" data-library-action="add-saved" data-food-id="${id}">Log</button><button type="button" class="secondary px-3 py-2 text-xs" data-library-action="edit-saved" data-food-id="${id}">Edit</button><button type="button" class="text-red-400 px-2" data-library-action="delete-saved" data-food-id="${id}" aria-label="Delete ${escapeHTML(f.name)}">×</button></div></div></div>`;
   return `<button type="button" class="secondary w-full text-left p-3 mb-2" data-library-action="select" data-food-index="${item.index}"><div class="flex justify-between gap-3"><div class="min-w-0"><div class="food-title-line"><span class="font-semibold text-sm">${escapeHTML(f.name||"Unnamed food")}</span>${brandText}</div><div class="text-xs muted mt-1">${detail}</div></div><div class="text-right shrink-0"><div class="font-bold">${fmt(f.calories)}</div><div class="text-xs muted">kcal</div><div class="text-xs text-blue-300 mt-2">Select ›</div></div></div></button>`;
  };
  if(foodBrowseMode==="saved"){
@@ -3764,7 +3819,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.68";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.70";
 const appVersionFooter=document.getElementById("appVersionFooter");if(appVersionFooter)appVersionFooter.textContent=`v${APP_VERSION}`;
 const APPEARANCE_KEY="macrotrack_appearance_mode_v1";
 let settingsInitialSnapshot=null;
@@ -5411,9 +5466,9 @@ function mergeSharedFoodRows(a,b,kind="saved",tombstones=[]){
     const old=byIdentity.get(key);
     if(!old||sharedRecordStamp(row)>=sharedRecordStamp(old))byIdentity.set(key,row);
   }
-  if(kind==="saved"){
+  if(kind==="saved"||kind==="recent"){
     const deleted=new Map();
-    for(const t of tombstones||[])if(t?.collection==="saved"&&t.identity){
+    for(const t of tombstones||[])if(t?.collection===kind&&t.identity){
       const stamp=Date.parse(t.deletedAt||0)||0;
       deleted.set(t.identity,Math.max(deleted.get(t.identity)||0,stamp));
     }
@@ -5451,7 +5506,7 @@ function mergeSharedStates(a,b) {
   const foodTombstones=[...(a.sharedFoodTombstones||[]),...(b.sharedFoodTombstones||[])];
   const foodTombstoneMap=new Map();
   for(const t of foodTombstones){if(!t?.identity)continue;const prior=foodTombstoneMap.get(`${t.collection}|${t.identity}`);if(!prior||(Date.parse(t.deletedAt||0)>Date.parse(prior.deletedAt||0)))foodTombstoneMap.set(`${t.collection}|${t.identity}`,t)}
-  const retainedFoodTombstones=[...foodTombstoneMap.values()].filter(t=>Date.now()-(Date.parse(t.deletedAt||0)||0)<120*86400000).slice(-2000);
+  const retainedFoodTombstones=[...foodTombstoneMap.values()].filter(t=>t.collection==="recent"||Date.now()-(Date.parse(t.deletedAt||0)||0)<120*86400000).slice(-2000);
   const profilesMap=new Map();
   for(const profile of allProfiles){
     if(!profile?.id)continue;
@@ -5478,7 +5533,7 @@ function mergeSharedStates(a,b) {
   // policy shares only saved-food templates and recent-food history.
   const sharedFoods=[];
   const sharedSavedFoods=mergeSharedFoodRows([...(a[SHARED_SAVED_FOODS_KEY]||[]),...(b[SHARED_SAVED_FOODS_KEY]||[]),...legacySaved],[],"saved",retainedFoodTombstones);
-  const sharedRecentFoods=mergeSharedFoodRows([...(a[SHARED_RECENT_FOODS_KEY]||[]),...(b[SHARED_RECENT_FOODS_KEY]||[]),...legacyRecent],[],"recent");
+  const sharedRecentFoods=mergeSharedFoodRows([...(a[SHARED_RECENT_FOODS_KEY]||[]),...(b[SHARED_RECENT_FOODS_KEY]||[]),...legacyRecent],[],"recent",retainedFoodTombstones);
   const mealTombstones=[...(a.sharedMealTombstones||[]),...(b.sharedMealTombstones||[])];
   const mealTombstoneMap=new Map();
   for(const marker of mealTombstones){if(marker?.id==null)continue;const id=String(marker.id),old=mealTombstoneMap.get(id);if(!old||(Date.parse(marker.deletedAt||0)>Date.parse(old.deletedAt||0)))mealTombstoneMap.set(id,marker);}
@@ -5491,20 +5546,24 @@ function readSharedWorkspaceLocal(){try{const x=JSON.parse(localStorage.getItem(
 function syncSharedFoodCollectionsFromState(){
   if(!sharedWorkspaceState)return;
   savedFoods=mergeSharedFoodRows(sharedWorkspaceState.sharedSavedFoods||[],[],"saved",sharedWorkspaceState.sharedFoodTombstones||[]);
-  recentFoods=mergeSharedFoodRows(sharedWorkspaceState.sharedRecentFoods||[],[],"recent");
+  recentFoods=mergeSharedFoodRows(sharedWorkspaceState.sharedRecentFoods||[],[],"recent",sharedWorkspaceState.sharedFoodTombstones||[]);
   meals=mergeSharedMealRows(sharedWorkspaceState.sharedMeals||[],[],sharedWorkspaceState.sharedMealTombstones||[]);
   try{localStorage.setItem("macrotrack_saved_foods_v1",JSON.stringify(savedFoods));localStorage.setItem("macrotrack_recent_foods_v1",JSON.stringify(recentFoods));localStorage.setItem(MEALS_KEY,JSON.stringify(meals))}catch{}
 }
 function captureSharedFoodCollectionsToState(){
   if(!sharedWorkspaceState)return;
   const oldSaved=parseSharedFoodRows(sharedWorkspaceState.sharedSavedFoods||[]),newSaved=parseSharedFoodRows(savedFoods);
-  const currentKeys=new Set(newSaved.map(foodIdentityKey));
-  const tombstones=Array.isArray(sharedWorkspaceState.sharedFoodTombstones)?sharedWorkspaceState.sharedFoodTombstones:[];
+  const oldRecent=parseSharedFoodRows(sharedWorkspaceState.sharedRecentFoods||[]),newRecent=parseSharedFoodRows(recentFoods);
+  const currentKeys=new Set(newSaved.map(foodIdentityKey)),currentRecentKeys=new Set(newRecent.map(foodIdentityKey));
+  const tombstones=[...(Array.isArray(sharedWorkspaceState.sharedFoodTombstones)?sharedWorkspaceState.sharedFoodTombstones:[]),...loadLocalRecentFoodTombstones()];
   const now=new Date().toISOString();
   for(const old of oldSaved){const identity=foodIdentityKey(old);if(identity&&!currentKeys.has(identity))tombstones.push({collection:"saved",identity,deletedAt:now})}
-  sharedWorkspaceState.sharedFoodTombstones=tombstones.filter(t=>Date.now()-(Date.parse(t.deletedAt||0)||0)<120*86400000).slice(-2000);
+  for(const old of oldRecent){const identity=foodIdentityKey(old);if(identity&&!currentRecentKeys.has(identity))tombstones.push({collection:"recent",identity,deletedAt:now})}
+  const latestFoodTombstones=new Map();
+  for(const marker of tombstones){if(!marker?.collection||!marker?.identity)continue;const key=`${marker.collection}|${marker.identity}`,prior=latestFoodTombstones.get(key);if(!prior||(Date.parse(marker.deletedAt||0)||0)>(Date.parse(prior.deletedAt||0)||0))latestFoodTombstones.set(key,marker)}
+  sharedWorkspaceState.sharedFoodTombstones=[...latestFoodTombstones.values()].filter(t=>t.collection==="recent"||Date.now()-(Date.parse(t.deletedAt||0)||0)<120*86400000).slice(-2000);
   sharedWorkspaceState.sharedSavedFoods=newSaved.map(row=>({...row,updatedAt:row.updatedAt||now}));
-  sharedWorkspaceState.sharedRecentFoods=mergeSharedFoodRows([],recentFoods,"recent");
+  sharedWorkspaceState.sharedRecentFoods=mergeSharedFoodRows([],newRecent,"recent",sharedWorkspaceState.sharedFoodTombstones);
   const oldMeals=parseSharedFoodRows(sharedWorkspaceState.sharedMeals||[]),newMeals=parseSharedFoodRows(meals).map(row=>({...row,updatedAt:row.updatedAt||now}));
   const currentMealIds=new Set(newMeals.map(row=>String(row.id)));
   const mealTombstones=Array.isArray(sharedWorkspaceState.sharedMealTombstones)?sharedWorkspaceState.sharedMealTombstones:[];
@@ -5532,7 +5591,7 @@ function migrateSharedFoodCollections(){
   saved.push(...parseSharedFoodRows(localStorage.getItem("macrotrack_saved_foods_v1")));
   recent.push(...parseSharedFoodRows(localStorage.getItem("macrotrack_recent_foods_v1")));
   sharedWorkspaceState.sharedSavedFoods=mergeSharedFoodRows(saved,[],"saved",sharedWorkspaceState.sharedFoodTombstones||[]);
-  sharedWorkspaceState.sharedRecentFoods=mergeSharedFoodRows(recent,[],"recent");
+  sharedWorkspaceState.sharedRecentFoods=mergeSharedFoodRows(recent,[],"recent",sharedWorkspaceState.sharedFoodTombstones||[]);
   sharedWorkspaceState.sharedFoodTombstones=Array.isArray(sharedWorkspaceState.sharedFoodTombstones)?sharedWorkspaceState.sharedFoodTombstones:[];
   sharedWorkspaceState.foodCollectionsVersion=1;
   syncSharedFoodCollectionsFromState();
@@ -5732,7 +5791,7 @@ async function joinSharedWorkspace(){
       // The joining partner's diary, goals, weight and cycle history stay in
       // their profile. Saved and recent foods are merged into workspace-wide lists.
       sharedWorkspaceState.sharedSavedFoods=mergeSharedFoodRows(sharedWorkspaceState.sharedSavedFoods||[],preJoinSavedFoods,"saved",sharedWorkspaceState.sharedFoodTombstones||[]);
-      sharedWorkspaceState.sharedRecentFoods=mergeSharedFoodRows(sharedWorkspaceState.sharedRecentFoods||[],preJoinRecentFoods,"recent");
+      sharedWorkspaceState.sharedRecentFoods=mergeSharedFoodRows(sharedWorkspaceState.sharedRecentFoods||[],preJoinRecentFoods,"recent",sharedWorkspaceState.sharedFoodTombstones||[]);
       sharedWorkspaceState.foodCollectionsVersion=1;
       syncSharedFoodCollectionsFromState();
 
@@ -5972,9 +6031,10 @@ renderFoodBrowse=function(){
   const f=item.food,id=encodeURIComponent(String(f.id??"")),brandText=f.brand?`<span class="food-brand-inline">· ${escapeHTML(f.brand)}</span>`:"";
   const details=`${fmt(f.calories)} kcal · C ${fmt(f.carbs)}g · F ${fmt(f.fat)}g · P ${fmt(f.protein)}g`;
   const actions=item.kind==="saved"
-   ?`<button type="button" class="primary px-3 py-2 text-xs" data-library-action="add-saved" data-food-id="${id}">Add</button><button type="button" class="secondary px-3 py-2 text-xs" data-library-action="edit-saved" data-food-id="${id}">Edit</button>${foodBrowseMode==="saved"||foodBrowseMode==="all"?`<button type="button" class="text-red-400 px-1.5 text-sm" data-library-action="delete-saved" data-food-id="${id}" aria-label="Delete ${escapeHTML(f.name||"saved food")}">×</button>`:""}`
-   :`<button type="button" class="primary px-3 py-2 text-xs" data-library-action="add-recent" data-food-index="${index}">Add</button><button type="button" class="secondary px-3 py-2 text-xs" data-library-action="edit-recent" data-food-index="${index}">Edit</button>`;
-  return `<div class="food-search-local-row"><div class="food-search-row-main"><div class="food-title-line"><span class="font-semibold text-sm">${escapeHTML(f.name||"Unnamed food")}</span>${brandText}</div><div class="food-search-row-details">${details}</div></div><div class="food-search-row-actions">${actions}</div></div>`;
+   ?`<button type="button" class="primary px-3 py-2 text-xs" data-library-action="add-saved" data-food-id="${id}">Log</button><button type="button" class="secondary px-3 py-2 text-xs" data-library-action="edit-saved" data-food-id="${id}">Edit</button>`
+   :`<button type="button" class="primary px-3 py-2 text-xs" data-library-action="add-recent" data-food-index="${index}">Log</button><button type="button" class="secondary px-3 py-2 text-xs" data-library-action="edit-recent" data-food-index="${index}">Edit</button>`;
+  const content=`<div class="food-search-local-row"><div class="food-search-row-main"><div class="food-title-line"><span class="font-semibold text-sm">${escapeHTML(f.name||"Unnamed food")}</span>${brandText}</div><div class="food-search-row-details">${details}</div></div><div class="food-search-row-actions">${actions}</div></div>`;
+  return foodSwipeRow(f,item.kind,content,false);
  };
  if(foodBrowseMode==="saved"){
   const matches=savedFoods.filter(f=>foodMatchesRecordQuery(f,query)&&(!brand||brandMatchInfo(f,brand).match)).map(food=>({food,kind:"saved"}));
@@ -6000,7 +6060,7 @@ addToRecents=function(base){
   if(!String(base?.name||"").trim())return;
   macroTrackOriginalAddToRecents(base);
   if(sharedWorkspaceState){
-    sharedWorkspaceState.sharedRecentFoods=mergeSharedFoodRows(sharedWorkspaceState.sharedRecentFoods||[],recentFoods,"recent");
+    sharedWorkspaceState.sharedRecentFoods=mergeSharedFoodRows(sharedWorkspaceState.sharedRecentFoods||[],recentFoods,"recent",sharedWorkspaceState.sharedFoodTombstones||[]);
     sharedWorkspaceState.foodCollectionsVersion=1;
   }
 };
@@ -6606,7 +6666,8 @@ foodResultCard=function(food,index,kind,brandQuery=""){
  if(kind!=="local")return macroTrackOriginalFoodResultCard(food,index,kind,brandQuery);
  const brand=food.brand?`<span class="food-brand-inline">· ${escapeHTML(food.brand)}</span>`:"";
  const details=`${fmt(food.calories)} kcal · C ${fmt(food.carbs)}g · F ${fmt(food.fat)}g · P ${fmt(food.protein)}g`;
- return `<div class="food-search-local-row"><div class="food-search-row-main"><div class="food-title-line"><span class="font-semibold text-sm">${escapeHTML(food.name||"Unnamed food")}</span>${brand}</div><div class="food-search-row-details">${details}</div></div><div class="food-search-row-actions"><button type="button" class="primary" onclick="addFoodSearchCandidate(${index})">Add</button><button type="button" class="secondary" onclick="editFoodSearchCandidate(${index})">Edit</button></div></div>`;
+ const content=`<div class="food-search-local-row"><div class="food-search-row-main"><div class="food-title-line"><span class="font-semibold text-sm">${escapeHTML(food.name||"Unnamed food")}</span>${brand}</div><div class="food-search-row-details">${details}</div></div><div class="food-search-row-actions"><button type="button" class="primary" onclick="addFoodSearchCandidate(${index})">Log</button><button type="button" class="secondary" onclick="editFoodSearchCandidate(${index})">Edit</button></div></div>`;
+ return foodSwipeRow(food,food._localKind==="saved"?"saved":"recent",content,false);
 };
 function addFoodSearchCandidate(index){
  const food=localFoodSearchMatches[index];if(!food)return;
@@ -6652,6 +6713,91 @@ function saveRecentFoodChanges(){
 }
 const macroTrackRecentOriginalCloseFoodModal=closeFoodModal;
 closeFoodModal=function(){editingRecentFoodId=null;editingRecentFoodOriginal=null;return macroTrackRecentOriginalCloseFoodModal();};
+
+let activeFoodSwipePointer=null;
+let suppressFoodSwipeClick={row:null,until:0};
+function decodeFoodSwipeValue(value){try{return decodeURIComponent(String(value||""))}catch{return String(value||"")}}
+function closeFoodSwipeRow(row){
+ if(!row)return;row.classList.remove("is-open","is-dragging");row.style.removeProperty("--food-swipe-x");
+ const button=row.querySelector("button[data-food-swipe-delete]");if(button)button.tabIndex=-1;
+}
+function closeAllFoodSwipeRows(except=null){document.querySelectorAll(".food-swipe-item.is-open,.food-swipe-item.is-dragging").forEach(row=>{if(row!==except)closeFoodSwipeRow(row)})}
+function openFoodSwipeRow(row){
+ if(!row)return;closeAllFoodSwipeRows(row);row.classList.remove("is-dragging");row.classList.add("is-open");row.style.setProperty("--food-swipe-x","-76px");
+ const button=row.querySelector("button[data-food-swipe-delete]");if(button)button.tabIndex=0;
+}
+function refreshFoodCollectionViews(){
+ render();
+ const library=document.getElementById("foodLibraryScreen");if(library&&!library.classList.contains("hidden"))renderFoodBrowse();
+}
+function confirmFoodSwipeDelete(row){
+ if(!row)return;
+ const kind=row.dataset.foodKind==="saved"?"saved":"recent";
+ const id=decodeFoodSwipeValue(row.dataset.foodId),identity=decodeFoodSwipeValue(row.dataset.foodIdentity);
+ const rowName=decodeFoodSwipeValue(row.dataset.foodName);
+ const collection=kind==="saved"?savedFoods:recentFoods;
+ const current=collection.find(food=>(id&&String(food.id)===id)||(identity&&foodIdentityKey(food)===identity));
+ const name=String(current?.name||rowName||"this food");
+ const question=kind==="saved"
+  ?`Remove “${name}” from My saved foods? Its recent-food entry and existing diary entries will remain.`
+  :`Remove “${name}” from Recently Logged Foods? If it is also saved, it will remain in My saved foods. Existing diary entries will remain.`;
+ if(!window.confirm(question)){closeFoodSwipeRow(row);return false;}
+ if(kind==="saved"){
+  if(!current){closeFoodSwipeRow(row);showToast("This saved food is no longer available.");return false;}
+  const key=foodIdentityKey(current);
+  savedFoods=savedFoods.filter(food=>id?String(food.id)!==id:foodIdentityKey(food)!==key);
+  persist();refreshFoodCollectionViews();showToast("Removed from My saved foods. Recent foods and diary entries were kept.");return true;
+ }
+ const key=identity||foodIdentityKey(current||{name:rowName,brand:""});
+ if(!key||key==="|"){closeFoodSwipeRow(row);showToast("This recent food could not be identified.");return false;}
+ recordRecentFoodTombstone(key);
+ recentFoods=recentFoods.filter(food=>foodIdentityKey(food)!==key);
+ persist();refreshFoodCollectionViews();showToast("Removed from Recently Logged Foods. Saved foods and diary entries were kept.");return true;
+}
+document.addEventListener("pointerdown",event=>{
+ const target=event.target instanceof Element?event.target:null;
+ const front=target?.closest(".food-swipe-front");
+ if(!front){if(!target?.closest(".food-swipe-item"))closeAllFoodSwipeRows();return;}
+ if(event.pointerType==="mouse"&&event.button!==0)return;
+ if(target.closest("button,a,input,select,textarea,label"))return;
+ const row=front.closest(".food-swipe-item");if(!row)return;
+ const baseX=row.classList.contains("is-open")?-76:0;
+ closeAllFoodSwipeRows(row);
+ activeFoodSwipePointer={row,pointerId:event.pointerId,startX:event.clientX,startY:event.clientY,baseX,horizontal:false};
+},true);
+document.addEventListener("pointermove",event=>{
+ const state=activeFoodSwipePointer;if(!state||event.pointerId!==state.pointerId)return;
+ const dx=event.clientX-state.startX,dy=event.clientY-state.startY;
+ if(!state.horizontal){if(Math.abs(dx)<9||Math.abs(dx)<=Math.abs(dy)*1.18)return;state.horizontal=true;state.row.classList.add("is-dragging");}
+ if(event.cancelable)event.preventDefault();
+ const maxOffset=Math.max(76,state.row.clientWidth-76);
+ const offset=Math.max(-maxOffset,Math.min(0,state.baseX+dx));
+ state.row.style.setProperty("--food-swipe-x",`${offset}px`);
+}, {capture:true,passive:false});
+document.addEventListener("pointerup",event=>{
+ const state=activeFoodSwipePointer;if(!state||event.pointerId!==state.pointerId)return;activeFoodSwipePointer=null;
+ if(!state.horizontal){return;}
+ const dx=event.clientX-state.startX,offset=state.baseX+dx,row=state.row;
+ row.classList.remove("is-dragging");
+ suppressFoodSwipeClick={row,until:Date.now()+120};
+ const longSwipeThreshold=Math.max(126,Math.min(190,row.clientWidth*.42));
+ if(offset<=-longSwipeThreshold){row.style.setProperty("--food-swipe-x",`${Math.min(offset,-76)}px`);confirmFoodSwipeDelete(row);}
+ else if(offset<=-38)openFoodSwipeRow(row);
+ else closeFoodSwipeRow(row);
+},true);
+document.addEventListener("pointercancel",event=>{
+ const state=activeFoodSwipePointer;if(!state||event.pointerId!==state.pointerId)return;activeFoodSwipePointer=null;
+ const dx=0,offset=state.baseX+dx;
+ if(state.horizontal&&offset<=-38)openFoodSwipeRow(state.row);else closeFoodSwipeRow(state.row);
+},true);
+document.addEventListener("click",event=>{
+ const target=event.target instanceof Element?event.target:null;if(!target)return;
+ const row=target.closest(".food-swipe-item");
+ const trash=target.closest("button[data-food-swipe-delete]");
+ if(trash){event.preventDefault();event.stopImmediatePropagation();confirmFoodSwipeDelete(trash.closest(".food-swipe-item"));return;}
+ if(row&&suppressFoodSwipeClick.row===row&&Date.now()<suppressFoodSwipeClick.until&&!target.closest("button,a,input,select,textarea,label")){suppressFoodSwipeClick={row:null,until:0};return;}
+ closeAllFoodSwipeRows();
+},true);
 
 render();
 renderFoodSearch();
