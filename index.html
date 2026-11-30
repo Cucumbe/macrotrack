@@ -881,16 +881,19 @@
     body[data-color-mode="light"][data-profile-theme="pink"] .food-search-row-details{color:#8b6277}
     @media(max-width:380px){.food-search-local-row{gap:7px;padding:9px}.food-search-row-actions{gap:5px}.food-search-row-actions button{padding:6px 8px;font-size:10px}}
 
-    /* Swipe-to-remove for saved and recent food rows. Short swipes expose the
-       red trash action; a longer swipe opens the same confirmation automatically. */
-    .food-swipe-item{position:relative;isolation:isolate;overflow:hidden;border-radius:13px;background:#dc2626;margin:0 0 8px;min-width:0;touch-action:pan-y;overscroll-behavior:contain;-webkit-user-select:none;user-select:none}
-    .food-swipe-action{position:absolute;inset:0;background:#dc2626}
-    .food-swipe-delete{position:absolute;z-index:1;right:0;top:0;bottom:0;width:76px;display:flex;align-items:center;justify-content:center;background:#dc2626;color:#fff;visibility:hidden;touch-action:manipulation}
-    .food-swipe-delete:active{background:#b91c1c}
-    .food-swipe-delete svg{width:22px;height:22px;display:block}
-    .food-swipe-front{position:relative;z-index:2;min-width:0;transform:translate3d(var(--food-swipe-x,0px),0,0);transition:transform .18s cubic-bezier(.2,.75,.25,1);will-change:transform;touch-action:pan-y;background:transparent}
+    /* Swipe-to-remove: keep the row backing transparent and reveal only a compact
+       red trash control. A full-width red underlay caused WebKit repaint flashes
+       and thin red edge artifacts while nested lists were scrolled quickly. */
+    .food-swipe-item{position:relative;overflow:hidden;border-radius:13px;background:transparent;margin:0 0 8px;min-width:0;touch-action:pan-y;overscroll-behavior:contain;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+    .food-swipe-delete{position:absolute;z-index:1;right:0;top:0;bottom:0;width:76px;display:none;align-items:center;justify-content:center;background:transparent;color:#fff;border:0;outline:none;box-shadow:none;padding:0;touch-action:manipulation;-webkit-tap-highlight-color:transparent;cursor:pointer}
+    .food-swipe-delete::before{content:"";position:absolute;left:50%;top:50%;width:42px;height:42px;transform:translate(-50%,-50%);border-radius:50%;background:#dc2626;transition:background-color .12s ease}
+    .food-swipe-delete:active::before{background:#b91c1c}
+    .food-swipe-delete:focus{outline:none;box-shadow:none}
+    .food-swipe-delete:focus-visible::before{box-shadow:0 0 0 3px #fff,0 0 0 5px #dc2626}
+    .food-swipe-delete svg{position:relative;z-index:1;width:21px;height:21px;display:block;pointer-events:none}
+    .food-swipe-front{position:relative;z-index:2;min-width:0;transform:translateX(var(--food-swipe-x,0px));transition:transform .18s cubic-bezier(.2,.75,.25,1);touch-action:pan-y;background:transparent;-webkit-tap-highlight-color:transparent;-webkit-backface-visibility:hidden;backface-visibility:hidden}
     .food-swipe-item.is-dragging .food-swipe-front{transition:none}
-    .food-swipe-item.is-open .food-swipe-delete,.food-swipe-item.is-dragging .food-swipe-delete{visibility:visible}
+    .food-swipe-item.is-open .food-swipe-delete,.food-swipe-item.is-dragging .food-swipe-delete{display:flex}
     .food-swipe-item .food-search-local-row{margin:0}
     .food-swipe-item--plain{border-radius:0;margin:0;background:transparent}
     .food-swipe-item--plain .food-swipe-front{background:#131c2b}
@@ -901,7 +904,7 @@
     body[data-color-mode="light"] .food-swipe-item--plain .food-row{border-color:#e2e8f0}
     body[data-color-mode="light"][data-profile-theme="pink"] .food-swipe-item--plain .food-swipe-front{background:#fff}
     body[data-color-mode="light"][data-profile-theme="pink"] .food-swipe-item--plain .food-row{border-color:#efcddd}
-    @media(prefers-reduced-motion:reduce){.food-swipe-front{transition:none}}
+    @media(prefers-reduced-motion:reduce){.food-swipe-front,.food-swipe-delete::before{transition:none}}
 
   </style>
 </head>
@@ -2274,7 +2277,7 @@ function recordRecentFoodTombstone(identity){
 function foodSwipeRow(food,kind,innerHtml,plain=false){
  const type=kind==="saved"?"saved":"recent",id=String(food?.id??""),identity=foodIdentityKey(food),name=String(food?.name||"Unnamed food");
  const label=type==="saved"?"My saved foods":"Recently Logged Foods";
- return `<div class="food-swipe-item${plain?" food-swipe-item--plain":""}" data-food-swipe data-food-kind="${type}" data-food-id="${escapeHTML(encodeURIComponent(id))}" data-food-identity="${escapeHTML(encodeURIComponent(identity))}" data-food-name="${escapeHTML(encodeURIComponent(name))}"><div class="food-swipe-action" aria-hidden="true"></div><button type="button" class="food-swipe-delete" data-food-swipe-delete tabindex="-1" aria-label="Remove ${escapeHTML(name)} from ${label}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="m19 6-1 14H6L5 6"/><path d="M10 11v5M14 11v5"/></svg></button><div class="food-swipe-front">${innerHtml}</div></div>`;
+ return `<div class="food-swipe-item${plain?" food-swipe-item--plain":""}" data-food-swipe data-food-kind="${type}" data-food-id="${escapeHTML(encodeURIComponent(id))}" data-food-identity="${escapeHTML(encodeURIComponent(identity))}" data-food-name="${escapeHTML(encodeURIComponent(name))}"><button type="button" class="food-swipe-delete" data-food-swipe-delete tabindex="-1" aria-label="Remove ${escapeHTML(name)} from ${label}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="m19 6-1 14H6L5 6"/><path d="M10 11v5M14 11v5"/></svg></button><div class="food-swipe-front">${innerHtml}</div></div>`;
 }
 function addToRecents(base){
  if(!String(base?.name||"").trim())return;
@@ -3819,7 +3822,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.70";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.71";
 const appVersionFooter=document.getElementById("appVersionFooter");if(appVersionFooter)appVersionFooter.textContent=`v${APP_VERSION}`;
 const APPEARANCE_KEY="macrotrack_appearance_mode_v1";
 let settingsInitialSnapshot=null;
