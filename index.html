@@ -1735,6 +1735,7 @@
 <div id="toast" class="hidden" role="status" aria-live="polite"></div>
 
 <script>
+
 const STORAGE_KEY="macrotrack_food_v1",GOAL_KEY="macrotrack_goals_v1",WEIGHT_KEY="macrotrack_weight_entries_v1",CYCLE_KEY="macrotrack_cycle_entries_v1",MEALS_KEY="macrotrack_meals_v1";
 const ANALYTICS_FILTERS_KEY="macrotrack_analytics_custom_filters_v1";
 const RECENT_FOOD_TOMBSTONES_KEY="macrotrack_recent_food_tombstones_v1";
@@ -1806,9 +1807,38 @@ function loadMeals(){try{const s=JSON.parse(localStorage.getItem(MEALS_KEY)||"[]
 function persist(){try{localStorage.setItem(STORAGE_KEY,JSON.stringify(foods));localStorage.setItem(GOAL_KEY,JSON.stringify(goals));localStorage.setItem("macrotrack_saved_foods_v1",JSON.stringify(savedFoods));localStorage.setItem("macrotrack_recent_foods_v1",JSON.stringify(recentFoods));localStorage.setItem(WEIGHT_KEY,JSON.stringify(weightEntries));localStorage.setItem(CYCLE_KEY,JSON.stringify(cycleEntries));localStorage.setItem(MEALS_KEY,JSON.stringify(meals));scheduleCloudBackup()}catch(e){recordDiagnostic("storage_write_failed");showToast("Storage full. Export your data.")}}
 function number(id){return Math.max(0,parseFloat(document.getElementById(id).value)||0)}
 function fmt(n){return Number(n||0).toLocaleString(undefined,{maximumFractionDigits:1})}
-// Dashboard overview values are easier to scan as whole numbers. Calculations,
-// progress bars, diary values, and chart data retain their full stored precision.
-function fmtDashboard(n){return Math.round(Number(n)||0).toLocaleString()}
+function fmtWhole(n){return Math.round(Number(n)||0).toLocaleString()}
+// Nutrition inputs show at most one decimal place without discarding the
+// original value until the user edits that specific field.
+let foodNutritionRawValues=Object.create(null);
+function formatFoodEditorOneDecimal(value){
+ const numeric=Number(value);
+ if(!Number.isFinite(numeric))return "";
+ const rounded=Math.round(Number(numeric.toFixed(10))*10)/10;
+ return String(Object.is(rounded,-0)?0:rounded);
+}
+function formatFoodEditorNutritionValues(){
+ foodNutritionRawValues=Object.create(null);
+ for(const id of SCANNED_NUTRITION_FIELD_IDS){
+  const field=document.getElementById(id);if(!field||field.value==="")continue;
+  const raw=String(field.value),numeric=Number(raw);if(!Number.isFinite(numeric))continue;
+  foodNutritionRawValues[id]=raw;
+  field.value=formatFoodEditorOneDecimal(numeric);
+ }
+}
+function markFoodNutritionFieldEdited(id){delete foodNutritionRawValues[id];}
+function foodNutritionNumber(id){
+ const field=document.getElementById(id);if(!field)return 0;
+ const raw=Object.prototype.hasOwnProperty.call(foodNutritionRawValues,id)?foodNutritionRawValues[id]:field.value;
+ return Math.max(0,Number(raw)||0);
+}
+SCANNED_NUTRITION_FIELD_IDS.forEach(id=>{
+ const field=document.getElementById(id);
+ if(field)field.addEventListener("input",()=>markFoodNutritionFieldEdited(id));
+});
+// Dashboard and Home Screen nutrition values are easier to scan as whole
+// numbers. This changes presentation only; calculations keep full precision.
+function fmtDashboard(n){return fmtWhole(n)}
 function showToast(msg){const el=document.getElementById("toast");el.textContent=msg;el.classList.remove("hidden");clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.add("hidden"),2600)}
 
 function changeDate(offset){const d=new Date(selectedDate+"T12:00:00");d.setDate(d.getDate()+offset);selectedDate=dateString(d);render()}
@@ -1842,7 +1872,7 @@ function renderFoods(){
  if(expandedCount)expandedCount.textContent=countLabel;
  if(expandedDate){const d=new Date(selectedDate+"T12:00:00");expandedDate.textContent=d.toLocaleDateString(undefined,{weekday:"long",year:"numeric",month:"long",day:"numeric"});}
  const empty='<div class="text-center muted text-sm py-8">No food logged yet.<br><span class="text-xs">Your entries will appear here.</span></div>';
- const rows=entries.length?entries.map(f=>`<div class="food-row"><div class="flex justify-between gap-3"><div class="min-w-0 flex-1"><div class="food-title-line"><span class="font-semibold text-sm break-words">${escapeHTML(String(f.name||"").trim()||"Quick add")}</span>${f.brand?`<span class="food-brand-inline">· ${escapeHTML(f.brand)}</span>`:""}</div><div class="text-xs muted mt-1">${escapeHTML(f.portionLabel||`${fmt(f.multiplier)}× serving`)} · ${escapeHTML(f.serving||"Serving")}</div><div class="flex gap-3 text-xs muted mt-2 flex-wrap"><span class="text-amber-400">C ${fmt(f.carbs)}g</span><span class="text-pink-400">F ${fmt(f.fat)}g</span><span class="text-emerald-400">P ${fmt(f.protein)}g</span>${f.salt!=null?`<span>Salt ${fmt(f.salt)}g</span>`:""}${f.sodium!=null?`<span>Na ${fmt(f.sodium)}mg</span>`:""}${f.fiber?`<span>Fiber ${fmt(f.fiber)}g</span>`:""}${f.sugar?`<span>Sugar ${fmt(f.sugar)}g</span>`:""}</div></div><div class="text-right shrink-0"><div class="font-bold">${fmt(f.calories)}</div><div class="text-xs muted">kcal</div><div class="flex items-center justify-end gap-2 mt-2"><button type="button" onclick="editDiaryFood('${String(f.id).replace(/'/g,"\\'")}')" class="text-xs text-blue-300 p-1">Edit</button><button type="button" onclick="deleteFood('${String(f.id).replace(/'/g,"\\'")}')" class="text-xs text-red-400 p-1">Delete</button></div></div></div></div>`).join(""):empty;
+ const rows=entries.length?entries.map(f=>`<div class="food-row"><div class="flex justify-between gap-3"><div class="min-w-0 flex-1"><div class="food-title-line"><span class="font-semibold text-sm break-words">${escapeHTML(String(f.name||"").trim()||"Quick add")}</span>${f.brand?`<span class="food-brand-inline">· ${escapeHTML(f.brand)}</span>`:""}</div><div class="text-xs muted mt-1">${escapeHTML(f.portionLabel||`${fmt(f.multiplier)}× serving`)} · ${escapeHTML(f.serving||"Serving")}</div><div class="flex gap-3 text-xs muted mt-2 flex-wrap"><span class="text-amber-400">C ${fmtWhole(f.carbs)}g</span><span class="text-pink-400">F ${fmtWhole(f.fat)}g</span><span class="text-emerald-400">P ${fmtWhole(f.protein)}g</span>${f.salt!=null?`<span>Salt ${fmtWhole(f.salt)}g</span>`:""}${f.sodium!=null?`<span>Na ${fmtWhole(f.sodium)}mg</span>`:""}${f.fiber?`<span>Fiber ${fmtWhole(f.fiber)}g</span>`:""}${f.sugar?`<span>Sugar ${fmtWhole(f.sugar)}g</span>`:""}</div></div><div class="text-right shrink-0"><div class="font-bold">${fmtWhole(f.calories)}</div><div class="text-xs muted">kcal</div><div class="flex items-center justify-end gap-2 mt-2"><button type="button" onclick="editDiaryFood('${String(f.id).replace(/'/g,"\\'")}')" class="text-xs text-blue-300 p-1">Edit</button><button type="button" onclick="deleteFood('${String(f.id).replace(/'/g,"\\'")}')" class="text-xs text-red-400 p-1">Delete</button></div></div></div></div>`).join(""):empty;
  const mainList=document.getElementById("foodList"),expandedList=document.getElementById("foodDiaryExpandedList");
  if(mainList)mainList.innerHTML=rows;
  if(expandedList)expandedList.innerHTML=rows;
@@ -1866,7 +1896,7 @@ function renderSavedFoods(){
  if(!collection.length){el.innerHTML='<p class="text-sm muted">No saved foods or recipe ingredients yet.</p>';return}
  const preview=collection.slice(0,20);
  el.innerHTML=preview.map((f,index)=>{
-  const content=`<div class="food-row flex justify-between items-center gap-3"><div class="min-w-0"><div class="food-title-line"><span class="font-semibold text-sm">${escapeHTML(f.name)}</span>${f.brand?`<span class="food-brand-inline">· ${escapeHTML(f.brand)}</span>`:""}</div><div class="text-xs muted mt-1">${fmt(f.calories)} kcal · C ${fmt(f.carbs)}g · F ${fmt(f.fat)}g · P ${fmt(f.protein)}g</div></div><div class="flex items-center gap-2 shrink-0"><button type="button" class="primary px-3 py-2 text-xs" data-saved-action="add" data-saved-index="${index}">Log</button><button type="button" class="secondary px-3 py-2 text-xs" data-saved-action="edit" data-saved-index="${index}">Edit</button></div></div>`;
+  const content=`<div class="food-row flex justify-between items-center gap-3"><div class="min-w-0"><div class="food-title-line"><span class="font-semibold text-sm">${escapeHTML(f.name)}</span>${f.brand?`<span class="food-brand-inline">· ${escapeHTML(f.brand)}</span>`:""}</div><div class="text-xs muted mt-1">${fmtWhole(f.calories)} kcal · C ${fmtWhole(f.carbs)}g · F ${fmtWhole(f.fat)}g · P ${fmtWhole(f.protein)}g</div></div><div class="flex items-center gap-2 shrink-0"><button type="button" class="primary px-3 py-2 text-xs" data-saved-action="add" data-saved-index="${index}">Log</button><button type="button" class="secondary px-3 py-2 text-xs" data-saved-action="edit" data-saved-index="${index}">Edit</button></div></div>`;
   // Recipe-derived rows are suggestions, not independently deletable saved-food
   // records. Keep their source meal intact and expose normal Log/Edit actions.
   return f._recipeIngredient?content:foodSwipeRow(f,"saved",content,true);
@@ -1984,9 +2014,13 @@ function openFoodModal(manual,data=null){
  const fields={foodName:data?.name||"",foodBrand:data?.brand||data?.brandName||data?.brandOwner||"",servingSize:servingDescription,foodCalories:data?.calories??"",foodProtein:data?.protein??"",foodCarbs:data?.carbs??"",foodFat:data?.fat??"",foodSalt:initialSalt,foodSodium:initialSodium,foodFiber:data?.fiber??"",foodSugar:data?.sugar??"",foodSatFat:data?.satFat??"",foodCholesterol:data?.cholesterol??"",foodAddedSugar:data?.addedSugar??"",foodPotassium:data?.potassium??"",foodPolyFat:data?.polyFat??"",foodMonoFat:data?.monoFat??"",foodTransFat:data?.transFat??"",foodVitaminA:data?.vitaminA??"",foodVitaminC:data?.vitaminC??"",foodCalcium:data?.calcium??"",foodIron:data?.iron??"",portionAmount:1,gramsServing:data?.servingGrams??servingMeta.grams??"",piecesServing:savedPieces,packageWeightG:data?.packageWeightG??data?.package_weight_g??"",packagePieceCount:data?.packagePieceCount??data?.package_piece_count??""};
  Object.entries(fields).forEach(([id,v])=>document.getElementById(id).value=v);
  scannedNutritionBaseline=pendingLabelPhotoUrl&&data?Object.fromEntries(SCANNED_NUTRITION_FIELD_IDS.map(id=>[id,fields[id]??""])):null;
+ formatFoodEditorNutritionValues();
  const resetScannedButton=document.getElementById("resetScannedNutritionButton");if(resetScannedButton)resetScannedButton.classList.toggle("hidden",!scannedNutritionBaseline);
  document.getElementById("portionUnit").value="";
  refreshPortionUnits("serving");
+ // Reuse this profile's most recently logged amount and unit for the same food.
+ // This is a display/default choice only; the diary and shared storage remain unchanged.
+ if(data)applyMostRecentLoggedPortionDefaults(data);
  document.getElementById("ocrText").value=data?.ocrText||"";
  document.getElementById("foodSource").value=data?.source||"Manual entry";
  document.getElementById("ocrDetails").open=false;
@@ -2111,6 +2145,7 @@ function updateServingDefinition(){
 function resetScannedNutritionValues(){
  if(!scannedNutritionBaseline)return;
  for(const id of SCANNED_NUTRITION_FIELD_IDS){const field=document.getElementById(id);if(field)field.value=scannedNutritionBaseline[id]??"";}
+ formatFoodEditorNutritionValues();
  updatePreview();
  showToast("Nutrition values restored to the scanned label.");
 }
@@ -2202,6 +2237,46 @@ function resolveDiaryPortionSelection(entry){
  }
  return {unit:"serving",amount:(Number(entry?.multiplier)>0?Number(entry.multiplier):1)};
 }
+// Portion defaults are shared across connected profiles: the most recently logged
+// serving by either person wins. Scan each diary once and retain only the newest match,
+// avoiding a merged array and a full sort. The active `foods` array is authoritative;
+// only the other profile's already-synchronized snapshot needs to be parsed.
+function mostRecentLoggedPortionForFood(food){
+ if(!food||!String(food.name||"").trim())return null;
+ const identity=foodIdentityKey(food);
+ if(!identity||identity==="|")return null;
+ let latest=null,latestTime=-1;
+ const considerEntries=entries=>{
+  if(!Array.isArray(entries))return;
+  for(const entry of entries){
+   if(foodIdentityKey(entry)!==identity)continue;
+   const time=diaryEntryTimestamp(entry);
+   // >= preserves the established "later row wins" behavior for equal timestamps.
+   if(!latest||time>=latestTime){latest=entry;latestTime=time;}
+  }
+ };
+ considerEntries(foods);
+ const active=typeof activeSharedProfile==="function"?activeSharedProfile():null;
+ const activeId=active?.id==null?"":String(active.id);
+ for(const profile of sharedWorkspaceState?.profiles||[]){
+  if(activeId&&String(profile?.id)===activeId)continue;
+  const raw=profile?.storage?.[STORAGE_KEY];
+  if(typeof raw!=="string"||!raw)continue;
+  try{considerEntries(JSON.parse(raw));}catch{}
+ }
+ if(!latest)return null;
+ const selection=resolveDiaryPortionSelection(latest),amount=Number(selection?.amount);
+ return selection&&Number.isFinite(amount)&&amount>0?{unit:String(selection.unit||""),amount}:null;
+}
+function applyMostRecentLoggedPortionDefaults(food){
+ const selection=mostRecentLoggedPortionForFood(food);
+ if(!selection)return false;
+ const unit=document.getElementById("portionUnit"),amount=document.getElementById("portionAmount");
+ if(!unit||![...unit.options].some(option=>option.value===selection.unit))return false;
+ unit.value=selection.unit;
+ if(amount)amount.value=String(selection.amount);
+ return true;
+}
 function focusFoodCalories(){
  const details=document.getElementById("nutritionFieldsDetails");
  if(details)details.open=true;
@@ -2212,11 +2287,11 @@ function focusFoodCalories(){
 }
 function updatePreview(){
  const unit=document.getElementById("portionUnit").value;
- const m=getMultiplier(),c=number("foodCalories")*m,p=number("foodProtein")*m,carbs=number("foodCarbs")*m,f=number("foodFat")*m;
- document.getElementById("previewCalories").textContent=fmt(c)+" kcal";
- document.getElementById("previewProtein").textContent=fmt(p)+"g";
- document.getElementById("previewCarbs").textContent=fmt(carbs)+"g";
- document.getElementById("previewFat").textContent=fmt(f)+"g";
+ const m=getMultiplier(),c=foodNutritionNumber("foodCalories")*m,p=foodNutritionNumber("foodProtein")*m,carbs=foodNutritionNumber("foodCarbs")*m,f=foodNutritionNumber("foodFat")*m;
+ document.getElementById("previewCalories").textContent=fmtWhole(c)+" kcal";
+ document.getElementById("previewProtein").textContent=fmtWhole(p)+"g";
+ document.getElementById("previewCarbs").textContent=fmtWhole(carbs)+"g";
+ document.getElementById("previewFat").textContent=fmtWhole(f)+"g";
  document.getElementById("previewPortion").textContent=`${getPortionLabel()} · ${fmt(m)} label serving${m===1?"":"s"}`;
  const grams=number("gramsServing")||Number(parseServingMeta(document.getElementById("servingSize").value).grams)||0;
  const info=parseUnitServing(document.getElementById("piecesServing").value);
@@ -2244,16 +2319,16 @@ document.getElementById("servingSize").addEventListener("change",updateServingDe
 });
 function syncSaltSodium(changed){
  const saltEl=document.getElementById("foodSalt"),sodiumEl=document.getElementById("foodSodium");
- if(changed==="salt"){const v=saltEl.value.trim();sodiumEl.value=v===""?"":String(Math.round(Number(v)*400*10)/10)}
- else{const v=sodiumEl.value.trim();saltEl.value=v===""?"":String(Math.round(Number(v)/400*1000)/1000)}
+ if(changed==="salt"){const v=saltEl.value.trim();sodiumEl.value=v===""?"":String(Math.round(Number(v)*400*10)/10);markFoodNutritionFieldEdited("foodSodium")}
+ else{const v=sodiumEl.value.trim();saltEl.value=v===""?"":String(Math.round(Number(v)/400*1000)/1000);markFoodNutritionFieldEdited("foodSalt")}
 }
 document.getElementById("foodSalt").addEventListener("input",()=>syncSaltSodium("salt"));
 document.getElementById("foodSodium").addEventListener("input",()=>syncSaltSodium("sodium"));
 function currentBaseFood(){
  const saltText=document.getElementById("foodSalt").value.trim(),sodiumText=document.getElementById("foodSodium").value.trim();
- const saltValue=saltText!==""?Math.max(0,Number(saltText)):(sodiumText!==""?Math.max(0,Number(sodiumText)/400):0);
- const sodiumValue=saltText!==""?Math.round(saltValue*400*10)/10:(sodiumText!==""?Math.max(0,Number(sodiumText)):0);
- return {name:document.getElementById("foodName").value.trim(),brand:document.getElementById("foodBrand").value.trim(),serving:document.getElementById("servingSize").value.trim(),servingGrams:number("gramsServing")||parseServingMeta(document.getElementById("servingSize").value).grams||0,piecesPerServing:parseUnitServing(document.getElementById("piecesServing").value).count||parseServingMeta(document.getElementById("servingSize").value).pieces||0,piecesPerServingText:document.getElementById("piecesServing").value.trim(),packageWeightG:packageWeightGrams(),packagePieceCount:packagePiecesCount(),calories:number("foodCalories"),protein:number("foodProtein"),carbs:number("foodCarbs"),fat:number("foodFat"),salt:saltValue,sodium:sodiumValue,fiber:number("foodFiber"),sugar:number("foodSugar"),satFat:number("foodSatFat"),cholesterol:number("foodCholesterol"),addedSugar:number("foodAddedSugar"),potassium:number("foodPotassium"),polyFat:number("foodPolyFat"),monoFat:number("foodMonoFat"),transFat:number("foodTransFat"),vitaminA:number("foodVitaminA"),vitaminC:number("foodVitaminC"),calcium:number("foodCalcium"),iron:number("foodIron"),source:document.getElementById("foodSource")?.value||"Manual entry"};
+ const saltValue=saltText!==""?foodNutritionNumber("foodSalt"):(sodiumText!==""?Math.max(0,foodNutritionNumber("foodSodium")/400):0);
+ const sodiumValue=saltText!==""?Math.round(saltValue*400*10)/10:(sodiumText!==""?foodNutritionNumber("foodSodium"):0);
+ return {name:document.getElementById("foodName").value.trim(),brand:document.getElementById("foodBrand").value.trim(),serving:document.getElementById("servingSize").value.trim(),servingGrams:number("gramsServing")||parseServingMeta(document.getElementById("servingSize").value).grams||0,piecesPerServing:parseUnitServing(document.getElementById("piecesServing").value).count||parseServingMeta(document.getElementById("servingSize").value).pieces||0,piecesPerServingText:document.getElementById("piecesServing").value.trim(),packageWeightG:packageWeightGrams(),packagePieceCount:packagePiecesCount(),calories:foodNutritionNumber("foodCalories"),protein:foodNutritionNumber("foodProtein"),carbs:foodNutritionNumber("foodCarbs"),fat:foodNutritionNumber("foodFat"),salt:saltValue,sodium:sodiumValue,fiber:foodNutritionNumber("foodFiber"),sugar:foodNutritionNumber("foodSugar"),satFat:foodNutritionNumber("foodSatFat"),cholesterol:foodNutritionNumber("foodCholesterol"),addedSugar:foodNutritionNumber("foodAddedSugar"),potassium:foodNutritionNumber("foodPotassium"),polyFat:foodNutritionNumber("foodPolyFat"),monoFat:foodNutritionNumber("foodMonoFat"),transFat:foodNutritionNumber("foodTransFat"),vitaminA:foodNutritionNumber("foodVitaminA"),vitaminC:foodNutritionNumber("foodVitaminC"),calcium:foodNutritionNumber("foodCalcium"),iron:foodNutritionNumber("foodIron"),source:document.getElementById("foodSource")?.value||"Manual entry"};
 }
 function foodIdentityKey(food){return `${foodSearchNorm(food.name)}|${foodSearchNorm(food.brand||"")}`}
 function loadLocalRecentFoodTombstones(){try{const value=JSON.parse(localStorage.getItem(RECENT_FOOD_TOMBSTONES_KEY)||"[]");return Array.isArray(value)?value:[]}catch{return []}}
@@ -2629,9 +2704,9 @@ function renderFoodBrowse(){
  const card=(item)=>{
   const f=item.food,id=encodeURIComponent(String(f.id??""));
   const brandText=f.brand?`<span class="food-brand-inline">· ${escapeHTML(f.brand)}</span>`:"";
-  const detail=`${escapeHTML(f.serving||"per serving")} · ${fmt(f.calories)} kcal · C ${fmt(f.carbs)}g · F ${fmt(f.fat)}g · P ${fmt(f.protein)}g`;
+  const detail=`${escapeHTML(f.serving||"per serving")} · ${fmtWhole(f.calories)} kcal · C ${fmtWhole(f.carbs)}g · F ${fmtWhole(f.fat)}g · P ${fmtWhole(f.protein)}g`;
   if(foodBrowseMode==="saved")return `<div class="panel p-3 mb-2"><div class="flex justify-between items-start gap-3"><div class="min-w-0 flex-1"><div class="food-title-line"><span class="font-semibold text-sm">${escapeHTML(f.name||"Unnamed food")}</span>${brandText}</div><div class="text-xs muted mt-1">${detail}</div></div><div class="flex gap-1 shrink-0"><button type="button" class="primary px-3 py-2 text-xs" data-library-action="add-saved" data-food-index="${item.index}" ${f._recipeIngredient?`data-recipe-candidate="true"`: `data-food-id="${id}"`}>Log</button><button type="button" class="secondary px-3 py-2 text-xs" data-library-action="edit-saved" data-food-index="${item.index}" ${f._recipeIngredient?`data-recipe-candidate="true"`: `data-food-id="${id}"`}>Edit</button>${f._recipeIngredient?"":`<button type="button" class="text-red-400 px-2" data-library-action="delete-saved" data-food-id="${id}" aria-label="Delete ${escapeHTML(f.name)}">×</button>`}</div></div></div>`;
-  return `<button type="button" class="secondary w-full text-left p-3 mb-2" data-library-action="select" data-food-index="${item.index}"><div class="flex justify-between gap-3"><div class="min-w-0"><div class="food-title-line"><span class="font-semibold text-sm">${escapeHTML(f.name||"Unnamed food")}</span>${brandText}</div><div class="text-xs muted mt-1">${detail}</div></div><div class="text-right shrink-0"><div class="font-bold">${fmt(f.calories)}</div><div class="text-xs muted">kcal</div><div class="text-xs text-blue-300 mt-2">Select ›</div></div></div></button>`;
+  return `<button type="button" class="secondary w-full text-left p-3 mb-2" data-library-action="select" data-food-index="${item.index}"><div class="flex justify-between gap-3"><div class="min-w-0"><div class="food-title-line"><span class="font-semibold text-sm">${escapeHTML(f.name||"Unnamed food")}</span>${brandText}</div><div class="text-xs muted mt-1">${detail}</div></div><div class="text-right shrink-0"><div class="font-bold">${fmtWhole(f.calories)}</div><div class="text-xs muted">kcal</div><div class="text-xs text-blue-300 mt-2">Select ›</div></div></div></button>`;
  };
  if(foodBrowseMode==="saved"){
   document.getElementById("foodLibrarySummary").textContent=`${saved.length} saved ${saved.length===1?"food":"foods"}`;
@@ -2700,7 +2775,7 @@ function foodResultCard(food,index,kind,brandQuery=""){
  const scans=Number(food.uniqueScans)||0;
  const popularity=scans>=1000?` · ${fmt(scans)} scans`:scans>=20?` · ${fmt(scans)} scans`:"";
  const details=`${escapeHTML(source)} · ${escapeHTML(basis)}${freshness?" · "+escapeHTML(freshness):""}${completeness}${popularity}`;
- return `<button type="button" class="secondary w-full text-left p-3 mb-2" onclick="selectFoodSearchResult('${kind}',${index})"><div class="flex justify-between gap-3"><div class="min-w-0"><div class="food-title-line"><span class="font-semibold text-sm">${escapeHTML(food.name||"Unnamed food")}</span>${brand}</div><div class="text-xs muted mt-1">${details}</div><div class="text-xs muted mt-2">C ${fmt(food.carbs)}g · F ${fmt(food.fat)}g · P ${fmt(food.protein)}g</div></div><div class="text-right shrink-0"><div class="font-bold">${fmt(food.calories)}</div><div class="text-xs muted">kcal</div><div class="text-xs accent mt-2">Select ›</div></div></div></button>`;
+ return `<button type="button" class="secondary w-full text-left p-3 mb-2" onclick="selectFoodSearchResult('${kind}',${index})"><div class="flex justify-between gap-3"><div class="min-w-0"><div class="food-title-line"><span class="font-semibold text-sm">${escapeHTML(food.name||"Unnamed food")}</span>${brand}</div><div class="text-xs muted mt-1">${details}</div><div class="text-xs muted mt-2">C ${fmtWhole(food.carbs)}g · F ${fmtWhole(food.fat)}g · P ${fmtWhole(food.protein)}g</div></div><div class="text-right shrink-0"><div class="font-bold">${fmtWhole(food.calories)}</div><div class="text-xs muted">kcal</div><div class="text-xs accent mt-2">Select ›</div></div></div></button>`;
 }
 function selectFoodSearchResult(kind,index){
  const isLocal=kind==="local",food=isLocal?localFoodSearchMatches[index]:onlineFoodSearchMatches[index];if(!food)return;
@@ -3939,7 +4014,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.77";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.80";
 const appVersionFooter=document.getElementById("appVersionFooter");if(appVersionFooter)appVersionFooter.textContent=`v${APP_VERSION}`;
 const APPEARANCE_KEY="macrotrack_appearance_mode_v1";
 let settingsInitialSnapshot=null;
@@ -6152,7 +6227,7 @@ renderFoodBrowse=function(){
  if(displayedOnlineContext==="library"&&displayedOnlineQuery&&(`${foodSearchNorm(displayedOnlineQuery)}|${foodSearchNorm(displayedOnlineBrand)}`!==`${foodSearchNorm(raw)}|${foodSearchNorm(brand)}`)){onlineFoodSearchMatches=[];displayedOnlineQuery="";displayedOnlineBrand="";const onlineRoot=document.getElementById("foodLibraryOnlineResults");if(onlineRoot)onlineRoot.innerHTML="";}
  const row=(item,index)=>{
   const f=item.food,id=encodeURIComponent(String(f.id??"")),brandText=f.brand?`<span class="food-brand-inline">· ${escapeHTML(f.brand)}</span>`:"";
-  const details=`${fmt(f.calories)} kcal · C ${fmt(f.carbs)}g · F ${fmt(f.fat)}g · P ${fmt(f.protein)}g`;
+  const details=`${fmtWhole(f.calories)} kcal · C ${fmtWhole(f.carbs)}g · F ${fmtWhole(f.fat)}g · P ${fmtWhole(f.protein)}g`;
   const actions=item.kind==="saved"
    ?`<button type="button" class="primary px-3 py-2 text-xs" data-library-action="add-saved" data-food-id="${id}">Log</button><button type="button" class="secondary px-3 py-2 text-xs" data-library-action="edit-saved" data-food-id="${id}">Edit</button>`
    :`<button type="button" class="primary px-3 py-2 text-xs" data-library-action="add-recent" data-food-index="${index}">Log</button><button type="button" class="secondary px-3 py-2 text-xs" data-library-action="edit-recent" data-food-index="${index}">Edit</button>`;
@@ -6558,7 +6633,7 @@ function renderMeals(){
  if(!root)return;
  if(!meals.length){root.innerHTML='<div class="text-center muted text-sm py-4">No meals created yet.</div>';return;}
  const preview=[...meals].sort((a,b)=>mealTime(b)-mealTime(a)).slice(0,20);
- root.innerHTML=preview.map(meal=>{const per=mealPerServingTotals(meal),count=(meal.ingredients||[]).length;return `<div class="food-row flex items-center justify-between gap-3"><button type="button" class="text-left min-w-0 flex-1" onclick="openMealEditor('${escapeHTML(meal.id)}')"><div class="font-semibold text-sm break-words">${escapeHTML(meal.name)}</div><div class="text-xs muted mt-1">${fmt(per.calories)} kcal/serving · ${count} ${count===1?"ingredient":"ingredients"}${meal.description?` · ${escapeHTML(meal.description)}`:""}</div></button><div class="flex items-center gap-2 shrink-0"><button type="button" class="primary px-3 py-2 text-xs" onclick="logSavedMeal('${escapeHTML(meal.id)}')">Log</button><button type="button" class="secondary px-2 py-2 text-xs" aria-label="Edit ${escapeHTML(meal.name)}" onclick="openMealEditor('${escapeHTML(meal.id)}')">Edit</button></div></div>`}).join("");
+ root.innerHTML=preview.map(meal=>{const per=mealPerServingTotals(meal),count=(meal.ingredients||[]).length;return `<div class="food-row flex items-center justify-between gap-3"><button type="button" class="text-left min-w-0 flex-1" onclick="openMealEditor('${escapeHTML(meal.id)}')"><div class="font-semibold text-sm break-words">${escapeHTML(meal.name)}</div><div class="text-xs muted mt-1">${fmtWhole(per.calories)} kcal/serving · ${count} ${count===1?"ingredient":"ingredients"}${meal.description?` · ${escapeHTML(meal.description)}`:""}</div></button><div class="flex items-center gap-2 shrink-0"><button type="button" class="primary px-3 py-2 text-xs" onclick="logSavedMeal('${escapeHTML(meal.id)}')">Log</button><button type="button" class="secondary px-2 py-2 text-xs" aria-label="Edit ${escapeHTML(meal.name)}" onclick="openMealEditor('${escapeHTML(meal.id)}')">Edit</button></div></div>`}).join("");
 }
 function openMealsScreen(){renderMealsScreen();document.getElementById("mealsScreen").classList.remove("hidden");}
 function closeMealsScreen(){document.getElementById("mealsScreen").classList.add("hidden");}
@@ -6946,6 +7021,7 @@ renderFoodSearch();
 renderGeminiScanCount();
 renderLabelReaderToggle();
 initCloudBackup();
+
 </script>
 </body>
 </html>
