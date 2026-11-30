@@ -2350,14 +2350,16 @@ function canonicalFoodText(value){
  for(const [pattern,replacement] of FOOD_SEARCH_ALIASES)text=text.replace(pattern,replacement);
  return text.replace(/\s+/g," ").trim();
 }
+const FOOD_SEARCH_STOPWORDS=new Set(["the","and","with","from","for","per","of","de","la","le","des","der","die","das","und","met","van","en"]);
+const FOOD_SEARCH_ALIAS_OUTPUT_TOKENS=new Set(FOOD_SEARCH_ALIASES.flatMap(([,replacement])=>foodSearchNorm(replacement).split(" ").filter(Boolean)));
 function searchTokens(value){
- return canonicalFoodText(value).split(" ").filter(t=>t.length>1&&! ["the","and","with","from","for","per","of","de","la","le","des","der","die","das","und","met","van","en"].includes(t));
+ return canonicalFoodText(value).split(" ").filter(t=>t.length>1&&!FOOD_SEARCH_STOPWORDS.has(t));
 }
 function searchQueryTokens(value){
  // Query tokens retain a single character so typing "p" immediately finds
  // products and meals with a word beginning with P. Candidate tokens still
  // use searchTokens(), keeping matching broad but bounded to prefix hits.
- return canonicalFoodText(value).split(" ").filter(t=>t.length>=1&&! ["the","and","with","from","for","per","of","de","la","le","des","der","die","das","und","met","van","en"].includes(t));
+ return canonicalFoodText(value).split(" ").filter(t=>t.length>=1&&!FOOD_SEARCH_STOPWORDS.has(t));
 }
 function tokenEquivalent(a,b){
  if(a===b)return true;
@@ -2386,11 +2388,31 @@ function levenshteinDistance(a,b){
  }
  return prev[b.length];
 }
-function foodMatchesQuery(name,query){
- const terms=searchQueryTokens(query);if(!terms.length)return true;
- const title=searchTokens(name);
+function rawSearchTokens(value){
+ // Keep the user's literal tokens alongside canonical aliases. For example,
+ // "kip" also canonicalizes to "chicken", but must still match a saved name
+ // such as "KIPFILETBLOKJES" that has never been logged on its own.
+ return foodSearchNorm(value).replace(/\s+/g," ").trim().split(" ").filter(token=>token&&!FOOD_SEARCH_STOPWORDS.has(token));
+}
+function hasEnoughSearchTokenHits(terms,title){
+ if(!terms.length)return true;
  const hits=terms.filter(q=>title.some(t=>tokenEquivalent(q,t))).length;
  return terms.length===1?hits===1:hits/terms.length>=0.6;
+}
+function foodMatchesQuery(name,query){
+ const rawTerms=rawSearchTokens(query);
+ if(!rawTerms.length)return true;
+ // First test literal text. This prevents short aliases (e.g. "kip" →
+ // "chicken") from hiding saved products whose names begin with the query.
+ if(hasEnoughSearchTokenHits(rawTerms,rawSearchTokens(name)))return true;
+ // Only canonicalize candidate text when this query can use a known alias.
+ // That keeps one-character live searches to cheap literal prefix checks.
+ const normalizedQuery=foodSearchNorm(query).replace(/\s+/g," ").trim();
+ const canonicalQuery=canonicalFoodText(query);
+ const terms=searchQueryTokens(query);
+ const needsAliasFallback=canonicalQuery!==normalizedQuery||terms.some(term=>term.length>=2&&[...FOOD_SEARCH_ALIAS_OUTPUT_TOKENS].some(alias=>alias.startsWith(term)||term.startsWith(alias)));
+ if(!needsAliasFallback||!terms.length)return false;
+ return hasEnoughSearchTokenHits(terms,searchTokens(name));
 }
 function foodMatchesRecordQuery(food,query){
  const brand=getFoodBrandText(food||{});
@@ -3836,7 +3858,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.73";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.74";
 const appVersionFooter=document.getElementById("appVersionFooter");if(appVersionFooter)appVersionFooter.textContent=`v${APP_VERSION}`;
 const APPEARANCE_KEY="macrotrack_appearance_mode_v1";
 let settingsInitialSnapshot=null;
