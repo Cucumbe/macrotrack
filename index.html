@@ -886,17 +886,21 @@
     body[data-color-mode="light"][data-profile-theme="pink"] .food-search-row-details{color:#8b6277}
     @media(max-width:380px){.food-search-local-row{gap:7px;padding:9px}.food-search-row-actions{gap:5px}.food-search-row-actions button{padding:6px 8px;font-size:10px}}
 
-    /* Swipe-to-remove: keep the row backing transparent and reveal only a compact
-       red trash control. A full-width red underlay caused WebKit repaint flashes
-       and thin red edge artifacts while nested lists were scrolled quickly. */
-    .food-swipe-item{position:relative;overflow:hidden;border-radius:13px;background:transparent;margin:0 0 8px;min-width:0;touch-action:pan-y;overscroll-behavior:contain;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+    /* Swipe fronts and the exposed action area share the containing panel surface.
+       This keeps the trash control from showing through transparent saved-food or
+       diary rows, without introducing a theme-independent background color. */
+    body[data-profile-theme="pink"] .panel{--food-swipe-surface:#211722}
+    body[data-color-mode="light"] .panel{--food-swipe-surface:#fff}
+    body[data-color-mode="light"][data-profile-theme="pink"] .panel{--food-swipe-surface:#fffdfd}
+    body[data-color-mode="dark"][data-profile-theme="pink"] .panel{--food-swipe-surface:#2a1b27}
+    .food-swipe-item{position:relative;overflow:hidden;border-radius:13px;background:var(--food-swipe-surface,#131c2b);margin:0 0 8px;min-width:0;touch-action:pan-y;overscroll-behavior:contain;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
     .food-swipe-delete{position:absolute;z-index:1;right:0;top:0;bottom:0;width:76px;display:none;align-items:center;justify-content:center;background:transparent;color:#fff;border:0;outline:none;box-shadow:none;padding:0;touch-action:manipulation;-webkit-tap-highlight-color:transparent;cursor:pointer}
     .food-swipe-delete::before{content:"";position:absolute;left:50%;top:50%;width:42px;height:42px;transform:translate(-50%,-50%);border-radius:50%;background:#dc2626;transition:background-color .12s ease}
     .food-swipe-delete:active::before{background:#b91c1c}
     .food-swipe-delete:focus{outline:none;box-shadow:none}
     .food-swipe-delete:focus-visible::before{box-shadow:0 0 0 3px #fff,0 0 0 5px #dc2626}
     .food-swipe-delete svg{position:relative;z-index:1;width:21px;height:21px;display:block;pointer-events:none}
-    .food-swipe-front{position:relative;z-index:2;min-width:0;transform:translateX(var(--food-swipe-x,0px));transition:transform .18s cubic-bezier(.2,.75,.25,1);touch-action:pan-y;background:transparent;-webkit-tap-highlight-color:transparent;-webkit-backface-visibility:hidden;backface-visibility:hidden}
+    .food-swipe-front{position:relative;z-index:2;min-width:0;transform:translateX(var(--food-swipe-x,0px));transition:transform .18s cubic-bezier(.2,.75,.25,1);touch-action:pan-y;background:inherit;-webkit-tap-highlight-color:transparent;-webkit-backface-visibility:hidden;backface-visibility:hidden}
     .food-swipe-item.is-dragging .food-swipe-front{transition:none}
     .food-swipe-item.is-open .food-swipe-delete,.food-swipe-item.is-dragging .food-swipe-delete{display:flex}
     .food-swipe-item .food-search-local-row{margin:0}
@@ -4024,7 +4028,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.81";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.82";
 const appVersionFooter=document.getElementById("appVersionFooter");if(appVersionFooter)appVersionFooter.textContent=`v${APP_VERSION}`;
 const APPEARANCE_KEY="macrotrack_appearance_mode_v1";
 let settingsInitialSnapshot=null;
