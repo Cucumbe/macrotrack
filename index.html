@@ -29,6 +29,15 @@
     .meal-preview-scroll{max-height:144px;min-height:64px;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scrollbar-width:thin;padding-right:3px}
     .meal-preview-scroll::-webkit-scrollbar{width:5px}
     .meal-preview-scroll::-webkit-scrollbar-thumb{background:#64748b66;border-radius:99px}
+    /* Keep the create action outside the scrolling meal list so it stays visible. */
+    .meal-preview-create-footer{display:flex;justify-content:center;align-items:center;margin-top:10px;padding-top:10px;border-top:1px solid #273449}
+    .meal-preview-create-button{display:inline-flex;align-items:center;justify-content:center;min-width:142px;min-height:39px;padding:8px 20px;border:1px solid #2c5d98;border-radius:11px;background:#17365e;color:#dbeafe;font-size:13px;font-weight:700;line-height:1.2;touch-action:manipulation}
+    .meal-preview-create-button:active{filter:brightness(1.12)}
+    body[data-profile-theme="pink"] .meal-preview-create-footer{border-top-color:#4b293d}
+    body[data-profile-theme="pink"] .meal-preview-create-button{background:#4a1d36;border-color:#9d4771;color:#fce7f3}
+    body[data-color-mode="light"] .meal-preview-create-footer{border-top-color:#e2e8f0}
+    body[data-color-mode="light"][data-profile-theme="blue"] .meal-preview-create-button{background:#3187e4;border-color:#2677cf;color:#fff}
+    body[data-color-mode="light"][data-profile-theme="pink"] .meal-preview-create-button{background:#d95791;border-color:#c84881;color:#fff}
     .meal-stat{min-width:0;border:1px solid #34445c;border-radius:12px;background:#0b1320;padding:10px}
     .meal-stat .value{font-size:18px;font-weight:750;line-height:1.2;margin-top:5px}
     .meal-action-button{min-height:43px;padding:10px 12px;font-size:13px;font-weight:650;border-radius:11px}
@@ -251,7 +260,7 @@
     .profile-setup-button{white-space:nowrap;font-size:12px;font-weight:650;padding:9px 10px;border:1px solid #34445c;flex:0 0 auto}
     @media(max-width:380px){.profile-switch-wrap{width:clamp(140px,42vw,164px);gap:3px;padding:2px}.profile-tab{gap:4px;min-height:34px;padding:6px 5px;font-size:10px}.profile-setup-button{font-size:11px;padding:8px 7px}}
     .profile-context{font-size:11px;letter-spacing:.02em;color:#94a3b8;margin:0 0 9px}
-    .main-food-search-results-scroll{max-height:min(22vh,195px);min-height:48px;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scrollbar-width:thin;padding-right:3px;margin-top:12px}
+    .main-food-search-results-scroll{max-height:min(32vh,285px);min-height:48px;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scrollbar-width:thin;padding-right:3px;margin-top:12px}
     .saved-food-home-scroll{max-height:164px;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scrollbar-width:thin;padding-right:3px}
     .saved-food-home-scroll::-webkit-scrollbar{width:5px}
     .saved-food-home-scroll::-webkit-scrollbar-thumb{background:#64748b66;border-radius:99px}
@@ -859,6 +868,22 @@
     body[data-profile-theme="pink"] .meal-scan-button{background:#4a1d36;border-color:#9d4771;color:#f9a8d4}
     body[data-color-mode="light"] .meal-scan-button{background:#eaf2ff;border-color:#c8dcfb;color:#315b91}
     body[data-color-mode="light"][data-profile-theme="pink"] .meal-scan-button{background:#fff0f6;border-color:#efcddd;color:#a64d76}
+  
+    /* 2.16.66: search rows blend the older tinted cards with compact saved-food rows. */
+    .food-search-local-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 8px;padding:10px 11px;background:#243349;border:1px solid #344963;border-radius:13px;min-width:0;box-shadow:inset 0 1px 0 #ffffff08}
+    .food-search-row-main{min-width:0;flex:1 1 auto}
+    .food-search-row-details{margin-top:4px;font-size:12px;line-height:1.35;color:#a8b7cb;overflow-wrap:anywhere}
+    .food-search-row-actions{display:flex;align-items:center;gap:6px;flex:0 0 auto}
+    .food-search-row-actions button{min-height:33px;padding:6px 10px;font-size:11px;line-height:1.2;border-radius:9px;white-space:nowrap}
+    .food-search-local-row:active{border-color:#6684aa}
+    body[data-profile-theme="pink"] .food-search-local-row{background:#302033;border-color:#5a3b52;box-shadow:inset 0 1px 0 #ffffff08}
+    body[data-profile-theme="pink"] .food-search-row-details{color:#c9aabd}
+    body[data-color-mode="light"] .food-search-local-row{background:#edf4fd;border-color:#d4e2f5;box-shadow:inset 0 1px 0 #ffffffb0}
+    body[data-color-mode="light"] .food-search-row-details{color:#61738d}
+    body[data-color-mode="light"][data-profile-theme="pink"] .food-search-local-row{background:#fff0f6;border-color:#f0d1df}
+    body[data-color-mode="light"][data-profile-theme="pink"] .food-search-row-details{color:#8b6277}
+    @media(max-width:380px){.food-search-local-row{gap:7px;padding:9px}.food-search-row-actions{gap:5px}.food-search-row-actions button{padding:6px 8px;font-size:10px}}
+
   </style>
 </head>
 <body>
@@ -965,15 +990,15 @@
     </div>
   </section>
   <section class="panel p-4 mb-5" id="mealsPreviewPanel">
-    <div class="flex items-center justify-between gap-2 mb-2">
-      <button type="button" class="food-diary-open-button flex min-w-0 flex-1 justify-between items-center gap-3 text-left" onclick="openMealsScreen()" aria-label="Open expanded meals library">
-        <span class="font-bold text-lg">My meals <span class="text-xs muted font-normal ml-1">↗</span></span>
-        <span class="text-xs muted whitespace-nowrap" id="mealCount">0 meals</span>
-      </button>
-      <button type="button" class="secondary rounded-lg px-3 py-2 text-xs font-semibold shrink-0" onclick="openMealEditor()" aria-label="Create a new meal">＋ New</button>
+    <button type="button" class="food-diary-open-button flex w-full justify-between items-center gap-3 mb-2 text-left" onclick="openMealsScreen()" aria-label="Open expanded meals library">
+      <span class="font-bold text-lg">My meals <span class="text-xs muted font-normal ml-1">↗</span></span>
+      <span class="text-xs muted whitespace-nowrap" id="mealCount">0 meals</span>
+    </button>
+    <div class="meal-preview-scroll" aria-label="Saved meals preview" tabindex="0">
+      <div id="mealPreviewList"><div class="text-center muted text-sm py-4">No meals created yet.</div></div>
     </div>
-    <div class="meal-preview-scroll" aria-label="Saved meals preview">
-      <div id="mealPreviewList"><div class="text-center muted text-sm py-6">No meals created yet.<br><span class="text-xs">Create a meal from your foods and save it here.</span></div></div>
+    <div class="meal-preview-create-footer">
+      <button type="button" class="meal-preview-create-button" onclick="openMealEditor()" aria-label="Create a new meal">＋ New meal</button>
     </div>
   </section>
   <section class="grid grid-cols-2 gap-3 mb-3">
@@ -3742,7 +3767,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.65";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.67";
 const appVersionFooter=document.getElementById("appVersionFooter");if(appVersionFooter)appVersionFooter.textContent=`v${APP_VERSION}`;
 const APPEARANCE_KEY="macrotrack_appearance_mode_v1";
 let settingsInitialSnapshot=null;
@@ -5952,7 +5977,7 @@ renderFoodBrowse=function(){
   const actions=item.kind==="saved"
    ?`<button type="button" class="primary px-3 py-2 text-xs" data-library-action="add-saved" data-food-id="${id}">Add</button><button type="button" class="secondary px-3 py-2 text-xs" data-library-action="edit-saved" data-food-id="${id}">Edit</button>${foodBrowseMode==="saved"||foodBrowseMode==="all"?`<button type="button" class="text-red-400 px-1.5 text-sm" data-library-action="delete-saved" data-food-id="${id}" aria-label="Delete ${escapeHTML(f.name||"saved food")}">×</button>`:""}`
    :`<button type="button" class="primary px-3 py-2 text-xs" data-library-action="add-recent" data-food-index="${index}">Add</button><button type="button" class="secondary px-3 py-2 text-xs" data-library-action="edit-recent" data-food-index="${index}">Edit</button>`;
-  return `<div class="food-row flex justify-between items-center gap-3"><div class="min-w-0"><div class="food-title-line"><span class="font-semibold text-sm">${escapeHTML(f.name||"Unnamed food")}</span>${brandText}</div><div class="text-xs muted mt-1">${details}</div></div><div class="flex items-center gap-2 shrink-0">${actions}</div></div>`;
+  return `<div class="food-search-local-row"><div class="food-search-row-main"><div class="food-title-line"><span class="font-semibold text-sm">${escapeHTML(f.name||"Unnamed food")}</span>${brandText}</div><div class="food-search-row-details">${details}</div></div><div class="food-search-row-actions">${actions}</div></div>`;
  };
  if(foodBrowseMode==="saved"){
   const matches=savedFoods.filter(f=>foodMatchesRecordQuery(f,query)&&(!brand||brandMatchInfo(f,brand).match)).map(food=>({food,kind:"saved"}));
@@ -6351,7 +6376,7 @@ function renderMeals(){
  const count=document.getElementById("mealCount"),root=document.getElementById("mealPreviewList");
  if(count)count.textContent=`${meals.length} ${meals.length===1?"meal":"meals"}`;
  if(!root)return;
- if(!meals.length){root.innerHTML='<div class="text-center muted text-sm py-6">No meals created yet.<br><span class="text-xs">Create a meal from your foods and save it here.</span></div>';return;}
+ if(!meals.length){root.innerHTML='<div class="text-center muted text-sm py-4">No meals created yet.</div>';return;}
  const preview=[...meals].sort((a,b)=>mealTime(b)-mealTime(a)).slice(0,20);
  root.innerHTML=preview.map(meal=>{const per=mealPerServingTotals(meal),count=(meal.ingredients||[]).length;return `<div class="food-row flex items-center justify-between gap-3"><button type="button" class="text-left min-w-0 flex-1" onclick="openMealEditor('${escapeHTML(meal.id)}')"><div class="font-semibold text-sm break-words">${escapeHTML(meal.name)}</div><div class="text-xs muted mt-1">${fmt(per.calories)} kcal/serving · ${count} ${count===1?"ingredient":"ingredients"}${meal.description?` · ${escapeHTML(meal.description)}`:""}</div></button><div class="flex items-center gap-2 shrink-0"><button type="button" class="primary px-3 py-2 text-xs" onclick="logSavedMeal('${escapeHTML(meal.id)}')">Log</button><button type="button" class="secondary px-2 py-2 text-xs" aria-label="Edit ${escapeHTML(meal.name)}" onclick="openMealEditor('${escapeHTML(meal.id)}')">Edit</button></div></div>`}).join("");
 }
@@ -6584,7 +6609,7 @@ foodResultCard=function(food,index,kind,brandQuery=""){
  if(kind!=="local")return macroTrackOriginalFoodResultCard(food,index,kind,brandQuery);
  const brand=food.brand?`<span class="food-brand-inline">· ${escapeHTML(food.brand)}</span>`:"";
  const details=`${fmt(food.calories)} kcal · C ${fmt(food.carbs)}g · F ${fmt(food.fat)}g · P ${fmt(food.protein)}g`;
- return `<div class="food-row flex justify-between items-center gap-3"><div class="min-w-0"><div class="food-title-line"><span class="font-semibold text-sm">${escapeHTML(food.name||"Unnamed food")}</span>${brand}</div><div class="text-xs muted mt-1">${details}</div></div><div class="flex items-center gap-2 shrink-0"><button type="button" class="primary px-3 py-2 text-xs" onclick="addFoodSearchCandidate(${index})">Add</button><button type="button" class="secondary px-3 py-2 text-xs" onclick="editFoodSearchCandidate(${index})">Edit</button></div></div>`;
+ return `<div class="food-search-local-row"><div class="food-search-row-main"><div class="food-title-line"><span class="font-semibold text-sm">${escapeHTML(food.name||"Unnamed food")}</span>${brand}</div><div class="food-search-row-details">${details}</div></div><div class="food-search-row-actions"><button type="button" class="primary" onclick="addFoodSearchCandidate(${index})">Add</button><button type="button" class="secondary" onclick="editFoodSearchCandidate(${index})">Edit</button></div></div>`;
 };
 function addFoodSearchCandidate(index){
  const food=localFoodSearchMatches[index];if(!food)return;
