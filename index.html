@@ -904,13 +904,18 @@
     .food-swipe-item.is-dragging .food-swipe-front{transition:none}
     .food-swipe-item.is-open .food-swipe-delete,.food-swipe-item.is-dragging .food-swipe-delete{display:flex}
     .food-swipe-item .food-search-local-row{margin:0}
+    /* Collection rows keep an 11px right gutter so the revealed trash action
+       has the same breathing room as the padded Recently Logged cards. */
+    .food-swipe-item--saved-food .food-swipe-front{margin-right:11px}
     /* Saved and recipe-derived foods use the same row surface and separator. */
     .food-swipe-item:not(.food-swipe-item--diary) .food-row{border-bottom:1px solid #273449}
     .food-swipe-item:not(.food-swipe-item--diary):last-child .food-row{border-bottom:0}
     body[data-color-mode="light"] .food-swipe-item:not(.food-swipe-item--diary) .food-row{border-color:#e2e8f0}
     body[data-color-mode="light"][data-profile-theme="pink"] .food-swipe-item:not(.food-swipe-item--diary) .food-row{border-color:#efcddd}
-    /* Diary content is unchanged; the wrapper adds only the swipe interaction. */
-    .food-swipe-item--diary{border-radius:0;margin:0;background:transparent}
+    /* Diary typography and row styling stay intact. The opaque moving front
+       masks the action during the gesture and leaves the same right gutter. */
+    .food-swipe-item--diary{border-radius:0;margin:0;background:var(--food-swipe-surface,#131c2b)}
+    .food-swipe-item--diary .food-swipe-front{margin-right:11px}
     .food-swipe-item--diary:not(:last-child) .food-row{border-bottom:1px solid #273449}
     body[data-color-mode="light"] .food-swipe-item--diary:not(:last-child) .food-row{border-color:#e2e8f0}
     @media(prefers-reduced-motion:reduce){.food-swipe-front,.food-swipe-delete::before{transition:none}}
@@ -2374,7 +2379,8 @@ function foodSwipeRow(food,kind,innerHtml,plain=false){
  const id=String(food?.id??""),identity=foodIdentityKey(food),name=String(food?.name||"Unnamed food");
  const label=type==="saved"?"My saved foods":type==="recipe"?"saved meals":type==="diary"?"food diary":"Recently Logged Foods";
  const diaryClass=type==="diary"?" food-swipe-item--diary":"";
- return `<div class="food-swipe-item${plain?" food-swipe-item--plain":""}${diaryClass}" data-food-swipe data-food-kind="${type}" data-food-id="${escapeHTML(encodeURIComponent(id))}" data-food-identity="${escapeHTML(encodeURIComponent(identity))}" data-food-name="${escapeHTML(encodeURIComponent(name))}"><button type="button" class="food-swipe-delete" data-food-swipe-delete tabindex="-1" aria-label="Remove ${escapeHTML(name)} from ${label}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="m19 6-1 14H6L5 6"/><path d="M10 11v5M14 11v5"/></svg></button><div class="food-swipe-front">${innerHtml}</div></div>`;
+ const collectionClass=type==="saved"||type==="recipe"?" food-swipe-item--saved-food":"";
+ return `<div class="food-swipe-item${plain?" food-swipe-item--plain":""}${diaryClass}${collectionClass}" data-food-swipe data-food-kind="${type}" data-food-id="${escapeHTML(encodeURIComponent(id))}" data-food-identity="${escapeHTML(encodeURIComponent(identity))}" data-food-name="${escapeHTML(encodeURIComponent(name))}"><button type="button" class="food-swipe-delete" data-food-swipe-delete tabindex="-1" aria-label="Remove ${escapeHTML(name)} from ${label}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="m19 6-1 14H6L5 6"/><path d="M10 11v5M14 11v5"/></svg></button><div class="food-swipe-front">${innerHtml}</div></div>`;
 }
 function addToRecents(base){
  if(!String(base?.name||"").trim())return;
@@ -4028,7 +4034,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.82";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.83";
 const appVersionFooter=document.getElementById("appVersionFooter");if(appVersionFooter)appVersionFooter.textContent=`v${APP_VERSION}`;
 const APPEARANCE_KEY="macrotrack_appearance_mode_v1";
 let settingsInitialSnapshot=null;
