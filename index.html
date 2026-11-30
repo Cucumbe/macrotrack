@@ -19,6 +19,12 @@
     .primary{background:#2563eb;color:white;border-radius:14px;font-weight:700}.secondary{background:#253247;color:#e2e8f0;border-radius:12px}
     .field{width:100%;background:#0b1320;border:1px solid #34445c;border-radius:10px;padding:11px;outline:none;min-width:0;color:#f1f5f9}
     .field:focus{border-color:#60a5fa}.macro-bar{height:7px;background:#273449;border-radius:99px;overflow:hidden}.macro-fill{height:100%;border-radius:99px;transition:width .25s}
+    :root{--macro-carbs-color:#fbbf24;--macro-fat-color:#f472b6;--macro-protein-color:#34d399}
+    .calorie-progress-bar{display:flex}
+    .calorie-progress-segment{height:100%;flex:0 0 auto;min-width:0;transition:width .25s}
+    .calorie-progress-carbs{background:var(--macro-carbs-color)}
+    .calorie-progress-fat{background:var(--macro-fat-color)}
+    .calorie-progress-protein{background:var(--macro-protein-color)}
     .food-row{border-bottom:1px solid #273449;padding:14px 0}.food-row:last-child{border-bottom:0}
     .food-diary-open-button{min-height:34px;border-radius:8px;touch-action:manipulation}
     .food-diary-open-button:active{opacity:.78}
@@ -922,6 +928,13 @@
     body[data-color-mode="light"] .food-swipe-item--diary:not(:last-child) .food-row{border-color:#e2e8f0}
     @media(prefers-reduced-motion:reduce){.food-swipe-front,.food-swipe-delete::before{transition:none}}
 
+  
+    /* 2.16.86: the ring now uses the same macro segments as the calorie bar.
+       Keep only the neutral track color theme-aware; macro colors stay consistent across themes. */
+    .calorie-ring{--calorie-track-color:#273449}
+    body[data-color-mode="light"] .calorie-ring{--calorie-track-color:#dce4ef}
+    body[data-color-mode="dark"][data-profile-theme="pink"] .calorie-ring{--calorie-track-color:#503b4a}
+    body[data-color-mode][data-profile-theme] .calorie-ring{background:var(--calorie-ring-gradient)!important;box-shadow:0 0 0 3px var(--calorie-track-color)!important}
   </style>
 </head>
 <body>
@@ -948,9 +961,9 @@
   <section class="panel p-5 mb-4 cursor-pointer" role="button" tabindex="0" aria-label="Open detailed nutrition summary" onclick="openNutritionDetails()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openNutritionDetails()}">
     <div class="flex items-center justify-between mb-4">
       <div><p class="text-sm muted">Daily calories</p><p class="text-3xl font-bold mt-1" id="calorieTotal">0</p><p class="text-xs muted mt-1" id="calorieRemaining">0 kcal remaining</p></div>
-      <div class="calorie-ring" id="calorieRing" style="--progress:0%"><div class="ring-content"><div id="caloriePercent" class="text-2xl font-bold">0%</div><div class="text-xs muted">of goal</div></div></div>
+      <div class="calorie-ring" id="calorieRing" style="--progress:0%;--calorie-ring-gradient:conic-gradient(var(--calorie-track-color) 0% 100%)" role="img" aria-label="0% of daily calorie goal"><div class="ring-content"><div id="caloriePercent" class="text-2xl font-bold">0%</div><div class="text-xs muted">of goal</div></div></div>
     </div>
-    <div class="macro-bar"><div id="calorieBar" class="macro-fill bg-blue-500" style="width:0%"></div></div>
+    <div class="macro-bar calorie-progress-bar" id="calorieBar" role="progressbar" aria-label="Daily calorie goal progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="calorieCarbsSegment" class="calorie-progress-segment calorie-progress-carbs" style="width:0%"></div><div id="calorieFatSegment" class="calorie-progress-segment calorie-progress-fat" style="width:0%"></div><div id="calorieProteinSegment" class="calorie-progress-segment calorie-progress-protein" style="width:0%"></div></div>
     <div class="flex justify-between text-xs muted mt-2"><span>0 kcal</span><span id="calorieGoalLabel">Goal: 2,000 kcal</span></div>
   </section>
 
@@ -1872,7 +1885,35 @@ function sortDiaryEntriesNewestFirst(entries){
 function totals(){return dailyFoods().reduce((t,f)=>{t.calories+=Number(f.calories)||0;t.protein+=Number(f.protein)||0;t.carbs+=Number(f.carbs)||0;t.fat+=Number(f.fat)||0;return t},{calories:0,protein:0,carbs:0,fat:0})}
 function progress(v,g){return Math.min(100,g>0?v/g*100:0)}
 function setProgress(id,v,g){document.getElementById(id).style.width=progress(v,g)+"%"}
-function render(){renderDate();const t=totals();document.getElementById("calorieTotal").textContent=fmtDashboard(t.calories);document.getElementById("calorieRemaining").textContent=t.calories<=goals.calories?fmtDashboard(goals.calories-t.calories)+" kcal remaining":fmtDashboard(t.calories-goals.calories)+" kcal over goal";const cp=progress(t.calories,goals.calories);document.getElementById("caloriePercent").textContent=Math.round(cp)+"%";document.getElementById("calorieRing").style.setProperty("--progress",cp+"%");document.getElementById("calorieBar").style.width=cp+"%";document.getElementById("calorieGoalLabel").textContent="Goal: "+fmtDashboard(goals.calories)+" kcal";
+// Split the capped calorie-goal fill by the current calorie contribution of each macro.
+// This is display-only: diary totals and their full-precision values are unchanged.
+function calorieMacroProgressWidths(t,fillPercent){
+ const fill=Math.max(0,Math.min(100,Number(fillPercent)||0));
+ const energy={carbs:Math.max(0,Number(t?.carbs)||0)*4,fat:Math.max(0,Number(t?.fat)||0)*9,protein:Math.max(0,Number(t?.protein)||0)*4};
+ const total=energy.carbs+energy.fat+energy.protein;
+ if(!(total>0)||!(fill>0))return {carbs:0,fat:0,protein:0,filled:fill};
+ const carbs=fill*energy.carbs/total,fat=fill*energy.fat/total;
+ return {carbs,fat,protein:Math.max(0,fill-carbs-fat),filled:fill};
+}
+function calorieMacroRingGradient(widths){
+ const carbs=Math.max(0,Math.min(100,Number(widths?.carbs)||0));
+ const fatEnd=Math.max(carbs,Math.min(100,carbs+(Number(widths?.fat)||0)));
+ const filled=Math.max(fatEnd,Math.min(100,Number(widths?.filled)||0));
+ return `conic-gradient(var(--macro-carbs-color) 0% ${carbs}%,var(--macro-fat-color) ${carbs}% ${fatEnd}%,var(--macro-protein-color) ${fatEnd}% ${filled}%,var(--calorie-track-color) ${filled}% 100%)`;
+}
+function renderCalorieMacroProgress(t,fillPercent){
+ const widths=calorieMacroProgressWidths(t,fillPercent);
+ document.getElementById("calorieCarbsSegment").style.width=widths.carbs+"%";
+ document.getElementById("calorieFatSegment").style.width=widths.fat+"%";
+ document.getElementById("calorieProteinSegment").style.width=widths.protein+"%";
+ const ring=document.getElementById("calorieRing");
+ ring.style.setProperty("--progress",widths.filled+"%");
+ ring.style.setProperty("--calorie-ring-gradient",calorieMacroRingGradient(widths));
+ ring.setAttribute("aria-label",Math.round(widths.filled)+"% of daily calorie goal");
+ const bar=document.getElementById("calorieBar");
+ bar.setAttribute("aria-valuenow",String(Math.round(widths.filled)));
+}
+function render(){renderDate();const t=totals();document.getElementById("calorieTotal").textContent=fmtDashboard(t.calories);document.getElementById("calorieRemaining").textContent=t.calories<=goals.calories?fmtDashboard(goals.calories-t.calories)+" kcal remaining":fmtDashboard(t.calories-goals.calories)+" kcal over goal";const cp=progress(t.calories,goals.calories);document.getElementById("caloriePercent").textContent=Math.round(cp)+"%";renderCalorieMacroProgress(t,cp);document.getElementById("calorieGoalLabel").textContent="Goal: "+fmtDashboard(goals.calories)+" kcal";
 [["carbs",t.carbs,"carbsTotal","carbsBar","carbsGoalLabel"],["fat",t.fat,"fatTotal","fatBar","fatGoalLabel"],["protein",t.protein,"proteinTotal","proteinBar","proteinGoalLabel"]].forEach(([k,v,tid,bid,gid])=>{document.getElementById(tid).textContent=fmtDashboard(v)+"g";setProgress(bid,v,goals[k]);document.getElementById(gid).textContent=fmtDashboard(v)+" / "+fmtDashboard(goals[k])+"g"});renderFoods();renderSavedFoods();renderFoodSearch();renderMeals()}
 function escapeHTML(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function renderFoods(){
@@ -4036,7 +4077,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.85";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.86";
 const appVersionFooter=document.getElementById("appVersionFooter");if(appVersionFooter)appVersionFooter.textContent=`v${APP_VERSION}`;
 const APPEARANCE_KEY="macrotrack_appearance_mode_v1";
 let settingsInitialSnapshot=null;
