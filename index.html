@@ -183,11 +183,12 @@
     .food-title-line{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap;min-width:0}
     .food-brand-inline{font-size:12px;color:#94a3b8;font-weight:400}
     .info-tip{position:relative;display:inline-flex;flex:0 0 auto;z-index:20}
-    .info-tip>summary{list-style:none;display:grid;place-items:center;width:19px;height:19px;border:1px solid #64748b;border-radius:50%;color:#94a3b8;font-size:12px;font-weight:700;line-height:1;cursor:pointer;user-select:none}
+    .info-tip>summary{list-style:none;display:grid;place-items:center;width:19px;height:19px;border:1px solid #64748b;border-radius:50%;color:#94a3b8;font-size:12px;font-weight:700;line-height:1;cursor:pointer;user-select:none;touch-action:manipulation}
     .info-tip>summary::-webkit-details-marker{display:none}
-    .info-tip-popover{position:absolute;top:27px;left:0;width:min(290px,calc(100vw - 56px));padding:12px 14px;background:#253247;border:1px solid #40516b;border-radius:12px;color:#e2e8f0;font-size:12px;line-height:1.45;box-shadow:0 12px 28px #0009;z-index:30}
-    .info-tip-centered .info-tip-popover{left:50%;transform:translateX(-50%)}
-    .info-tip-right .info-tip-popover{left:auto;right:0;transform:none}
+    /* Info bubbles are temporarily portaled to body while open so scroll containers
+       and modal overflow cannot clip them. Position is clamped by the shared controller. */
+    .info-tip-popover{position:fixed;display:none;top:0;left:0;box-sizing:border-box;width:min(290px,calc(100vw - 32px));max-width:calc(100vw - 24px);max-height:min(320px,45vh);overflow:auto;overscroll-behavior:contain;padding:12px 14px;background:#253247;border:1px solid #40516b;border-radius:12px;color:#e2e8f0;font-size:12px;line-height:1.45;box-shadow:0 12px 28px #0009;z-index:2000}
+    .info-tip-popover.is-open{display:block}
     .label-reader-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:9px;min-height:25px;font-size:11px}
     .label-reader-control{display:inline-flex;align-items:center;gap:7px;padding:5px 8px;border:1px solid #2b394e;border-radius:999px;background:#0b1320;cursor:pointer;user-select:none}
     .label-reader-option{font-size:11px;line-height:1;color:#64748b;white-space:nowrap}
@@ -4402,7 +4403,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.99";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.00";
 const appVersionFooter=document.getElementById("appVersionFooter");if(appVersionFooter)appVersionFooter.textContent=`v${APP_VERSION}`;
 // Device-local by design: profile switching and shared-workspace snapshots never replace this value.
 const APPEARANCE_KEY="macrotrack_appearance_mode_v1";
@@ -7921,6 +7922,97 @@ async function renderPasskeyRecoveryStatus(){
 // Keep the encrypted recovery package current without invoking Face ID for every save.
 const macroTrackPersistBeforePasskey=persist;
 persist=function(){macroTrackPersistBeforePasskey();schedulePasskeyRecoveryPackageUpload();};
+
+
+// 2.17.00: keep info popovers single-open, inside their visible panel, and dismissible.
+(function initMacroTrackInfoTips(){
+ const tips=()=>Array.from(document.querySelectorAll("details.info-tip"));
+ let activeTip=null, activePopover=null, activePlaceholder=null;
+ const clamp=(value,min,max)=>Math.max(min,Math.min(value,Math.max(min,max)));
+ function restorePopover(){
+  if(activePopover&&activePlaceholder?.parentNode){
+   activePlaceholder.parentNode.insertBefore(activePopover,activePlaceholder);
+   activePlaceholder.remove();
+  }
+  activePopover?.classList.remove("is-open");
+  if(activeTip?.open)activeTip.open=false;
+  activeTip=null;activePopover=null;activePlaceholder=null;
+ }
+ function closeInfoTip(){restorePopover();}
+ function visibleBounds(tip){
+  const settingsBody=tip.closest(".settings-modal-body");
+  const modalContent=tip.closest(".modal-content");
+  const box=settingsBody||modalContent;
+  if(box){
+   const r=box.getBoundingClientRect();
+   return {left:r.left,right:r.right,top:r.top,bottom:r.bottom};
+  }
+  const vv=window.visualViewport;
+  const left=vv?vv.offsetLeft:0,top=vv?vv.offsetTop:0;
+  const width=vv?vv.width:document.documentElement.clientWidth;
+  const height=vv?vv.height:window.innerHeight;
+  return {left:left+8,right:left+width-8,top:top+8,bottom:top+height-8};
+ }
+ function positionPopover(tip,popover){
+  const summary=tip.querySelector(":scope > summary");
+  if(!summary)return;
+  const anchor=summary.getBoundingClientRect(),bounds=visibleBounds(tip);
+  const horizontalInset=10,verticalInset=8;
+  const availableWidth=Math.max(120,bounds.right-bounds.left-horizontalInset*2);
+  const width=Math.min(290,availableWidth);
+  const availableHeight=Math.max(100,bounds.bottom-bounds.top-verticalInset*2);
+  popover.style.width=width+"px";
+  popover.style.maxWidth=width+"px";
+  popover.style.maxHeight=Math.min(320,availableHeight)+"px";
+  popover.style.left=clamp(anchor.left+anchor.width/2-width/2,bounds.left+horizontalInset,bounds.right-width-horizontalInset)+"px";
+  popover.style.top=(bounds.top+verticalInset)+"px";
+  const height=popover.getBoundingClientRect().height;
+  const minTop=bounds.top+verticalInset;
+  const maxBottom=Math.min(bounds.bottom-verticalInset,window.innerHeight-verticalInset);
+  let top=anchor.bottom+8;
+  if(top+height>maxBottom&&anchor.top-height-8>=minTop)top=anchor.top-height-8;
+  top=clamp(top,minTop,maxBottom-height);
+  popover.style.top=top+"px";
+ }
+ function openInfoTip(tip){
+  if(activeTip===tip&&activePopover)return;
+  if(activeTip)restorePopover();
+  const popover=tip.querySelector(":scope > .info-tip-popover");
+  if(!popover)return;
+  activeTip=tip;activePopover=popover;
+  activePlaceholder=document.createComment("MacroTrack info popover position");
+  popover.parentNode.insertBefore(activePlaceholder,popover);
+  document.body.appendChild(popover);
+  popover.classList.add("is-open");
+  positionPopover(tip,popover);
+ }
+ tips().forEach(tip=>tip.addEventListener("toggle",()=>{
+  if(tip.open)openInfoTip(tip);
+  else if(activeTip===tip)restorePopover();
+ }));
+ // Tapping another control or the page closes the current bubble before that control acts.
+ document.addEventListener("pointerdown",event=>{
+  if(!activeTip)return;
+  const target=event.target;
+  if(activeTip.contains(target)||activePopover?.contains(target))return;
+  closeInfoTip();
+ },true);
+ // Keyboard users get the same single-open and dismissal behavior.
+ document.addEventListener("focusin",event=>{
+  if(!activeTip)return;
+  const target=event.target;
+  if(activeTip.contains(target)||activePopover?.contains(target))return;
+  closeInfoTip();
+ },true);
+ document.addEventListener("keydown",event=>{if(event.key==="Escape"&&activeTip)closeInfoTip();},true);
+ // Capture catches scrolls from the settings body and any nested scrolling region.
+ document.addEventListener("scroll",()=>{if(activeTip)closeInfoTip();},true);
+ window.addEventListener("resize",()=>{if(activeTip)closeInfoTip();},{passive:true});
+ if(window.visualViewport){
+  window.visualViewport.addEventListener("resize",()=>{if(activeTip)closeInfoTip();},{passive:true});
+  window.visualViewport.addEventListener("scroll",()=>{if(activeTip)closeInfoTip();},{passive:true});
+ }
+})();
 
 applyHomeProfileSwipeSetting();
 render();
