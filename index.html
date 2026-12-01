@@ -56,11 +56,11 @@
     input,button{font:inherit}.panel{background:#131c2b;border:1px solid #253247;border-radius:18px}.muted{color:#94a3b8}
     .primary{background:#2563eb;color:white;border-radius:14px;font-weight:700}.secondary{background:#253247;color:#e2e8f0;border-radius:12px}
     .field{width:100%;background:#0b1320;border:1px solid #34445c;border-radius:10px;padding:11px;outline:none;min-width:0;color:#f1f5f9}
-    .field:focus{border-color:#60a5fa}.macro-bar{height:7px;background:#273449;border-radius:99px;overflow:hidden}.macro-fill{height:100%;border-radius:99px;transition:width .25s}
+    .field:focus{border-color:#60a5fa}.macro-bar{height:7px;background:#273449;border-radius:99px;overflow:hidden}.macro-fill{height:100%;border-radius:99px;transition:width .22s cubic-bezier(.22,.8,.2,1)}
     :root{--macro-carbs-color:#fbbf24;--macro-fat-color:#f472b6;--macro-protein-color:#34d399}
     .calorie-progress-bar{display:block}
-    .calorie-progress-fill{display:flex;height:100%;width:0;min-width:0;overflow:hidden;border-radius:0;transition:width .25s}
-    .calorie-progress-segment{height:100%;flex:0 0 auto;min-width:0;transition:width .25s}
+    .calorie-progress-fill{display:flex;height:100%;width:0;min-width:0;overflow:hidden;border-radius:0;transition:width .22s cubic-bezier(.22,.8,.2,1)}
+    .calorie-progress-segment{height:100%;flex:0 0 auto;min-width:0;transition:width .22s cubic-bezier(.22,.8,.2,1)}
     .calorie-progress-segment.is-progress-leading{border-radius:0 999px 999px 0}
     .calorie-progress-carbs{background:var(--macro-carbs-color)}
     .calorie-progress-fat{background:var(--macro-fat-color)}
@@ -232,6 +232,11 @@
     body[data-color-mode="light"][data-profile-theme="blue"] .home-week-view{border-bottom-color:#d7e6fa;}
     body[data-color-mode="light"][data-profile-theme="pink"] .home-week-view{border-bottom-color:#efcddd;}
     .home-week-month-button{display:inline-flex;align-items:center;gap:7px;max-width:100%;min-width:0;padding:2px 0;border:0;border-radius:8px;background:transparent;color:inherit;font-size:clamp(23px,6vw,26px);font-weight:800;letter-spacing:-.03em;line-height:1.14;white-space:nowrap;cursor:pointer;touch-action:manipulation;}
+    .home-week-month-button #homeWeekMonthTitle{display:inline-flex;align-items:center;min-height:36px;padding:4px 0;border-radius:999px;transition:background-color .16s ease,color .16s ease,padding .16s ease;}
+    .home-week-month-button.is-today #homeWeekMonthTitle{padding:4px 13px;background:#2563eb;color:#fff;}
+    body[data-color-mode="light"][data-profile-theme="blue"] .home-week-month-button.is-today #homeWeekMonthTitle{background:#4097f5;color:#fff;}
+    body[data-color-mode="light"][data-profile-theme="pink"] .home-week-month-button.is-today #homeWeekMonthTitle{background:#ed75aa;color:#fff;}
+    body[data-color-mode="dark"][data-profile-theme="pink"] .home-week-month-button.is-today #homeWeekMonthTitle{background:#be185d;color:#fff;}
     .home-week-month-button:active{opacity:.78}
     .home-week-month-chevron{font-size:15px;font-weight:700;color:#94a3b8;transition:transform .16s ease;}
     .home-week-month-button[aria-expanded="true"] .home-week-month-chevron{transform:rotate(180deg)}
@@ -257,6 +262,31 @@
     .home-macro-ring circle.home-macro-ring-leading-cap-protein{fill:var(--macro-protein-color)}
     .home-swipe-content{min-width:0;transform:translate3d(0,0,0);}
     .home-swipe-content[data-swipe-transitioning="true"],.home-week-view[data-swipe-transitioning="true"],.home-week-strip[data-swipe-transitioning="true"]{pointer-events:none;}
+    @keyframes home-view-old-next{from{transform:translateX(0);opacity:1}to{transform:translateX(-100%);opacity:1}}
+    @keyframes home-view-new-next{from{transform:translateX(100%);opacity:1}to{transform:translateX(0);opacity:1}}
+    @keyframes home-view-old-previous{from{transform:translateX(0);opacity:1}to{transform:translateX(100%);opacity:1}}
+    @keyframes home-view-new-previous{from{transform:translateX(-100%);opacity:1}to{transform:translateX(0);opacity:1}}
+    @keyframes home-date-label-out-next{to{transform:translateY(-5px)}}
+    @keyframes home-date-label-in-next{from{transform:translateY(5px)}}
+    @keyframes home-date-label-out-previous{to{transform:translateY(5px)}}
+    @keyframes home-date-label-in-previous{from{transform:translateY(-5px)}}
+    ::view-transition-group(root){animation:none!important;}
+    ::view-transition-old(root){display:none!important;animation:none!important;}
+    ::view-transition-new(root){animation:none!important;opacity:1!important;mix-blend-mode:normal;}
+    ::view-transition-group(home-date-content),::view-transition-group(home-week-content){animation-duration:210ms;animation-timing-function:cubic-bezier(.22,.75,.2,1);}
+    ::view-transition-old(home-date-content),::view-transition-old(home-week-content),::view-transition-new(home-date-content),::view-transition-new(home-week-content),::view-transition-old(home-date-label),::view-transition-new(home-date-label){mix-blend-mode:normal;backface-visibility:hidden;opacity:1!important;}
+    html[data-home-view-direction="next"]::view-transition-old(home-date-content),html[data-home-view-direction="next"]::view-transition-old(home-week-content){animation:home-view-old-next 210ms cubic-bezier(.22,.75,.2,1) both;}
+    html[data-home-view-direction="next"]::view-transition-new(home-date-content),html[data-home-view-direction="next"]::view-transition-new(home-week-content){animation:home-view-new-next 210ms cubic-bezier(.22,.75,.2,1) both;}
+    html[data-home-view-direction="previous"]::view-transition-old(home-date-content),html[data-home-view-direction="previous"]::view-transition-old(home-week-content){animation:home-view-old-previous 210ms cubic-bezier(.22,.75,.2,1) both;}
+    html[data-home-view-direction="previous"]::view-transition-new(home-date-content),html[data-home-view-direction="previous"]::view-transition-new(home-week-content){animation:home-view-new-previous 210ms cubic-bezier(.22,.75,.2,1) both;}
+    ::view-transition-group(home-date-label){animation-duration:150ms;animation-timing-function:cubic-bezier(.22,.75,.2,1);}
+    html[data-home-view-direction="next"]::view-transition-old(home-date-label){animation:home-date-label-out-next 150ms ease both;}
+    html[data-home-view-direction="next"]::view-transition-new(home-date-label){animation:home-date-label-in-next 150ms ease both;}
+    html[data-home-view-direction="previous"]::view-transition-old(home-date-label){animation:home-date-label-out-previous 150ms ease both;}
+    html[data-home-view-direction="previous"]::view-transition-new(home-date-label){animation:home-date-label-in-previous 150ms ease both;}
+    @media(prefers-reduced-motion:reduce){::view-transition-group(home-date-content),::view-transition-group(home-week-content),::view-transition-group(home-date-label){animation-duration:1ms!important}::view-transition-old(home-date-content),::view-transition-old(home-week-content),::view-transition-new(home-date-content),::view-transition-new(home-week-content),::view-transition-old(home-date-label),::view-transition-new(home-date-label){animation-duration:1ms!important}}
+    html.home-view-transition-active .macro-fill,html.home-view-transition-active .calorie-progress-fill,html.home-view-transition-active .calorie-progress-segment,html.home-view-transition-active .calorie-ring-segment,html.home-view-transition-active .calorie-ring-leading-cap{transition:none!important;}
+    html.home-view-transition-active #homeWeekMonthTitle{view-transition-name:home-date-label;}
     .home-month-calendar{position:fixed;top:0;left:0;transform:none;width:min(390px,calc(100vw - 24px));max-height:min(62vh,450px);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:15px 14px 13px;background:#131c2b;border:1px solid #34445c;border-radius:23px;box-shadow:0 16px 38px #0008;z-index:60;}
     .home-month-calendar.hidden{display:none!important}
     .home-month-calendar-header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px;}
@@ -1061,14 +1091,15 @@
     .calorie-ring:before{z-index:1}
     .calorie-ring-graphic{position:absolute;inset:0;width:100%;height:100%;overflow:visible;transform:rotate(-90deg);z-index:0;pointer-events:none}
     .calorie-ring-track{fill:none;stroke:var(--calorie-track-color);stroke-width:9}
-    .calorie-ring-segment{fill:none;stroke-width:9;stroke-linecap:butt;stroke-linejoin:round;transition:stroke-dasharray .25s,stroke-dashoffset .25s,opacity .2s}
+    .calorie-ring-segment{fill:none;stroke-width:9;stroke-linecap:butt;stroke-linejoin:round;transition:stroke-dasharray .22s cubic-bezier(.22,.8,.2,1),stroke-dashoffset .22s cubic-bezier(.22,.8,.2,1),opacity .16s ease}
     .calorie-ring-carbs{stroke:var(--macro-carbs-color)}
     .calorie-ring-fat{stroke:var(--macro-fat-color)}
     .calorie-ring-protein{stroke:var(--macro-protein-color)}
-    .calorie-ring-leading-cap{stroke:none;pointer-events:none;transition:cx .25s,cy .25s,opacity .2s}
+    .calorie-ring-leading-cap{stroke:none;pointer-events:none;transition:cx .22s cubic-bezier(.22,.8,.2,1),cy .22s cubic-bezier(.22,.8,.2,1),opacity .16s ease}
     .calorie-ring-leading-cap-carbs{fill:var(--macro-carbs-color)}
     .calorie-ring-leading-cap-fat{fill:var(--macro-fat-color)}
     .calorie-ring-leading-cap-protein{fill:var(--macro-protein-color)}
+    @media(prefers-reduced-motion:reduce){.macro-fill,.calorie-progress-fill,.calorie-progress-segment,.calorie-ring-segment,.calorie-ring-leading-cap{transition:none!important}}
     .ring-content{position:relative;z-index:2;text-align:center}
     html,body{background:var(--app-surface,#090e18)!important}
   </style>
@@ -2275,8 +2306,96 @@ function closeHomeMonthCalendar(){
 function toggleHomeMonthCalendar(trigger){const panel=document.getElementById("homeMonthCalendar");if(!panel)return;if(panel.classList.contains("hidden"))openHomeMonthCalendar(trigger);else closeHomeMonthCalendar()}
 function changeHomeCalendarMonth(offset){homeCalendarDisplayedMonth=homeMonthShift(homeCalendarDisplayedMonth||selectedDate.slice(0,7),offset);renderHomeMonthCalendar()}
 function selectHomeCalendarToday(){setSelectedDate(today())}
-function changeDate(offset){setSelectedDate(homeDateShift(selectedDate,offset))}
-function setSelectedDate(value){if(!/^\d{4}-\d{2}-\d{2}$/.test(value))return;const d=new Date(value+"T12:00:00");if(!Number.isFinite(d.getTime())||dateString(d)!==value)return;closeHomeMonthCalendar();selectedDate=value;render();if(!document.getElementById("nutritionDetails").classList.contains("hidden"))renderNutritionDetails()}
+function changeDate(offset){setSelectedDate(homeDateShift(selectedDate,offset),{direction:Number(offset)>0?"next":"previous"})}
+let activeHomeDateTransition=null,homeDateTransitionSequence=0;
+function homeViewTransitionMotionAllowed(){try{return !(window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches)&&typeof document.startViewTransition==="function"}catch{return false}}
+function cleanupHomeDateTransition(run){
+ if(!run||run.cleaned)return;run.cleaned=true;
+ run.target?.style?.removeProperty("view-transition-name");
+ if(run.target?.dataset?.swipeTransitioning==="true")delete run.target.dataset.swipeTransitioning;
+ const root=document.documentElement;
+ if(root.dataset.homeViewTransitionToken===run.token){root.classList.remove("home-view-transition-active");delete root.dataset.homeViewDirection;delete root.dataset.homeViewScope;delete root.dataset.homeViewTransitionToken}
+ if(activeHomeDateTransition===run)activeHomeDateTransition=null;
+}
+const HOME_PROGRESS_MOTION_TARGETS=[
+ ["calorieProgressFill","width"],["calorieCarbsSegment","width"],["calorieFatSegment","width"],["calorieProteinSegment","width"],
+ ["carbsBar","width"],["fatBar","width"],["proteinBar","width"],
+ ["calorieRingCarbsSegment","ring"],["calorieRingFatSegment","ring"],["calorieRingProteinSegment","ring"],["calorieRingLeadingCap","cap"]
+];
+function captureHomeProgressMotionState(){
+ const state={};
+ for(const [id,type] of HOME_PROGRESS_MOTION_TARGETS){
+  const element=document.getElementById(id);if(!element)continue;
+  if(type==="width")state[id]={type,width:element.style.width||getComputedStyle(element).width};
+  else if(type==="ring")state[id]={type,dasharray:element.getAttribute("stroke-dasharray")||"0 336.15",dashoffset:element.getAttribute("stroke-dashoffset")||"0",opacity:element.getAttribute("opacity")||"0"};
+  else state[id]={type,cx:element.getAttribute("cx")||"58",cy:element.getAttribute("cy")||"4.5",opacity:element.getAttribute("opacity")||"0"};
+ }
+ return state;
+}
+function animateHomeProgressMotion(previousState){
+ if(!previousState||typeof Element==="undefined"||typeof Element.prototype.animate!=="function")return;
+ for(const [id,oldValue] of Object.entries(previousState)){
+  const element=document.getElementById(id);if(!element)continue;
+  let from,to;
+  if(oldValue.type==="width"){
+   from={width:oldValue.width};to={width:element.style.width||getComputedStyle(element).width};
+  }else if(oldValue.type==="ring"){
+   from={strokeDasharray:oldValue.dasharray,strokeDashoffset:oldValue.dashoffset,opacity:oldValue.opacity};
+   to={strokeDasharray:element.getAttribute("stroke-dasharray")||"0 336.15",strokeDashoffset:element.getAttribute("stroke-dashoffset")||"0",opacity:element.getAttribute("opacity")||"0"};
+  }else{
+   from={cx:oldValue.cx,cy:oldValue.cy,opacity:oldValue.opacity};
+   to={cx:element.getAttribute("cx")||"58",cy:element.getAttribute("cy")||"4.5",opacity:element.getAttribute("opacity")||"0"};
+  }
+  if(JSON.stringify(from)===JSON.stringify(to))continue;
+  try{const animation=element.animate([from,to],{duration:190,easing:"cubic-bezier(.22,.8,.2,1)"});animation.onfinish=()=>animation.cancel();}
+  catch(_){/* Progress remains correct if an individual SVG property is not animatable. */}
+ }
+}
+function runHomeDateTransition(value,options={}){
+ const previous=selectedDate,direction=options.direction||(value>previous?"next":"previous"),scope=options.scope==="content"?"content":"week";
+ const target=scope==="content"?document.getElementById("homeSwipeContent"):document.getElementById("homeWeekView");
+ const update=(keepTransitionLock=false)=>{
+  if(options.dragSurface)clearSwipeElementStyles(options.dragSurface);
+  if(keepTransitionLock&&target)target.dataset.swipeTransitioning="true";
+  closeHomeMonthCalendar();selectedDate=value;render();
+  const nutritionDetails=document.getElementById("nutritionDetails");if(nutritionDetails&&!nutritionDetails.classList.contains("hidden"))renderNutritionDetails();
+ };
+ if(value===previous){closeHomeMonthCalendar();if(options.dragSurface)clearSwipeElementStyles(options.dragSurface);return false}
+ const detailOpen=!!document.querySelector(".detail-screen:not(.hidden),.modal:not(.hidden)");
+ const canTransition=!detailOpen&&options.animate!==false&&!!target&&homeViewTransitionMotionAllowed();
+ if(!canTransition){update();if(!detailOpen&&options.animate!==false&&target&&swipeMotionAllowed())animateSwipeTransition(target,direction==="next"?-1:1,()=>true);return true}
+ const progressStart=captureHomeProgressMotionState();
+ const requestId=++homeDateTransitionSequence;
+ if(activeHomeDateTransition){const prior=activeHomeDateTransition;try{prior.transition?.skipTransition?.()}catch{}cleanupHomeDateTransition(prior)}
+ const root=document.documentElement,token=String(requestId),name=scope==="content"?"home-date-content":"home-week-content";
+ target.style.setProperty("view-transition-name",name);target.dataset.swipeTransitioning="true";
+ root.classList.add("home-view-transition-active");root.dataset.homeViewDirection=direction;root.dataset.homeViewScope=scope;root.dataset.homeViewTransitionToken=token;
+ let updated=false,transition;
+ const commit=()=>{if(requestId!==homeDateTransitionSequence)return;update(true);updated=true};
+ try{transition=document.startViewTransition(commit)}catch(error){
+  const failedRun={target,token,cleaned:false};cleanupHomeDateTransition(failedRun);
+  if(!updated){update();if(target&&swipeMotionAllowed())animateSwipeTransition(target,direction==="next"?-1:1,()=>true)}
+  return true;
+ }
+ const run={transition,target,token,cleaned:false,progressStart};activeHomeDateTransition=run;
+ let recovered=false;
+ const recoverWithoutViewTransition=()=>{
+  if(recovered||requestId!==homeDateTransitionSequence)return;recovered=true;
+  if(!updated){try{update(false);updated=true}catch(error){console.error("Date transition recovery failed",error)}}
+  cleanupHomeDateTransition(run);
+  if(target&&swipeMotionAllowed())animateSwipeTransition(target,direction==="next"?-1:1,()=>true);
+  animateHomeProgressMotion(progressStart);
+ };
+ Promise.resolve(transition.ready).catch(recoverWithoutViewTransition);
+ Promise.resolve(transition.finished).then(()=>{const ownsTransition=activeHomeDateTransition===run&&requestId===homeDateTransitionSequence;cleanupHomeDateTransition(run);if(ownsTransition)animateHomeProgressMotion(progressStart)},recoverWithoutViewTransition);
+ return true;
+}
+function setSelectedDate(value,options={}){
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(value))return false;
+ const d=new Date(value+"T12:00:00");if(!Number.isFinite(d.getTime())||dateString(d)!==value)return false;
+ const direction=options.direction||(value>selectedDate?"next":"previous");
+ return runHomeDateTransition(value,{...options,direction});
+}
 function homeDateHeadingLabel(iso,currentDate=today()){
  if(iso===currentDate)return "Today";
  if(iso===homeDateShift(currentDate,-1))return "Yesterday";
@@ -2286,9 +2405,9 @@ function homeDateHeadingLabel(iso,currentDate=today()){
  return date.toLocaleDateString(undefined,options);
 }
 function renderDate(){
- const label=homeDateHeadingLabel(selectedDate),dateButton=document.getElementById("homeWeekMonthToggle"),dateLabel=document.getElementById("homeWeekMonthTitle");
+ const isToday=selectedDate===today(),label=homeDateHeadingLabel(selectedDate),dateButton=document.getElementById("homeWeekMonthToggle"),dateLabel=document.getElementById("homeWeekMonthTitle");
  if(dateLabel)dateLabel.textContent=label;
- if(dateButton)dateButton.setAttribute("aria-label",`Choose diary date, selected ${label}`);
+ if(dateButton){dateButton.classList.toggle("is-today",isToday);dateButton.setAttribute("aria-label",`Choose diary date, selected ${label}`)}
  renderHomeWeekStrip();
  if(!document.getElementById("homeMonthCalendar")?.classList.contains("hidden"))renderHomeMonthCalendar();
 }
@@ -2308,7 +2427,7 @@ function installHomeWeekStripGestures(){
   const state=homeWeekStripPointer;if(!state||event.pointerId!==state.pointerId)return;homeWeekStripPointer=null;
   const offset=state.cancelled?0:homeWeekSwipeOffset(event.clientX-state.startX,event.clientY-state.startY);
   if(state.horizontal){homeWeekStripSuppressClick=true;setTimeout(()=>{homeWeekStripSuppressClick=false},160);if(event.cancelable)event.preventDefault();}
-  if(offset){animateSwipeTransition(state.surface,Math.sign(event.clientX-state.startX),()=>{setSelectedDate(homeDateShift(selectedDate,offset));return true;});}
+  if(offset){setSelectedDate(homeDateShift(selectedDate,offset),{direction:offset>0?"next":"previous",scope:"week",dragSurface:state.surface});}
   else if(state.horizontal)animateSwipeSnapBack(state.surface);
  },{passive:false});
  strip.addEventListener("pointercancel",event=>{if(homeWeekStripPointer&&event.pointerId===homeWeekStripPointer.pointerId){const target=homeWeekStripPointer.surface;homeWeekStripPointer=null;animateSwipeSnapBack(target);}},{passive:true});
@@ -4707,7 +4826,7 @@ document.addEventListener("pointermove",event=>{
 document.addEventListener("pointerup",event=>{
  const state=homeDateEdgeSwipePointer;if(!state||event.pointerId!==state.pointerId)return;homeDateEdgeSwipePointer=null;
  const offset=homeDateEdgeSwipeQualifies(state.startX,state.startY,event.clientX,event.clientY,window.innerWidth);
- if(offset){if(event.cancelable)event.preventDefault();const dx=event.clientX-state.startX;animateSwipeTransition(state.content,Math.sign(dx),()=>{changeDate(offset);return true;});}
+ if(offset){if(event.cancelable)event.preventDefault();setSelectedDate(homeDateShift(selectedDate,offset),{direction:offset>0?"next":"previous",scope:"content",dragSurface:state.content});}
  else if(state.horizontal)animateSwipeSnapBack(state.content);
 },{capture:true});
 document.addEventListener("pointercancel",event=>{if(homeDateEdgeSwipePointer&&event.pointerId===homeDateEdgeSwipePointer.pointerId){const content=homeDateEdgeSwipePointer.content;homeDateEdgeSwipePointer=null;animateSwipeSnapBack(content);}},{capture:true});
@@ -4773,7 +4892,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.07";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.08";
 const appVersionFooter=document.getElementById("appVersionFooter");if(appVersionFooter)appVersionFooter.textContent=`v${APP_VERSION}`;
 // Device-local by design: profile switching and shared-workspace snapshots never replace this value.
 const APPEARANCE_KEY="macrotrack_appearance_mode_v1";
