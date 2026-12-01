@@ -1569,7 +1569,7 @@
           <option value="light">Light mode</option>
           <option value="dark">Dark mode</option>
         </select>
-        <p class="text-xs muted mt-2">Follow device settings automatically switches between light and dark when your device appearance changes. Your blue or pink profile accent remains active in either mode.</p>
+        <p class="text-xs muted mt-2">This appearance setting applies to both profiles on this device and is not synced through the shared space. Follow device settings automatically switches between light and dark when your device appearance changes.</p>
       </div>
 
       <div class="border-t border-slate-700 pt-4">
@@ -4171,7 +4171,7 @@ function switchProfileFromHomeSwipe(dx){
  const profiles=sharedWorkspaceState.profiles.slice(0,2).sort((a,b)=>(a.theme==="pink"?1:0)-(b.theme==="pink"?1:0));
  const currentId=activeSharedProfile()?.id,index=profiles.findIndex(profile=>profile.id===currentId);if(index<0)return false;
  const nextIndex=(index+(Number(dx)<0?1:profiles.length-1))%profiles.length,next=profiles[nextIndex];if(!next||next.id===currentId)return false;
- switchActiveProfile(next.id);showToast(`Switched to ${next.name||"profile"}.`);return true;
+ switchActiveProfile(next.id);return true;
 }
 document.addEventListener("pointerdown",event=>{
  homeProfileSwipePointer=null;
@@ -4256,8 +4256,9 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.93";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.94";
 const appVersionFooter=document.getElementById("appVersionFooter");if(appVersionFooter)appVersionFooter.textContent=`v${APP_VERSION}`;
+// Device-local by design: profile switching and shared-workspace snapshots never replace this value.
 const APPEARANCE_KEY="macrotrack_appearance_mode_v1";
 const HOME_PROFILE_SWIPE_KEY="macrotrack_home_profile_swipe_enabled_v1";
 function homeProfileSwipeEnabled(){try{return localStorage.getItem(HOME_PROFILE_SWIPE_KEY)==="true"}catch{return false}}
@@ -5750,19 +5751,20 @@ const SHARED_WORKER_URL_KEY = "macrotrack_shared_worker_url_v1";
 const SHARED_REVISION_KEY = "macrotrack_shared_revision_v1";
 const SHARED_SYNC_DIRTY_KEY = "macrotrack_shared_sync_dirty_v1";
 const SHARED_DEVICE_ID_KEY = "macrotrack_shared_device_id_v1";
-// Diary, goals, weight, cycle data and their display preferences belong to one
-// profile only. Saved foods and recent foods are workspace-wide collections.
+// Diary, goals, weight, cycle data and profile-specific preferences belong to one
+// profile only. Appearance is intentionally device-local so both profiles use the
+// same light/dark choice on a given installation. Saved/recent foods are shared.
 const SHARED_PROFILE_KEYS = [
  STORAGE_KEY, GOAL_KEY, WEIGHT_KEY, CYCLE_KEY,
  "macrotrack_weight_unit_v1", "macrotrack_cycle_estimate_refreshed_at_v1",
- APPEARANCE_KEY, "macrotrack_gemini_enabled_v1", "macrotrack_gemini_worker_url_v1", LABEL_READER_MODE_KEY,
+ "macrotrack_gemini_enabled_v1", "macrotrack_gemini_worker_url_v1", LABEL_READER_MODE_KEY,
  ANALYTICS_FILTERS_KEY
  ];
  // These non-secret preferences are encrypted in the shared workspace and follow
- // the selected profile. Master tokens, third-party API keys and backup passwords
- // deliberately remain local to each installation.
+ // the selected profile. Appearance, master tokens, third-party API keys and backup
+ // passwords deliberately remain local to each installation.
  const SHARED_PROFILE_PREFERENCE_KEYS = [
- APPEARANCE_KEY, "macrotrack_gemini_enabled_v1", "macrotrack_gemini_worker_url_v1",
+ "macrotrack_gemini_enabled_v1", "macrotrack_gemini_worker_url_v1",
  LABEL_READER_MODE_KEY, "macrotrack_weight_unit_v1", ANALYTICS_FILTERS_KEY
  ];
 const SHARED_SAVED_FOODS_KEY = "sharedSavedFoods";
@@ -6005,6 +6007,8 @@ function mergeSharedStates(a,b) {
     if(!profile?.id)continue;
     const cleanProfile=sharedJsonCopy(profile);
     cleanProfile.storage=cleanProfile.storage||{};
+    // Remove legacy per-profile appearance values; appearance now belongs only to this device.
+    delete cleanProfile.storage[APPEARANCE_KEY];
     delete cleanProfile.storage["macrotrack_saved_foods_v1"];
     delete cleanProfile.storage["macrotrack_recent_foods_v1"];
     const old=profilesMap.get(profile.id);
