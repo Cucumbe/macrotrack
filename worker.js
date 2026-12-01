@@ -2,7 +2,7 @@
  * MacroTrack Gemini label-reader Worker
  * Deploy as a Cloudflare Worker. Add two Secrets:
  *   GEMINI_API_KEY = API key created in Google AI Studio
- *   APP_TOKEN      = a private random passphrase known only to you
+ *   APP_TOKEN      = master token for initial workspace creation and legacy access
  *   R2 binding     = BACKUPS -> macrotrack-backups
  *   D1 binding     = USAGE_DB -> macrotrack-usage-meter
  *   D1 table       = r2_usage_daily (create using macrotrack-usage-schema.sql)
@@ -26,6 +26,12 @@ const MAX_SHARED_DEVICES_PER_WORKSPACE = 4;
 // D1 before each R2 call. The 32-UTC-day rolling window safely spans a maximum
 // 31-day Cloudflare billing period, including partial first/last UTC days.
 const BACKUP_PREFIX = "macrotrack-backups/";
+const PASSKEY_RECOVERY_PREFIX = "macrotrack-passkey-recovery/";
+const PASSKEY_RECOVERY_MAX_BYTES = 16 * 1024 * 1024;
+const PASSKEY_RECOVERY_CHALLENGE_TTL_MS = 5 * 60 * 1000;
+const PASSKEY_RECOVERY_TICKET_TTL_MS = 5 * 60 * 1000;
+const PASSKEY_RECOVERY_RP_ID = new URL(ALLOWED_ORIGIN).hostname;
+const PASSKEY_RECOVERY_PRF_DOMAIN = "MacroTrack passkey recovery PRF input v1 | cucumbe.github.io";
 const MAX_BACKUP_BYTES = 2 * 1024 * 1024;
 const MAX_BACKUPS_RETAINED = 10;
 const MAX_BACKUP_STORAGE_BYTES = MAX_BACKUP_BYTES * MAX_BACKUPS_RETAINED;
@@ -163,7 +169,8 @@ function json(data, status = 200, origin = ALLOWED_ORIGIN) {
       "Cache-Control": "no-store",
       "Access-Control-Allow-Origin": origin,
       "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Allow-Headers": "Content-Type, Authorization, X-MacroTrack-Credential-Id, X-MacroTrack-Package-IV",
+      "Access-Control-Expose-Headers": "X-MacroTrack-Recovery-Meta",
       "Access-Control-Max-Age": "86400",
       "Vary": "Origin"
     }
@@ -204,6 +211,190 @@ async function getSharedDevice(request, db) {
 }
 function validSharedId(value) {
   return typeof value === "string" && /^[a-zA-Z0-9_-]{8,80}$/.test(value);
+}
+
+function passkeyBytesToB64Url(bytes) {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+function passkeyB64UrlToBytes(value) {
+  const text = String(value || "");
+  if (!/^[A-Za-z0-9_-]+$/.test(text)) throw new Error("Invalid base64url value.");
+  const base64 = text.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((text.length + 3) % 4);
+  const binary = atob(base64);
+  return Uint8Array.from(binary, c => c.charCodeAt(0));
+}
+function bytesEqual(a, b) {
+  if (!a || !b || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
+  return diff === 0;
+}
+function passkeyConcatBytes(...arrays) {
+  const size = arrays.reduce((sum, item) => sum + item.length, 0);
+  const output = new Uint8Array(size);
+  let offset = 0;
+  for (const item of arrays) { output.set(item, offset); offset += item.length; }
+  return output;
+}
+async function passkeyPrfInputB64Url() {
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(PASSKEY_RECOVERY_PRF_DOMAIN)));
+  return passkeyBytesToB64Url(digest);
+}
+async function pruneExpiredPasskeyRecoveryChallenges(db, now = new Date().toISOString()) {
+  // Registration challenges and recovery tickets are both short-lived. Remove
+  // rows only after every associated ticket has expired.
+  await db.prepare(`DELETE FROM mt_passkey_recovery_challenges
+    WHERE expires_at < ? AND (ticket_expires_at IS NULL OR ticket_expires_at < ?)`)
+    .bind(now, now).run();
+}
+function cborReadLength(bytes, state, additional) {
+  if (additional < 24) return additional;
+  const count = additional === 24 ? 1 : additional === 25 ? 2 : additional === 26 ? 4 : additional === 27 ? 8 : 0;
+  if (!count || state.offset + count > bytes.length) throw new Error("Malformed CBOR length.");
+  let value = 0;
+  for (let i = 0; i < count; i++) value = value * 256 + bytes[state.offset++];
+  if (!Number.isSafeInteger(value)) throw new Error("CBOR value is too large.");
+  return value;
+}
+function cborDecodeValue(bytes, state, depth = 0) {
+  if (depth > 24 || state.offset >= bytes.length) throw new Error("Malformed CBOR data.");
+  const initial = bytes[state.offset++], major = initial >> 5, additional = initial & 31;
+  if (major === 7) {
+    if (additional === 20) return false;
+    if (additional === 21) return true;
+    if (additional === 22 || additional === 23) return null;
+    throw new Error("Unsupported CBOR simple value.");
+  }
+  const length = cborReadLength(bytes, state, additional);
+  if (major === 0) return length;
+  if (major === 1) return -1 - length;
+  if (major === 2) {
+    if (state.offset + length > bytes.length) throw new Error("Truncated CBOR byte string.");
+    const value = bytes.slice(state.offset, state.offset + length); state.offset += length; return value;
+  }
+  if (major === 3) {
+    if (state.offset + length > bytes.length) throw new Error("Truncated CBOR text string.");
+    const value = new TextDecoder("utf-8", { fatal: true }).decode(bytes.slice(state.offset, state.offset + length)); state.offset += length; return value;
+  }
+  if (major === 4) {
+    const values = [];
+    for (let i = 0; i < length; i++) values.push(cborDecodeValue(bytes, state, depth + 1));
+    return values;
+  }
+  if (major === 5) {
+    const values = new Map();
+    for (let i = 0; i < length; i++) values.set(cborDecodeValue(bytes, state, depth + 1), cborDecodeValue(bytes, state, depth + 1));
+    return values;
+  }
+  if (major === 6) return cborDecodeValue(bytes, state, depth + 1);
+  throw new Error("Unsupported CBOR major type.");
+}
+function cborDecode(bytes) {
+  const state = { offset: 0 };
+  const value = cborDecodeValue(bytes, state);
+  return { value, offset: state.offset };
+}
+function passkeyUint32(bytes, offset) {
+  return ((bytes[offset] * 0x1000000) + (bytes[offset + 1] << 16) + (bytes[offset + 2] << 8) + bytes[offset + 3]) >>> 0;
+}
+function passkeyReadAuthenticatorData(authData, requireAttested = false) {
+  if (!(authData instanceof Uint8Array) || authData.length < 37) throw new Error("Authenticator data is incomplete.");
+  const flags = authData[32], signCount = passkeyUint32(authData, 33);
+  if (!(flags & 0x01) || !(flags & 0x04)) throw new Error("The passkey did not verify the user.");
+  if (requireAttested) {
+    if (!(flags & 0x40) || authData.length < 55) throw new Error("The passkey did not return attested credential data.");
+    const credentialLength = (authData[53] << 8) | authData[54];
+    const credentialStart = 55, keyStart = credentialStart + credentialLength;
+    if (!credentialLength || keyStart >= authData.length) throw new Error("The passkey credential data is malformed.");
+    const credentialId = authData.slice(credentialStart, keyStart);
+    const decoded = cborDecode(authData.slice(keyStart));
+    const cose = decoded.value;
+    if (!(cose instanceof Map) || cose.get(1) !== 2 || cose.get(3) !== -7 || cose.get(-1) !== 1) {
+      throw new Error("Only P-256 ES256 passkeys are supported for MacroTrack recovery.");
+    }
+    const x = cose.get(-2), y = cose.get(-3);
+    if (!(x instanceof Uint8Array) || !(y instanceof Uint8Array) || x.length !== 32 || y.length !== 32) {
+      throw new Error("The passkey public key is malformed.");
+    }
+    return { flags, signCount, credentialId, x, y };
+  }
+  return { flags, signCount };
+}
+function derEcdsaSignatureToRaw(signature) {
+  const bytes = signature instanceof Uint8Array ? signature : new Uint8Array(signature);
+  if (bytes.length === 64) return bytes;
+  if (bytes.length < 8 || bytes[0] !== 0x30) throw new Error("Passkey signature format is invalid.");
+  let offset = 2;
+  if (bytes[1] & 0x80) throw new Error("Passkey signature length is invalid.");
+  function readInteger() {
+    if (bytes[offset++] !== 0x02) throw new Error("Passkey signature integer is invalid.");
+    const length = bytes[offset++];
+    if (!length || offset + length > bytes.length) throw new Error("Passkey signature is truncated.");
+    let value = bytes.slice(offset, offset + length); offset += length;
+    while (value.length > 32 && value[0] === 0) value = value.slice(1);
+    if (value.length > 32) throw new Error("Passkey signature integer is too large.");
+    const padded = new Uint8Array(32); padded.set(value, 32 - value.length); return padded;
+  }
+  const r = readInteger(), s = readInteger();
+  if (offset !== bytes.length) throw new Error("Passkey signature contains unexpected data.");
+  return passkeyConcatBytes(r, s);
+}
+async function passkeyVerifyClientData(clientDataBytes, expectedChallenge, expectedType) {
+  let clientData;
+  try { clientData = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(clientDataBytes)); }
+  catch { throw new Error("Passkey client data is malformed."); }
+  if (clientData.type !== expectedType || clientData.challenge !== expectedChallenge || clientData.origin !== ALLOWED_ORIGIN || clientData.crossOrigin === true) {
+    throw new Error("Passkey origin, challenge, or operation did not match.");
+  }
+  return clientDataBytes;
+}
+async function passkeyVerifyAssertion(body, challengeRow, credentialRow) {
+  const credentialId = String(body?.credentialId || "");
+  if (!credentialId || credentialId !== credentialRow.credential_id) throw new Error("The selected passkey is not registered for this MacroTrack profile.");
+  if (!body?.userHandle || body.userHandle !== credentialRow.user_handle) throw new Error("The passkey did not return the registered account handle.");
+  const clientDataJSON = passkeyB64UrlToBytes(body?.clientDataJSON);
+  const authenticatorData = passkeyB64UrlToBytes(body?.authenticatorData);
+  const signature = passkeyB64UrlToBytes(body?.signature);
+  await passkeyVerifyClientData(clientDataJSON, challengeRow.challenge, "webauthn.get");
+  const auth = passkeyReadAuthenticatorData(authenticatorData, false);
+  const expectedRpHash = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(PASSKEY_RECOVERY_RP_ID)));
+  if (!bytesEqual(authenticatorData.slice(0, 32), expectedRpHash)) throw new Error("The passkey was issued for a different website.");
+  const storedCount = Number(credentialRow.sign_count || 0);
+  if (auth.signCount && storedCount && auth.signCount <= storedCount) throw new Error("The passkey signature counter did not advance. Recovery was stopped.");
+  const publicKey = await crypto.subtle.importKey("jwk", {
+    kty: "EC", crv: "P-256", x: credentialRow.public_key_x, y: credentialRow.public_key_y, ext: true
+  }, { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
+  const clientDataHash = new Uint8Array(await crypto.subtle.digest("SHA-256", clientDataJSON));
+  const signedBytes = passkeyConcatBytes(authenticatorData, clientDataHash);
+  const rawSignature = derEcdsaSignatureToRaw(signature);
+  const valid = await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, publicKey, rawSignature, signedBytes);
+  if (!valid) throw new Error("The passkey signature could not be verified.");
+  return auth.signCount;
+}
+async function passkeyParseRegistration(body, challengeRow) {
+  const credentialId = String(body?.credentialId || "");
+  const clientDataJSON = passkeyB64UrlToBytes(body?.clientDataJSON);
+  const attestationObject = passkeyB64UrlToBytes(body?.attestationObject);
+  await passkeyVerifyClientData(clientDataJSON, challengeRow.challenge, "webauthn.create");
+  const attestation = cborDecode(attestationObject).value;
+  if (!(attestation instanceof Map) || attestation.get("fmt") !== "none" || !(attestation.get("attStmt") instanceof Map) || attestation.get("attStmt").size !== 0 || !(attestation.get("authData") instanceof Uint8Array)) {
+    throw new Error("MacroTrack accepts only anonymous (none) passkey attestation.");
+  }
+  const authData = attestation.get("authData"), auth = passkeyReadAuthenticatorData(authData, true);
+  const expectedRpHash = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(PASSKEY_RECOVERY_RP_ID)));
+  if (!bytesEqual(authData.slice(0, 32), expectedRpHash)) throw new Error("The passkey was created for a different website.");
+  if (passkeyBytesToB64Url(auth.credentialId) !== credentialId) throw new Error("The returned passkey identifier does not match the attestation.");
+  return { credentialId, publicKeyX: passkeyBytesToB64Url(auth.x), publicKeyY: passkeyBytesToB64Url(auth.y), signCount: auth.signCount };
+}
+function passkeyRecoveryResponseHeaders() {
+  return {
+    "Access-Control-Allow-Origin": ALLOWED_ORIGIN,
+    "Access-Control-Expose-Headers": "X-MacroTrack-Recovery-Meta",
+    "Cache-Control": "no-store",
+    "Vary": "Origin"
+  };
 }
 
 function getOutputText(payload) {
@@ -329,7 +520,8 @@ export default {
         headers: {
           "Access-Control-Allow-Origin": ALLOWED_ORIGIN,
           "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
-          "Access-Control-Allow-Headers": "Content-Type, Authorization",
+          "Access-Control-Allow-Headers": "Content-Type, Authorization, X-MacroTrack-Credential-Id, X-MacroTrack-Package-IV",
+          "Access-Control-Expose-Headers": "X-MacroTrack-Recovery-Meta",
           "Access-Control-Max-Age": "86400",
           "Vary": "Origin"
         }
@@ -340,6 +532,7 @@ export default {
     if (url.pathname === "/health" && request.method === "GET") {
       let usageMeterReady = false;
       let sharedWorkspaceReady = false;
+      let passkeyRecoveryReady = false;
       if (env.USAGE_DB) {
         try {
           await env.USAGE_DB.prepare("SELECT day FROM r2_usage_daily ORDER BY day DESC LIMIT 1").first();
@@ -355,16 +548,26 @@ export default {
         } catch {
           sharedWorkspaceReady = false;
         }
+        try {
+          await env.USAGE_DB.prepare("SELECT credential_id FROM mt_passkey_recovery_credentials LIMIT 1").first();
+          await env.USAGE_DB.prepare("SELECT challenge_hash FROM mt_passkey_recovery_challenges LIMIT 1").first();
+          passkeyRecoveryReady = true;
+        } catch { passkeyRecoveryReady = false; }
       }
       return json({
         ok: true,
         model: MODEL,
-        configured: Boolean(env.GEMINI_API_KEY && env.APP_TOKEN),
+        configured: Boolean(env.GEMINI_API_KEY),
+        masterTokenConfigured: Boolean(env.APP_TOKEN),
         usageMeterConfigured: Boolean(env.USAGE_DB),
         usageMeterReady,
-        backupsConfigured: Boolean(env.APP_TOKEN && env.BACKUPS && usageMeterReady),
+        // Paired owner devices authorize backups with their revocable device token;
+        // APP_TOKEN is needed only for initial workspace creation and legacy access.
+        backupsConfigured: Boolean(env.BACKUPS && usageMeterReady),
         sharedWorkspaceConfigured: Boolean(env.USAGE_DB),
         sharedWorkspaceReady,
+        passkeyRecoveryReady,
+        passkeyRecoveryRPID: PASSKEY_RECOVERY_RP_ID,
         sharedWorkspaceStorage: "encrypted D1 snapshots (does not use R2 Class A/B budgets)",
         sharedWorkspaceLimits: {
           devicesPerProfile: MAX_SHARED_DEVICES_PER_PROFILE,
@@ -384,6 +587,212 @@ export default {
 
     if (origin !== ALLOWED_ORIGIN) return json({ ok: false, error: "Origin not allowed." }, 403);
 
+
+    // Passkey-based, client-encrypted device recovery. The Worker stores only
+    // public WebAuthn credentials and opaque AES-GCM recovery packages. The PRF
+    // output and all derived encryption keys remain inside the browser.
+    if (url.pathname.startsWith("/passkey/recovery/")) {
+      if (!env.USAGE_DB || !env.BACKUPS) return json({ ok: false, error: "Passkey recovery storage is unavailable." }, 503);
+
+      if (url.pathname === "/passkey/recovery/register/options" && request.method === "POST") {
+        const device = await getSharedDevice(request, env.USAGE_DB);
+        if (!device) return json({ ok: false, error: "Connect this installation to its shared profile before enabling passkey recovery." }, 401);
+        let body = {};
+        try { body = await request.json(); } catch { return json({ ok: false, error: "Invalid passkey setup request." }, 400); }
+        const userName = String(body?.userName || "MacroTrack recovery").trim().slice(0, 64) || "MacroTrack recovery";
+        const displayName = String(body?.displayName || userName).trim().slice(0, 64) || userName;
+        const challenge = passkeyBytesToB64Url(crypto.getRandomValues(new Uint8Array(32)));
+        const challengeHash = await sha256Hex(challenge);
+        const userHandle = passkeyBytesToB64Url(crypto.getRandomValues(new Uint8Array(32)));
+        const now = new Date(), createdAt = now.toISOString(), expiresAt = new Date(now.getTime() + PASSKEY_RECOVERY_CHALLENGE_TTL_MS).toISOString();
+        await pruneExpiredPasskeyRecoveryChallenges(env.USAGE_DB, createdAt).catch(() => {});
+        try {
+          await env.USAGE_DB.prepare(`INSERT INTO mt_passkey_recovery_challenges (challenge_hash, challenge, purpose, workspace_id, profile_id, device_id, user_handle, created_at, expires_at) VALUES (?, ?, 'register', ?, ?, ?, ?, ?, ?)`).bind(challengeHash, challenge, device.workspace_id, device.profile_id, device.device_id, userHandle, createdAt, expiresAt).run();
+          return json({
+            ok: true,
+            rp: { id: PASSKEY_RECOVERY_RP_ID, name: "MacroTrack" },
+            user: { id: userHandle, name: userName, displayName },
+            challenge,
+            prfSalt: await passkeyPrfInputB64Url(),
+            pubKeyCredParams: [{ type: "public-key", alg: -7 }],
+            authenticatorSelection: { authenticatorAttachment: "platform", residentKey: "required", requireResidentKey: true, userVerification: "required" },
+            timeout: 60000,
+            attestation: "none"
+          });
+        } catch { return json({ ok: false, error: "Could not prepare passkey registration. Apply the passkey recovery D1 migration first." }, 503); }
+      }
+
+      if (url.pathname === "/passkey/recovery/register/complete" && request.method === "POST") {
+        const device = await getSharedDevice(request, env.USAGE_DB);
+        if (!device) return json({ ok: false, error: "This installation is no longer authorized." }, 401);
+        let body;
+        try { body = await request.json(); } catch { return json({ ok: false, error: "Invalid passkey registration response." }, 400); }
+        try {
+          const challengeHash = await sha256Hex(String(body?.challenge || ""));
+          const challengeRow = await env.USAGE_DB.prepare(`SELECT * FROM mt_passkey_recovery_challenges WHERE challenge_hash = ? AND purpose = 'register' AND workspace_id = ? AND device_id = ? AND used_at IS NULL AND expires_at > ? LIMIT 1`).bind(challengeHash, device.workspace_id, device.device_id, new Date().toISOString()).first();
+          if (!challengeRow) return json({ ok: false, error: "Passkey setup expired. Start the setup again." }, 410);
+          const parsed = await passkeyParseRegistration(body, challengeRow);
+          const existing = await env.USAGE_DB.prepare(`SELECT workspace_id, device_id FROM mt_passkey_recovery_credentials WHERE credential_id = ? AND revoked_at IS NULL LIMIT 1`).bind(parsed.credentialId).first();
+          if (existing) return json({ ok: false, error: "This passkey is already registered. Use the existing recovery setup on its original installation." }, 409);
+          const now = new Date().toISOString();
+          const results = await env.USAGE_DB.batch([
+            env.USAGE_DB.prepare(`UPDATE mt_passkey_recovery_challenges SET used_at = ? WHERE challenge_hash = ? AND used_at IS NULL AND expires_at > ?`).bind(now, challengeHash, now),
+            env.USAGE_DB.prepare(`INSERT INTO mt_passkey_recovery_credentials (credential_id, workspace_id, profile_id, device_id, role, user_handle, public_key_x, public_key_y, sign_count, created_at, updated_at) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE changes() = 1
+              ON CONFLICT(credential_id) DO UPDATE SET
+                workspace_id = excluded.workspace_id, profile_id = excluded.profile_id,
+                device_id = excluded.device_id, role = excluded.role, user_handle = excluded.user_handle,
+                public_key_x = excluded.public_key_x, public_key_y = excluded.public_key_y,
+                sign_count = excluded.sign_count, r2_key = NULL, package_device_id = NULL,
+                package_iv = NULL, package_size = NULL, package_updated_at = NULL,
+                created_at = excluded.created_at, updated_at = excluded.updated_at, revoked_at = NULL
+              WHERE mt_passkey_recovery_credentials.revoked_at IS NOT NULL`).bind(parsed.credentialId, device.workspace_id, device.profile_id, device.device_id, device.role, challengeRow.user_handle, parsed.publicKeyX, parsed.publicKeyY, parsed.signCount, now, now)
+          ]);
+          if (Number(results?.[0]?.meta?.changes || 0) !== 1 || Number(results?.[1]?.meta?.changes || 0) !== 1) return json({ ok: false, error: "Passkey registration could not be committed. Start the setup again." }, 409);
+          return json({ ok: true, credentialId: parsed.credentialId, prfSalt: await passkeyPrfInputB64Url(), profileId: device.profile_id, role: device.role });
+        } catch (error) {
+          return json({ ok: false, error: error?.message || "Could not verify the new passkey." }, 400);
+        }
+      }
+
+      if (url.pathname === "/passkey/recovery/package" && request.method === "POST") {
+        const device = await getSharedDevice(request, env.USAGE_DB);
+        if (!device) return json({ ok: false, error: "This installation is no longer authorized." }, 401);
+        const credentialId = String(request.headers.get("X-MacroTrack-Credential-Id") || "");
+        const packageIv = String(request.headers.get("X-MacroTrack-Package-IV") || "");
+        if (!/^[A-Za-z0-9_-]{20,1024}$/.test(credentialId) || !/^[A-Za-z0-9_-]{16,64}$/.test(packageIv)) return json({ ok: false, error: "Recovery package metadata is invalid." }, 400);
+        try { if (passkeyB64UrlToBytes(packageIv).length !== 12) throw new Error("IV length"); }
+        catch { return json({ ok: false, error: "Recovery package IV must be exactly 12 bytes." }, 400); }
+        const declaredLength = Number(request.headers.get("Content-Length") || 0);
+        if (declaredLength > PASSKEY_RECOVERY_MAX_BYTES) return json({ ok: false, error: "The encrypted recovery package exceeds the 16 MiB limit." }, 413);
+        let ciphertext;
+        try { ciphertext = await request.arrayBuffer(); } catch { return json({ ok: false, error: "Could not read the encrypted recovery package." }, 400); }
+        if (!ciphertext.byteLength || ciphertext.byteLength > PASSKEY_RECOVERY_MAX_BYTES || ciphertext.byteLength < 32) return json({ ok: false, error: "The encrypted recovery package has an invalid size." }, 413);
+        const credential = await env.USAGE_DB.prepare(`SELECT credential_id, r2_key FROM mt_passkey_recovery_credentials WHERE credential_id = ? AND workspace_id = ? AND profile_id = ? AND device_id = ? AND revoked_at IS NULL LIMIT 1`).bind(credentialId, device.workspace_id, device.profile_id, device.device_id).first();
+        if (!credential) return json({ ok: false, error: "This passkey is not registered to the current installation." }, 404);
+        const reservation = await reserveR2Usage(env.USAGE_DB, 1, 0);
+        if (!reservation.ok) return json({ ok: false, error: reservation.error, usage: reservation.usage }, reservation.status);
+        const r2Key = credential.r2_key || `${PASSKEY_RECOVERY_PREFIX}${device.workspace_id}/${crypto.randomUUID()}.mtpasskey`;
+        const updatedAt = new Date().toISOString();
+        try {
+          // Store the IV beside the ciphertext in the same R2 object write. If
+          // the following D1 metadata update is interrupted, downloads can still
+          // use the IV that was committed atomically with the encrypted bytes.
+          await env.BACKUPS.put(r2Key, ciphertext, { httpMetadata: { contentType: "application/octet-stream", cacheControl: "no-store" }, customMetadata: { encrypted: "true", format: "macrotrack-passkey-recovery-v1", packageIv, packageDeviceId: device.device_id, updatedAt } });
+          const saved = await env.USAGE_DB.prepare(`UPDATE mt_passkey_recovery_credentials SET r2_key = ?, package_device_id = ?, package_iv = ?, package_size = ?, package_updated_at = ?, updated_at = ? WHERE credential_id = ? AND workspace_id = ? AND profile_id = ? AND device_id = ? AND revoked_at IS NULL`).bind(r2Key, device.device_id, packageIv, ciphertext.byteLength, updatedAt, updatedAt, credentialId, device.workspace_id, device.profile_id, device.device_id).run();
+          if (Number(saved?.meta?.changes || 0) !== 1) return json({ ok: false, error: "The recovery package was uploaded, but the device authorization changed before it could be registered. Retry the upload." }, 409);
+          return json({ ok: true, packageUpdatedAt: updatedAt, packageSize: ciphertext.byteLength });
+        } catch { return json({ ok: false, error: "The encrypted recovery package could not be saved." }, 502); }
+      }
+
+      if (url.pathname === "/passkey/recovery/options" && request.method === "POST") {
+        if (rateLimited(getClientIp(request))) return json({ ok: false, error: "Too many recovery attempts. Wait a few minutes and try again." }, 429);
+        const challenge = passkeyBytesToB64Url(crypto.getRandomValues(new Uint8Array(32)));
+        const challengeHash = await sha256Hex(challenge);
+        const now = new Date(), createdAt = now.toISOString(), expiresAt = new Date(now.getTime() + PASSKEY_RECOVERY_CHALLENGE_TTL_MS).toISOString();
+        await pruneExpiredPasskeyRecoveryChallenges(env.USAGE_DB, createdAt).catch(() => {});
+        try {
+          await env.USAGE_DB.prepare(`INSERT INTO mt_passkey_recovery_challenges (challenge_hash, challenge, purpose, created_at, expires_at) VALUES (?, ?, 'recover', ?, ?)`).bind(challengeHash, challenge, createdAt, expiresAt).run();
+          return json({ ok: true, challenge, rpId: PASSKEY_RECOVERY_RP_ID, prfSalt: await passkeyPrfInputB64Url(), userVerification: "required", timeout: 60000 });
+        } catch { return json({ ok: false, error: "Passkey recovery is not configured on the server. Apply the D1 migration and deploy the Worker first." }, 503); }
+      }
+
+      if (url.pathname === "/passkey/recovery/verify" && request.method === "POST") {
+        let body;
+        try { body = await request.json(); } catch { return json({ ok: false, error: "Invalid passkey response." }, 400); }
+        try {
+          const challengeHash = await sha256Hex(String(body?.challenge || ""));
+          const challengeRow = await env.USAGE_DB.prepare(`SELECT * FROM mt_passkey_recovery_challenges WHERE challenge_hash = ? AND purpose = 'recover' AND used_at IS NULL AND expires_at > ? LIMIT 1`).bind(challengeHash, new Date().toISOString()).first();
+          if (!challengeRow) return json({ ok: false, error: "The recovery request expired. Start again." }, 410);
+          const credentialId = String(body?.credentialId || "");
+          const credential = await env.USAGE_DB.prepare(`SELECT * FROM mt_passkey_recovery_credentials WHERE credential_id = ? AND revoked_at IS NULL LIMIT 1`).bind(credentialId).first();
+          if (!credential || !credential.r2_key || !credential.package_iv) return json({ ok: false, error: "No current recovery package is registered for that passkey." }, 404);
+          const activeDevice = await env.USAGE_DB.prepare(`SELECT token_hash FROM mt_shared_devices WHERE workspace_id = ? AND profile_id = ? AND device_id = ? AND role = ? AND revoked_at IS NULL LIMIT 1`).bind(credential.workspace_id, credential.profile_id, credential.device_id, credential.role).first();
+          if (!activeDevice) return json({ ok: false, error: "This MacroTrack installation no longer has access to the shared profile. The owner may have revoked it." }, 403);
+          const signCount = await passkeyVerifyAssertion(body, challengeRow, credential);
+          const ticket = randomHex(32), ticketHash = await sha256Hex(ticket), now = new Date(), verifiedAt = now.toISOString(), ticketExpiresAt = new Date(now.getTime() + PASSKEY_RECOVERY_TICKET_TTL_MS).toISOString();
+          const results = await env.USAGE_DB.batch([
+            env.USAGE_DB.prepare(`UPDATE mt_passkey_recovery_challenges SET used_at = ?, ticket_hash = ?, ticket_expires_at = ?, credential_id = ? WHERE challenge_hash = ? AND used_at IS NULL AND expires_at > ?`).bind(verifiedAt, ticketHash, ticketExpiresAt, credentialId, challengeHash, verifiedAt),
+            env.USAGE_DB.prepare(`UPDATE mt_passkey_recovery_credentials SET sign_count = CASE WHEN ? > sign_count THEN ? ELSE sign_count END, updated_at = ? WHERE credential_id = ? AND revoked_at IS NULL AND EXISTS (SELECT 1 FROM mt_shared_devices WHERE workspace_id = ? AND profile_id = ? AND device_id = ? AND revoked_at IS NULL)`).bind(signCount, signCount, verifiedAt, credentialId, credential.workspace_id, credential.profile_id, credential.device_id)
+          ]);
+          if (Number(results?.[0]?.meta?.changes || 0) !== 1 || Number(results?.[1]?.meta?.changes || 0) !== 1) return json({ ok: false, error: "The recovery request could not be confirmed. Start again." }, 409);
+          return json({ ok: true, ticket, credentialId, workspaceId: credential.workspace_id, profileId: credential.profile_id, role: credential.role, prfSalt: await passkeyPrfInputB64Url(), packageUpdatedAt: credential.package_updated_at || "" });
+        } catch (error) { return json({ ok: false, error: error?.message || "The passkey could not be verified." }, 401); }
+      }
+
+      if (url.pathname === "/passkey/recovery/download" && request.method === "POST") {
+        let body;
+        try { body = await request.json(); } catch { return json({ ok: false, error: "Invalid recovery ticket." }, 400); }
+        const ticketHash = await sha256Hex(String(body?.ticket || "")), now = new Date().toISOString();
+        const row = await env.USAGE_DB.prepare(`SELECT c.credential_id, c.workspace_id, c.profile_id, c.device_id, c.role, c.r2_key, c.package_device_id, c.package_iv, c.package_size, c.package_updated_at FROM mt_passkey_recovery_challenges t JOIN mt_passkey_recovery_credentials c ON c.credential_id = t.credential_id WHERE t.ticket_hash = ? AND t.purpose = 'recover' AND t.used_at IS NOT NULL AND t.completed_at IS NULL AND t.ticket_expires_at > ? AND c.revoked_at IS NULL LIMIT 1`).bind(ticketHash, now).first();
+        if (!row || !row.r2_key) return json({ ok: false, error: "The recovery session expired or its package is unavailable. Start again." }, 410);
+        const activeDevice = await env.USAGE_DB.prepare(`SELECT token_hash FROM mt_shared_devices WHERE workspace_id = ? AND profile_id = ? AND device_id = ? AND revoked_at IS NULL LIMIT 1`).bind(row.workspace_id, row.profile_id, row.device_id).first();
+        if (!activeDevice) return json({ ok: false, error: "This MacroTrack installation no longer has access to the shared profile." }, 403);
+        const reservation = await reserveR2Usage(env.USAGE_DB, 0, 1);
+        if (!reservation.ok) return json({ ok: false, error: reservation.error, usage: reservation.usage }, reservation.status);
+        try {
+          const object = await env.BACKUPS.get(row.r2_key);
+          if (!object) return json({ ok: false, error: "The encrypted recovery package is missing." }, 404);
+          const packageIv = String(object.customMetadata?.packageIv || row.package_iv || "");
+          if (!/^[A-Za-z0-9_-]{16,64}$/.test(packageIv)) return json({ ok: false, error: "The recovery package encryption metadata is incomplete." }, 500);
+          const meta = passkeyBytesToB64Url(new TextEncoder().encode(JSON.stringify({ credentialId: row.credential_id, workspaceId: row.workspace_id, profileId: row.profile_id, packageDeviceId: object.customMetadata?.packageDeviceId || row.package_device_id || row.device_id, role: row.role, packageIv, packageUpdatedAt: object.customMetadata?.updatedAt || row.package_updated_at || "" })));
+          const headers = new Headers(passkeyRecoveryResponseHeaders());
+          headers.set("Content-Type", "application/octet-stream");
+          headers.set("Content-Length", String(object.size));
+          headers.set("X-MacroTrack-Recovery-Meta", meta);
+          return new Response(object.body, { status: 200, headers });
+        } catch { return json({ ok: false, error: "Could not download the encrypted recovery package." }, 502); }
+      }
+
+      if (url.pathname === "/passkey/recovery/complete" && request.method === "POST") {
+        let body;
+        try { body = await request.json(); } catch { return json({ ok: false, error: "Invalid recovery completion request." }, 400); }
+        const ticket = String(body?.ticket || ""), newDeviceId = String(body?.newDeviceId || ""), newDeviceToken = String(body?.newDeviceToken || "");
+        if (!/^[a-f0-9]{64}$/i.test(ticket) || !validSharedId(newDeviceId) || !/^[a-f0-9]{64}$/i.test(newDeviceToken)) return json({ ok: false, error: "The replacement device information is invalid." }, 400);
+        const ticketHash = await sha256Hex(ticket), newTokenHash = await sha256Hex(newDeviceToken), now = new Date().toISOString();
+        const challenge = await env.USAGE_DB.prepare(`SELECT credential_id, ticket_expires_at, completed_at, new_device_id, new_token_hash FROM mt_passkey_recovery_challenges WHERE ticket_hash = ? AND purpose = 'recover' LIMIT 1`).bind(ticketHash).first();
+        if (!challenge) return json({ ok: false, error: "The recovery session was not found. Start again." }, 404);
+        const credential = await env.USAGE_DB.prepare(`SELECT * FROM mt_passkey_recovery_credentials WHERE credential_id = ? AND revoked_at IS NULL LIMIT 1`).bind(challenge.credential_id).first();
+        if (!credential) return json({ ok: false, error: "The passkey recovery identity is no longer active." }, 403);
+        if (challenge.completed_at) {
+          if (challenge.new_device_id !== newDeviceId || challenge.new_token_hash !== newTokenHash) return json({ ok: false, error: "This recovery session has already been completed." }, 409);
+          const existing = await env.USAGE_DB.prepare(`SELECT token_hash FROM mt_shared_devices WHERE token_hash = ? AND workspace_id = ? AND device_id = ? AND revoked_at IS NULL LIMIT 1`).bind(newTokenHash, credential.workspace_id, newDeviceId).first();
+          if (!existing) return json({ ok: false, error: "The previous recovery response could not be confirmed. Start a new recovery." }, 409);
+          return json({ ok: true, workspaceId: credential.workspace_id, profileId: credential.profile_id, deviceId: newDeviceId, deviceToken: newDeviceToken, role: credential.role, recoveredExistingRotation: true });
+        }
+        if (!challenge.ticket_expires_at || challenge.ticket_expires_at <= now) return json({ ok: false, error: "The recovery session expired. Start again." }, 410);
+        if (newDeviceId === credential.device_id) return json({ ok: false, error: "The replacement must use a new installation identifier." }, 400);
+        const activeDevice = await env.USAGE_DB.prepare(`SELECT token_hash FROM mt_shared_devices WHERE workspace_id = ? AND profile_id = ? AND device_id = ? AND role = ? AND revoked_at IS NULL LIMIT 1`).bind(credential.workspace_id, credential.profile_id, credential.device_id, credential.role).first();
+        if (!activeDevice) return json({ ok: false, error: "The original installation was revoked or removed from the shared profile." }, 403);
+        const collision = await env.USAGE_DB.prepare(`SELECT device_id FROM mt_shared_devices WHERE workspace_id = ? AND device_id = ? AND revoked_at IS NULL LIMIT 1`).bind(credential.workspace_id, newDeviceId).first();
+        if (collision) return json({ ok: false, error: "The new installation identifier is already in use. Try again." }, 409);
+        // D1 batch executes transactionally. Each guard deliberately raises a
+        // SQLite JSON parse error if the preceding statement did not affect
+        // exactly one row, forcing rollback of the entire replacement.
+        const guard = `SELECT CASE WHEN changes() = 1 THEN 1 ELSE json('macrotrack-atomic-recovery-abort') END`;
+        await env.USAGE_DB.batch([
+          env.USAGE_DB.prepare(`UPDATE mt_passkey_recovery_challenges SET ticket_used_at = ? WHERE ticket_hash = ? AND completed_at IS NULL AND ticket_used_at IS NULL AND ticket_expires_at > ?`).bind(now, ticketHash, now),
+          env.USAGE_DB.prepare(guard),
+          env.USAGE_DB.prepare(`UPDATE mt_shared_devices SET revoked_at = ? WHERE workspace_id = ? AND profile_id = ? AND device_id = ? AND role = ? AND revoked_at IS NULL AND EXISTS (SELECT 1 FROM mt_passkey_recovery_challenges WHERE ticket_hash = ? AND ticket_used_at = ?)`).bind(now, credential.workspace_id, credential.profile_id, credential.device_id, credential.role, ticketHash, now),
+          env.USAGE_DB.prepare(guard),
+          env.USAGE_DB.prepare(`INSERT INTO mt_shared_devices (token_hash, workspace_id, device_id, profile_id, role, created_at) SELECT ?, ?, ?, ?, ?, ? WHERE changes() = 1 AND NOT EXISTS (SELECT 1 FROM mt_shared_devices WHERE workspace_id = ? AND device_id = ? AND revoked_at IS NULL)`).bind(newTokenHash, credential.workspace_id, newDeviceId, credential.profile_id, credential.role, now, credential.workspace_id, newDeviceId),
+          env.USAGE_DB.prepare(guard),
+          env.USAGE_DB.prepare(`UPDATE mt_passkey_recovery_credentials SET device_id = ?, updated_at = ? WHERE credential_id = ? AND device_id = ? AND revoked_at IS NULL AND EXISTS (SELECT 1 FROM mt_shared_devices WHERE token_hash = ? AND workspace_id = ? AND device_id = ? AND revoked_at IS NULL)`).bind(newDeviceId, now, credential.credential_id, credential.device_id, newTokenHash, credential.workspace_id, newDeviceId),
+          env.USAGE_DB.prepare(guard),
+          env.USAGE_DB.prepare(`UPDATE mt_passkey_recovery_challenges SET completed_at = ?, new_device_id = ?, new_token_hash = ? WHERE ticket_hash = ? AND ticket_used_at = ? AND completed_at IS NULL AND EXISTS (SELECT 1 FROM mt_shared_devices WHERE token_hash = ? AND workspace_id = ? AND device_id = ? AND revoked_at IS NULL) AND EXISTS (SELECT 1 FROM mt_passkey_recovery_credentials WHERE credential_id = ? AND device_id = ? AND revoked_at IS NULL)`).bind(now, newDeviceId, newTokenHash, ticketHash, now, newTokenHash, credential.workspace_id, newDeviceId, credential.credential_id, newDeviceId),
+          env.USAGE_DB.prepare(guard)
+        ]);
+        return json({ ok: true, workspaceId: credential.workspace_id, profileId: credential.profile_id, deviceId: newDeviceId, deviceToken: newDeviceToken, role: credential.role });
+      }
+
+      if (url.pathname === "/passkey/recovery/unregister" && request.method === "POST") {
+        const device = await getSharedDevice(request, env.USAGE_DB);
+        if (!device) return json({ ok: false, error: "This installation is no longer authorized." }, 401);
+        const result = await env.USAGE_DB.prepare(`UPDATE mt_passkey_recovery_credentials SET revoked_at = ?, updated_at = ? WHERE workspace_id = ? AND profile_id = ? AND device_id = ? AND revoked_at IS NULL`).bind(new Date().toISOString(), new Date().toISOString(), device.workspace_id, device.profile_id, device.device_id).run();
+        return json({ ok: true, revoked: Number(result?.meta?.changes || 0) });
+      }
+
+      return json({ ok: false, error: "Unknown passkey recovery endpoint or method." }, 404);
+    }
 
     // Two-person shared coaching workspace. Data is encrypted in the browser
     // before it reaches D1. APP_TOKEN is used only to create the first space;
@@ -697,6 +1106,7 @@ export default {
           UPDATE mt_shared_devices SET revoked_at = ?
           WHERE token_hash = ? AND revoked_at IS NULL
         `).bind(now, target.token_hash).run();
+        await env.USAGE_DB.prepare(`UPDATE mt_passkey_recovery_credentials SET revoked_at = ?, updated_at = ? WHERE workspace_id = ? AND profile_id = ? AND device_id = ? AND revoked_at IS NULL`).bind(now, now, device.workspace_id, target.profile_id, targetDeviceId).run().catch(() => {});
         return json({ ok: true, revoked: Number(revoked?.meta?.changes || 0) });
       }
 
@@ -713,6 +1123,7 @@ export default {
           UPDATE mt_shared_devices SET revoked_at = ?
           WHERE workspace_id = ? AND profile_id = ? AND role = 'member' AND revoked_at IS NULL
         `).bind(now, device.workspace_id, profileId).run();
+        await env.USAGE_DB.prepare(`UPDATE mt_passkey_recovery_credentials SET revoked_at = ?, updated_at = ? WHERE workspace_id = ? AND profile_id = ? AND role = 'member' AND revoked_at IS NULL`).bind(now, now, device.workspace_id, profileId).run().catch(() => {});
         return json({ ok: true, revoked: Number(result?.meta?.changes || 0) });
       }
 
@@ -766,6 +1177,7 @@ export default {
         if (!device) return json({ ok: false, error: "This device is not authorized." }, 401);
         const now = new Date().toISOString();
         await env.USAGE_DB.prepare("UPDATE mt_shared_devices SET revoked_at = ? WHERE token_hash = ?").bind(now, device.token_hash).run();
+        await env.USAGE_DB.prepare(`UPDATE mt_passkey_recovery_credentials SET revoked_at = ?, updated_at = ? WHERE workspace_id = ? AND profile_id = ? AND device_id = ? AND revoked_at IS NULL`).bind(now, now, device.workspace_id, device.profile_id, device.device_id).run().catch(() => {});
         return json({ ok: true });
       }
 
@@ -775,7 +1187,6 @@ export default {
     // Backup endpoints accept and return opaque encrypted blobs only. The
     // browser encrypts the full MacroTrack backup before it reaches this Worker.
     if (url.pathname.startsWith("/backup/")) {
-      if (!env.APP_TOKEN) return json({ ok: false, error: "Worker access secret is not configured." }, 503);
       if (!env.BACKUPS) return json({ ok: false, error: "R2 binding BACKUPS is not configured." }, 503);
       const suppliedToken = bearerToken(request);
       let backupAuthorized = Boolean(env.APP_TOKEN && safeEqual(suppliedToken, env.APP_TOKEN));

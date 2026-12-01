@@ -1603,7 +1603,7 @@
           <input id="cloudBackupEnabled" type="checkbox" class="w-5 h-5 accent-blue-500" onchange="setCloudBackupEnabled(this.checked)">
           Automatically back up changes to Cloudflare
         </label>
- <p class="text-xs muted mb-3">With shared coaching connected, an owner-profile installation can use its own revocable device token for cloud-backup access; the master APP_TOKEN is not copied to paired devices. Your backup password remains separate and must be entered on each new installation to unlock existing encrypted backups. Partner-profile installations do not get cloud-backup access. Each owner installation uses its own revocable device token; after pairing, the private master APP_TOKEN is no longer used by that installation.</p>
+ <p class="text-xs muted mb-3">With shared coaching connected, an owner-profile installation can use its own revocable device token for cloud-backup access; the master APP_TOKEN is not copied to paired devices. Without passkey recovery, the cloud-backup password must be entered on each new installation. When passkey recovery is enabled, MacroTrack can restore the backup key after Face ID verification. Partner-profile installations do not get cloud-backup access.</p>
         <p class="text-xs muted mb-3">Changes are saved on this device immediately. Automatic encrypted backups wait 15 seconds after the last change and upload at most once per hour, only when the backup contents have changed. If Safari is backgrounded or closed, uploads may pause; MacroTrack checks for pending changes when reopened or back online. For a confirmed cloud copy before leaving, use “Back up now” and wait for “Encrypted backup complete.”</p>
 
         <div id="cloudBackupDeviceUnlocked" class="hidden rounded-xl border border-emerald-800 bg-emerald-950/30 p-3 mb-3">
@@ -1672,6 +1672,21 @@
         <p id="cloudBackupStatus" class="text-xs muted mt-3" aria-live="polite">Cloud backups are not configured.</p>
         <div id="cloudBackupUsage" class="text-xs muted mt-2 whitespace-pre-line" aria-live="polite"></div>
         <div id="cloudBackupList" class="space-y-2 mt-3"></div>
+
+        <div id="passkeyRecoveryPanel" class="rounded-xl border border-slate-700 p-3 mt-4">
+          <h4 class="font-semibold text-sm mb-1">Passkey device recovery</h4>
+          <p class="text-xs muted mb-3">Use a passkey saved in Apple Passwords / iCloud Keychain. MacroTrack uses Face ID to verify you and a passkey-derived encryption key to restore your shared profile and, for the owner, cloud-backup access. No email account, domain, Firebase account, or separate recovery password is involved. Keep iCloud Keychain and Apple Account two-factor authentication enabled.</p>
+          <label class="text-xs muted block mb-1" for="passkeyRecoveryBackupPassword">Current cloud-backup password (only needed once if this profile has an existing backup vault)</label>
+          <input id="passkeyRecoveryBackupPassword" type="password" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" class="field mb-2" placeholder="Leave blank if cloud backups are not configured">
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" class="primary py-3" onclick="enrollPasskeyRecovery()">Enable passkey recovery</button>
+            <button type="button" class="secondary py-3" onclick="testPasskeyRecovery()">Test recovery</button>
+          </div>
+          <button type="button" class="secondary w-full py-2 mt-2" onclick="restoreWithPasskeyRecovery()">Restore this profile on this device</button>
+          <button type="button" class="secondary w-full py-2 mt-2" onclick="uploadPasskeyRecoveryPackage(true)">Refresh recovery package now</button>
+          <p id="passkeyRecoveryStatus" class="text-xs muted mt-3" aria-live="polite">Passkey recovery is not enabled on this installation.</p>
+          <p class="text-xs muted mt-2">“Test recovery” verifies the passkey, retrieves the encrypted package, and decrypts it without changing your data, issuing a device token, or removing an existing installation. Use a Safari Private Browsing tab to test the recovery path.</p>
+        </div>
       </div>
 
       <div id="sharedWorkspaceSection" class="border-t border-slate-700 pt-4">
@@ -4256,7 +4271,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.94";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.96";
 const appVersionFooter=document.getElementById("appVersionFooter");if(appVersionFooter)appVersionFooter.textContent=`v${APP_VERSION}`;
 // Device-local by design: profile switching and shared-workspace snapshots never replace this value.
 const APPEARANCE_KEY="macrotrack_appearance_mode_v1";
@@ -5335,10 +5350,10 @@ async function writeCloudKeyRecord(record){
 }
 function bytesToBase64(bytes){let binary="";for(let i=0;i<bytes.length;i++)binary+=String.fromCharCode(bytes[i]);return btoa(binary)}
 function base64ToBytes(value){const binary=atob(String(value||"")),bytes=new Uint8Array(binary.length);for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);return bytes}
-async function deriveCloudBackupKey(password,salt,iterations=CLOUD_KDF_ITERATIONS){
+async function deriveCloudBackupKey(password,salt,iterations=CLOUD_KDF_ITERATIONS,extractable=false){
  if(!crypto?.subtle)throw new Error("Secure encryption is unavailable. Open MacroTrack over HTTPS in a modern browser.");
  const material=await crypto.subtle.importKey("raw",new TextEncoder().encode(password),"PBKDF2",false,["deriveKey"]);
- return crypto.subtle.deriveKey({name:"PBKDF2",salt,iterations,hash:"SHA-256"},material,{name:"AES-GCM",length:256},false,["encrypt","decrypt"]);
+ return crypto.subtle.deriveKey({name:"PBKDF2",salt,iterations,hash:"SHA-256"},material,{name:"AES-GCM",length:256},!!extractable,["encrypt","decrypt"]);
 }
 async function createCloudBackupVault(){
  const passwordInput=document.getElementById("cloudBackupPasswordConfirm"),confirmInput=document.getElementById("cloudBackupPasswordCreateConfirm"),password=passwordInput?.value||"";
@@ -5360,7 +5375,12 @@ async function createCloudBackupVault(){
   localStorage.setItem(CLOUD_BACKUP_ENABLED_KEY,"true");const toggle=document.getElementById("cloudBackupEnabled");if(toggle)toggle.checked=true;
   renderCloudBackupControls();
   if(cloudBackupKeyRecord?.memoryOnly){setCloudBackupStatus("Backup password created, but this browser could not save the encryption key. Do not close MacroTrack until Safari storage is working.",true)}else setCloudBackupStatus("Backup vault created. Your password was saved by your password manager; the encryption key is stored on this device.");
-  await refreshCloudBackupUsage();await cloudBackupNow({manual:true});
+  await refreshCloudBackupUsage();
+  if(await readSharedIndexedRecord(PASSKEY_RECOVERY_KEY_ID).catch(()=>null)){
+   try{await passkeyPrepareCloudBackupWrap(password,record);await uploadPasskeyRecoveryPackage(true);}
+   catch(error){setPasskeyRecoveryStatus("Cloud-backup vault created, but passkey backup access needs an update: "+(error?.message||""),true);}
+  }
+  await cloudBackupNow({manual:true});
  }catch(error){setCloudBackupStatus(error.message||"Could not create the encrypted backup vault.",true);showToast(error.message||"Could not create cloud backup.")}
 }
 // Change the password on an already-unlocked device. A fresh encrypted snapshot
@@ -5416,6 +5436,9 @@ async function changeCloudBackupPassword(){
 
   cloudBackupKey=persisted.key?persisted.key:newKey;
   cloudBackupKeyRecord=persisted;
+  if(await readSharedIndexedRecord(PASSKEY_RECOVERY_KEY_ID).catch(()=>null)){
+   await passkeyPrepareCloudBackupWrap(password,persisted);
+  }
   localStorage.setItem(CLOUD_BACKUP_ENABLED_KEY,"true");
   const enabledToggle=document.getElementById("cloudBackupEnabled");if(enabledToggle)enabledToggle.checked=true;
   localStorage.setItem(CLOUD_BACKUP_LAST_SIG_KEY,backupSignature);
@@ -5440,6 +5463,7 @@ async function changeCloudBackupPassword(){
   }
   await refreshCloudBackupUsage();
   await loadCloudBackups();
+  if(await readSharedIndexedRecord(PASSKEY_RECOVERY_KEY_ID).catch(()=>null))await uploadPasskeyRecoveryPackage(true);
  }catch(error){
   if(!committed){
    cloudBackupKey=previousKey;cloudBackupKeyRecord=previousRecord;
@@ -5607,6 +5631,10 @@ async function unlockCloudBackupsOnThisDevice(){
   renderCloudBackupControls();renderCloudBackupStatus();
   setCloudBackupStatus("Backup password verified. This installation is unlocked; no diary data was restored or replaced. Turn on automatic backups here if you want this device to upload backups.");
   await refreshCloudBackupUsage();
+  if(await readSharedIndexedRecord(PASSKEY_RECOVERY_KEY_ID).catch(()=>null)){
+   try{await passkeyPrepareCloudBackupWrap(password,decrypted.record);await uploadPasskeyRecoveryPackage(true);}
+   catch(error){setPasskeyRecoveryStatus("Cloud backups unlocked, but passkey backup access needs an update: "+(error?.message||""),true);}
+  }
   showToast("Cloud backup access unlocked. Your diary was not changed.");
   return true;
  }catch(error){
@@ -6465,6 +6493,7 @@ async function syncSharedWorkspaceNow(manual=false){
     if(sharedSyncPending){sharedSyncPending=false;sharedSyncNeedsPriority=true;scheduleSharedSync(1500)}
     else if(syncSucceeded&&!sharedSyncNeedsPriority)resumeDeferredCloudBackupAfterSync();
   }
+  if(syncSucceeded)schedulePasskeyRecoveryPackageUpload(5000);
   if(syncSucceeded&&typeof applyReadyMacroTrackUpdate==="function")window.setTimeout(applyReadyMacroTrackUpdate,500);
   return syncSucceeded;
 }
@@ -6482,7 +6511,7 @@ async function initSharedWorkspace(){
     }catch(error){recordDiagnostic("shared_device_storage_unavailable",{message:error?.message||String(error)})}
   })();
   await sharedDeviceCredentialsReady;
-  renderSharedProfilePicker();renderSharedSettings();renderCloudBackupStatus();renderCloudBackupControls();
+  renderSharedProfilePicker();renderSharedSettings();renderCloudBackupStatus();renderCloudBackupControls();renderPasskeyRecoveryStatus();
   if(sharedWorkspaceState&&sharedDeviceToken&&sharedWorkspaceKeyRaw){
     const savedRevisionRaw=localStorage.getItem(SHARED_REVISION_KEY);
     const savedRevision=savedRevisionRaw===null||savedRevisionRaw===""?NaN:Number(savedRevisionRaw);
@@ -6503,11 +6532,12 @@ async function initSharedWorkspace(){
     if(sharedSyncNeedsPriority)await syncSharedWorkspaceNow(false);
     else await checkSharedWorkspaceRevision();
     startSharedRevisionPolling();
+    if(await readSharedIndexedRecord(PASSKEY_RECOVERY_META_ID).catch(()=>null))schedulePasskeyRecoveryPackageUpload(5000);
   }else if(sharedWorkspaceState){setSharedWorkspaceMessage("Local shared profile data is present, but this browser is not connected to sync.",true)}
   renderLabelReaderToggle();
 }
 const macroTrackOriginalOpenSettings=openSettings;
-openSettings=function(){macroTrackOriginalOpenSettings();renderSharedSettings();settingsInitialSnapshot=getSettingsFormSnapshot();};
+openSettings=function(){macroTrackOriginalOpenSettings();renderSharedSettings();settingsInitialSnapshot=getSettingsFormSnapshot();renderPasskeyRecoveryStatus();};
 const macroTrackOriginalOpenFoodModal=openFoodModal;
 openFoodModal=function(manual,data=null){macroTrackOriginalOpenFoodModal(manual,data);renderFoodLogTargetOptions();};
 const macroTrackOriginalLocalFoodCandidates=localFoodCandidates;
@@ -7341,6 +7371,420 @@ document.addEventListener("click",event=>{
  if(row&&suppressFoodSwipeClick.row===row&&Date.now()<suppressFoodSwipeClick.until&&!target.closest("button,a,input,select,textarea,label")){suppressFoodSwipeClick={row:null,until:0};return;}
  closeAllFoodSwipeRows();
 },true);
+
+// ---------------- PASSKEY-BASED DEVICE RECOVERY ----------------
+// WebAuthn verifies identity; the PRF extension derives client-only keys. The
+// Worker stores the public credential and opaque AES-GCM package, never PRF data.
+const PASSKEY_RECOVERY_FORMAT="MacroTrack-passkey-recovery-v1";
+const PASSKEY_RECOVERY_PACKAGE_AAD="MacroTrack passkey recovery package v1:";
+const PASSKEY_BACKUP_WRAP_AAD="MacroTrack passkey cloud-backup key wrap v1";
+const PASSKEY_RECOVERY_KEY_ID="passkey-recovery-key";
+const PASSKEY_BACKUP_WRAP_KEY_ID="passkey-backup-wrap-key";
+const PASSKEY_RECOVERY_META_ID="passkey-recovery-meta";
+const PASSKEY_RECOVERY_UPLOAD_STATE_ID="passkey-recovery-upload-state";
+const PASSKEY_BACKUP_WRAP_RECORD_ID="passkey-cloud-backup-wrap";
+const PASSKEY_DEFAULT_WORKER_URL="https://macrotrack-gemini.ntobar12.workers.dev";
+const PASSKEY_PACKAGE_UPLOAD_DEBOUNCE_MS=20000;
+const PASSKEY_PACKAGE_MIN_INTERVAL_MS=30*60*1000;
+let passkeyRecoveryUploadTimer=null,passkeyRecoveryUploadBusy=false;
+
+function setPasskeyRecoveryStatus(message,isError=false){
+ const el=document.getElementById("passkeyRecoveryStatus");if(!el)return;
+ el.textContent=message;
+ el.classList.toggle("text-red-300",!!isError);
+ el.classList.toggle("text-emerald-300",!isError);
+}
+function passkeyBytesToB64Url(bytes){
+ const data=bytes instanceof Uint8Array?bytes:new Uint8Array(bytes);
+ let binary="";for(const byte of data)binary+=String.fromCharCode(byte);
+ return btoa(binary).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/g,"");
+}
+function passkeyB64UrlToBytes(value){
+ const text=String(value||"");if(!/^[A-Za-z0-9_-]+$/.test(text))throw new Error("The passkey response contains invalid encoded data.");
+ const base64=text.replace(/-/g,"+").replace(/_/g,"/")+"===".slice((text.length+3)%4);
+ const binary=atob(base64);return Uint8Array.from(binary,c=>c.charCodeAt(0));
+}
+function passkeyArrayBuffer(value){
+ if(value instanceof ArrayBuffer)return new Uint8Array(value);
+ if(ArrayBuffer.isView(value))return new Uint8Array(value.buffer,value.byteOffset,value.byteLength);
+ throw new Error("The browser did not return the expected passkey data.");
+}
+function passkeyB64Bytes(value){return passkeyBytesToB64Url(passkeyArrayBuffer(value))}
+async function passkeySha256(bytes){return new Uint8Array(await crypto.subtle.digest("SHA-256",bytes))}
+async function passkeyDeriveKeys(prfOutput){
+ const raw=passkeyArrayBuffer(prfOutput);
+ if(raw.length!==32)throw new Error("The passkey did not return a valid 32-byte PRF result. Recovery has not been enabled.");
+ const material=await crypto.subtle.importKey("raw",raw,"HKDF",false,["deriveKey"]);
+ raw.fill(0);
+ const salt=await passkeySha256(new TextEncoder().encode("MacroTrack passkey recovery HKDF salt v1 | cucumbe.github.io"));
+ const packageKey=await crypto.subtle.deriveKey({name:"HKDF",hash:"SHA-256",salt,info:new TextEncoder().encode("MacroTrack passkey recovery package key v1")},material,{name:"AES-GCM",length:256},false,["encrypt","decrypt"]);
+ const backupWrapKey=await crypto.subtle.deriveKey({name:"HKDF",hash:"SHA-256",salt,info:new TextEncoder().encode("MacroTrack passkey cloud backup wrap key v1")},material,{name:"AES-GCM",length:256},false,["encrypt","decrypt"]);
+ return {packageKey,backupWrapKey};
+}
+function passkeyWorkerUrl(){
+ const candidate=sharedWorkerBaseUrl()||localStorage.getItem(SHARED_WORKER_URL_KEY)||localStorage.getItem("macrotrack_gemini_worker_url_v1")||PASSKEY_DEFAULT_WORKER_URL;
+ return isValidRecoveryWorkerUrl(candidate);
+}
+async function passkeyRequest(workerUrl,path,body={},token=""){
+ return sharedFetch(workerUrl,path,{method:"POST",body:JSON.stringify(body)},token);
+}
+async function passkeyReadPrfResult(credential){
+ const extension=credential?.getClientExtensionResults?.()||{};
+ const result=extension?.prf?.results?.first;
+ if(!result)throw new Error("Safari did not return a passkey PRF result. Use an Apple Passwords passkey with iCloud Keychain enabled, then try again.");
+ const raw=passkeyArrayBuffer(result);
+ if(raw.length!==32)throw new Error("Safari returned an unexpected passkey PRF result. Recovery has not been enabled.");
+ return raw;
+}
+async function passkeyGetCredentialPrf(credentialId,prfSalt,rpId,challengeBytes=null){
+ const challenge=challengeBytes||crypto.getRandomValues(new Uint8Array(32));
+ const publicKey={challenge:challenge.buffer.slice(challenge.byteOffset,challenge.byteOffset+challenge.byteLength),rpId,userVerification:"required",timeout:60000,extensions:{prf:{eval:{first:passkeyB64UrlToBytes(prfSalt).buffer}}}};
+ if(credentialId)publicKey.allowCredentials=[{type:"public-key",id:passkeyB64UrlToBytes(credentialId).buffer}];
+ const credential=await navigator.credentials.get({publicKey});
+ if(!credential)throw new Error("No passkey was selected.");
+ return {credential,prfOutput:await passkeyReadPrfResult(credential)};
+}
+function passkeyProfileRole(deviceRecord){
+ const profiles=sharedWorkspaceState?.profiles;
+ if(!Array.isArray(profiles)||!profiles.length)throw new Error("The shared profile list is not available yet. Reopen Settings after shared sync finishes, then enable passkey recovery.");
+ const owner=profiles.find(profile=>profile.theme==="blue")||profiles[0];
+ const current=profiles.find(profile=>profile.id===deviceRecord?.profileId);
+ if(!owner?.id||!current?.id)throw new Error("This installation's shared profile could not be verified. Sync the shared workspace before enabling recovery.");
+ return owner.id===current.id?"owner":"member";
+}
+async function passkeyGetCurrentContext(){
+ await sharedDeviceCredentialsReady;
+ const keyRecord=await readSharedIndexedRecord("shared-workspace-key"),deviceRecord=await readSharedIndexedRecord("shared-device-token");
+ if(!keyRecord?.keyHex||!deviceRecord?.token||!keyRecord.workspaceId||keyRecord.workspaceId!==deviceRecord.workspaceId||!deviceRecord.profileId||!deviceRecord.deviceId){
+  throw new Error("Enable passkey recovery from an installation that is currently connected to its shared profile.");
+ }
+ const workerUrl=passkeyWorkerUrl();if(!workerUrl)throw new Error("The MacroTrack Worker URL is invalid.");
+ const role=passkeyProfileRole(deviceRecord);
+ return {keyRecord,deviceRecord,workerUrl,role};
+}
+async function passkeyPrepareCloudBackupWrap(password,providedRecord=null){
+ const deviceRecord=await readSharedIndexedRecord("shared-device-token");
+ if(!deviceRecord||passkeyProfileRole(deviceRecord)!=="owner")return null;
+ let record=providedRecord||await readCloudKeyRecord().catch(()=>null);
+ let salt,iterations,verificationKey,rawCandidate;
+ if(record?.key&&record?.salt){
+  salt=base64ToBytes(record.salt);iterations=Number(record.iterations)||CLOUD_KDF_ITERATIONS;verificationKey=record.key;
+ }else{
+  const cfg=getCloudWorkerConfig();if(!cfg)throw new Error("The owner cloud-backup key is not available on this installation.");
+  const listResponse=await cloudWorkerRequest("/backup/list",{method:"GET"}),list=await listResponse.json();
+  if(!list?.ok||!Array.isArray(list.backups)||!list.backups.length)return null;
+  const download=await cloudWorkerRequest("/backup/download?id="+encodeURIComponent(list.backups[0].id),{method:"GET"});
+  let envelope;try{envelope=JSON.parse(await (await download.blob()).text())}catch{throw new Error("The latest cloud backup could not be read for passkey setup.");}
+  if(envelope?.format!==CLOUD_BACKUP_FORMAT||envelope.version!==CLOUD_BACKUP_VERSION||envelope.kdf!=="PBKDF2-SHA-256")throw new Error("The latest cloud backup uses an unsupported format.");
+  salt=base64ToBytes(envelope.salt);iterations=Number(envelope.iterations)||0;
+  if(salt.length!==16||!Number.isInteger(iterations)||iterations<100000||iterations>1000000)throw new Error("The latest cloud backup has invalid encryption settings.");
+  rawCandidate=await deriveCloudBackupKey(password,salt,iterations,true);
+  try{
+   const plain=await crypto.subtle.decrypt({name:"AES-GCM",iv:base64ToBytes(envelope.iv),additionalData:new TextEncoder().encode(CLOUD_BACKUP_FORMAT+":"+CLOUD_BACKUP_VERSION)},rawCandidate,base64ToBytes(envelope.ciphertext));
+   const checked=validateFullBackup(JSON.parse(new TextDecoder().decode(plain)));
+   if(checked.recovery?.workspaceId!==deviceRecord.workspaceId||checked.recovery?.profileId!==deviceRecord.profileId)throw new Error("The backup belongs to a different shared profile. Its key was not attached to this recovery identity.");
+  }catch(error){if(error?.message?.includes("different shared profile"))throw error;throw new Error("That password did not unlock the latest cloud backup. The passkey was not given backup access.");}
+ }
+ if(!rawCandidate)rawCandidate=await deriveCloudBackupKey(password,salt,iterations,true);
+ if(verificationKey){
+  const probe=crypto.getRandomValues(new Uint8Array(32)),iv=crypto.getRandomValues(new Uint8Array(12));
+  const encrypted=await crypto.subtle.encrypt({name:"AES-GCM",iv},verificationKey,probe);
+  let verified;try{verified=new Uint8Array(await crypto.subtle.decrypt({name:"AES-GCM",iv},rawCandidate,encrypted))}catch{throw new Error("That password does not match the current cloud-backup key. No backup access was attached.");}
+  if(verified.length!==probe.length||verified.some((value,index)=>value!==probe[index]))throw new Error("The entered password does not match the current cloud-backup key.");
+ }
+ const rawKey=new Uint8Array(await crypto.subtle.exportKey("raw",rawCandidate));
+ if(rawKey.length!==32)throw new Error("The cloud-backup key has an unexpected length.");
+ const wrapKey=await readSharedIndexedRecord(PASSKEY_BACKUP_WRAP_KEY_ID);
+ if(!wrapKey?.key)throw new Error("The passkey backup-wrapping key is not available. Re-enable passkey recovery on this installation.");
+ const iv=crypto.getRandomValues(new Uint8Array(12));
+ const wrapped=await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData:new TextEncoder().encode(PASSKEY_BACKUP_WRAP_AAD)},wrapKey.key,rawKey);
+ const wrapperRecord={id:PASSKEY_BACKUP_WRAP_RECORD_ID,version:1,wrappedKey:{iv:bytesToBase64(iv),ciphertext:bytesToBase64(new Uint8Array(wrapped))},salt:bytesToBase64(salt),iterations,createdAt:new Date().toISOString()};
+ await writeSharedIndexedRecord(wrapperRecord);
+ rawKey.fill(0);
+ return wrapperRecord;
+}
+async function passkeyBuildRecoveryPayload(context){
+ const storage={...getMacroTrackStorageSnapshot()};
+ delete storage["macrotrack_gemini_app_token_v1"];
+ for(const key of Object.keys(storage))if(key.startsWith("macrotrack_cloud_backup_")||key.startsWith("macrotrack_passkey_recovery_"))delete storage[key];
+ const wrapper=await readSharedIndexedRecord(PASSKEY_BACKUP_WRAP_RECORD_ID).catch(()=>null);
+ const cloudBackup=context.role==="owner"&&wrapper?.wrappedKey?{
+  enabled:localStorage.getItem(CLOUD_BACKUP_ENABLED_KEY)==="true",
+  wrappedKey:wrapper.wrappedKey,salt:wrapper.salt,iterations:wrapper.iterations,createdAt:wrapper.createdAt
+ }:null;
+ if(context.role==="owner"&&localStorage.getItem(CLOUD_BACKUP_ENABLED_KEY)==="true"&&!cloudBackup){
+  throw new Error("Cloud backups are enabled, but their key has not been wrapped by the passkey yet. Enter the current cloud-backup password above and enable passkey recovery again.");
+ }
+ const profile=sharedProfileById(context.deviceRecord.profileId);
+ const payload={
+  format:PASSKEY_RECOVERY_FORMAT,version:1,appVersion:APP_VERSION,createdAt:new Date().toISOString(),
+  storage,recovery:{workspaceId:context.deviceRecord.workspaceId,profileId:context.deviceRecord.profileId,deviceId:context.deviceRecord.deviceId,role:context.role,workspaceKeyHex:context.keyRecord.keyHex},
+  cloudBackup,workerUrl:context.workerUrl
+ };
+ return payload;
+}
+async function passkeyUploadPackageFromContext(context,force=false){
+ const [packageKeyRecord,metaRecord,stateRecord]=await Promise.all([
+  readSharedIndexedRecord(PASSKEY_RECOVERY_KEY_ID),readSharedIndexedRecord(PASSKEY_RECOVERY_META_ID),readSharedIndexedRecord(PASSKEY_RECOVERY_UPLOAD_STATE_ID)
+ ]);
+ if(!packageKeyRecord?.key||!metaRecord?.credentialId)throw new Error("No passkey recovery identity is enrolled on this installation.");
+ if(metaRecord.profileId!==context.deviceRecord.profileId||metaRecord.workspaceId!==context.deviceRecord.workspaceId)throw new Error("The enrolled passkey belongs to a different shared profile. Re-enroll it from the correct installation.");
+ const payload=await passkeyBuildRecoveryPayload(context);
+ const canonical={...payload,storage:Object.fromEntries(Object.keys(payload.storage).sort().map(key=>[key,payload.storage[key]]))};
+ const serialized=JSON.stringify(canonical);
+ // createdAt is informational, not content. Excluding it keeps an unchanged
+ // package from consuming an R2 write merely because the app was reopened.
+ const digestPayload={...canonical,createdAt:""};
+ const digest=passkeyBytesToB64Url(await passkeySha256(new TextEncoder().encode(JSON.stringify(digestPayload))));
+ const now=Date.now(),lastAt=Number(stateRecord?.lastAt||0);
+ if(!force&&stateRecord?.digest===digest)return {ok:true,unchanged:true};
+ if(!force&&lastAt&&now-lastAt<PASSKEY_PACKAGE_MIN_INTERVAL_MS){
+  const retryAfter=PASSKEY_PACKAGE_MIN_INTERVAL_MS-(now-lastAt)+1500;
+  schedulePasskeyRecoveryPackageUpload(retryAfter);
+  return {ok:true,throttled:true,retryAfter};
+ }
+ const iv=crypto.getRandomValues(new Uint8Array(12));
+ const ciphertext=await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData:new TextEncoder().encode(PASSKEY_RECOVERY_PACKAGE_AAD+metaRecord.credentialId)},packageKeyRecord.key,new TextEncoder().encode(serialized));
+ const headers={"Content-Type":"application/octet-stream","X-MacroTrack-Credential-Id":metaRecord.credentialId,"X-MacroTrack-Package-IV":passkeyBytesToB64Url(iv)};
+ const response=await fetch(context.workerUrl+"/passkey/recovery/package",{method:"POST",headers:{...headers,Authorization:"Bearer "+context.deviceRecord.token},body:ciphertext,cache:"no-store"});
+ let result={};try{result=await response.json()}catch{}
+ if(!response.ok||!result?.ok)throw new Error(result?.error||`Could not upload the recovery package (HTTP ${response.status}).`);
+ await writeSharedIndexedRecord({id:PASSKEY_RECOVERY_UPLOAD_STATE_ID,digest,lastAt:now,packageUpdatedAt:result.packageUpdatedAt||new Date().toISOString()});
+ return {ok:true,updated:true};
+}
+async function uploadPasskeyRecoveryPackage(force=false){
+ if(passkeyRecoveryUploadBusy)return false;
+ const enrolled=await readSharedIndexedRecord(PASSKEY_RECOVERY_META_ID).catch(()=>null);
+ if(!enrolled?.credentialId)return false;
+ if(sharedSyncHasPriority()){schedulePasskeyRecoveryPackageUpload(30000);return false;}
+ passkeyRecoveryUploadBusy=true;
+ try{
+  const context=await passkeyGetCurrentContext();
+  const result=await passkeyUploadPackageFromContext(context,!!force);
+  if(result.updated)setPasskeyRecoveryStatus("Passkey recovery package refreshed. Your latest profile data is encrypted and ready to recover.");
+  else if(result.throttled)setPasskeyRecoveryStatus("Passkey recovery is enabled. A recent package is stored; the next automatic refresh will follow the upload interval.");
+  else setPasskeyRecoveryStatus("Passkey recovery is enabled. The stored package already matches your current data.");
+  return true;
+ }catch(error){setPasskeyRecoveryStatus(error?.message||"Could not update the passkey recovery package.",true);return false;}
+ finally{passkeyRecoveryUploadBusy=false;}
+}
+function schedulePasskeyRecoveryPackageUpload(delay=PASSKEY_PACKAGE_UPLOAD_DEBOUNCE_MS){
+ if(passkeyRecoveryUploadTimer)clearTimeout(passkeyRecoveryUploadTimer);
+ passkeyRecoveryUploadTimer=setTimeout(()=>{passkeyRecoveryUploadTimer=null;uploadPasskeyRecoveryPackage(false).catch(()=>{});},delay);
+}
+async function enrollPasskeyRecovery(){
+ const buttonStatus="Preparing passkey recovery…";
+ try{
+  if(!window.isSecureContext||!navigator.credentials?.create||!navigator.credentials?.get)throw new Error("Passkeys are unavailable in this browser context. Open MacroTrack over HTTPS in Safari.");
+  const context=await passkeyGetCurrentContext();
+  const existing=await readSharedIndexedRecord(PASSKEY_RECOVERY_META_ID).catch(()=>null);
+  if(existing?.credentialId&&existing.profileId===context.deviceRecord.profileId){
+   const backupPasswordInput=document.getElementById("passkeyRecoveryBackupPassword"),backupPassword=backupPasswordInput?.value||"";
+   const wrapper=await readSharedIndexedRecord(PASSKEY_BACKUP_WRAP_RECORD_ID).catch(()=>null);
+   const primary=await readCloudKeyRecord().catch(()=>null);
+   if(context.role==="owner"&&(localStorage.getItem(CLOUD_BACKUP_ENABLED_KEY)==="true"||primary)&&!wrapper?.wrappedKey){
+    if(backupPassword.length<16)throw new Error("This passkey is already enrolled. Enter the current cloud-backup password once to attach backup access, then tap Enable passkey recovery again.");
+    await passkeyPrepareCloudBackupWrap(backupPassword,primary);
+    if(backupPasswordInput)backupPasswordInput.value="";
+   }
+   const result=await uploadPasskeyRecoveryPackage(true);
+   if(result)setPasskeyRecoveryStatus("Passkey recovery is enabled for this profile. Its encrypted package is current.");
+   return;
+  }
+  const backupPasswordInput=document.getElementById("passkeyRecoveryBackupPassword"),backupPassword=backupPasswordInput?.value||"";
+  const primaryBackupRecord=await readCloudKeyRecord().catch(()=>null);
+  let remoteBackupsExist=false;
+  if(context.role==="owner"&&!primaryBackupRecord&&localStorage.getItem(CLOUD_BACKUP_ENABLED_KEY)!=="true"){
+   try{const response=await cloudWorkerRequest("/backup/list",{method:"GET"}),listed=await response.json();remoteBackupsExist=!!(listed?.ok&&listed.backups?.length);}
+   catch{}
+  }
+  const backupConfigured=context.role==="owner"&&(localStorage.getItem(CLOUD_BACKUP_ENABLED_KEY)==="true"||!!primaryBackupRecord||remoteBackupsExist);
+  if(backupConfigured&&backupPassword.length<16)throw new Error("Cloud backups already exist for this owner profile. Enter the current cloud-backup password above once so passkey recovery can restore them too.");
+  setPasskeyRecoveryStatus(buttonStatus);
+  const profile=sharedProfileById(context.deviceRecord.profileId);
+  const options=await passkeyRequest(context.workerUrl,"/passkey/recovery/register/options",{userName:"MacroTrack "+String(profile?.name||"profile").slice(0,40),displayName:"MacroTrack recovery · "+String(profile?.name||"profile").slice(0,40)},context.deviceRecord.token);
+  const challenge=passkeyB64UrlToBytes(options.challenge),userId=passkeyB64UrlToBytes(options.user.id),prfSalt=passkeyB64UrlToBytes(options.prfSalt);
+  const publicKey={
+   challenge:challenge.buffer.slice(challenge.byteOffset,challenge.byteOffset+challenge.byteLength),
+   rp:options.rp,user:{id:userId.buffer.slice(userId.byteOffset,userId.byteOffset+userId.byteLength),name:options.user.name,displayName:options.user.displayName},
+   pubKeyCredParams:options.pubKeyCredParams,timeout:options.timeout||60000,attestation:options.attestation||"none",
+   authenticatorSelection:options.authenticatorSelection,
+   extensions:{prf:{eval:{first:prfSalt.buffer.slice(prfSalt.byteOffset,prfSalt.byteOffset+prfSalt.byteLength)}}}
+  };
+  const credential=await navigator.credentials.create({publicKey});
+  if(!credential)throw new Error("Passkey creation was cancelled.");
+  const creationExtensions=credential.getClientExtensionResults?.()||{};
+  if(creationExtensions?.prf?.enabled!==true)throw new Error("This passkey provider does not support the PRF extension required for encrypted MacroTrack recovery. No recovery credential was registered. Use Apple Passwords / iCloud Keychain in current Safari.");
+  const credentialId=passkeyBytesToB64Url(new Uint8Array(credential.rawId));
+  const registration=await passkeyRequest(context.workerUrl,"/passkey/recovery/register/complete",{
+   challenge:options.challenge,credentialId,clientDataJSON:passkeyB64UrlEncodeBytes(credential.response.clientDataJSON),attestationObject:passkeyB64Encode(credential.response.attestationObject)
+  },context.deviceRecord.token);
+  if(registration.profileId!==context.deviceRecord.profileId||registration.role!==context.role){
+   await passkeyRequest(context.workerUrl,"/passkey/recovery/unregister",{},context.deviceRecord.token).catch(()=>{});
+   throw new Error("The server and this installation disagree about the shared profile role. Recovery was not enabled.");
+  }
+  let prfKeys;
+  try{
+   const result=await passkeyGetCredentialPrf(credentialId,options.prfSalt,options.rp.id||new URL(context.workerUrl).hostname);
+   prfKeys=await passkeyDeriveKeys(result.prfOutput);
+  }catch(error){
+   await passkeyRequest(context.workerUrl,"/passkey/recovery/unregister",{},context.deviceRecord.token).catch(()=>{});
+   throw error;
+  }
+  const meta={id:PASSKEY_RECOVERY_META_ID,credentialId,workspaceId:context.deviceRecord.workspaceId,profileId:context.deviceRecord.profileId,role:registration.role,rpId:options.rp.id||new URL(context.workerUrl).hostname,createdAt:new Date().toISOString()};
+  try{
+   await writeSharedIndexedRecord({id:PASSKEY_RECOVERY_KEY_ID,key:prfKeys.packageKey});
+   await writeSharedIndexedRecord({id:PASSKEY_BACKUP_WRAP_KEY_ID,key:prfKeys.backupWrapKey});
+   await writeSharedIndexedRecord(meta);
+  }catch(error){
+   await passkeyRequest(context.workerUrl,"/passkey/recovery/unregister",{},context.deviceRecord.token).catch(()=>{});
+   for(const id of [PASSKEY_RECOVERY_KEY_ID,PASSKEY_BACKUP_WRAP_KEY_ID,PASSKEY_RECOVERY_META_ID,PASSKEY_RECOVERY_UPLOAD_STATE_ID,PASSKEY_BACKUP_WRAP_RECORD_ID])await deleteSharedIndexedRecord(id).catch(()=>{});
+   throw new Error("The passkey was created, but Safari could not save its local recovery keys. The server registration was rolled back. Check site storage and try again. "+(error?.message||""));
+  }
+  if(backupConfigured)await passkeyPrepareCloudBackupWrap(backupPassword,primaryBackupRecord);
+  if(backupPasswordInput)backupPasswordInput.value="";
+  const uploaded=await uploadPasskeyRecoveryPackage(true);
+  if(!uploaded)throw new Error("The passkey was created, but its encrypted recovery package could not be uploaded. Keep this installation connected and tap Refresh recovery package now after resolving the error.");
+  setPasskeyRecoveryStatus("Passkey recovery is enabled for this profile. The encrypted package is stored on Cloudflare and refreshes automatically after profile changes.");
+ }catch(error){
+  setPasskeyRecoveryStatus(error?.message||"Could not enable passkey recovery.",true);
+ }
+}
+function passkeyB64UrlEncodeBytes(value){return passkeyBytesToB64Url(passkeyArrayBuffer(value))}
+function passkeyB64Encode(value){const bytes=passkeyArrayBuffer(value);let binary="";for(const byte of bytes)binary+=String.fromCharCode(byte);return btoa(binary)}
+async function passkeyFetchAndDecryptPackage(workerUrl,verification,prfKeys){
+ const response=await fetch(workerUrl+"/passkey/recovery/download",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ticket:verification.ticket}),cache:"no-store"});
+ if(!response.ok){let message=`Could not retrieve the encrypted recovery package (HTTP ${response.status}).`;try{message=(await response.json()).error||message}catch{}throw new Error(message);}
+ const metaEncoded=response.headers.get("X-MacroTrack-Recovery-Meta");if(!metaEncoded)throw new Error("The Worker did not return recovery-package metadata.");
+ let meta;try{meta=JSON.parse(new TextDecoder().decode(passkeyB64UrlToBytes(metaEncoded)))}catch{throw new Error("The recovery-package metadata is invalid.");}
+ const encrypted=await response.arrayBuffer();if(encrypted.byteLength<32||encrypted.byteLength>16*1024*1024)throw new Error("The encrypted recovery package has an invalid size.");
+ const plaintext=await crypto.subtle.decrypt({name:"AES-GCM",iv:passkeyB64UrlToBytes(meta.packageIv),additionalData:new TextEncoder().encode(PASSKEY_RECOVERY_PACKAGE_AAD+meta.credentialId)},prfKeys.packageKey,encrypted);
+ let payload;try{payload=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(plaintext))}catch{throw new Error("The decrypted recovery package is not valid MacroTrack data.");}
+ if(payload?.format!==PASSKEY_RECOVERY_FORMAT||payload.version!==1||payload.recovery?.workspaceId!==meta.workspaceId||payload.recovery?.profileId!==meta.profileId||payload.recovery?.deviceId!==meta.packageDeviceId||payload.recovery?.role!==meta.role){throw new Error("The recovery package does not match the passkey's registered profile.");}
+ if(!/^[a-f0-9]{64}$/i.test(String(payload.recovery?.workspaceKeyHex||"")))throw new Error("The recovery package is missing its shared-workspace encryption key.");
+ if(payload.recovery?.role!=="owner"&&payload.cloudBackup)throw new Error("A partner recovery package unexpectedly contains owner cloud-backup access.");
+ if(payload.cloudBackup&&(!payload.cloudBackup.wrappedKey?.iv||!payload.cloudBackup.wrappedKey?.ciphertext||!payload.cloudBackup.salt||!Number.isInteger(payload.cloudBackup.iterations)))throw new Error("The cloud-backup recovery key package is incomplete.");
+ const checked=validateFullBackup({format:FULL_BACKUP_FORMAT,backupVersion:FULL_BACKUP_VERSION,appVersion:payload.appVersion,exportedAt:payload.createdAt,storage:payload.storage});
+ if(checked.recovery)throw new Error("The recovery package unexpectedly contains an old device token.");
+ if(payload.storage?.macrotrack_shared_workspace_v1){
+  const workspace=JSON.parse(payload.storage.macrotrack_shared_workspace_v1);
+  if(workspace.workspaceId!==meta.workspaceId||!workspace.profiles?.some(profile=>profile.id===meta.profileId))throw new Error("The local shared profile snapshot does not match the registered recovery identity.");
+ }
+ if(isValidRecoveryWorkerUrl(payload.workerUrl)!==workerUrl)throw new Error("The recovery package references a different MacroTrack Worker. Contact the workspace owner before continuing.");
+ return {payload,meta,checked};
+}
+async function passkeyRecoverySession(readOnly=true){
+ if(!window.isSecureContext||!navigator.credentials?.get)throw new Error("Passkey recovery requires HTTPS and a browser with WebAuthn support.");
+ const workerUrl=passkeyWorkerUrl();if(!workerUrl)throw new Error("The MacroTrack Worker URL is invalid.");
+ setPasskeyRecoveryStatus("Looking for your MacroTrack passkey…");
+ const options=await passkeyRequest(workerUrl,"/passkey/recovery/options",{});
+ const salt=passkeyB64UrlToBytes(options.prfSalt);
+ const {credential,prfOutput}=await passkeyGetCredentialPrf("",options.prfSalt,options.rpId,passkeyB64UrlToBytes(options.challenge));
+ const credentialId=passkeyBytesToB64Url(new Uint8Array(credential.rawId));
+ if(!credential.response.userHandle)throw new Error("The selected passkey did not return its registered account handle. Recovery was stopped without changing any device.");
+ const userHandle=passkeyB64UrlEncodeBytes(credential.response.userHandle);
+ setPasskeyRecoveryStatus("Verifying your passkey…");
+ const verification=await passkeyRequest(workerUrl,"/passkey/recovery/verify",{
+  challenge:options.challenge,credentialId,userHandle,
+  clientDataJSON:passkeyB64Encode(credential.response.clientDataJSON),
+  authenticatorData:passkeyB64Encode(credential.response.authenticatorData),
+  signature:passkeyB64Encode(credential.response.signature)
+ });
+ if(verification.credentialId!==credentialId)throw new Error("The verified passkey did not match the selected credential.");
+ const prfKeys=await passkeyDeriveKeys(prfOutput);
+ setPasskeyRecoveryStatus("Downloading and decrypting the recovery package…");
+ const restored=await passkeyFetchAndDecryptPackage(workerUrl,verification,prfKeys);
+ if(readOnly){
+  setPasskeyRecoveryStatus("Test successful. Face ID/passkey verification worked, the encrypted package downloaded, and its contents decrypted and validated. No profile data changed, and no active installation was replaced or revoked.");
+  return {ok:true,readOnly:true,...restored,prfKeys,verification};
+ }
+ return {ok:true,readOnly:false,...restored,prfKeys,verification};
+}
+async function testPasskeyRecovery(){
+ try{
+  await passkeyRecoverySession(true);
+ }catch(error){setPasskeyRecoveryStatus(error?.message||"Passkey recovery test failed.",true);}
+}
+async function passkeyCommitRecoveredState(session){
+ const {payload,meta,prfKeys,verification}=session;
+ const newDeviceId=sharedId("passkey"),newDeviceToken=bytesToHex(crypto.getRandomValues(new Uint8Array(32)));
+ const previousStorage=getMacroTrackStorageSnapshot();
+ const previousRecords={};
+ for(const id of ["shared-workspace-key","shared-device-token","primary",PASSKEY_RECOVERY_KEY_ID,PASSKEY_BACKUP_WRAP_KEY_ID,PASSKEY_RECOVERY_META_ID,PASSKEY_RECOVERY_UPLOAD_STATE_ID,PASSKEY_BACKUP_WRAP_RECORD_ID])previousRecords[id]=await readSharedIndexedRecord(id).catch(()=>null);
+ const completed=await passkeyRequest(passkeyWorkerUrl(),"/passkey/recovery/complete",{ticket:verification.ticket,newDeviceId,newDeviceToken});
+ if(!completed?.ok||completed.deviceToken!==newDeviceToken||completed.profileId!==meta.profileId||completed.role!==meta.role)throw new Error("Cloudflare did not confirm the replacement device. No local data was changed.");
+ try{
+  for(let i=localStorage.length-1;i>=0;i--){const key=localStorage.key(i);if(key&&key.startsWith(FULL_BACKUP_PREFIX))localStorage.removeItem(key);}
+  for(const [key,value] of Object.entries(payload.storage))localStorage.setItem(key,value);
+  localStorage.setItem(SHARED_WORKER_URL_KEY,payload.workerUrl);
+  localStorage.setItem("macrotrack_gemini_worker_url_v1",payload.workerUrl);
+  localStorage.setItem(SHARED_DEVICE_ID_KEY,newDeviceId);
+  localStorage.setItem(SHARED_ACTIVE_PROFILE_KEY,meta.profileId);
+  localStorage.removeItem("macrotrack_gemini_app_token_v1");
+  localStorage.setItem(CLOUD_BACKUP_ENABLED_KEY,payload.cloudBackup?.enabled?"true":"false");
+  localStorage.removeItem(CLOUD_BACKUP_LAST_SIG_KEY);localStorage.removeItem(CLOUD_BACKUP_LAST_TIME_KEY);localStorage.removeItem(CLOUD_BACKUP_LAST_ID_KEY);localStorage.removeItem(CLOUD_BACKUP_DIRTY_KEY);
+  await writeSharedIndexedRecord({id:"shared-workspace-key",keyHex:payload.recovery.workspaceKeyHex,workspaceId:meta.workspaceId});
+  await writeSharedIndexedRecord({id:"shared-device-token",token:newDeviceToken,workspaceId:meta.workspaceId,deviceId:newDeviceId,profileId:meta.profileId,role:meta.role});
+  await writeSharedIndexedRecord({id:PASSKEY_RECOVERY_KEY_ID,key:prfKeys.packageKey});
+  await writeSharedIndexedRecord({id:PASSKEY_BACKUP_WRAP_KEY_ID,key:prfKeys.backupWrapKey});
+  await writeSharedIndexedRecord({id:PASSKEY_RECOVERY_META_ID,credentialId:meta.credentialId,workspaceId:meta.workspaceId,profileId:meta.profileId,role:meta.role,rpId:new URL(payload.workerUrl).hostname,createdAt:new Date().toISOString()});
+  await writeSharedIndexedRecord({id:PASSKEY_RECOVERY_UPLOAD_STATE_ID,digest:"",lastAt:0});
+  if(payload.cloudBackup){
+   const wrapped=payload.cloudBackup.wrappedKey;
+   const rawKey=new Uint8Array(await crypto.subtle.decrypt({name:"AES-GCM",iv:base64ToBytes(wrapped.iv),additionalData:new TextEncoder().encode(PASSKEY_BACKUP_WRAP_AAD)},prfKeys.backupWrapKey,base64ToBytes(wrapped.ciphertext)));
+   if(rawKey.length!==32)throw new Error("The recovered cloud-backup key has an invalid length.");
+   const key=await crypto.subtle.importKey("raw",rawKey,{name:"AES-GCM"},false,["encrypt","decrypt"]);rawKey.fill(0);
+   await writeSharedIndexedRecord({id:"primary",key,salt:payload.cloudBackup.salt,iterations:payload.cloudBackup.iterations,createdAt:payload.cloudBackup.createdAt||new Date().toISOString()});
+   await writeSharedIndexedRecord({id:PASSKEY_BACKUP_WRAP_RECORD_ID,version:1,wrappedKey:wrapped,salt:payload.cloudBackup.salt,iterations:payload.cloudBackup.iterations,createdAt:payload.cloudBackup.createdAt||new Date().toISOString()});
+  }else if(meta.role!=="owner"){
+   await deleteSharedIndexedRecord("primary").catch(()=>{});
+   await deleteSharedIndexedRecord(PASSKEY_BACKUP_WRAP_RECORD_ID).catch(()=>{});
+  }
+ }catch(error){
+  try{
+   for(let i=localStorage.length-1;i>=0;i--){const key=localStorage.key(i);if(key&&key.startsWith(FULL_BACKUP_PREFIX))localStorage.removeItem(key);}
+   for(const [key,value] of Object.entries(previousStorage))localStorage.setItem(key,value);
+   for(const [id,record] of Object.entries(previousRecords)){if(record)await writeSharedIndexedRecord(record);else await deleteSharedIndexedRecord(id).catch(()=>{});}
+  }catch(rollbackError){recordDiagnostic("passkey_recovery_rollback_failed",{message:rollbackError?.message||String(rollbackError)});}
+  throw new Error("The server replaced the old device slot, but this browser could not finish restoring its local data. Start Passkey recovery again in this tab; the same passkey can complete the recovery again. "+(error?.message||""));
+ }
+ return true;
+}
+async function restoreWithPasskeyRecovery(){
+ try{
+  const session=await passkeyRecoverySession(false);
+  const date=session.payload.createdAt?new Date(session.payload.createdAt).toLocaleString():"unknown date";
+  const message="Restore this MacroTrack profile on this installation?\n\nProfile: "+(session.payload.storage?.macrotrack_shared_workspace_v1?"shared workspace":"MacroTrack profile")+"\nRecovery package: "+date+"\nRole: "+session.meta.role+"\n\nThis replaces MacroTrack data stored in this browser and replaces the old installation's device slot. The original installation will lose access. Continue?";
+  if(!confirm(message)){setPasskeyRecoveryStatus("Recovery cancelled. No device slot or local data was changed.");return false;}
+  setPasskeyRecoveryStatus("Replacing the previous installation and restoring your profile…");
+  await passkeyCommitRecoveredState(session);
+  setPasskeyRecoveryStatus("Recovery completed. Reopening MacroTrack…");
+  showToast("Passkey recovery completed. Reloading MacroTrack…");setTimeout(()=>location.reload(),450);
+  return true;
+ }catch(error){setPasskeyRecoveryStatus(error?.message||"Could not restore this MacroTrack profile.",true);return false;}
+}
+async function renderPasskeyRecoveryStatus(){
+ const panel=document.getElementById("passkeyRecoveryPanel");if(!panel)return;
+ try{
+  await sharedDeviceCredentialsReady;
+  const meta=await readSharedIndexedRecord(PASSKEY_RECOVERY_META_ID).catch(()=>null);
+  const key=await readSharedIndexedRecord(PASSKEY_RECOVERY_KEY_ID).catch(()=>null);
+  const device=await readSharedIndexedRecord("shared-device-token").catch(()=>null);
+  const enable=panel.querySelector('button[onclick="enrollPasskeyRecovery()"]');
+  const refresh=panel.querySelector('button[onclick="uploadPasskeyRecoveryPackage(true)"]');
+  const connected=!!(device?.token&&device?.workspaceId&&device?.profileId);
+  if(enable)enable.disabled=!connected;
+  if(refresh)refresh.disabled=!(connected&&meta?.credentialId&&key?.key);
+  if(meta?.credentialId&&key?.key&&meta.profileId===device?.profileId){
+   const state=await readSharedIndexedRecord(PASSKEY_RECOVERY_UPLOAD_STATE_ID).catch(()=>null);
+   setPasskeyRecoveryStatus(state?.packageUpdatedAt?"Passkey recovery is enabled. Last package refresh: "+new Date(state.packageUpdatedAt).toLocaleString()+".":"Passkey enrolled. The recovery package is being prepared.");
+  }else if(!connected)setPasskeyRecoveryStatus("Connect this installation to a shared profile before enabling recovery. Test recovery can be run in a separate Private Browsing tab once a passkey has been enrolled.");
+ }catch{}
+}
+
+// Keep the encrypted recovery package current without invoking Face ID for every save.
+const macroTrackPersistBeforePasskey=persist;
+persist=function(){macroTrackPersistBeforePasskey();schedulePasskeyRecoveryPackageUpload();};
 
 applyHomeProfileSwipeSetting();
 render();
