@@ -135,6 +135,7 @@
     .detail-screen{position:fixed;inset:0;z-index:70;background:#171923;color:#f1f5f9;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom);touch-action:pan-y;overscroll-behavior-x:contain}
     .detail-screen.hidden{display:none!important}
     #homeScreen.home-profile-swipe-enabled{touch-action:pan-y}
+    #homeScreen.home-date-edge-swipe-enabled{touch-action:pan-y}
     .detail-header{height:76px;flex-shrink:0;display:grid;grid-template-columns:76px 1fr 76px;align-items:center;padding:0 12px;border-bottom:1px solid #303442}
     .detail-tabs{display:grid;grid-template-columns:repeat(3,1fr);flex-shrink:0;border-bottom:1px solid #303442}
     .detail-tab{padding:16px 4px;text-align:center;color:#cbd5e1;border-bottom:3px solid transparent}
@@ -1597,12 +1598,16 @@
           <h3 class="font-semibold">Navigation</h3>
           <details class="info-tip info-tip-centered">
             <summary aria-label="Navigation information" title="Information">i</summary>
-            <div class="info-tip-popover">This setting is saved on this device only. A horizontal swipe on a clear area of Home switches profiles; controls, charts, and scrolling are ignored.</div>
+            <div class="info-tip-popover">These navigation preferences are saved on this device only. A horizontal swipe across a clear area of Home switches profiles. Swiping inward from the left screen edge shows the previous date; swiping inward from the right edge shows the next date. Controls and scrolling are ignored.</div>
           </details>
         </div>
         <label class="flex items-center gap-3 text-sm mb-2" for="homeProfileSwipeEnabled">
           <input id="homeProfileSwipeEnabled" type="checkbox" class="w-5 h-5 accent-blue-500">
           Swipe left or right on Home to switch profiles
+        </label>
+        <label class="flex items-center gap-3 text-sm" for="homeDateEdgeSwipeEnabled">
+          <input id="homeDateEdgeSwipeEnabled" type="checkbox" class="w-5 h-5 accent-blue-500">
+          Swipe from screen edges to change dates
         </label>
       </div>
 
@@ -2162,7 +2167,7 @@ function renderFoods(){
  if(expandedDate){const d=new Date(selectedDate+"T12:00:00");expandedDate.textContent=d.toLocaleDateString(undefined,{weekday:"long",year:"numeric",month:"long",day:"numeric"});}
  const empty='<div class="text-center muted text-sm py-8">No food logged yet.<br><span class="text-xs">Your entries will appear here.</span></div>';
  const rows=entries.length?entries.map(f=>{
-  const content=`<div class="food-row"><div class="flex justify-between gap-3"><div class="min-w-0 flex-1"><div class="food-title-line"><span class="font-semibold text-sm break-words">${escapeHTML(String(f.name||"").trim()||"Quick add")}</span>${f.brand?`<span class="food-brand-inline">· ${escapeHTML(f.brand)}</span>`:""}</div><div class="text-xs muted mt-1">${escapeHTML(f.portionLabel||`${fmt(f.multiplier)}× serving`)} · ${escapeHTML(f.serving||"Serving")}</div><div class="flex gap-3 text-xs muted mt-2 flex-wrap"><span class="text-amber-400">C ${fmtWhole(f.carbs)}g</span><span class="text-pink-400">F ${fmtWhole(f.fat)}g</span><span class="text-emerald-400">P ${fmtWhole(f.protein)}g</span>${f.salt!=null?`<span>Salt ${fmtWhole(f.salt)}g</span>`:""}${f.sodium!=null?`<span>Na ${fmtWhole(f.sodium)}mg</span>`:""}${f.fiber?`<span>Fiber ${fmtWhole(f.fiber)}g</span>`:""}${f.sugar?`<span>Sugar ${fmtWhole(f.sugar)}g</span>`:""}</div></div><div class="text-right shrink-0"><div class="font-bold">${fmtWhole(f.calories)}</div><div class="text-xs muted">kcal</div><div class="flex items-center justify-end gap-2 mt-2"><button type="button" onclick="editDiaryFood(decodeURIComponent(this.closest('.food-swipe-item').dataset.foodId))" class="text-xs text-blue-300 p-1">Edit</button><button type="button" onclick="deleteFood(decodeURIComponent(this.closest('.food-swipe-item').dataset.foodId))" class="text-xs text-red-400 p-1">Delete</button></div></div></div></div>`;
+  const content=`<div class="food-row"><div class="flex justify-between gap-3"><div class="min-w-0 flex-1"><div class="food-title-line"><span class="font-semibold text-sm break-words">${escapeHTML(String(f.name||"").trim()||"Quick add")}</span>${f.brand?`<span class="food-brand-inline">· ${escapeHTML(f.brand)}</span>`:""}</div><div class="text-xs muted mt-1">${escapeHTML(f.portionLabel||`${fmt(f.multiplier)}× serving`)} · ${escapeHTML(f.serving||"Serving")}</div><div class="flex gap-3 text-xs muted mt-2 flex-wrap"><span class="text-amber-400">C ${fmtWhole(f.carbs)}g</span><span class="text-pink-400">F ${fmtWhole(f.fat)}g</span><span class="text-emerald-400">P ${fmtWhole(f.protein)}g</span></div></div><div class="text-right shrink-0"><div class="font-bold">${fmtWhole(f.calories)}</div><div class="text-xs muted">kcal</div><div class="flex items-center justify-end gap-2 mt-2"><button type="button" onclick="editDiaryFood(decodeURIComponent(this.closest('.food-swipe-item').dataset.foodId))" class="text-xs text-blue-300 p-1">Edit</button><button type="button" onclick="deleteFood(decodeURIComponent(this.closest('.food-swipe-item').dataset.foodId))" class="text-xs text-red-400 p-1">Delete</button></div></div></div></div>`;
   return foodSwipeRow(f,"diary",content,false);
  }).join(""):empty;
  const mainList=document.getElementById("foodList"),expandedList=document.getElementById("foodDiaryExpandedList");
@@ -4341,6 +4346,44 @@ document.addEventListener("pointerup",event=>{
  if(homeProfileSwipeQualifies(state.startX,state.startY,event.clientX,event.clientY,window.innerWidth))switchProfileFromHomeSwipe(event.clientX-state.startX);
 },{capture:true});
 document.addEventListener("pointercancel",event=>{if(homeProfileSwipePointer&&event.pointerId===homeProfileSwipePointer.pointerId)homeProfileSwipePointer=null},{capture:true});
+
+const HOME_DATE_EDGE_SWIPE_ZONE=28,HOME_DATE_EDGE_SWIPE_DISTANCE=72;
+let homeDateEdgeSwipePointer=null;
+function homeDateEdgeSwipeQualifies(startX,startY,endX,endY,viewportWidth){
+ const start=Number(startX),dx=Number(endX)-start,dy=Number(endY)-Number(startY),width=Number(viewportWidth)||0;
+ if(!Number.isFinite(start)||width<=0)return 0;
+ if(start>=0&&start<=HOME_DATE_EDGE_SWIPE_ZONE&&dx>=HOME_DATE_EDGE_SWIPE_DISTANCE&&dx>Math.abs(dy)*1.45)return -1;
+ if(start<=width&&start>=width-HOME_DATE_EDGE_SWIPE_ZONE&&dx<=-HOME_DATE_EDGE_SWIPE_DISTANCE&&-dx>Math.abs(dy)*1.45)return 1;
+ return 0;
+}
+function homeDateEdgeSwipeCanStart(target){
+ if(!homeDateEdgeSwipeEnabled()||!homeProfileSwipeCanStart(target))return false;
+ if(document.querySelector(".modal:not(.hidden),.detail-screen:not(.hidden)"))return false;
+ return true;
+}
+document.addEventListener("pointerdown",event=>{
+ homeDateEdgeSwipePointer=null;
+ if(!homeDateEdgeSwipeEnabled()||event.isPrimary===false||event.pointerType==="mouse"||!Number.isFinite(event.clientX))return;
+ const width=window.innerWidth,leftEdge=event.clientX<=HOME_DATE_EDGE_SWIPE_ZONE,rightEdge=event.clientX>=width-HOME_DATE_EDGE_SWIPE_ZONE;
+ if(!leftEdge&&!rightEdge)return;
+ const target=event.target instanceof Element?event.target:null;if(!homeDateEdgeSwipeCanStart(target))return;
+ homeDateEdgeSwipePointer={pointerId:event.pointerId,startX:event.clientX,startY:event.clientY,edge:leftEdge?"left":"right",horizontal:false};
+},{capture:true,passive:true});
+document.addEventListener("pointermove",event=>{
+ const state=homeDateEdgeSwipePointer;if(!state||event.pointerId!==state.pointerId)return;
+ const dx=event.clientX-state.startX,dy=event.clientY-state.startY,inwardDx=state.edge==="left"?dx:-dx;
+ if(!state.horizontal){
+  if(inwardDx>=10&&inwardDx>Math.abs(dy)*1.35)state.horizontal=true;
+  else if(Math.abs(dy)>=18&&Math.abs(dy)>Math.abs(dx)*1.35||Math.abs(dx)>=18&&inwardDx<0&&Math.abs(dx)>Math.abs(dy)*1.35){homeDateEdgeSwipePointer=null;return;}
+ }
+ if(state.horizontal&&event.cancelable)event.preventDefault();
+},{capture:true,passive:false});
+document.addEventListener("pointerup",event=>{
+ const state=homeDateEdgeSwipePointer;if(!state||event.pointerId!==state.pointerId)return;homeDateEdgeSwipePointer=null;
+ const offset=homeDateEdgeSwipeQualifies(state.startX,state.startY,event.clientX,event.clientY,window.innerWidth);
+ if(offset){if(event.cancelable)event.preventDefault();changeDate(offset)}
+},{capture:true});
+document.addEventListener("pointercancel",event=>{if(homeDateEdgeSwipePointer&&event.pointerId===homeDateEdgeSwipePointer.pointerId)homeDateEdgeSwipePointer=null},{capture:true});
 function setDetailTab(){renderNutritionDetails()}
 function dailyNutrientTotals(){
  const keys=["calories","protein","carbs","fat","fiber","sugar","satFat","cholesterol","sodium","salt","addedSugar","potassium","polyFat","monoFat","transFat","vitaminA","vitaminC","calcium","iron"];
@@ -4403,13 +4446,16 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.00";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.01";
 const appVersionFooter=document.getElementById("appVersionFooter");if(appVersionFooter)appVersionFooter.textContent=`v${APP_VERSION}`;
 // Device-local by design: profile switching and shared-workspace snapshots never replace this value.
 const APPEARANCE_KEY="macrotrack_appearance_mode_v1";
 const HOME_PROFILE_SWIPE_KEY="macrotrack_home_profile_swipe_enabled_v1";
+const HOME_DATE_EDGE_SWIPE_KEY="macrotrack_home_date_edge_swipe_enabled_v1";
 function homeProfileSwipeEnabled(){try{return localStorage.getItem(HOME_PROFILE_SWIPE_KEY)==="true"}catch{return false}}
 function applyHomeProfileSwipeSetting(){document.getElementById("homeScreen")?.classList.toggle("home-profile-swipe-enabled",homeProfileSwipeEnabled())}
+function homeDateEdgeSwipeEnabled(){try{return localStorage.getItem(HOME_DATE_EDGE_SWIPE_KEY)==="true"}catch{return false}}
+function applyHomeDateEdgeSwipeSetting(){document.getElementById("homeScreen")?.classList.toggle("home-date-edge-swipe-enabled",homeDateEdgeSwipeEnabled())}
 let settingsInitialSnapshot=null;
 let goalEditorLastSource="initial";
 function getSavedAppearanceMode(){
@@ -4599,6 +4645,7 @@ function openSettings(){
  fillOtherNutrientGoalFields(goals.otherNutrients||defaultOtherNutrientGoals);
  document.getElementById("appearanceMode").value=getSavedAppearanceMode();
  document.getElementById("homeProfileSwipeEnabled").checked=homeProfileSwipeEnabled();
+ document.getElementById("homeDateEdgeSwipeEnabled").checked=homeDateEdgeSwipeEnabled();
  document.getElementById("goalMode").value=goals.macroMode==="percent"?"percent":"grams";
  goalEditorLastSource=goals.macroMode==="percent"?"percent":"grams";
  document.getElementById("goalCalories").value=goals.calories;
@@ -4665,6 +4712,7 @@ function saveSettings(){
   if(key)localStorage.setItem("macrotrack_fdc_key_v1",key);else localStorage.removeItem("macrotrack_fdc_key_v1");
   localStorage.setItem(APPEARANCE_KEY,["system","light","dark"].includes(appearance)?appearance:"dark");
   localStorage.setItem(HOME_PROFILE_SWIPE_KEY,document.getElementById("homeProfileSwipeEnabled").checked?"true":"false");
+  localStorage.setItem(HOME_DATE_EDGE_SWIPE_KEY,document.getElementById("homeDateEdgeSwipeEnabled").checked?"true":"false");
   localStorage.setItem("macrotrack_gemini_enabled_v1",enabled?"true":"false");
   if(!enabled)localStorage.removeItem(GEMINI_CONNECTION_TEST_KEY);
   localStorage.setItem("macrotrack_gemini_worker_url_v1",workerUrl);
@@ -4672,7 +4720,7 @@ function saveSettings(){
   localStorage.setItem(CLOUD_BACKUP_ENABLED_KEY,document.getElementById("cloudBackupEnabled").checked?"true":"false");
   localStorage.removeItem("macrotrack_online_search_cache_v3");
  }catch(e){recordDiagnostic("settings_storage_error",{message:e.message})}
- persist();applyHomeProfileSwipeSetting();closeSettings(true);render();renderLabelReaderToggle();showToast("Settings saved.");
+ persist();applyHomeProfileSwipeSetting();applyHomeDateEdgeSwipeSetting();closeSettings(true);render();renderLabelReaderToggle();showToast("Settings saved.");
 }
 function validIsoDate(value){if(!/^\d{4}-\d{2}-\d{2}$/.test(String(value||"")))return false;const d=new Date(value+"T12:00:00");return Number.isFinite(d.getTime())&&dateString(d)===value}
 function makeLocalId(prefix){return prefix+"_"+Date.now().toString(36)+"_"+Math.random().toString(36).slice(2,8)}
@@ -8015,6 +8063,7 @@ persist=function(){macroTrackPersistBeforePasskey();schedulePasskeyRecoveryPacka
 })();
 
 applyHomeProfileSwipeSetting();
+applyHomeDateEdgeSwipeSetting();
 render();
 renderFoodSearch();
 renderGeminiScanCount();
