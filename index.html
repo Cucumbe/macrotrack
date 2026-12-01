@@ -131,9 +131,9 @@
     @keyframes spin{to{transform:rotate(360deg)}}button:disabled{opacity:.5}
     .calorie-ring{width:116px;height:116px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(#3b82f6 var(--progress),#273449 0);position:relative}
     .calorie-ring:before{content:"";position:absolute;inset:9px;background:#131c2b;border-radius:50%}.ring-content{position:relative;text-align:center}
-    .detail-screen{position:fixed;inset:0;z-index:70;background:#171923;color:#f1f5f9;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}
+    .detail-screen{position:fixed;inset:0;z-index:70;background:#171923;color:#f1f5f9;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom);touch-action:pan-y;overscroll-behavior-x:contain}
     .detail-screen.hidden{display:none!important}
-    #nutritionDetails{touch-action:pan-y;overscroll-behavior-x:contain}
+    #homeScreen.home-profile-swipe-enabled{touch-action:pan-y}
     .detail-header{height:76px;flex-shrink:0;display:grid;grid-template-columns:76px 1fr 76px;align-items:center;padding:0 12px;border-bottom:1px solid #303442}
     .detail-tabs{display:grid;grid-template-columns:repeat(3,1fr);flex-shrink:0;border-bottom:1px solid #303442}
     .detail-tab{padding:16px 4px;text-align:center;color:#cbd5e1;border-bottom:3px solid transparent}
@@ -952,7 +952,7 @@
   </style>
 </head>
 <body>
-<div class="max-w-xl mx-auto px-4 pt-5">
+<div id="homeScreen" class="max-w-xl mx-auto px-4 pt-5">
   <header class="flex justify-between items-center gap-2 mb-6">
     <div class="min-w-0 flex-1"><h1 class="text-2xl font-bold tracking-tight">MacroTrack<span class="text-blue-400">.</span></h1><p class="text-xs muted">Your nutrition, your data.</p></div>
     <div class="flex items-center gap-2 shrink-0">
@@ -1197,6 +1197,16 @@
   </div>
   <div class="detail-body">
     <section class="panel p-4 mb-4">
+      <h3 class="font-semibold mb-1" id="weightFormTitle">Log weight</h3><p id="weightProfileHint" class="profile-context hidden"></p>
+      <div class="weight-entry-grid">
+        <div class="date-field-cell"><label for="weightDate" class="compact-label">Date</label><input id="weightDate" type="date" class="field"></div>
+        <div class="date-field-cell"><label for="weightValue" class="compact-label">Weight</label><input id="weightValue" type="number" min="0" step="any" inputmode="decimal" class="field" placeholder="e.g. 165"></div>
+      </div>
+      <div class="mt-2"><label for="weightEntryUnit" class="compact-label">Unit</label><select id="weightEntryUnit" class="field" onchange="syncWeightChartUnitFromEntry()"><option value="lb">Pounds (lb)</option><option value="kg">Kilograms (kg)</option></select></div>
+      <div class="mt-2"><label for="weightNote" class="compact-label">Note (optional)</label><input id="weightNote" class="field" type="text" maxlength="180" placeholder="e.g. morning, before breakfast"></div>
+      <div class="grid grid-cols-2 gap-2 mt-3"><button id="saveWeightButton" onclick="saveWeightEntry()" class="primary py-3">Save weight</button><button onclick="clearWeightForm()" class="secondary py-3">Clear form</button></div>
+    </section>
+    <section class="panel p-4 mb-4">
       <div class="flex items-center justify-between gap-3 mb-3"><h3 class="font-semibold">Weight &amp; cycle stages</h3><select id="weightChartUnit" class="field" style="width:auto;max-width:86px;padding:7px 9px" onchange="renderWeightChart()"><option value="lb">lb</option><option value="kg">kg</option></select></div>
       <div id="weightStats" class="grid grid-cols-3 gap-2 mb-3"></div>
       <div class="tracking-view-tabs" role="tablist" aria-label="Weight and cycle graph view">
@@ -1208,16 +1218,6 @@
       <div id="weightChart" aria-label="Weight and menstrual cycle chart"></div>
       <div id="weightCycleLegend" class="tracking-legend"></div>
       <p class="text-xs muted mt-3">Cycle stages are calendar estimates, not confirmed hormone measurements. They are not suitable for contraception or fertility decisions.</p>
-    </section>
-    <section class="panel p-4 mb-4">
-      <h3 class="font-semibold mb-1" id="weightFormTitle">Log weight</h3><p id="weightProfileHint" class="profile-context hidden"></p>
-      <div class="weight-entry-grid">
-        <div class="date-field-cell"><label for="weightDate" class="compact-label">Date</label><input id="weightDate" type="date" class="field"></div>
-        <div class="date-field-cell"><label for="weightValue" class="compact-label">Weight</label><input id="weightValue" type="number" min="0" step="any" inputmode="decimal" class="field" placeholder="e.g. 165"></div>
-      </div>
-      <div class="mt-2"><label for="weightEntryUnit" class="compact-label">Unit</label><select id="weightEntryUnit" class="field" onchange="syncWeightChartUnitFromEntry()"><option value="lb">Pounds (lb)</option><option value="kg">Kilograms (kg)</option></select></div>
-      <div class="mt-2"><label for="weightNote" class="compact-label">Note (optional)</label><input id="weightNote" class="field" type="text" maxlength="180" placeholder="e.g. morning, before breakfast"></div>
-      <div class="grid grid-cols-2 gap-2 mt-3"><button id="saveWeightButton" onclick="saveWeightEntry()" class="primary py-3">Save weight</button><button onclick="resetWeightForm()" class="secondary py-3">Clear form</button></div>
     </section>
     <section class="panel p-4">
       <div class="flex items-center justify-between mb-2"><h3 class="font-semibold">Weight history</h3><span class="text-xs muted" id="weightEntryCount">0 entries</span></div>
@@ -1234,9 +1234,23 @@
   <div class="detail-body">
     <section class="panel p-4 mb-4">
       <div class="flex items-center justify-between gap-2 mb-3"><h3 class="font-semibold">Date range</h3><button type="button" class="text-xs text-blue-300" onclick="resetAnalyticsRange()">All data</button></div>
-      <div class="grid grid-cols-2 gap-2">
-        <div class="date-field-cell"><label class="compact-label" for="analyticsStartDate">From</label><input id="analyticsStartDate" type="date" class="field" onchange="renderAnalyticsScreen()"></div>
-        <div class="date-field-cell"><label class="compact-label" for="analyticsEndDate">To</label><input id="analyticsEndDate" type="date" class="field" onchange="renderAnalyticsScreen()"></div>
+      <div class="mb-3">
+        <label class="compact-label" for="analyticsRangePreset">Quick range</label>
+        <select id="analyticsRangePreset" class="field" onchange="handleAnalyticsRangePresetChange()">
+          <option value="1week">1 week</option>
+          <option value="1month">1 month</option>
+          <option value="2months">2 months</option>
+          <option value="3months">3 months</option>
+          <option value="6months">6 months</option>
+          <option value="1year">1 year</option>
+          <option value="sinceStartingWeight">Since Starting Weight</option>
+          <option value="all">All</option>
+          <option value="custom">Custom range…</option>
+        </select>
+      </div>
+      <div id="analyticsCustomDateFields" class="grid grid-cols-2 gap-2 hidden">
+        <div class="date-field-cell"><label class="compact-label" for="analyticsStartDate">From</label><input id="analyticsStartDate" type="date" class="field" onchange="handleAnalyticsCustomDateChange()"></div>
+        <div class="date-field-cell"><label class="compact-label" for="analyticsEndDate">To</label><input id="analyticsEndDate" type="date" class="field" onchange="handleAnalyticsCustomDateChange()"></div>
       </div>
       <p class="text-xs muted mt-2" id="analyticsRangeSummary">Showing all recorded data.</p>
     </section>
@@ -1556,6 +1570,15 @@
           <option value="dark">Dark mode</option>
         </select>
         <p class="text-xs muted mt-2">Follow device settings automatically switches between light and dark when your device appearance changes. Your blue or pink profile accent remains active in either mode.</p>
+      </div>
+
+      <div class="border-t border-slate-700 pt-4">
+        <h3 class="font-semibold mb-2">Navigation</h3>
+        <label class="flex items-center gap-3 text-sm mb-2" for="homeProfileSwipeEnabled">
+          <input id="homeProfileSwipeEnabled" type="checkbox" class="w-5 h-5 accent-blue-500">
+          Swipe left or right on Home to switch profiles
+        </label>
+        <p class="text-xs muted">Off by default. When enabled, a deliberate horizontal swipe across a clear area of the Home Screen switches profiles without changing the selected date. Buttons, fields, food rows, charts, vertical scrolling, and screen-edge gestures are ignored. This preference is saved on this device only.</p>
       </div>
 
       <div class="border-t border-slate-700 pt-4">
@@ -4082,38 +4105,95 @@ const nutrientReferenceGoals={
 function getOtherNutrientGoal(key){return Object.prototype.hasOwnProperty.call(goals.otherNutrients||{},key)?goals.otherNutrients[key]:defaultOtherNutrientGoals[key]??null}
 function openNutritionDetails(){document.getElementById("nutritionDetails").classList.remove("hidden");renderNutritionDetails()}
 function closeNutritionDetails(){document.getElementById("nutritionDetails").classList.add("hidden")}
-const NUTRITION_DETAIL_EDGE_ZONE=28,NUTRITION_DETAIL_EDGE_DISTANCE=76;
-let nutritionDetailEdgePointer=null;
-function nutritionDetailEdgeSwipeQualifies(startX,startY,endX,endY){
+const DETAIL_EDGE_ZONE=28,DETAIL_EDGE_DISTANCE=76;
+const DETAIL_BACK_ACTIONS={
+ foodDiaryScreen:closeFoodDiaryScreen,
+ mealsScreen:closeMealsScreen,
+ mealEditorScreen:closeMealEditor,
+ nutritionDetails:closeNutritionDetails,
+ weightScreen:closeWeightScreen,
+ analyticsScreen:closeAnalyticsScreen,
+ foodLibraryScreen:closeFoodBrowse,
+ cycleScreen:closeCycleScreen
+};
+let detailEdgePointer=null;
+function detailEdgeSwipeQualifies(startX,startY,endX,endY){
  const dx=Number(endX)-Number(startX),dy=Number(endY)-Number(startY);
- return Number(startX)>=0&&Number(startX)<=NUTRITION_DETAIL_EDGE_ZONE&&dx>=NUTRITION_DETAIL_EDGE_DISTANCE&&dx>Math.abs(dy)*1.25;
+ return Number(startX)>=0&&Number(startX)<=DETAIL_EDGE_ZONE&&dx>=DETAIL_EDGE_DISTANCE&&dx>Math.abs(dy)*1.25;
+}
+function detailScreenCanUseEdgeBack(screen,target){
+ if(!screen||screen.classList.contains("hidden")||!DETAIL_BACK_ACTIONS[screen.id])return false;
+ if(document.querySelector(".modal:not(.hidden)"))return false;
+ if(target?.closest("button,a,input,select,textarea,label,[contenteditable='true'],[role='button'],.food-swipe-item"))return false;
+ const visible=[...document.querySelectorAll(".detail-screen:not(.hidden)")];
+ return visible[visible.length-1]===screen;
 }
 document.addEventListener("pointerdown",event=>{
- const screen=document.getElementById("nutritionDetails");
- if(!screen||screen.classList.contains("hidden")){nutritionDetailEdgePointer=null;return;}
- if(event.isPrimary===false||(event.pointerType==="mouse"&&event.button!==0)||!Number.isFinite(event.clientX)||event.clientX>NUTRITION_DETAIL_EDGE_ZONE)return;
- nutritionDetailEdgePointer={pointerId:event.pointerId,startX:event.clientX,startY:event.clientY,horizontal:false};
+ detailEdgePointer=null;
+ if(event.isPrimary===false||event.pointerType==="mouse"||!Number.isFinite(event.clientX)||event.clientX>DETAIL_EDGE_ZONE)return;
+ const target=event.target instanceof Element?event.target:null,screen=target?.closest(".detail-screen");
+ if(!detailScreenCanUseEdgeBack(screen,target))return;
+ detailEdgePointer={pointerId:event.pointerId,startX:event.clientX,startY:event.clientY,screenId:screen.id,horizontal:false};
 },{capture:true,passive:true});
 document.addEventListener("pointermove",event=>{
- const state=nutritionDetailEdgePointer;if(!state||event.pointerId!==state.pointerId)return;
+ const state=detailEdgePointer;if(!state||event.pointerId!==state.pointerId)return;
  const dx=event.clientX-state.startX,dy=event.clientY-state.startY;
  if(!state.horizontal){
   if(dx>=10&&dx>Math.abs(dy)*1.25)state.horizontal=true;
-  else if(Math.abs(dy)>=18&&Math.abs(dy)>dx*1.25){nutritionDetailEdgePointer=null;return;}
+  else if(Math.abs(dy)>=18&&Math.abs(dy)>dx*1.25){detailEdgePointer=null;return;}
  }
  if(state.horizontal&&event.cancelable)event.preventDefault();
 },{capture:true,passive:false});
 document.addEventListener("pointerup",event=>{
- const state=nutritionDetailEdgePointer;if(!state||event.pointerId!==state.pointerId)return;nutritionDetailEdgePointer=null;
- const screen=document.getElementById("nutritionDetails");
- if(screen&&!screen.classList.contains("hidden")&&nutritionDetailEdgeSwipeQualifies(state.startX,state.startY,event.clientX,event.clientY)){
+ const state=detailEdgePointer;if(!state||event.pointerId!==state.pointerId)return;detailEdgePointer=null;
+ const screen=document.getElementById(state.screenId);
+ if(screen&&detailScreenCanUseEdgeBack(screen,null)&&detailEdgeSwipeQualifies(state.startX,state.startY,event.clientX,event.clientY)){
   if(event.cancelable)event.preventDefault();
-  closeNutritionDetails();
+  DETAIL_BACK_ACTIONS[state.screenId]?.();
  }
 },{capture:true});
 document.addEventListener("pointercancel",event=>{
- if(nutritionDetailEdgePointer&&event.pointerId===nutritionDetailEdgePointer.pointerId)nutritionDetailEdgePointer=null;
+ if(detailEdgePointer&&event.pointerId===detailEdgePointer.pointerId)detailEdgePointer=null;
 },{capture:true});
+
+const HOME_PROFILE_SWIPE_EDGE_GUARD=28,HOME_PROFILE_SWIPE_DISTANCE=72;
+let homeProfileSwipePointer=null;
+function homeProfileSwipeCanStart(target){
+ if(!target||typeof target.closest!=="function"||!target.closest("#homeScreen"))return false;
+ return !target.closest("button,a,input,select,textarea,label,[role='button'],[contenteditable='true'],.food-swipe-item,.food-row,.food-diary-preview-scroll,.meal-preview-scroll,.tracking-view-tabs,.tracking-chart,.date-picker-trigger,.search-input-wrap,[data-horizontal-scroll='true']");
+}
+function homeProfileSwipeQualifies(startX,startY,endX,endY,viewportWidth){
+ const dx=Number(endX)-Number(startX),dy=Number(endY)-Number(startY),width=Number(viewportWidth)||0;
+ return Number(startX)>HOME_PROFILE_SWIPE_EDGE_GUARD&&Number(startX)<width-HOME_PROFILE_SWIPE_EDGE_GUARD&&Math.abs(dx)>=HOME_PROFILE_SWIPE_DISTANCE&&Math.abs(dx)>Math.abs(dy)*1.45;
+}
+function switchProfileFromHomeSwipe(dx){
+ if(!homeProfileSwipeEnabled()||!sharedWorkspaceState||!Array.isArray(sharedWorkspaceState.profiles)||sharedWorkspaceState.profiles.length<2)return false;
+ const profiles=sharedWorkspaceState.profiles.slice(0,2).sort((a,b)=>(a.theme==="pink"?1:0)-(b.theme==="pink"?1:0));
+ const currentId=activeSharedProfile()?.id,index=profiles.findIndex(profile=>profile.id===currentId);if(index<0)return false;
+ const nextIndex=(index+(Number(dx)<0?1:profiles.length-1))%profiles.length,next=profiles[nextIndex];if(!next||next.id===currentId)return false;
+ switchActiveProfile(next.id);showToast(`Switched to ${next.name||"profile"}.`);return true;
+}
+document.addEventListener("pointerdown",event=>{
+ homeProfileSwipePointer=null;
+ if(!homeProfileSwipeEnabled()||event.isPrimary===false||event.pointerType==="mouse"||!Number.isFinite(event.clientX))return;
+ if(event.clientX<=HOME_PROFILE_SWIPE_EDGE_GUARD||event.clientX>=window.innerWidth-HOME_PROFILE_SWIPE_EDGE_GUARD)return;
+ const target=event.target instanceof Element?event.target:null;if(!homeProfileSwipeCanStart(target))return;
+ homeProfileSwipePointer={pointerId:event.pointerId,startX:event.clientX,startY:event.clientY,horizontal:false};
+},{capture:true,passive:true});
+document.addEventListener("pointermove",event=>{
+ const state=homeProfileSwipePointer;if(!state||event.pointerId!==state.pointerId)return;
+ const dx=event.clientX-state.startX,dy=event.clientY-state.startY;
+ if(!state.horizontal){
+  if(Math.abs(dx)>=10&&Math.abs(dx)>Math.abs(dy)*1.35)state.horizontal=true;
+  else if(Math.abs(dy)>=18&&Math.abs(dy)>Math.abs(dx)*1.35){homeProfileSwipePointer=null;return;}
+ }
+ if(state.horizontal&&event.cancelable)event.preventDefault();
+},{capture:true,passive:false});
+document.addEventListener("pointerup",event=>{
+ const state=homeProfileSwipePointer;if(!state||event.pointerId!==state.pointerId)return;homeProfileSwipePointer=null;
+ if(homeProfileSwipeQualifies(state.startX,state.startY,event.clientX,event.clientY,window.innerWidth))switchProfileFromHomeSwipe(event.clientX-state.startX);
+},{capture:true});
+document.addEventListener("pointercancel",event=>{if(homeProfileSwipePointer&&event.pointerId===homeProfileSwipePointer.pointerId)homeProfileSwipePointer=null},{capture:true});
 function setDetailTab(){renderNutritionDetails()}
 function dailyNutrientTotals(){
  const keys=["calories","protein","carbs","fat","fiber","sugar","satFat","cholesterol","sodium","salt","addedSugar","potassium","polyFat","monoFat","transFat","vitaminA","vitaminC","calcium","iron"];
@@ -4176,9 +4256,12 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.92";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.93";
 const appVersionFooter=document.getElementById("appVersionFooter");if(appVersionFooter)appVersionFooter.textContent=`v${APP_VERSION}`;
 const APPEARANCE_KEY="macrotrack_appearance_mode_v1";
+const HOME_PROFILE_SWIPE_KEY="macrotrack_home_profile_swipe_enabled_v1";
+function homeProfileSwipeEnabled(){try{return localStorage.getItem(HOME_PROFILE_SWIPE_KEY)==="true"}catch{return false}}
+function applyHomeProfileSwipeSetting(){document.getElementById("homeScreen")?.classList.toggle("home-profile-swipe-enabled",homeProfileSwipeEnabled())}
 let settingsInitialSnapshot=null;
 let goalEditorLastSource="initial";
 function getSavedAppearanceMode(){
@@ -4367,6 +4450,7 @@ function openSettings(){
  document.getElementById("otherNutrientGoalsDisclosure").open=false;
  fillOtherNutrientGoalFields(goals.otherNutrients||defaultOtherNutrientGoals);
  document.getElementById("appearanceMode").value=getSavedAppearanceMode();
+ document.getElementById("homeProfileSwipeEnabled").checked=homeProfileSwipeEnabled();
  document.getElementById("goalMode").value=goals.macroMode==="percent"?"percent":"grams";
  goalEditorLastSource=goals.macroMode==="percent"?"percent":"grams";
  document.getElementById("goalCalories").value=goals.calories;
@@ -4432,6 +4516,7 @@ function saveSettings(){
   const key=document.getElementById("fdcApiKey").value.trim();
   if(key)localStorage.setItem("macrotrack_fdc_key_v1",key);else localStorage.removeItem("macrotrack_fdc_key_v1");
   localStorage.setItem(APPEARANCE_KEY,["system","light","dark"].includes(appearance)?appearance:"dark");
+  localStorage.setItem(HOME_PROFILE_SWIPE_KEY,document.getElementById("homeProfileSwipeEnabled").checked?"true":"false");
   localStorage.setItem("macrotrack_gemini_enabled_v1",enabled?"true":"false");
   if(!enabled)localStorage.removeItem(GEMINI_CONNECTION_TEST_KEY);
   localStorage.setItem("macrotrack_gemini_worker_url_v1",workerUrl);
@@ -4439,7 +4524,7 @@ function saveSettings(){
   localStorage.setItem(CLOUD_BACKUP_ENABLED_KEY,document.getElementById("cloudBackupEnabled").checked?"true":"false");
   localStorage.removeItem("macrotrack_online_search_cache_v3");
  }catch(e){recordDiagnostic("settings_storage_error",{message:e.message})}
- persist();closeSettings(true);render();renderLabelReaderToggle();showToast("Settings saved.");
+ persist();applyHomeProfileSwipeSetting();closeSettings(true);render();renderLabelReaderToggle();showToast("Settings saved.");
 }
 function validIsoDate(value){if(!/^\d{4}-\d{2}-\d{2}$/.test(String(value||"")))return false;const d=new Date(value+"T12:00:00");return Number.isFinite(d.getTime())&&dateString(d)===value}
 function makeLocalId(prefix){return prefix+"_"+Date.now().toString(36)+"_"+Math.random().toString(36).slice(2,8)}
@@ -4451,6 +4536,7 @@ function openWeightScreen(){resetWeightForm();document.getElementById("weightScr
 function closeWeightScreen(){document.getElementById("weightScreen").classList.add("hidden")}
 function syncWeightChartUnitFromEntry(){const unit=document.getElementById("weightEntryUnit").value;document.getElementById("weightChartUnit").value=unit;renderWeightChart()}
 function resetWeightForm(){editingWeightId=null;document.getElementById("weightDate").value=selectedDate;document.getElementById("weightValue").value="";document.getElementById("weightEntryUnit").value=localStorage.getItem("macrotrack_weight_unit_v1")||"lb";document.getElementById("weightChartUnit").value=document.getElementById("weightEntryUnit").value;document.getElementById("weightNote").value="";document.getElementById("weightFormTitle").textContent="Log weight";document.getElementById("saveWeightButton").textContent="Save weight"}
+function clearWeightForm(){if(!window.confirm("Clear the weight form? Any unsaved weight or note will be discarded."))return false;resetWeightForm();return true}
 function saveWeightEntry(){
  const date=document.getElementById("weightDate").value,value=Number(document.getElementById("weightValue").value),unit=document.getElementById("weightEntryUnit").value,note=document.getElementById("weightNote").value.trim();
  if(!validIsoDate(date)){showToast("Choose a valid date.");return}if(!Number.isFinite(value)||value<=0||value>1500){showToast("Enter a valid weight.");return}
@@ -4627,15 +4713,65 @@ function deleteSelectedAnalyticsCustomFilter(){
  setAnalyticsComparePreset("weightCalories",false);renderAnalyticsScreen();showToast("Custom filter deleted.");
 }
 function analyticsAllDates(){return [...new Set([...foods,...weightEntries,...cycleEntries].map(e=>e.date).filter(validIsoDate))].sort()}
+function subtractIsoMonths(iso,months){
+ const date=new Date(String(iso)+"T12:00:00"),day=date.getDate();
+ if(!Number.isFinite(date.getTime()))return iso;
+ date.setDate(1);date.setMonth(date.getMonth()-Math.max(0,Number(months)||0));
+ const lastDay=new Date(date.getFullYear(),date.getMonth()+1,0,12).getDate();
+ date.setDate(Math.min(day,lastDay));return dateString(date);
+}
+function analyticsRangeForPreset(preset,dates,weights,referenceDate=today()){
+ const orderedDates=(Array.isArray(dates)?dates:[]).filter(validIsoDate).sort(),end=referenceDate;
+ if(preset==="all")return {start:orderedDates[0]||referenceDate,end:orderedDates[orderedDates.length-1]||referenceDate};
+ if(preset==="1week")return {start:addIsoDays(referenceDate,-6),end};
+ if(preset==="1month")return {start:subtractIsoMonths(referenceDate,1),end};
+ if(preset==="2months")return {start:subtractIsoMonths(referenceDate,2),end};
+ if(preset==="3months")return {start:subtractIsoMonths(referenceDate,3),end};
+ if(preset==="6months")return {start:subtractIsoMonths(referenceDate,6),end};
+ if(preset==="1year")return {start:subtractIsoMonths(referenceDate,12),end};
+ if(preset==="sinceStartingWeight"){
+  const firstWeight=(Array.isArray(weights)?weights:[]).map(entry=>entry?.date).filter(validIsoDate).sort()[0];
+  return firstWeight?{start:firstWeight,end}:null;
+ }
+ return null;
+}
+function renderAnalyticsRangePresetAvailability(){
+ const select=document.getElementById("analyticsRangePreset");if(!select)return;
+ const hasWeight=weightEntries.some(entry=>validIsoDate(entry.date));
+ const option=select.querySelector('option[value="sinceStartingWeight"]');if(option)option.disabled=!hasWeight;
+}
+function setAnalyticsRangePresetVisibility(){
+ const select=document.getElementById("analyticsRangePreset"),fields=document.getElementById("analyticsCustomDateFields");
+ if(fields)fields.classList.toggle("hidden",select?.value!=="custom");
+}
+function applyAnalyticsRangePreset(preset){
+ const select=document.getElementById("analyticsRangePreset"),start=document.getElementById("analyticsStartDate"),end=document.getElementById("analyticsEndDate");
+ if(!select||!start||!end)return false;
+ renderAnalyticsRangePresetAvailability();
+ if(preset==="custom"){
+  select.value="custom";setAnalyticsRangePresetVisibility();renderAnalyticsScreen();return true;
+ }
+ const range=analyticsRangeForPreset(preset,analyticsAllDates(),weightEntries,today());
+ if(!range){
+  select.value="all";setAnalyticsRangePresetVisibility();
+  const all=analyticsRangeForPreset("all",analyticsAllDates(),weightEntries,today());start.value=all.start;end.value=all.end;
+  showToast("Log a starting weight to use this date range.");renderAnalyticsScreen();return false;
+ }
+ select.value=preset;start.value=range.start;end.value=range.end;setAnalyticsRangePresetVisibility();renderAnalyticsScreen();return true;
+}
+function handleAnalyticsRangePresetChange(){applyAnalyticsRangePreset(document.getElementById("analyticsRangePreset")?.value||"all")}
+function handleAnalyticsCustomDateChange(){const select=document.getElementById("analyticsRangePreset");if(select)select.value="custom";setAnalyticsRangePresetVisibility();renderAnalyticsScreen()}
 function openAnalyticsScreen(){
  const dates=analyticsAllDates(),start=document.getElementById("analyticsStartDate"),end=document.getElementById("analyticsEndDate");
  start.value=dates[0]||today();end.value=dates[dates.length-1]||today();
+ const rangePreset=document.getElementById("analyticsRangePreset");if(rangePreset)rangePreset.value="all";
+ renderAnalyticsRangePresetAvailability();setAnalyticsRangePresetVisibility();
  setAnalyticsComparePreset("weightCalories",false);
  cancelAnalyticsCustomFilterEditor();
  document.getElementById("analyticsScreen").classList.remove("hidden");renderAnalyticsScreen();
 }
 function closeAnalyticsScreen(){document.getElementById("analyticsScreen").classList.add("hidden")}
-function resetAnalyticsRange(){const dates=analyticsAllDates();document.getElementById("analyticsStartDate").value=dates[0]||today();document.getElementById("analyticsEndDate").value=dates[dates.length-1]||today();renderAnalyticsScreen()}
+function resetAnalyticsRange(){applyAnalyticsRangePreset("all")}
 function setAnalyticsWeightView(view){if(!["timeline","cycleDay","phase"].includes(view))return;analyticsWeightView=view;renderAnalyticsScreen()}
 function refreshAnalyticsCycleEstimates(){refreshCycleEstimates();renderAnalyticsScreen()}
 function toggleAnalyticsSeries(chartKey,seriesKey){
@@ -7202,6 +7338,7 @@ document.addEventListener("click",event=>{
  closeAllFoodSwipeRows();
 },true);
 
+applyHomeProfileSwipeSetting();
 render();
 renderFoodSearch();
 renderGeminiScanCount();
