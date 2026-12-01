@@ -4,7 +4,43 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#090e18">
+  <script>
+    /* Resolve the saved MacroTrack surface before first paint so iOS safe-area chrome
+       and the page canvas begin with the same profile/appearance color. */
+    (function(){
+      try{
+        var mode=localStorage.getItem("macrotrack_appearance_mode_v1")||"dark";
+        if(!["system","light","dark"].includes(mode))mode="dark";
+        var resolved=mode==="system"?(window.matchMedia&&window.matchMedia("(prefers-color-scheme: light)").matches?"light":"dark"):mode;
+        var cachedProfileTheme=localStorage.getItem("macrotrack_active_profile_theme_v1");
+        var profileTheme=cachedProfileTheme==="pink"?"pink":"blue";
+        try{
+          var workspace=JSON.parse(localStorage.getItem("macrotrack_shared_workspace_v1")||"null");
+          if(workspace&&workspace.format==="MacroTrack-shared-workspace"&&Array.isArray(workspace.profiles)&&workspace.profiles.length){
+            var activeId=localStorage.getItem("macrotrack_shared_active_profile_v1");
+            var deviceProfileId=localStorage.getItem("macrotrack_device_profile_id_hint_v1");
+            var active=activeId?workspace.profiles.find(function(item){return item&&item.id===activeId;}):null;
+            if(!active&&deviceProfileId)active=workspace.profiles.find(function(item){return item&&item.id===deviceProfileId;});
+            // If a stale active-profile ID survives a local restore, use the workspace's
+            // first profile as the synchronous fallback. IndexedDB hydration can refine
+            // the assigned profile later, but the native top-edge surface must not reuse
+            // an unrelated cached pink/blue theme on the first paint.
+            if(!active)active=workspace.profiles[0]||null;
+            if(active)profileTheme=active.theme==="pink"?"pink":"blue";
+          }
+        }catch(_){}
+        var surface=resolved==="light"?(profileTheme==="pink"?"#fff8fc":"#f3f6fb"):(profileTheme==="pink"?"#1b1019":"#090e18");
+        var root=document.documentElement;
+        root.style.setProperty("--app-surface",surface);
+        root.style.backgroundColor=surface;
+        root.style.colorScheme=resolved;
+        var themeColor=document.querySelector('meta[name="theme-color"]');
+        if(themeColor)themeColor.setAttribute("content",surface);
+      }catch(_){}
+    })();
+  </script>
   <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="apple-mobile-web-app-title" content="MacroTrack">
   <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon-2.16.58.png">
   <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32-2.16.58.png">
@@ -14,8 +50,9 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <style>
-    html{background:#090e18;color-scheme:dark}
-    *{box-sizing:border-box}body{background:#090e18;color:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;-webkit-tap-highlight-color:transparent;padding-bottom:env(safe-area-inset-bottom)}
+    html{background:var(--app-surface,#090e18);color-scheme:dark}
+    html::before{content:"";position:fixed;top:0;left:0;right:0;height:calc(env(safe-area-inset-top,0px) + 1px);background:var(--app-surface,#090e18);pointer-events:none;z-index:54}
+    *{box-sizing:border-box}body{min-height:100%;background:var(--app-surface,#090e18);color:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;-webkit-tap-highlight-color:transparent;padding-bottom:env(safe-area-inset-bottom)}
     input,button{font:inherit}.panel{background:#131c2b;border:1px solid #253247;border-radius:18px}.muted{color:#94a3b8}
     .primary{background:#2563eb;color:white;border-radius:14px;font-weight:700}.secondary{background:#253247;color:#e2e8f0;border-radius:12px}
     .field{width:100%;background:#0b1320;border:1px solid #34445c;border-radius:10px;padding:11px;outline:none;min-width:0;color:#f1f5f9}
@@ -182,16 +219,21 @@
     .date-picker-trigger{position:relative;min-width:0;cursor:pointer;padding:2px 10px}
     .date-picker-trigger input[type="date"]{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;z-index:2;border:0;padding:0;margin:0}
     .date-picker-glyph{font-size:13px;color:#94a3b8;line-height:1}
-    /* The compact week selector pins to the top after the app/profile header scrolls away.
-       Its background is fully opaque and matches the active theme; no blur or gradient. */
-    .home-week-view{position:sticky;top:env(safe-area-inset-top,0px);z-index:45;margin:0 -16px 1rem;padding:5px 16px 6px;background-color:#090e18;border-bottom:1px solid #253247;user-select:none;-webkit-user-select:none;}
-    body[data-profile-theme="pink"] .home-week-view{background-color:#100a12;border-bottom-color:#4b293d;}
-    body[data-color-mode="light"][data-profile-theme="blue"] .home-week-view{background-color:#f4f8ff;border-bottom-color:#d7e6fa;}
-    body[data-color-mode="light"][data-profile-theme="pink"] .home-week-view{background-color:#fff8fc;border-bottom-color:#efcddd;}
-    .home-week-view-header{display:flex;align-items:center;justify-content:flex-start;min-height:29px;padding:0 2px 2px}
-    .home-week-month-button{display:inline-flex;align-items:center;gap:7px;padding:2px 5px;border:0;border-radius:8px;background:transparent;color:inherit;font-size:18px;font-weight:750;letter-spacing:-.015em;line-height:1.2;cursor:pointer;touch-action:manipulation}
-    .home-week-month-button:active{opacity:.75}
-    .home-week-month-chevron{font-size:16px;color:#94a3b8;transition:transform .15s}
+    /* The date/profile row is the only sticky Home element. The week itself scrolls away.
+       Its background is opaque and tied to the exact page/safe-area surface. */
+    .home-top-header{position:sticky;top:0;z-index:55;display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 -16px 0;padding:calc(env(safe-area-inset-top,0px) + 8px) 16px 9px;background:var(--app-surface,#090e18);border-bottom:1px solid transparent;isolation:isolate;}
+    .home-top-date-wrap{flex:0 1 auto;min-width:0;display:flex;align-items:center;}
+    .home-top-header-controls{display:flex;align-items:center;gap:8px;flex:0 1 auto;min-width:0;}
+    .home-top-header .profile-switch-wrap{width:clamp(140px,42vw,190px);}
+    .home-top-header .profile-setup-button{min-height:44px;}
+    .home-top-header .home-settings-button{display:grid;place-items:center;width:44px;height:44px;flex:0 0 44px;padding:0;border-radius:12px;}
+    .home-week-view{position:relative;z-index:1;margin:0 -16px 1rem;padding:3px 16px 10px;background:transparent;border-bottom:1px solid #253247;user-select:none;-webkit-user-select:none;}
+    body[data-profile-theme="pink"] .home-week-view{border-bottom-color:#4b293d;}
+    body[data-color-mode="light"][data-profile-theme="blue"] .home-week-view{border-bottom-color:#d7e6fa;}
+    body[data-color-mode="light"][data-profile-theme="pink"] .home-week-view{border-bottom-color:#efcddd;}
+    .home-week-month-button{display:inline-flex;align-items:center;gap:7px;max-width:100%;min-width:0;padding:2px 0;border:0;border-radius:8px;background:transparent;color:inherit;font-size:clamp(23px,6vw,26px);font-weight:800;letter-spacing:-.03em;line-height:1.14;white-space:nowrap;cursor:pointer;touch-action:manipulation;}
+    .home-week-month-button:active{opacity:.78}
+    .home-week-month-chevron{font-size:15px;font-weight:700;color:#94a3b8;transition:transform .16s ease;}
     .home-week-month-button[aria-expanded="true"] .home-week-month-chevron{transform:rotate(180deg)}
     .home-week-strip{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;align-items:start;padding:1px 0 3px;touch-action:pan-y;user-select:none;-webkit-user-select:none;}
     .home-week-day{display:flex;min-width:0;flex-direction:column;align-items:center;gap:2px;padding:1px 0;border:0;border-radius:12px;background:transparent;color:inherit;cursor:pointer;touch-action:pan-y;}
@@ -213,6 +255,8 @@
     .home-macro-ring circle.home-macro-ring-leading-cap-carbs{fill:var(--macro-carbs-color)}
     .home-macro-ring circle.home-macro-ring-leading-cap-fat{fill:var(--macro-fat-color)}
     .home-macro-ring circle.home-macro-ring-leading-cap-protein{fill:var(--macro-protein-color)}
+    .home-swipe-content{min-width:0;transform:translate3d(0,0,0);}
+    .home-swipe-content[data-swipe-transitioning="true"],.home-week-view[data-swipe-transitioning="true"],.home-week-strip[data-swipe-transitioning="true"]{pointer-events:none;}
     .home-month-calendar{position:fixed;top:0;left:0;transform:none;width:min(390px,calc(100vw - 24px));max-height:min(62vh,450px);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:15px 14px 13px;background:#131c2b;border:1px solid #34445c;border-radius:23px;box-shadow:0 16px 38px #0008;z-index:60;}
     .home-month-calendar.hidden{display:none!important}
     .home-month-calendar-header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px;}
@@ -250,8 +294,9 @@
     body[data-profile-theme="pink"] .home-month-calendar{background:#211722;border-color:#4b293d;}
     body[data-profile-theme="pink"] .home-month-day{color:#fff1f5;}
     body[data-color-mode="light"][data-profile-theme="pink"] .home-month-calendar{background:#fff;border-color:#efcddd;}
-    @media(max-width:390px){.home-week-number-wrap{width:46px;height:46px;flex-basis:46px}.home-week-number{width:28px;height:28px;font-size:16px}.home-macro-ring{width:46px;height:46px}.home-month-day{width:42px;height:42px}.home-month-day-label{width:27px;height:27px}.home-macro-ring.home-macro-ring-month{width:42px;height:42px}.home-month-empty{height:42px}}
-    @media(max-width:370px){.home-week-month-button{font-size:16px}.home-week-weekday{min-width:32px;min-height:17px;font-size:10px}.home-week-number-wrap{width:42px;height:42px;flex-basis:42px}.home-week-number{width:26px;height:26px;font-size:16px}.home-macro-ring{width:42px;height:42px}.home-macro-ring circle{stroke-width:3.1}.home-month-calendar{padding:12px 9px}.home-month-day{width:39px;height:39px;font-size:12px}.home-month-day-label{width:25px;height:25px;font-size:12px}.home-macro-ring.home-macro-ring-month{width:39px;height:39px}.home-month-empty{height:39px}}
+    @media(max-width:390px){.home-top-header{gap:6px}.home-top-header-controls{gap:6px}.home-top-header .profile-switch-wrap{width:clamp(136px,41vw,174px)}.home-week-number-wrap{width:46px;height:46px;flex-basis:46px}.home-week-number{width:28px;height:28px;font-size:16px}.home-macro-ring{width:46px;height:46px}.home-month-day{width:42px;height:42px}.home-month-day-label{width:27px;height:27px}.home-macro-ring.home-macro-ring-month{width:42px;height:42px}.home-month-empty{height:42px}}
+    @media(max-width:370px){.home-top-header .home-week-month-button{font-size:22px}.home-top-header .profile-switch-wrap{width:clamp(130px,40vw,155px)}.home-week-weekday{min-width:32px;min-height:17px;font-size:10px}.home-week-number-wrap{width:42px;height:42px;flex-basis:42px}.home-week-number{width:26px;height:26px;font-size:16px}.home-macro-ring{width:42px;height:42px}.home-macro-ring circle{stroke-width:3.1}.home-month-calendar{padding:12px 9px}.home-month-day{width:39px;height:39px;font-size:12px}.home-month-day-label{width:25px;height:25px;font-size:12px}.home-macro-ring.home-macro-ring-month{width:39px;height:39px}.home-month-empty{height:39px}}
+    @media(prefers-reduced-motion:reduce){.home-week-strip,.home-swipe-content,.detail-screen{scroll-behavior:auto!important}}
     .food-title-line{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap;min-width:0}
     .food-brand-inline{font-size:12px;color:#94a3b8;font-weight:400}
     .info-tip{position:relative;display:inline-flex;flex:0 0 auto;z-index:20}
@@ -1025,27 +1070,23 @@
     .calorie-ring-leading-cap-fat{fill:var(--macro-fat-color)}
     .calorie-ring-leading-cap-protein{fill:var(--macro-protein-color)}
     .ring-content{position:relative;z-index:2;text-align:center}
+    html,body{background:var(--app-surface,#090e18)!important}
   </style>
 </head>
 <body>
-<div id="homeScreen" class="max-w-xl mx-auto px-4 pt-4">
-  <header class="flex justify-between items-center gap-2 mb-3">
-    <div class="min-w-0 flex-1"><h1 class="text-2xl font-bold tracking-tight">MacroTrack<span class="text-blue-400">.</span></h1><p class="text-xs muted">Your nutrition, your data.</p></div>
-    <div class="flex items-center gap-2 shrink-0">
-      <div id="profileSwitchWrap" class="profile-switch-wrap hidden" role="group" aria-label="Switch active profile"></div>
-      <button id="profileSetupButton" type="button" onclick="openSharedProfileSettings()" class="secondary profile-setup-button" aria-label="Set up shared profiles">Profiles</button>
-      <button onclick="openSettings()" class="secondary p-3" aria-label="Settings">⚙</button>
-    </div>
-  </header>
-
-  <section id="homeWeekView" class="home-week-view" aria-label="Weekly date navigation">
-    <div class="home-week-view-header">
+<div id="homeScreen" class="max-w-xl mx-auto px-4">
+  <header id="homeTopHeader" class="home-top-header">
+    <div class="home-top-date-wrap">
       <button id="homeWeekMonthToggle" type="button" class="home-week-month-button" onclick="toggleHomeMonthCalendar(this)" aria-expanded="false" aria-controls="homeMonthCalendar" aria-label="Choose diary date">
         <span id="homeWeekMonthTitle" aria-live="polite">Today</span><span class="home-week-month-chevron" aria-hidden="true">⌄</span>
       </button>
     </div>
-    <section id="homeWeekStrip" class="home-week-strip" role="group" aria-label="Choose a day from the displayed week" data-horizontal-scroll="true"></section>
-  </section>
+    <div class="home-top-header-controls">
+      <div id="profileSwitchWrap" class="profile-switch-wrap hidden" role="group" aria-label="Switch active profile"></div>
+      <button id="profileSetupButton" type="button" onclick="openSharedProfileSettings()" class="secondary profile-setup-button" aria-label="Set up shared profiles">Profiles</button>
+      <button id="homeSettingsButton" type="button" onclick="openSettings()" class="secondary home-settings-button" aria-label="Settings">⚙</button>
+    </div>
+  </header>
   <div id="homeMonthCalendar" class="home-month-calendar hidden" role="dialog" aria-label="Choose a date" aria-hidden="true">
     <div class="home-month-calendar-header">
       <div class="home-month-calendar-title" id="homeMonthCalendarTitle">December 2026</div>
@@ -1058,6 +1099,11 @@
     <div class="home-month-weekdays" aria-hidden="true"><span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span></div>
     <div id="homeMonthCalendarGrid" class="home-month-calendar-grid"></div>
   </div>
+
+  <div id="homeSwipeContent" class="home-swipe-content">
+    <section id="homeWeekView" class="home-week-view" aria-label="Weekly date navigation">
+      <section id="homeWeekStrip" class="home-week-strip" role="group" aria-label="Choose a day from the displayed week" data-horizontal-scroll="true"></section>
+    </section>
 
   <section class="panel p-5 mb-4 cursor-pointer" role="button" tabindex="0" aria-label="Open detailed nutrition summary" onclick="openNutritionDetails()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openNutritionDetails()}">
     <div class="flex items-center justify-between mb-4">
@@ -1160,6 +1206,7 @@
   <section class="flex gap-3 mb-8"><button onclick="openAnalyticsScreen()" class="secondary flex-1 py-3 text-sm font-semibold">▥ View graphs</button><button onclick="resetToday()" class="secondary flex-1 py-3 text-sm font-semibold">Clear Day</button></section>
   <footer class="text-center text-xs muted pb-1">MacroTrack · Private profile data with encrypted shared food collections</footer>
   <div id="appVersionFooter" class="text-center muted pb-6" style="font-size:10px;line-height:1.2"></div>
+  </div><!-- /homeSwipeContent -->
 </div>
 
 <div id="foodDiaryScreen" class="detail-screen hidden" aria-label="Expanded food diary">
@@ -2246,23 +2293,25 @@ function renderDate(){
  if(!document.getElementById("homeMonthCalendar")?.classList.contains("hidden"))renderHomeMonthCalendar();
 }
 function installHomeWeekStripGestures(){
- const strip=document.getElementById("homeWeekStrip");if(!strip)return;
+ const strip=document.getElementById("homeWeekStrip"),surface=document.getElementById("homeWeekView")||strip;if(!strip)return;
  strip.addEventListener("pointerdown",event=>{
-  homeWeekStripPointer=null;if(event.isPrimary===false||event.pointerType==="mouse"||!event.target.closest?.(".home-week-day"))return;
-  homeWeekStripPointer={pointerId:event.pointerId,startX:event.clientX,startY:event.clientY,horizontal:false,cancelled:false};
+  homeWeekStripPointer=null;if(surface.dataset.swipeTransitioning==="true"||event.isPrimary===false||event.pointerType==="mouse"||!event.target.closest?.(".home-week-day"))return;
+  homeWeekStripPointer={pointerId:event.pointerId,startX:event.clientX,startY:event.clientY,horizontal:false,cancelled:false,surface};
  },{passive:true});
  strip.addEventListener("pointermove",event=>{
   const state=homeWeekStripPointer;if(!state||event.pointerId!==state.pointerId)return;
   const dx=event.clientX-state.startX,dy=event.clientY-state.startY;
   if(!state.horizontal&&!state.cancelled){if(Math.abs(dx)>=12&&Math.abs(dx)>Math.abs(dy)*1.3)state.horizontal=true;else if(Math.abs(dy)>=18&&Math.abs(dy)>Math.abs(dx)*1.3)state.cancelled=true;}
-  if(state.horizontal&&event.cancelable)event.preventDefault();
+  if(state.horizontal){setSwipeElementDrag(state.surface,dx,.58,Math.min(100,strip.clientWidth*.28));if(event.cancelable)event.preventDefault();}
  },{passive:false});
  strip.addEventListener("pointerup",event=>{
   const state=homeWeekStripPointer;if(!state||event.pointerId!==state.pointerId)return;homeWeekStripPointer=null;
-  if(state.cancelled)return;const offset=homeWeekSwipeOffset(event.clientX-state.startX,event.clientY-state.startY);
-  if(state.horizontal){homeWeekStripSuppressClick=true;setTimeout(()=>{homeWeekStripSuppressClick=false},120);if(event.cancelable)event.preventDefault();if(offset)setSelectedDate(homeDateShift(selectedDate,offset));}
+  const offset=state.cancelled?0:homeWeekSwipeOffset(event.clientX-state.startX,event.clientY-state.startY);
+  if(state.horizontal){homeWeekStripSuppressClick=true;setTimeout(()=>{homeWeekStripSuppressClick=false},160);if(event.cancelable)event.preventDefault();}
+  if(offset){animateSwipeTransition(state.surface,Math.sign(event.clientX-state.startX),()=>{setSelectedDate(homeDateShift(selectedDate,offset));return true;});}
+  else if(state.horizontal)animateSwipeSnapBack(state.surface);
  },{passive:false});
- strip.addEventListener("pointercancel",event=>{if(homeWeekStripPointer&&event.pointerId===homeWeekStripPointer.pointerId)homeWeekStripPointer=null;},{passive:true});
+ strip.addEventListener("pointercancel",event=>{if(homeWeekStripPointer&&event.pointerId===homeWeekStripPointer.pointerId){const target=homeWeekStripPointer.surface;homeWeekStripPointer=null;animateSwipeSnapBack(target);}},{passive:true});
  strip.addEventListener("click",event=>{if(!homeWeekStripSuppressClick)return;event.preventDefault();event.stopImmediatePropagation();homeWeekStripSuppressClick=false;},true);
 }
 installHomeWeekStripGestures();
@@ -4476,6 +4525,66 @@ const nutrientReferenceGoals={
 function getOtherNutrientGoal(key){return Object.prototype.hasOwnProperty.call(goals.otherNutrients||{},key)?goals.otherNutrients[key]:defaultOtherNutrientGoals[key]??null}
 function openNutritionDetails(){document.getElementById("nutritionDetails").classList.remove("hidden");renderNutritionDetails()}
 function closeNutritionDetails(){document.getElementById("nutritionDetails").classList.add("hidden")}
+const SWIPE_SNAP_BACK_MS=180,SWIPE_EXIT_MS=150,SWIPE_ENTER_MS=190;
+function swipeMotionAllowed(){
+ try{return !(window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches)&&typeof Element!="undefined"&&typeof Element.prototype.animate==="function";}catch{return false;}
+}
+function clearSwipeElementStyles(element){
+ if(!element)return;
+ element.style.removeProperty("transform");element.style.removeProperty("opacity");element.style.removeProperty("will-change");element.style.removeProperty("transition");
+ delete element.dataset.swipeTransitioning;
+}
+function setSwipeElementDrag(element,delta,scale=.24,maxOffset=48){
+ if(!element||element.dataset.swipeTransitioning==="true")return 0;
+ const raw=Number(delta)||0,offset=Math.max(-maxOffset,Math.min(maxOffset,raw*scale));
+ element.style.willChange="transform, opacity";element.style.transition="none";
+ element.style.transform=`translate3d(${offset.toFixed(1)}px,0,0)`;
+ element.style.opacity=String(1-Math.min(.07,Math.abs(offset)/700));
+ return offset;
+}
+function animateSwipeSnapBack(element){
+ if(!element)return;
+ const fromTransform=element.style.transform||"translate3d(0,0,0)",fromOpacity=element.style.opacity||"1";
+ if(!element.style.transform&&!element.style.opacity){clearSwipeElementStyles(element);return;}
+ if(!swipeMotionAllowed()){clearSwipeElementStyles(element);return;}
+ element.dataset.swipeTransitioning="true";element.style.willChange="transform, opacity";
+ const animation=element.animate([{transform:fromTransform,opacity:fromOpacity},{transform:"translate3d(0,0,0)",opacity:1}],{duration:SWIPE_SNAP_BACK_MS,easing:"cubic-bezier(.22,.75,.25,1)"});
+ animation.onfinish=()=>{animation.cancel();clearSwipeElementStyles(element);};
+ animation.oncancel=()=>{if(element.dataset.swipeTransitioning==="true")clearSwipeElementStyles(element);};
+}
+function animateSwipeTransition(element,direction,commit){
+ if(!element){return typeof commit==="function"?commit():false;}
+ if(element.dataset.swipeTransitioning==="true")return false;
+ if(!swipeMotionAllowed()){clearSwipeElementStyles(element);return typeof commit==="function"?commit():false;}
+ const sign=Number(direction)<0?-1:1,fromTransform=element.style.transform||"translate3d(0,0,0)",fromOpacity=element.style.opacity||"1";
+ const width=Math.max(280,element.clientWidth||window.innerWidth||320),travel=Math.min(132,Math.max(82,Math.round(width*.30)));
+ element.dataset.swipeTransitioning="true";element.style.willChange="transform, opacity";
+ let exitCompleted=false,exit;
+ try{exit=element.animate([{transform:fromTransform,opacity:fromOpacity},{transform:`translate3d(${sign*travel}px,0,0)`,opacity:.94}],{duration:SWIPE_EXIT_MS,easing:"cubic-bezier(.4,0,1,1)"});}
+ catch{clearSwipeElementStyles(element);return typeof commit==="function"?commit():false;}
+ exit.onfinish=()=>{
+  exitCompleted=true;exit.cancel();element.style.transform=`translate3d(${-sign*Math.max(26,Math.round(travel*.34))}px,0,0)`;element.style.opacity=".9";
+  let committed=true;try{if(typeof commit==="function"&&commit()===false)committed=false;}catch(error){committed=false;console.error(error);}
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{
+   if(!committed){animateSwipeSnapBack(element);return;}
+   const startTransform=element.style.transform||`translate3d(${-sign*30}px,0,0)`,startOpacity=element.style.opacity||".9";
+   const enter=element.animate([{transform:startTransform,opacity:startOpacity},{transform:"translate3d(0,0,0)",opacity:1}],{duration:SWIPE_ENTER_MS,easing:"cubic-bezier(.22,.8,.2,1)"});
+   enter.onfinish=()=>{enter.cancel();clearSwipeElementStyles(element);};
+   enter.oncancel=()=>{if(element.dataset.swipeTransitioning==="true")clearSwipeElementStyles(element);};
+  }));
+ };
+ exit.oncancel=()=>{if(!exitCompleted&&element.dataset.swipeTransitioning==="true")clearSwipeElementStyles(element);};
+ return true;
+}
+function animateDetailEdgeBack(screen,backAction){
+ if(!screen||typeof backAction!=="function")return;
+ if(!swipeMotionAllowed()){clearSwipeElementStyles(screen);backAction();return;}
+ const fromTransform=screen.style.transform||"translate3d(0,0,0)",width=Math.max(window.innerWidth,screen.getBoundingClientRect().width||0);
+ screen.dataset.swipeTransitioning="true";screen.style.willChange="transform";
+ const animation=screen.animate([{transform:fromTransform,opacity:1},{transform:`translate3d(${width}px,0,0)`,opacity:.98}],{duration:210,easing:"cubic-bezier(.22,.75,.25,1)"});
+ animation.onfinish=()=>{animation.cancel();clearSwipeElementStyles(screen);backAction();};
+ animation.oncancel=()=>{if(screen.dataset.swipeTransitioning==="true")clearSwipeElementStyles(screen);};
+}
 const DETAIL_EDGE_ZONE=28,DETAIL_EDGE_DISTANCE=76;
 const DETAIL_BACK_ACTIONS={
  foodDiaryScreen:closeFoodDiaryScreen,
@@ -4493,7 +4602,7 @@ function detailEdgeSwipeQualifies(startX,startY,endX,endY){
  return Number(startX)>=0&&Number(startX)<=DETAIL_EDGE_ZONE&&dx>=DETAIL_EDGE_DISTANCE&&dx>Math.abs(dy)*1.25;
 }
 function detailScreenCanUseEdgeBack(screen,target){
- if(!screen||screen.classList.contains("hidden")||!DETAIL_BACK_ACTIONS[screen.id])return false;
+ if(!screen||screen.classList.contains("hidden")||screen.dataset.swipeTransitioning==="true"||!DETAIL_BACK_ACTIONS[screen.id])return false;
  if(document.querySelector(".modal:not(.hidden)"))return false;
  if(target?.closest("button,a,input,select,textarea,label,[contenteditable='true'],[role='button'],.food-swipe-item"))return false;
  const visible=[...document.querySelectorAll(".detail-screen:not(.hidden)")];
@@ -4513,25 +4622,25 @@ document.addEventListener("pointermove",event=>{
   if(dx>=10&&dx>Math.abs(dy)*1.25)state.horizontal=true;
   else if(Math.abs(dy)>=18&&Math.abs(dy)>dx*1.25){detailEdgePointer=null;return;}
  }
- if(state.horizontal&&event.cancelable)event.preventDefault();
+ if(state.horizontal){const screen=document.getElementById(state.screenId);if(screen)setSwipeElementDrag(screen,Math.max(0,dx),1,Math.max(0,window.innerWidth-12));if(event.cancelable)event.preventDefault();}
 },{capture:true,passive:false});
 document.addEventListener("pointerup",event=>{
  const state=detailEdgePointer;if(!state||event.pointerId!==state.pointerId)return;detailEdgePointer=null;
  const screen=document.getElementById(state.screenId);
  if(screen&&detailScreenCanUseEdgeBack(screen,null)&&detailEdgeSwipeQualifies(state.startX,state.startY,event.clientX,event.clientY)){
   if(event.cancelable)event.preventDefault();
-  DETAIL_BACK_ACTIONS[state.screenId]?.();
- }
+  animateDetailEdgeBack(screen,()=>DETAIL_BACK_ACTIONS[state.screenId]?.());
+ }else if(screen&&state.horizontal)animateSwipeSnapBack(screen);
 },{capture:true});
 document.addEventListener("pointercancel",event=>{
- if(detailEdgePointer&&event.pointerId===detailEdgePointer.pointerId)detailEdgePointer=null;
+ if(detailEdgePointer&&event.pointerId===detailEdgePointer.pointerId){const screen=document.getElementById(detailEdgePointer.screenId);detailEdgePointer=null;if(screen)animateSwipeSnapBack(screen);}
 },{capture:true});
 
 const HOME_PROFILE_SWIPE_EDGE_GUARD=28,HOME_PROFILE_SWIPE_DISTANCE=72;
 let homeProfileSwipePointer=null;
 function homeProfileSwipeCanStart(target){
  if(!target||typeof target.closest!=="function"||!target.closest("#homeScreen"))return false;
- return !target.closest("button,a,input,select,textarea,label,[role='button'],[contenteditable='true'],.food-swipe-item,.food-row,.food-diary-preview-scroll,.meal-preview-scroll,.tracking-view-tabs,.tracking-chart,.date-picker-trigger,#homeWeekView,#homeWeekStrip,.search-input-wrap,[data-horizontal-scroll='true']");
+ return !target.closest("button,a,input,select,textarea,label,[role='button'],[contenteditable='true'],.food-swipe-item,.food-row,.food-diary-preview-scroll,.meal-preview-scroll,.tracking-view-tabs,.tracking-chart,.date-picker-trigger,#homeTopHeader,#homeWeekView,#homeWeekStrip,.search-input-wrap,[data-horizontal-scroll='true']");
 }
 function homeProfileSwipeQualifies(startX,startY,endX,endY,viewportWidth){
  const dx=Number(endX)-Number(startX),dy=Number(endY)-Number(startY),width=Number(viewportWidth)||0;
@@ -4549,7 +4658,8 @@ document.addEventListener("pointerdown",event=>{
  if(!homeProfileSwipeEnabled()||event.isPrimary===false||event.pointerType==="mouse"||!Number.isFinite(event.clientX))return;
  if(event.clientX<=HOME_PROFILE_SWIPE_EDGE_GUARD||event.clientX>=window.innerWidth-HOME_PROFILE_SWIPE_EDGE_GUARD)return;
  const target=event.target instanceof Element?event.target:null;if(!homeProfileSwipeCanStart(target))return;
- homeProfileSwipePointer={pointerId:event.pointerId,startX:event.clientX,startY:event.clientY,horizontal:false};
+ const content=document.getElementById("homeSwipeContent");if(content?.dataset.swipeTransitioning==="true")return;
+ homeProfileSwipePointer={pointerId:event.pointerId,startX:event.clientX,startY:event.clientY,horizontal:false,content};
 },{capture:true,passive:true});
 document.addEventListener("pointermove",event=>{
  const state=homeProfileSwipePointer;if(!state||event.pointerId!==state.pointerId)return;
@@ -4558,13 +4668,17 @@ document.addEventListener("pointermove",event=>{
   if(Math.abs(dx)>=10&&Math.abs(dx)>Math.abs(dy)*1.35)state.horizontal=true;
   else if(Math.abs(dy)>=18&&Math.abs(dy)>Math.abs(dx)*1.35){homeProfileSwipePointer=null;return;}
  }
- if(state.horizontal&&event.cancelable)event.preventDefault();
+ if(state.horizontal){setSwipeElementDrag(state.content,dx,.56,Math.min(104,window.innerWidth*.28));if(event.cancelable)event.preventDefault();}
 },{capture:true,passive:false});
 document.addEventListener("pointerup",event=>{
  const state=homeProfileSwipePointer;if(!state||event.pointerId!==state.pointerId)return;homeProfileSwipePointer=null;
- if(homeProfileSwipeQualifies(state.startX,state.startY,event.clientX,event.clientY,window.innerWidth))switchProfileFromHomeSwipe(event.clientX-state.startX);
+ const dx=event.clientX-state.startX;
+ if(homeProfileSwipeQualifies(state.startX,state.startY,event.clientX,event.clientY,window.innerWidth)){
+  if(event.cancelable)event.preventDefault();
+  animateSwipeTransition(state.content,Math.sign(dx),()=>switchProfileFromHomeSwipe(dx));
+ }else if(state.horizontal)animateSwipeSnapBack(state.content);
 },{capture:true});
-document.addEventListener("pointercancel",event=>{if(homeProfileSwipePointer&&event.pointerId===homeProfileSwipePointer.pointerId)homeProfileSwipePointer=null},{capture:true});
+document.addEventListener("pointercancel",event=>{if(homeProfileSwipePointer&&event.pointerId===homeProfileSwipePointer.pointerId){const content=homeProfileSwipePointer.content;homeProfileSwipePointer=null;animateSwipeSnapBack(content);}},{capture:true});
 
 const HOME_DATE_EDGE_SWIPE_ZONE=28,HOME_DATE_EDGE_SWIPE_DISTANCE=72;
 let homeDateEdgeSwipePointer=null;
@@ -4587,7 +4701,8 @@ document.addEventListener("pointerdown",event=>{
  const width=window.innerWidth,leftEdge=event.clientX<=HOME_DATE_EDGE_SWIPE_ZONE,rightEdge=event.clientX>=width-HOME_DATE_EDGE_SWIPE_ZONE;
  if(!leftEdge&&!rightEdge)return;
  const target=event.target instanceof Element?event.target:null;if(!homeDateEdgeSwipeCanStart(target))return;
- homeDateEdgeSwipePointer={pointerId:event.pointerId,startX:event.clientX,startY:event.clientY,edge:leftEdge?"left":"right",horizontal:false};
+ const content=document.getElementById("homeSwipeContent");if(content?.dataset.swipeTransitioning==="true")return;
+ homeDateEdgeSwipePointer={pointerId:event.pointerId,startX:event.clientX,startY:event.clientY,edge:leftEdge?"left":"right",horizontal:false,content};
 },{capture:true,passive:true});
 document.addEventListener("pointermove",event=>{
  const state=homeDateEdgeSwipePointer;if(!state||event.pointerId!==state.pointerId)return;
@@ -4596,14 +4711,15 @@ document.addEventListener("pointermove",event=>{
   if(inwardDx>=10&&inwardDx>Math.abs(dy)*1.35)state.horizontal=true;
   else if(Math.abs(dy)>=18&&Math.abs(dy)>Math.abs(dx)*1.35||Math.abs(dx)>=18&&inwardDx<0&&Math.abs(dx)>Math.abs(dy)*1.35){homeDateEdgeSwipePointer=null;return;}
  }
- if(state.horizontal&&event.cancelable)event.preventDefault();
+ if(state.horizontal){setSwipeElementDrag(state.content,dx,.56,Math.min(104,window.innerWidth*.28));if(event.cancelable)event.preventDefault();}
 },{capture:true,passive:false});
 document.addEventListener("pointerup",event=>{
  const state=homeDateEdgeSwipePointer;if(!state||event.pointerId!==state.pointerId)return;homeDateEdgeSwipePointer=null;
  const offset=homeDateEdgeSwipeQualifies(state.startX,state.startY,event.clientX,event.clientY,window.innerWidth);
- if(offset){if(event.cancelable)event.preventDefault();changeDate(offset)}
+ if(offset){if(event.cancelable)event.preventDefault();const dx=event.clientX-state.startX;animateSwipeTransition(state.content,Math.sign(dx),()=>{changeDate(offset);return true;});}
+ else if(state.horizontal)animateSwipeSnapBack(state.content);
 },{capture:true});
-document.addEventListener("pointercancel",event=>{if(homeDateEdgeSwipePointer&&event.pointerId===homeDateEdgeSwipePointer.pointerId)homeDateEdgeSwipePointer=null},{capture:true});
+document.addEventListener("pointercancel",event=>{if(homeDateEdgeSwipePointer&&event.pointerId===homeDateEdgeSwipePointer.pointerId){const content=homeDateEdgeSwipePointer.content;homeDateEdgeSwipePointer=null;animateSwipeSnapBack(content);}},{capture:true});
 function setDetailTab(){renderNutritionDetails()}
 function dailyNutrientTotals(){
  const keys=["calories","protein","carbs","fat","fiber","sugar","satFat","cholesterol","sodium","salt","addedSugar","potassium","polyFat","monoFat","transFat","vitaminA","vitaminC","calcium","iron"];
@@ -4666,7 +4782,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.05";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.06";
 const appVersionFooter=document.getElementById("appVersionFooter");if(appVersionFooter)appVersionFooter.textContent=`v${APP_VERSION}`;
 // Device-local by design: profile switching and shared-workspace snapshots never replace this value.
 const APPEARANCE_KEY="macrotrack_appearance_mode_v1";
@@ -4687,19 +4803,43 @@ function resolveAppearanceMode(preference){
  }
  return preference==="light"?"light":"dark";
 }
+let nativeSurfaceRefreshFrame=0;
+function scheduleNativeSurfaceRepaint(surface){
+ if(typeof requestAnimationFrame!=="function")return;
+ if(nativeSurfaceRefreshFrame)cancelAnimationFrame(nativeSurfaceRefreshFrame);
+ nativeSurfaceRefreshFrame=requestAnimationFrame(()=>{
+  nativeSurfaceRefreshFrame=requestAnimationFrame(()=>{
+   nativeSurfaceRefreshFrame=0;
+   const current=resolveAppearanceMode(getSavedAppearanceMode()),profile=document.body.dataset.profileTheme==="pink"?"pink":"blue";
+   const liveSurface=current==="light"?(profile==="pink"?"#fff8fc":"#f3f6fb"):(profile==="pink"?"#1b1019":"#090e18");
+   if(liveSurface!==surface)return;
+   const root=document.documentElement;root.style.backgroundColor=surface;root.style.setProperty("--app-surface",surface);
+   root.style.colorScheme=current;
+   if(document.body)document.body.style.backgroundColor=surface;
+   const scrollingElement=document.scrollingElement;if(scrollingElement)scrollingElement.style.backgroundColor=surface;
+   const header=document.getElementById("homeTopHeader");if(header)header.style.backgroundColor=surface;
+   const oldMeta=document.querySelector('meta[name="theme-color"]');
+   if(oldMeta&&oldMeta.content!==surface){const meta=document.createElement("meta");meta.name="theme-color";meta.content=surface;oldMeta.replaceWith(meta)}
+  });
+ });
+}
 function applyAppearanceMode(preference=getSavedAppearanceMode()){
  const safePreference=["system","light","dark"].includes(preference)?preference:"dark";
  const resolved=resolveAppearanceMode(safePreference);
  document.body.dataset.appearancePreference=safePreference;
  document.body.dataset.colorMode=resolved;
- const profile=document.body.dataset.profileTheme||"blue";
- const surface=resolved==="light"?(profile==="pink"?"#fff8fc":"#f4f8ff"):(profile==="pink"?"#100a12":"#090e18");
- // iOS Home Screen apps can expose the root canvas in the status-bar safe area.
- // Keep it synchronized with the body and browser chrome when profiles change.
- document.documentElement.style.backgroundColor=surface;
- document.documentElement.style.colorScheme=resolved;
+ const profile=document.body.dataset.profileTheme==="pink"?"pink":"blue";
+ const surface=resolved==="light"?(profile==="pink"?"#fff8fc":"#f3f6fb"):(profile==="pink"?"#1b1019":"#090e18");
+ // These non-secret local hints let the document and iOS safe-area surface resolve correctly before async profile hydration.
+ try{localStorage.setItem("macrotrack_active_profile_theme_v1",profile)}catch{}
+ // Keep the document canvas, fixed top-edge surface, sticky row and native browser chrome synchronized.
+ const root=document.documentElement;root.style.setProperty("--app-surface",surface);root.style.backgroundColor=surface;root.style.colorScheme=resolved;
+ document.body.style.backgroundColor=surface;
+ if(document.scrollingElement)document.scrollingElement.style.backgroundColor=surface;
  const themeColor=document.querySelector('meta[name="theme-color"]');
- if(themeColor)themeColor.content=surface;
+ if(themeColor&&themeColor.content!==surface){const replacement=document.createElement("meta");replacement.name="theme-color";replacement.content=surface;themeColor.replaceWith(replacement)}
+ const stickyHeader=document.getElementById("homeTopHeader");if(stickyHeader)stickyHeader.style.backgroundColor=surface;
+ scheduleNativeSurfaceRepaint(surface);
  return resolved;
 }
 function previewAppearanceMode(preference){applyAppearanceMode(preference)}
@@ -4709,6 +4849,9 @@ function initAppearanceModeListener(){
   if(media.addEventListener)media.addEventListener("change",handler);else if(media.addListener)media.addListener(handler);
  }catch{}
 }
+window.addEventListener("pageshow",()=>applyAppearanceMode(getSavedAppearanceMode()));
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)applyAppearanceMode(getSavedAppearanceMode())});
+window.addEventListener("focus",()=>applyAppearanceMode(getSavedAppearanceMode()));
 
 let diagnosticEvents=loadDiagnosticEvents();
 function loadDiagnosticEvents(){try{const v=JSON.parse(localStorage.getItem(DIAG_KEY)||"[]");return Array.isArray(v)?v:[]}catch{return []}}
@@ -6180,6 +6323,7 @@ function exportCSV(){
 // ciphertext, profile/device metadata, and one-time invitation envelopes.
 const SHARED_WORKSPACE_KEY = "macrotrack_shared_workspace_v1";
 const SHARED_ACTIVE_PROFILE_KEY = "macrotrack_shared_active_profile_v1";
+const SHARED_DEVICE_PROFILE_HINT_KEY = "macrotrack_device_profile_id_hint_v1";
 const SHARED_WORKER_URL_KEY = "macrotrack_shared_worker_url_v1";
 const SHARED_REVISION_KEY = "macrotrack_shared_revision_v1";
 const SHARED_SYNC_DIRTY_KEY = "macrotrack_shared_sync_dirty_v1";
@@ -6255,7 +6399,7 @@ function sharedJsonCopy(value) { return JSON.parse(JSON.stringify(value)); }
 function sharedProfileById(id) { return sharedWorkspaceState?.profiles?.find(p => p.id === id) || null; }
 function activeSharedProfile() {
   if (!sharedWorkspaceState?.profiles?.length) return null;
-  const id = localStorage.getItem(SHARED_ACTIVE_PROFILE_KEY) || sharedDeviceProfileId;
+  const id = localStorage.getItem(SHARED_ACTIVE_PROFILE_KEY) || sharedDeviceProfileId || localStorage.getItem(SHARED_DEVICE_PROFILE_HINT_KEY);
   return sharedProfileById(id) || sharedWorkspaceState.profiles[0];
 }
 function sharedWorkerBaseUrl() {
@@ -6639,7 +6783,7 @@ async function createSharedWorkspace(){
     sharedWorkspaceState=state;sharedWorkspaceKeyRaw=keyHex;sharedDeviceToken=response.deviceToken;sharedDeviceProfileId=ownerProfileId;sharedWorkspaceUrl=cfg.workerUrl;setSharedRevision(0);
     await writeSharedIndexedRecord({id:"shared-workspace-key",keyHex,workspaceId});
     await writeSharedIndexedRecord({id:"shared-device-token",token:sharedDeviceToken,workspaceId,deviceId,profileId:ownerProfileId});
-    localStorage.setItem(SHARED_WORKER_URL_KEY,sharedWorkspaceUrl);localStorage.setItem(SHARED_ACTIVE_PROFILE_KEY,ownerProfileId);persistSharedWorkspaceLocal();renderSharedProfilePicker();renderSharedSettings();
+    localStorage.setItem(SHARED_WORKER_URL_KEY,sharedWorkspaceUrl);localStorage.setItem(SHARED_ACTIVE_PROFILE_KEY,ownerProfileId);localStorage.setItem(SHARED_DEVICE_PROFILE_HINT_KEY,ownerProfileId);persistSharedWorkspaceLocal();renderSharedProfilePicker();renderSharedSettings();
     try{localStorage.setItem(SHARED_SYNC_DIRTY_KEY,"1")}catch{}
     await syncSharedWorkspaceNow(true);
     await renderPasskeyRecoveryStatus();
@@ -6702,7 +6846,7 @@ async function joinSharedWorkspace(){
     sharedWorkspaceState=await sharedDecryptState(remote.encryptedSnapshot);
     await writeSharedIndexedRecord({id:"shared-workspace-key",keyHex,workspaceId:joined.workspaceId});
     await writeSharedIndexedRecord({id:"shared-device-token",token:sharedDeviceToken,workspaceId:joined.workspaceId,deviceId,profileId:joined.profileId});
-    localStorage.setItem(SHARED_WORKER_URL_KEY,workerUrl);
+    localStorage.setItem(SHARED_WORKER_URL_KEY,workerUrl);localStorage.setItem(SHARED_DEVICE_PROFILE_HINT_KEY,joined.profileId);
     if(!sharedProfileById(joined.profileId))sharedWorkspaceState.profiles.push(createEmptySharedProfile(joined.profileId,joined.profileName,"pink"));
     const joiningProfile=sharedProfileById(joined.profileId);
     if(joiningProfile){
@@ -6741,6 +6885,7 @@ async function joinSharedWorkspace(){
       try{await sharedFetch(pendingJoinAccess.workerUrl,"/shared/leave",{method:"POST",body:"{}"},pendingJoinAccess.deviceToken)}catch{}
       await deleteSharedIndexedRecord("shared-device-token").catch(()=>{});await deleteSharedIndexedRecord("shared-workspace-key").catch(()=>{});
       sharedDeviceToken="";sharedWorkspaceKeyRaw="";sharedDeviceProfileId="";sharedWorkspaceUrl="";
+      try{localStorage.removeItem(SHARED_DEVICE_PROFILE_HINT_KEY)}catch{}
     }
     recordDiagnostic("shared_workspace_join_failed",{message:error?.message||String(error)});showToast(error.message||"Could not join the shared space.");setSharedWorkspaceMessage(error.message||"Join failed.",true)
   }
@@ -6812,7 +6957,7 @@ async function disconnectSharedDevice(){
   try{if(sharedDeviceToken)await sharedRequest("/shared/leave",{method:"POST",body:"{}"})}catch{}
   await deleteSharedIndexedRecord("shared-device-token").catch(()=>{});await deleteSharedIndexedRecord("shared-workspace-key").catch(()=>{});
   sharedDeviceToken="";sharedWorkspaceKeyRaw="";sharedWorkspaceUrl="";sharedDeviceProfileId="";sharedDevicesCache=[];
-  try{localStorage.removeItem(SHARED_SYNC_DIRTY_KEY)}catch{}
+  try{localStorage.removeItem(SHARED_SYNC_DIRTY_KEY);localStorage.removeItem(SHARED_DEVICE_PROFILE_HINT_KEY)}catch{}
   renderSharedSettings();renderCloudBackupStatus();renderCloudBackupControls();renderPasskeyRecoveryStatus();setSharedWorkspaceMessage("This device is disconnected. Its locally stored profile data has been kept.",true);showToast("This device was disconnected. Local profile data was kept.");
 }
 function captureActiveProfileAndStamp(){
@@ -6908,13 +7053,30 @@ async function initSharedWorkspace(){
   sharedWorkspaceState=readSharedWorkspaceLocal();
   if(sharedWorkspaceState)migrateSharedFoodCollections();
   const activeId=localStorage.getItem(SHARED_ACTIVE_PROFILE_KEY);
-  if(sharedWorkspaceState&&activeId&&sharedProfileById(activeId)){
-    const p=sharedProfileById(activeId);document.body.dataset.profileTheme=p.theme==="pink"?"pink":"blue";applyAppearanceMode(getSavedAppearanceMode());
+  if(sharedWorkspaceState){
+    const hintedId=localStorage.getItem(SHARED_DEVICE_PROFILE_HINT_KEY);
+    const initialProfile=sharedProfileById(activeId)||sharedProfileById(hintedId)||sharedWorkspaceState.profiles[0];
+    if(initialProfile){
+      if(!sharedProfileById(activeId))localStorage.setItem(SHARED_ACTIVE_PROFILE_KEY,initialProfile.id);
+      document.body.dataset.profileTheme=initialProfile.theme==="pink"?"pink":"blue";
+      applyAppearanceMode(getSavedAppearanceMode());
+    }
   }
   sharedDeviceCredentialsReady=(async()=>{
     try{
       const keyRecord=await readSharedIndexedRecord("shared-workspace-key"),deviceRecord=await readSharedIndexedRecord("shared-device-token");
-      if(keyRecord?.keyHex&&deviceRecord?.token){sharedWorkspaceKeyRaw=keyRecord.keyHex;sharedDeviceToken=deviceRecord.token;sharedDeviceProfileId=deviceRecord.profileId||"";sharedWorkspaceUrl=localStorage.getItem(SHARED_WORKER_URL_KEY)||"";}
+      if(keyRecord?.keyHex&&deviceRecord?.token){sharedWorkspaceKeyRaw=keyRecord.keyHex;sharedDeviceToken=deviceRecord.token;sharedDeviceProfileId=deviceRecord.profileId||"";sharedWorkspaceUrl=localStorage.getItem(SHARED_WORKER_URL_KEY)||"";
+        if(sharedDeviceProfileId){
+          localStorage.setItem(SHARED_DEVICE_PROFILE_HINT_KEY,sharedDeviceProfileId);
+          const selectedId=localStorage.getItem(SHARED_ACTIVE_PROFILE_KEY);
+          if(!sharedProfileById(selectedId))localStorage.setItem(SHARED_ACTIVE_PROFILE_KEY,sharedDeviceProfileId);
+        }
+        const selectedProfile=sharedProfileById(localStorage.getItem(SHARED_ACTIVE_PROFILE_KEY))||sharedProfileById(sharedDeviceProfileId)||sharedWorkspaceState?.profiles?.[0];
+        if(selectedProfile){
+          document.body.dataset.profileTheme=selectedProfile.theme==="pink"?"pink":"blue";
+          applyAppearanceMode(getSavedAppearanceMode());
+        }
+      }
     }catch(error){recordDiagnostic("shared_device_storage_unavailable",{message:error?.message||String(error)})}
   })();
   await sharedDeviceCredentialsReady;
@@ -8125,6 +8287,7 @@ async function passkeyCommitRecoveredState(session){
   localStorage.setItem("macrotrack_gemini_worker_url_v1",payload.workerUrl);
   localStorage.setItem(SHARED_DEVICE_ID_KEY,newDeviceId);
   localStorage.setItem(SHARED_ACTIVE_PROFILE_KEY,meta.profileId);
+  localStorage.setItem(SHARED_DEVICE_PROFILE_HINT_KEY,meta.profileId);
   localStorage.removeItem("macrotrack_gemini_app_token_v1");
   localStorage.setItem(CLOUD_BACKUP_ENABLED_KEY,payload.cloudBackup?.enabled?"true":"false");
   localStorage.removeItem(CLOUD_BACKUP_LAST_SIG_KEY);localStorage.removeItem(CLOUD_BACKUP_LAST_TIME_KEY);localStorage.removeItem(CLOUD_BACKUP_LAST_ID_KEY);localStorage.removeItem(CLOUD_BACKUP_DIRTY_KEY);
