@@ -227,7 +227,7 @@
     .home-top-header .profile-switch-wrap{width:clamp(140px,42vw,190px);}
     .home-top-header .profile-setup-button{min-height:44px;}
     .home-top-header .home-settings-button{display:grid;place-items:center;width:44px;height:44px;flex:0 0 44px;padding:0;border-radius:12px;}
-    .home-week-view{position:relative;z-index:1;margin:0 -16px 1rem;padding:3px 16px 10px;background:transparent;border-bottom:1px solid #253247;user-select:none;-webkit-user-select:none;}
+    .home-week-view{position:relative;z-index:1;margin:0 -16px 1rem;padding:3px 16px 10px;background:transparent;border-bottom:1px solid #253247;touch-action:pan-y;user-select:none;-webkit-user-select:none;}
     body[data-profile-theme="pink"] .home-week-view{border-bottom-color:#4b293d;}
     body[data-color-mode="light"][data-profile-theme="blue"] .home-week-view{border-bottom-color:#d7e6fa;}
     body[data-color-mode="light"][data-profile-theme="pink"] .home-week-view{border-bottom-color:#efcddd;}
@@ -1094,6 +1094,9 @@
       <button id="homeSettingsButton" type="button" onclick="openSettings()" class="secondary home-settings-button" aria-label="Settings">⚙</button>
     </div>
   </header>
+  <section id="homeWeekView" class="home-week-view" aria-label="Weekly date navigation">
+    <section id="homeWeekStrip" class="home-week-strip" role="group" aria-label="Choose a day from the displayed week" data-horizontal-scroll="true"></section>
+  </section>
   <div id="homeMonthCalendar" class="home-month-calendar hidden" role="dialog" aria-label="Choose a date" aria-hidden="true">
     <div class="home-month-calendar-header">
       <div class="home-month-calendar-title" id="homeMonthCalendarTitle">December 2026</div>
@@ -1107,11 +1110,8 @@
     <div id="homeMonthCalendarGrid" class="home-month-calendar-grid"></div>
   </div>
 
+  <!-- Kept outside homeSwipeContent so Home day swipes never drag the weekly selector. -->
   <div id="homeSwipeContent" class="home-swipe-content">
-    <section id="homeWeekView" class="home-week-view" aria-label="Weekly date navigation">
-      <section id="homeWeekStrip" class="home-week-strip" role="group" aria-label="Choose a day from the displayed week" data-horizontal-scroll="true"></section>
-    </section>
-
   <section class="panel p-5 mb-4 cursor-pointer" role="button" tabindex="0" aria-label="Open detailed nutrition summary" onclick="openNutritionDetails()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openNutritionDetails()}">
     <div class="flex items-center justify-between mb-4">
       <div><p class="text-sm muted">Daily calories</p><p class="text-3xl font-bold mt-1" id="calorieTotal">0</p><p class="text-xs muted mt-1" id="calorieRemaining">0 kcal remaining</p></div>
@@ -2195,7 +2195,11 @@ const HOME_WEEK_SWIPE_DISTANCE=42;
 let homeCalendarDisplayedMonth="";
 let homeWeekStripPointer=null,homeWeekStripSuppressClick=false;
 function homeDateShift(iso,days){const d=new Date(iso+"T12:00:00");d.setDate(d.getDate()+Number(days||0));return dateString(d)}
-function homeWeekDateValues(iso){const selected=new Date(iso+"T12:00:00"),start=new Date(selected);start.setDate(start.getDate()-start.getDay());return Array.from({length:7},(_,i)=>homeDateShift(dateString(start),i))}
+function homeWeekStartForDate(iso){const selected=new Date(iso+"T12:00:00"),start=new Date(selected);start.setDate(start.getDate()-start.getDay());return dateString(start)}
+function homeWeekDateValuesFromStart(startIso){return Array.from({length:7},(_,i)=>homeDateShift(startIso,i))}
+function homeWeekDateValues(iso){return homeWeekDateValuesFromStart(homeWeekStartForDate(iso))}
+let homeVisibleWeekStart=homeWeekStartForDate(selectedDate);
+function ensureHomeWeekContainsDate(iso){if(!homeWeekDateValuesFromStart(homeVisibleWeekStart).includes(iso))homeVisibleWeekStart=homeWeekStartForDate(iso)}
 function homeMonthDateValues(monthIso){const [year,month]=String(monthIso||"").split("-").map(Number);if(!year||!month||month<1||month>12)return[];const first=new Date(year,month-1,1,12);const days=new Date(year,month,0,12).getDate();const values=Array(first.getDay()).fill(null);for(let day=1;day<=days;day++)values.push(dateString(new Date(year,month-1,day,12)));while(values.length%7)values.push(null);return values}
 function homeMonthShift(monthIso,offset){const parts=String(monthIso||"").split("-").map(Number),d=new Date(parts[0]||2000,(parts[1]||1)-1,1,12);d.setMonth(d.getMonth()+Number(offset||0));return dateString(d).slice(0,7)}
 function homeWeekSwipeOffset(dx,dy){const x=Number(dx)||0,y=Math.abs(Number(dy)||0);if(Math.abs(x)<HOME_WEEK_SWIPE_DISTANCE||Math.abs(x)<=y*1.3)return 0;return x<0?7:-7}
@@ -2237,7 +2241,7 @@ function homeMacroRingMarkup(iso,variant="week",value=undefined){
 function homeDateAccessibilityLabel(label,value,isToday=false){return `${label}${value?`, ${homeMacroProgressDescription(value)}`:isToday?", no food logged yet":""}`}
 function renderHomeWeekStrip(){
  const strip=document.getElementById("homeWeekStrip");if(!strip)return;
- strip.innerHTML=homeWeekDateValues(selectedDate).map(iso=>{
+ strip.innerHTML=homeWeekDateValuesFromStart(homeVisibleWeekStart).map(iso=>{
   const d=new Date(iso+"T12:00:00"),selected=iso===selectedDate,isToday=iso===today(),progress=homeDateMacroProgress(iso),showRing=iso<=today()&&(progress!==null||isToday);
   const label=d.toLocaleDateString(undefined,{weekday:"long",month:"long",day:"numeric",year:"numeric"});
   const ring=showRing?homeMacroRingMarkup(iso,"week",progress):"";
@@ -2284,8 +2288,8 @@ function changeHomeCalendarMonth(offset){homeCalendarDisplayedMonth=homeMonthShi
 function selectHomeCalendarToday(){setSelectedDate(today())}
 function changeDate(offset){setSelectedDate(homeDateShift(selectedDate,offset),{direction:Number(offset)>0?"next":"previous"})}
 function runHomeDateTransition(value,options={}){
- const previous=selectedDate,direction=options.direction||(value>previous?"next":"previous"),scope=options.scope==="content"?"content":"week";
- const target=scope==="content"?document.getElementById("homeSwipeContent"):document.getElementById("homeWeekView");
+ const previous=selectedDate,direction=options.direction||(value>previous?"next":"previous"),scope="content";
+ const target=document.getElementById("homeSwipeContent");
  const update=()=>{
   if(options.dragSurface)clearSwipeElementStyles(options.dragSurface);
   closeHomeMonthCalendar();selectedDate=value;render();
@@ -2303,8 +2307,11 @@ function runHomeDateTransition(value,options={}){
 function setSelectedDate(value,options={}){
  if(!/^\d{4}-\d{2}-\d{2}$/.test(value))return false;
  const d=new Date(value+"T12:00:00");if(!Number.isFinite(d.getTime())||dateString(d)!==value)return false;
+ const previousWeekStart=homeVisibleWeekStart;
+ if(!options.preserveWeek)ensureHomeWeekContainsDate(value);
+ if(value===selectedDate&&homeVisibleWeekStart!==previousWeekStart)renderHomeWeekStrip();
  const direction=options.direction||(value>selectedDate?"next":"previous");
- return runHomeDateTransition(value,{...options,direction});
+ return runHomeDateTransition(value,{...options,scope:options.scope||"content",direction});
 }
 function homeDateHeadingLabel(iso,currentDate=today()){
  if(iso===currentDate)return "Today";
@@ -2322,33 +2329,35 @@ function renderDate(){
  if(!document.getElementById("homeMonthCalendar")?.classList.contains("hidden"))renderHomeMonthCalendar();
 }
 function installHomeWeekStripGestures(){
- const strip=document.getElementById("homeWeekStrip"),surface=document.getElementById("homeSwipeContent")||document.getElementById("homeWeekView")||strip;if(!strip)return;
- strip.addEventListener("pointerdown",event=>{
-  homeWeekStripPointer=null;if(surface.dataset.swipeTransitioning==="true"||event.isPrimary===false||event.pointerType==="mouse"||!event.target.closest?.(".home-week-day"))return;
-  try{strip.setPointerCapture?.(event.pointerId)}catch{}
-  homeWeekStripPointer={pointerId:event.pointerId,startX:event.clientX,startY:event.clientY,horizontal:false,cancelled:false,surface,startDate:selectedDate,parallel:null,offset:0};
+ const strip=document.getElementById("homeWeekStrip"),view=document.getElementById("homeWeekView");if(!strip||!view)return;
+ view.addEventListener("pointerdown",event=>{
+  homeWeekStripPointer=null;
+  if(activeParallelHomeSwipe||view.dataset.swipeTransitioning==="true"||event.isPrimary===false||event.pointerType==="mouse")return;
+  if(!view.contains(event.target))return;
+  try{view.setPointerCapture?.(event.pointerId)}catch{}
+  homeWeekStripPointer={pointerId:event.pointerId,startX:event.clientX,startY:event.clientY,horizontal:false,cancelled:false,view,strip,startWeekStart:homeVisibleWeekStart,parallel:null,offset:0};
  },{passive:true});
- strip.addEventListener("pointermove",event=>{
+ view.addEventListener("pointermove",event=>{
   const state=homeWeekStripPointer;if(!state||event.pointerId!==state.pointerId)return;
   const dx=event.clientX-state.startX,dy=event.clientY-state.startY;
   if(!state.horizontal&&!state.cancelled){if(Math.abs(dx)>=12&&Math.abs(dx)>Math.abs(dy)*1.3)state.horizontal=true;else if(Math.abs(dy)>=18&&Math.abs(dy)>Math.abs(dx)*1.3)state.cancelled=true;}
   if(state.horizontal){
    if(!state.parallel&&swipeMotionAllowed()){
     state.offset=dx<0?7:-7;
-    state.parallel=beginParallelHomeSwipe(state.surface,state.offset,dx,"content");
+    state.parallel=beginParallelWeekStripSwipe(state.strip,state.offset,dx);
    }else if(state.parallel)applyParallelHomeSwipeDelta(state.parallel,dx);
    if(event.cancelable)event.preventDefault();
   }
  },{passive:false});
- strip.addEventListener("pointerup",event=>{
+ view.addEventListener("pointerup",event=>{
   const state=homeWeekStripPointer;if(!state||event.pointerId!==state.pointerId)return;homeWeekStripPointer=null;
   const dx=event.clientX-state.startX,offset=state.cancelled?0:homeWeekSwipeOffset(dx,event.clientY-state.startY);
   if(state.horizontal){homeWeekStripSuppressClick=true;setTimeout(()=>{homeWeekStripSuppressClick=false},160);if(event.cancelable)event.preventDefault();}
   if(state.parallel)finishParallelHomeSwipe(state.parallel,offset===state.offset&&offset!==0);
-  else if(offset)setSelectedDate(homeDateShift(state.startDate,offset),{animate:false});
+  else if(offset){homeVisibleWeekStart=homeDateShift(state.startWeekStart,offset);renderHomeWeekStrip();}
  },{passive:false});
- strip.addEventListener("pointercancel",event=>{if(homeWeekStripPointer&&event.pointerId===homeWeekStripPointer.pointerId){const state=homeWeekStripPointer;homeWeekStripPointer=null;if(state.parallel)finishParallelHomeSwipe(state.parallel,false);}},{passive:true});
- strip.addEventListener("click",event=>{if(!homeWeekStripSuppressClick)return;event.preventDefault();event.stopImmediatePropagation();homeWeekStripSuppressClick=false;},true);
+ view.addEventListener("pointercancel",event=>{if(homeWeekStripPointer&&event.pointerId===homeWeekStripPointer.pointerId){const state=homeWeekStripPointer;homeWeekStripPointer=null;if(state.parallel)finishParallelHomeSwipe(state.parallel,false);}},{passive:true});
+ view.addEventListener("click",event=>{if(!homeWeekStripSuppressClick)return;event.preventDefault();event.stopImmediatePropagation();homeWeekStripSuppressClick=false;},true);
 }
 installHomeWeekStripGestures();
 document.addEventListener("pointerdown",event=>{
@@ -4593,13 +4602,21 @@ function beginParallelHomeSwipe(element,offset,initialDelta=0,scope="content"){
  const snapshot=makeParallelSwipeSnapshot(element);if(!snapshot)return null;
  const width=Math.max(window.innerWidth||0,document.documentElement?.clientWidth||0,snapshot.rect.width||0),direction=Number(offset)>0?"next":"previous",incomingStart=direction==="next"?width:-width;
  closeHomeMonthCalendar();selectedDate=nextDate;
- if(scope==="week")renderDate();else{
-  render();const nutritionDetails=document.getElementById("nutritionDetails");if(nutritionDetails&&!nutritionDetails.classList.contains("hidden"))renderNutritionDetails();
- }
+ render();const nutritionDetails=document.getElementById("nutritionDetails");if(nutritionDetails&&!nutritionDetails.classList.contains("hidden"))renderNutritionDetails();
  const state={element,snapshot,previousDate,nextDate,direction,offset:Number(offset)||0,scope,width,incomingStart,currentDelta:0,settling:false,stage:snapshot.stage,clone:snapshot.clone};
  state.element.dataset.swipeTransitioning="true";state.element.style.willChange="transform";state.element.style.transition="none";state.element.style.pointerEvents="none";
  document.body.classList.add("parallel-swipe-active");
  activeParallelHomeSwipe=state;applyParallelHomeSwipeDelta(state,initialDelta);return state;
+}
+function beginParallelWeekStripSwipe(element,offset,initialDelta=0){
+ if(activeParallelHomeSwipe||!element||!swipeMotionAllowed())return null;
+ const previousWeekStart=homeVisibleWeekStart,nextWeekStart=homeDateShift(previousWeekStart,Number(offset)||0);if(nextWeekStart===previousWeekStart)return null;
+ const snapshot=makeParallelSwipeSnapshot(element);if(!snapshot)return null;
+ const width=Math.max(window.innerWidth||0,document.documentElement?.clientWidth||0,snapshot.rect.width||0),direction=Number(offset)>0?"next":"previous";
+ homeVisibleWeekStart=nextWeekStart;renderHomeWeekStrip();
+ const state={element,snapshot,previousWeekStart,nextWeekStart,direction,offset:Number(offset)||0,scope:"week-strip",width,currentDelta:0,settling:false,stage:snapshot.stage,clone:snapshot.clone};
+ state.element.dataset.swipeTransitioning="true";state.element.style.willChange="transform";state.element.style.transition="none";state.element.style.pointerEvents="none";
+ document.body.classList.add("parallel-swipe-active");activeParallelHomeSwipe=state;applyParallelHomeSwipeDelta(state,initialDelta);return state;
 }
 function applyParallelHomeSwipeDelta(state,delta){
  if(!state||state.settling||activeParallelHomeSwipe!==state)return;
@@ -4623,8 +4640,9 @@ function finishParallelHomeSwipe(state,commit){
  }catch(error){console.warn("Parallel swipe animation unavailable; committing without motion.",error);outgoingAnimation=incomingAnimation=null;}
  const cleanup=()=>{
   outgoingAnimation?.cancel();incomingAnimation?.cancel();
-  if(commit&&state.scope==="week")render();
-  if(!commit){selectedDate=state.previousDate;render();}
+  if(state.scope==="week-strip"){
+   if(!commit){homeVisibleWeekStart=state.previousWeekStart;renderHomeWeekStrip();}
+  }else if(!commit){selectedDate=state.previousDate;render();}
   clearSwipeElementStyles(state.element);state.element.style.removeProperty("pointer-events");
   state.stage.remove();document.body.classList.remove("parallel-swipe-active");
   if(activeParallelHomeSwipe===state)activeParallelHomeSwipe=null;
@@ -4766,7 +4784,7 @@ function switchProfileFromHomeSwipe(dx){
 }
 document.addEventListener("pointerdown",event=>{
  homeProfileSwipePointer=null;
- if(!homeProfileSwipeEnabled()||event.isPrimary===false||event.pointerType==="mouse"||!Number.isFinite(event.clientX))return;
+ if(activeParallelHomeSwipe||!homeProfileSwipeEnabled()||event.isPrimary===false||event.pointerType==="mouse"||!Number.isFinite(event.clientX))return;
  if(event.clientX<=HOME_PROFILE_SWIPE_EDGE_GUARD||event.clientX>=window.innerWidth-HOME_PROFILE_SWIPE_EDGE_GUARD)return;
  const target=event.target instanceof Element?event.target:null;if(!homeProfileSwipeCanStart(target))return;
  const content=document.getElementById("homeSwipeContent");if(content?.dataset.swipeTransitioning==="true")return;
@@ -4801,7 +4819,7 @@ function homeDateEdgeSwipeQualifies(startX,startY,endX,endY,viewportWidth){
  return 0;
 }
 function homeDateEdgeSwipeCanStart(target){
- if(!homeDateEdgeSwipeEnabled()||!homeProfileSwipeCanStart(target))return false;
+ if(activeParallelHomeSwipe||!homeDateEdgeSwipeEnabled()||!homeProfileSwipeCanStart(target))return false;
  if(!document.getElementById("homeMonthCalendar")?.classList.contains("hidden"))return false;
  if(document.querySelector(".modal:not(.hidden),.detail-screen:not(.hidden)"))return false;
  return true;
@@ -4835,7 +4853,7 @@ document.addEventListener("pointerup",event=>{
  const state=homeDateEdgeSwipePointer;if(!state||event.pointerId!==state.pointerId)return;homeDateEdgeSwipePointer=null;
  const offset=homeDateEdgeSwipeQualifies(state.startX,state.startY,event.clientX,event.clientY,window.innerWidth);
  if(state.parallel)finishParallelHomeSwipe(state.parallel,offset===state.offset&&offset!==0);
- else if(offset)setSelectedDate(homeDateShift(state.startDate,offset),{animate:false});
+ else if(offset)setSelectedDate(homeDateShift(state.startDate,offset),{animate:false,preserveWeek:true});
 },{capture:true});
 document.addEventListener("pointercancel",event=>{
  if(homeDateEdgeSwipePointer&&event.pointerId===homeDateEdgeSwipePointer.pointerId){const state=homeDateEdgeSwipePointer;homeDateEdgeSwipePointer=null;if(state.parallel)finishParallelHomeSwipe(state.parallel,false);}
@@ -4902,7 +4920,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.09";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.10";
 const appVersionFooter=document.getElementById("appVersionFooter");if(appVersionFooter)appVersionFooter.textContent=`v${APP_VERSION}`;
 // Device-local by design: profile switching and shared-workspace snapshots never replace this value.
 const APPEARANCE_KEY="macrotrack_appearance_mode_v1";
