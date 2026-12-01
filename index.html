@@ -182,10 +182,12 @@
     .date-picker-glyph{font-size:13px;color:#94a3b8;line-height:1}
     .food-title-line{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap;min-width:0}
     .food-brand-inline{font-size:12px;color:#94a3b8;font-weight:400}
-    .add-food-info{position:relative;display:inline-flex;z-index:20}
-    .add-food-info>summary{list-style:none;display:grid;place-items:center;width:19px;height:19px;border:1px solid #64748b;border-radius:50%;color:#94a3b8;font-size:12px;font-weight:700;line-height:1;cursor:pointer;user-select:none}
-    .add-food-info>summary::-webkit-details-marker{display:none}
-    .add-food-info-popover{position:absolute;top:27px;left:0;width:min(290px,calc(100vw - 56px));padding:12px 14px;background:#253247;border:1px solid #40516b;border-radius:12px;color:#e2e8f0;font-size:12px;line-height:1.45;box-shadow:0 12px 28px #0009;z-index:30}
+    .info-tip{position:relative;display:inline-flex;flex:0 0 auto;z-index:20}
+    .info-tip>summary{list-style:none;display:grid;place-items:center;width:19px;height:19px;border:1px solid #64748b;border-radius:50%;color:#94a3b8;font-size:12px;font-weight:700;line-height:1;cursor:pointer;user-select:none}
+    .info-tip>summary::-webkit-details-marker{display:none}
+    .info-tip-popover{position:absolute;top:27px;left:0;width:min(290px,calc(100vw - 56px));padding:12px 14px;background:#253247;border:1px solid #40516b;border-radius:12px;color:#e2e8f0;font-size:12px;line-height:1.45;box-shadow:0 12px 28px #0009;z-index:30}
+    .info-tip-centered .info-tip-popover{left:50%;transform:translateX(-50%)}
+    .info-tip-right .info-tip-popover{left:auto;right:0;transform:none}
     .label-reader-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:9px;min-height:25px;font-size:11px}
     .label-reader-control{display:inline-flex;align-items:center;gap:7px;padding:5px 8px;border:1px solid #2b394e;border-radius:999px;background:#0b1320;cursor:pointer;user-select:none}
     .label-reader-option{font-size:11px;line-height:1;color:#64748b;white-space:nowrap}
@@ -375,7 +377,7 @@
     body[data-color-mode="light"] .compact-macro strong{color:#1e293b}
     body[data-color-mode="light"] .profile-switch-wrap{background:#fff;border-color:#cbd5e1}
     body[data-color-mode="light"] .profile-tab:not(.active){background:#f1f5f9;color:#64748b}
-    body[data-color-mode="light"] .add-food-info-popover{background:#fff;color:#334155;border-color:#cbd5e1}
+    body[data-color-mode="light"] .info-tip-popover{background:#fff;color:#334155;border-color:#cbd5e1}
     body[data-color-mode="light"] .text-slate-300,
     body[data-color-mode="light"] .text-slate-400,
     body[data-color-mode="light"] .text-slate-500,
@@ -992,9 +994,9 @@
     <div class="flex justify-between items-center mb-3">
       <div class="flex items-center gap-2">
         <h2 class="text-lg font-bold">Add food</h2>
-        <details class="add-food-info">
+        <details class="info-tip">
           <summary aria-label="Add food information" title="Information">i</summary>
-          <div class="add-food-info-popover">With Gemini enabled, upload nutrition labels or screenshots of nutrition estimates. Numeric ranges are averaged; single estimates are used as shown. Review values before logging.</div>
+          <div class="info-tip-popover">With Gemini enabled, upload nutrition labels or screenshots of nutrition estimates. Numeric ranges are averaged; single estimates are used as shown. Review values before logging.</div>
         </details>
       </div>
       <a id="geminiScanCount" href="https://aistudio.google.com/usage" target="_blank" rel="noopener noreferrer" class="text-xs muted" style="text-decoration:none;white-space:nowrap" title="MacroTrack Gemini requests attempted on this browser today. Open Google AI Studio for your project-wide usage and rate limits.">AI attempts today · 0 ↗</a>
@@ -1501,13 +1503,18 @@
   <div class="modal-content settings-modal-content">
     <div class="settings-modal-body">
       <div class="settings-modal-header"><h2 class="text-xl font-bold">Settings</h2><button type="button" onclick="closeSettings()" class="settings-modal-close muted" aria-label="Close settings">×</button></div>
-      <p class="text-sm muted mb-5">Manage your nutrition, preferences, backups, and shared workspace.</p>
       <div class="space-y-4">
         <div class="settings-category-heading">Profile &amp; preferences</div>
 
       <div class="border-t border-slate-700 pt-4">
         <div class="flex items-center justify-between gap-3 mb-3">
-          <h3 class="font-semibold">Nutrition targets</h3>
+          <div class="flex items-center gap-2">
+            <h3 class="font-semibold">Nutrition targets</h3>
+            <details class="info-tip info-tip-centered">
+              <summary aria-label="Nutrition targets information" title="Information">i</summary>
+              <div class="info-tip-popover">Macro percentages and grams use 4 kcal/g for carbohydrates, 9 kcal/g for fat, and 4 kcal/g for protein. Editing grams recalculates calories and percentages; editing calories or percentages recalculates grams.</div>
+            </details>
+          </div>
           <span class="text-xs muted">Edit % or grams</span>
           <input type="hidden" id="goalMode" value="grams">
         </div>
@@ -1540,12 +1547,11 @@
           <strong id="goalPercentTotal" class="text-sm tabular-nums">100%</strong>
         </div>
         <p id="goalPercentPreview" class="text-xs muted mt-2" aria-live="polite">Percentages and grams are calculated from the same calorie target.</p>
-        <p class="text-xs muted mt-1">Macro calories use 4/9/4 kcal per gram. Changing grams recalculates calories and percentages; changing calories or percentages recalculates grams.</p>
       </div>
-      <details id="otherNutrientGoalsDisclosure" class="other-goals-disclosure">
-        <summary><span>Other nutrient goals</span><span class="text-xs muted font-normal">Customize</span></summary>
-        <div class="other-goals-content">
-          <p class="text-xs muted mb-3">Set optional daily targets for the other nutrients shown on your Nutrition page. Leave a field blank to show no goal.</p>
+      <div class="flex items-start gap-2">
+        <details id="otherNutrientGoalsDisclosure" class="other-goals-disclosure flex-1 min-w-0">
+          <summary><span>Other nutrient goals</span><span class="text-xs muted font-normal">Customize</span></summary>
+          <div class="other-goals-content">
           <div class="grid grid-cols-2 gap-2 other-goals-grid">
             <div><label class="text-xs muted block mb-1" for="otherGoalFiber">Fiber (g)</label><input id="otherGoalFiber" type="number" min="0" step="any" inputmode="decimal" class="field"></div>
             <div><label class="text-xs muted block mb-1" for="otherGoalSugar">Sugar (g)</label><input id="otherGoalSugar" type="number" min="0" step="any" inputmode="decimal" class="field"></div>
@@ -1562,45 +1568,70 @@
             <div><label class="text-xs muted block mb-1" for="otherGoalIron">Iron (% DV)</label><input id="otherGoalIron" type="number" min="0" step="any" inputmode="decimal" class="field"></div>
           </div>
           <button type="button" class="secondary other-goals-reset" onclick="promptOtherNutrientGoalReset()">↺ Reset to defaults</button>
-        </div>
-      </details>
+          </div>
+        </details>
+        <details class="info-tip info-tip-right">
+          <summary aria-label="Other nutrient goals information" title="Information">i</summary>
+          <div class="info-tip-popover">Set optional daily targets for the other nutrients shown on your Nutrition page. Leave a field blank to show no goal.</div>
+        </details>
+      </div>
       <div class="border-t border-slate-700 pt-4">
-        <h3 class="font-semibold mb-2">Appearance</h3>
+        <div class="flex items-center gap-2 mb-2">
+          <h3 class="font-semibold">Appearance</h3>
+          <details class="info-tip info-tip-centered">
+            <summary aria-label="Appearance information" title="Information">i</summary>
+            <div class="info-tip-popover">The appearance setting applies to both profiles on this device and is not synced through the shared space. “Follow device settings” tracks your iPhone appearance.</div>
+          </details>
+        </div>
         <label class="text-sm muted block mb-1" for="appearanceMode">Color theme</label>
         <select id="appearanceMode" class="field" onchange="previewAppearanceMode(this.value)">
           <option value="system">Follow device settings</option>
           <option value="light">Light mode</option>
           <option value="dark">Dark mode</option>
         </select>
-        <p class="text-xs muted mt-2">Applies to both profiles on this device; not synced through the shared space. “Follow device settings” tracks your iPhone appearance.</p>
       </div>
 
       <div class="border-t border-slate-700 pt-4">
-        <h3 class="font-semibold mb-2">Navigation</h3>
+        <div class="flex items-center gap-2 mb-2">
+          <h3 class="font-semibold">Navigation</h3>
+          <details class="info-tip info-tip-centered">
+            <summary aria-label="Navigation information" title="Information">i</summary>
+            <div class="info-tip-popover">This setting is saved on this device only. A horizontal swipe on a clear area of Home switches profiles; controls, charts, and scrolling are ignored.</div>
+          </details>
+        </div>
         <label class="flex items-center gap-3 text-sm mb-2" for="homeProfileSwipeEnabled">
           <input id="homeProfileSwipeEnabled" type="checkbox" class="w-5 h-5 accent-blue-500">
           Swipe left or right on Home to switch profiles
         </label>
-        <p class="text-xs muted">Device only. A horizontal swipe on a clear area of Home switches profiles; controls, charts, and scrolling are ignored.</p>
       </div>
 
 
         <div class="settings-category-heading">Food &amp; AI</div>
       <div class="border-t border-slate-700 pt-4">
-        <h3 class="font-semibold mb-2">AI label reader</h3>
+        <div class="flex items-center gap-2 mb-2">
+          <h3 class="font-semibold">AI label reader</h3>
+          <details class="info-tip info-tip-centered">
+            <summary aria-label="AI label reader information" title="Information">i</summary>
+            <div class="info-tip-popover">When enabled, nutrition-label photos are sent to Google Gemini through your configured Worker. Google's free API tier may use submitted content to improve its products, so avoid sensitive photos. When disabled, MacroTrack uses on-device OCR.</div>
+          </details>
+        </div>
         <label class="flex items-center gap-3 text-sm mb-2" for="geminiEnabled">
           <input id="geminiEnabled" type="checkbox" class="w-5 h-5 accent-blue-500">
           Use Gemini AI when online
         </label>
-        <p class="text-xs muted mb-3">Label photos are sent to Google Gemini through your private Worker. Google's free API tier may use submitted content to improve its products; avoid sensitive photos. Otherwise, MacroTrack uses on-device OCR.</p>
         <details id="geminiConnectionDetails" class="other-goals-disclosure mt-3">
           <summary><span>Connection settings</span><span class="text-xs muted font-normal">Worker URL &amp; setup code</span></summary>
           <div class="other-goals-content">
             <label class="text-sm muted block mb-1" for="geminiWorkerUrl">Cloudflare Worker URL</label>
             <input id="geminiWorkerUrl" type="url" inputmode="url" autocomplete="url" class="field mb-3" placeholder="https://your-worker.your-name.workers.dev">
-            <label class="text-sm muted block mb-1" for="geminiAppToken">Private app access code</label>
+            <div class="flex items-center gap-2 mb-1">
+              <label class="text-sm muted" for="geminiAppToken">Private app access code</label>
+              <details class="info-tip info-tip-centered">
+                <summary aria-label="Private app access code information" title="Information">i</summary>
+                <div class="info-tip-popover">After pairing, each installation uses its own revocable device token. The master access code is never copied to paired devices or stored in GitHub.</div>
+              </details>
+            </div>
             <input id="geminiAppToken" type="password" autocomplete="off" class="field" placeholder="Only needed for initial workspace setup">
-            <p class="text-xs muted mt-2">After pairing, each installation uses its own revocable device token. The master access code is never copied to paired devices or stored in GitHub.</p>
             <button type="button" onclick="testGeminiWorker()" class="secondary w-full py-3 mt-3">Test Cloud AI connection</button>
             <p id="geminiConnectionStatus" class="text-xs muted mt-2" aria-live="polite"></p>
           </div>
@@ -1608,21 +1639,31 @@
       </div>
 
       <div class="border-t border-slate-700 pt-4">
-        <h3 class="font-semibold mb-2">USDA food search</h3>
+        <div class="flex items-center gap-2 mb-2">
+          <h3 class="font-semibold">USDA food search</h3>
+          <details class="info-tip info-tip-centered">
+            <summary aria-label="USDA food search information" title="Information">i</summary>
+            <div class="info-tip-popover">A personal key raises the demo search limit and stays on this device; it is not shared or included in GitHub. <a class="text-blue-400 underline" href="https://api.data.gov/signup/" target="_blank" rel="noopener">Get a free key</a>.</div>
+          </details>
+        </div>
         <label class="text-sm muted block mb-1" for="fdcApiKey">USDA FoodData Central API key (optional)</label>
         <input id="fdcApiKey" type="password" autocomplete="off" class="field" placeholder="Leave blank to use the demo key">
- <p class="text-xs muted mt-2">Optional. A personal key raises the demo search limit and stays on this device; it is not shared or included in GitHub. <a class="text-blue-400 underline" href="https://api.data.gov/signup/" target="_blank" rel="noopener">Get a free key</a>.</p>
       </div>
 
 
         <div class="settings-category-heading">Backup &amp; recovery</div>
       <div class="border-t border-slate-700 pt-4">
-        <h3 class="font-semibold mb-2">Cloud backup</h3>
+        <div class="flex items-center gap-2 mb-2">
+          <h3 class="font-semibold">Cloud backup</h3>
+          <details class="info-tip info-tip-centered">
+            <summary aria-label="Cloud backup information" title="Information">i</summary>
+            <div class="info-tip-popover">Changes are encrypted before upload. Automatic backups run at most once per hour while Safari is active and online. Cloud-backup access is available on owner-profile devices; passkey recovery can restore the owner's backup key on a new device.</div>
+          </details>
+        </div>
         <label id="cloudBackupEnabledLabel" class="flex items-center gap-3 text-sm mb-3" for="cloudBackupEnabled">
           <input id="cloudBackupEnabled" type="checkbox" class="w-5 h-5 accent-blue-500" onchange="setCloudBackupEnabled(this.checked)">
           Automatically back up changes to Cloudflare
         </label>
-        <p class="text-xs muted mb-3">Backups are encrypted before upload and update automatically when changes are made (at most once per hour while Safari is active and online). Owner devices have cloud-backup access; partner devices do not. Passkey recovery can restore the owner's backup key on a new device.</p>
 
         <div id="cloudBackupDeviceUnlocked" class="hidden rounded-xl border border-emerald-800 bg-emerald-950/30 p-3 mb-3">
           <p class="text-sm font-medium text-emerald-300">This device is unlocked</p>
@@ -1635,8 +1676,13 @@
         </div>
 
         <div id="cloudBackupChangePanel" class="hidden rounded-xl border border-amber-700 bg-amber-950/20 p-3 mb-3">
-          <h4 class="font-medium text-sm mb-1">Set a new backup password</h4>
-          <p class="text-xs muted mb-3">Your current device is already unlocked, so you do not need the old password. MacroTrack will create and verify a new encrypted backup first. After that succeeds, older cloud backups will be deleted because they use the old password and cannot be opened with the new one. Download a local full backup first if you want to keep a separate copy.</p>
+          <div class="flex items-center gap-2 mb-2">
+            <h4 class="font-medium text-sm">Set a new backup password</h4>
+            <details class="info-tip info-tip-centered">
+              <summary aria-label="Backup password change information" title="Information">i</summary>
+              <div class="info-tip-popover">Your current device is already unlocked, so you do not need the old password. MacroTrack creates and verifies a new encrypted backup first. After that succeeds, older cloud backups are deleted because they use the old password and cannot be opened with the new one. Download a local full backup first if you want to keep a separate copy.</div>
+            </details>
+          </div>
           <form id="cloudBackupChangeForm" autocomplete="on" onsubmit="event.preventDefault();changeCloudBackupPassword()">
             <label class="text-xs muted block mb-1" for="cloudBackupPasswordChange">New backup password (at least 16 characters)</label>
             <input id="cloudBackupPasswordChange" name="new-password" type="password" autocomplete="new-password" autocapitalize="none" autocorrect="off" spellcheck="false" class="field mb-2" placeholder="Create a new backup password" minlength="16" maxlength="1024" required>
@@ -1650,8 +1696,13 @@
         </div>
 
         <div id="cloudBackupExistingPanel" class="mb-3">
-          <p class="text-sm font-medium mb-1">Restoring on a new device?</p>
-          <p class="text-xs muted mb-2">Enter the password used to create your cloud backups.</p>
+          <div class="flex items-center gap-2 mb-2">
+            <p class="text-sm font-medium">Restoring on a new device?</p>
+            <details class="info-tip info-tip-centered">
+              <summary aria-label="Cloud backup restore information" title="Information">i</summary>
+              <div class="info-tip-popover">Enter the password used to create your existing cloud backups, then choose View available backups to restore or Unlock backup access to unlock them without replacing diary data.</div>
+            </details>
+          </div>
           <form id="cloudBackupExistingForm" autocomplete="on" onsubmit="event.preventDefault();loadCloudBackups()">
             <label class="text-xs muted block mb-1" for="cloudBackupPassword">Existing backup password</label>
             <div class="flex gap-2 items-stretch">
@@ -1660,14 +1711,24 @@
             </div>
             <button type="submit" class="secondary w-full py-3 mt-2">View available backups</button>
           </form>
-          <button type="button" class="primary w-full py-3 mt-2" onclick="unlockCloudBackupsOnThisDevice()">Unlock backup access (no restore)</button>
-          <p class="text-xs muted mt-2">Unlocks backups without replacing diary data.</p>
+          <div class="flex items-center gap-2 mt-2">
+            <button type="button" class="primary flex-1 min-w-0 py-3" onclick="unlockCloudBackupsOnThisDevice()">Unlock backup access (no restore)</button>
+            <details class="info-tip info-tip-right">
+          <summary aria-label="Unlock backup access information" title="Information">i</summary>
+              <div class="info-tip-popover">Unlocks the encrypted backup vault on this device without replacing diary entries or settings.</div>
+            </details>
+          </div>
           <button type="button" class="text-blue-300 text-sm underline mt-3" onclick="openCloudBackupCreatePanel()">First time? Create a backup password</button>
         </div>
 
         <div id="cloudBackupCreatePanel" class="hidden rounded-xl border border-slate-700 p-3 mb-3">
-          <h4 class="font-medium text-sm mb-1">Create a new backup password</h4>
-          <p class="text-xs muted mb-3">Create a vault only if you have never used cloud backups. Save the password in your password manager.</p>
+          <div class="flex items-center gap-2 mb-2">
+            <h4 class="font-medium text-sm">Create a new backup password</h4>
+            <details class="info-tip info-tip-centered">
+              <summary aria-label="Create backup password information" title="Information">i</summary>
+              <div class="info-tip-popover">Create a vault only if you have never used cloud backups. Save the password in your password manager.</div>
+            </details>
+          </div>
           <form id="cloudBackupCreateForm" autocomplete="on" onsubmit="event.preventDefault();createCloudBackupVault()">
             <label class="text-xs muted block mb-1" for="cloudBackupPasswordConfirm">Create password (at least 16 characters)</label>
             <input id="cloudBackupPasswordConfirm" name="new-password" type="password" autocomplete="new-password" autocapitalize="none" autocorrect="off" spellcheck="false" class="field mb-2" placeholder="Create a strong backup password" minlength="16" required>
@@ -1697,8 +1758,13 @@
         <div id="cloudBackupList" class="space-y-2 mt-3"></div>
 
         <div id="passkeyRecoveryPanel" class="rounded-xl border border-slate-700 p-3 mt-4">
-          <h4 class="font-semibold text-sm mb-1">Passkey recovery</h4>
-          <p class="text-xs muted mb-3">Use Apple Passwords / iCloud Keychain and Face ID to restore this profile and, for the owner, cloud-backup access. Keep iCloud Keychain and Apple Account two-factor authentication enabled.</p>
+          <div class="flex items-center gap-2 mb-2">
+            <h4 class="font-semibold text-sm">Passkey recovery</h4>
+            <details class="info-tip info-tip-centered">
+              <summary aria-label="Passkey recovery information" title="Information">i</summary>
+              <div class="info-tip-popover">Use Apple Passwords / iCloud Keychain and Face ID to restore this profile and, for the owner, cloud-backup access. Keep iCloud Keychain and Apple Account two-factor authentication enabled.</div>
+            </details>
+          </div>
           <div id="passkeyRecoveryBackupPasswordWrap" class="hidden mb-2">
             <label class="text-xs muted block mb-1" for="passkeyRecoveryBackupPassword">Existing cloud-backup password (one-time setup)</label>
             <input id="passkeyRecoveryBackupPassword" type="password" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" class="field" placeholder="Enter your current backup password">
@@ -1716,18 +1782,22 @@
       </div>
 
       <div class="border-t border-slate-700 pt-4 mt-2">
-        <h3 class="font-semibold mb-2">Full backup &amp; restore</h3>
-        <p class="text-xs muted mb-3">Download or restore a complete local copy of MacroTrack.</p>
+        <div class="flex items-center gap-2 mb-2">
+          <h3 class="font-semibold">Full backup &amp; restore</h3>
+          <details class="info-tip info-tip-centered">
+            <summary aria-label="Full backup and restore information" title="Information">i</summary>
+            <div class="info-tip-popover">Download or restore a complete local copy of MacroTrack. It includes app data, settings, and configured API access codes. The JSON is unencrypted, so store it privately. Temporary label photos are excluded.</div>
+          </details>
+        </div>
         <div class="grid grid-cols-2 gap-2">
           <button type="button" onclick="exportFullBackup()" class="secondary w-full py-3">↓ Download backup</button>
           <button type="button" onclick="openBackupImport()" class="secondary w-full py-3">↑ Import backup</button>
         </div>
         <input id="fullBackupImportFile" type="file" accept=".json,application/json" class="hidden" onchange="importFullBackup(event)">
-        <p class="text-xs muted mt-3">Includes app data, settings, and configured API access codes. The JSON is unencrypted; store it privately. Temporary label photos are excluded.</p>
-        <details id="encryptedDeviceRecoveryDisclosure" class="other-goals-disclosure mt-3">
-          <summary><span>Encrypted device recovery</span><span class="text-xs muted font-normal">Manual export &amp; restore</span></summary>
-          <div class="other-goals-content">
-          <p class="text-xs muted mb-3">For either profile. Sync first, then save this password-protected file separately from its password. It stays on this device and is not uploaded to Cloudflare.</p>
+        <div class="flex items-start gap-2 mt-3">
+          <details id="encryptedDeviceRecoveryDisclosure" class="other-goals-disclosure flex-1 min-w-0">
+            <summary><span>Encrypted device recovery</span><span class="text-xs muted font-normal">Manual export &amp; restore</span></summary>
+            <div class="other-goals-content">
           <label class="text-xs muted block mb-1" for="deviceRecoveryExportPassword">New recovery password (at least 16 characters)</label>
           <input id="deviceRecoveryExportPassword" type="password" autocomplete="new-password" autocapitalize="none" autocorrect="off" spellcheck="false" minlength="16" maxlength="1024" class="field mb-2" placeholder="Create a recovery-file password">
           <label class="text-xs muted block mb-1" for="deviceRecoveryExportPasswordConfirm">Confirm recovery password</label>
@@ -1740,13 +1810,23 @@
             <input id="deviceRecoveryImportFile" type="file" accept=".mtdevice,application/octet-stream,application/json" class="hidden" onchange="importEncryptedDeviceRecovery(event)">
           </div>
           <p id="deviceRecoveryStatus" class="text-xs muted mt-3" aria-live="polite">Restoring rotates this device token. If recovery is interrupted, MacroTrack can resume with the saved pending token. A revoked token requires a fresh invitation.</p>
-          </div>
-        </details>
+            </div>
+          </details>
+          <details class="info-tip info-tip-right">
+          <summary aria-label="Encrypted device recovery information" title="Information">i</summary>
+            <div class="info-tip-popover">For either profile, sync first, then save this password-protected file separately from its password. It stays on this device and is not uploaded to Cloudflare.</div>
+          </details>
+        </div>
       </div>
 
-        <div class="settings-category-heading">Shared workspace</div>
+        <div class="flex items-center gap-2 settings-category-heading">
+          <span>Shared workspace</span>
+          <details class="info-tip info-tip-centered">
+            <summary aria-label="Shared workspace information" title="Information">i</summary>
+            <div class="info-tip-popover">Each profile has its own diary and tracking history. Saved and recent foods are shared; shared workspace data is encrypted before sync.</div>
+          </details>
+        </div>
       <div id="sharedWorkspaceSection" class="border-t border-slate-700 pt-4">
-        <p class="text-xs muted mb-3">Each profile has its own diary and tracking history. Saved and recent foods are shared; shared data is encrypted before sync.</p>
         <div id="sharedWorkspaceSetup">
           <label class="text-xs muted block mb-1" for="sharedMyName">Your profile name</label>
           <input id="sharedMyName" class="field mb-2" maxlength="40" value="My profile" placeholder="Your name">
@@ -1775,13 +1855,26 @@
           <details id="sharedDeviceManagementDisclosure" class="other-goals-disclosure mt-3">
             <summary><span>Manage devices &amp; profiles</span><span class="text-xs muted font-normal">Rename, review, revoke</span></summary>
             <div class="other-goals-content">
-              <button id="sharedPublishPreferencesButton" type="button" class="secondary w-full py-2 mb-3" onclick="publishSharedProfilePreferences()">Publish settings from this installation</button>
-              <p class="text-xs muted mb-3">Use once on the existing installation with the correct settings. Credentials and API keys are never published.</p>
+              <div class="flex items-center gap-2 mb-3">
+                <button id="sharedPublishPreferencesButton" type="button" class="secondary flex-1 min-w-0 py-2" onclick="publishSharedProfilePreferences()">Publish settings from this installation</button>
+                <details class="info-tip info-tip-right">
+          <summary aria-label="Publish settings information" title="Information">i</summary>
+                  <div class="info-tip-popover">Use once on the existing installation with the correct settings. Credentials and API keys are never published.</div>
+                </details>
+              </div>
               <button id="sharedRevokePartnerButton" type="button" class="text-xs text-rose-300 underline mb-3 hidden" onclick="revokeSharedPartnerDevice()">Revoke all partner devices</button>
           <div class="border-t border-slate-700 mt-3 pt-3">
-            <div class="flex items-center justify-between gap-2 mb-2"><strong class="text-sm">Connected devices</strong><button type="button" class="text-xs accent underline" onclick="loadSharedDevices()">Refresh</button></div>
-            <p class="text-xs muted mb-2">Up to two installations per profile. Revoke devices individually.</p>
-            <div id="sharedDeviceList" class="space-y-2"><p class="text-xs muted">Select Refresh to load connected devices.</p></div>
+            <div class="flex items-center justify-between gap-2 mb-2">
+              <div class="flex items-center gap-2">
+                <strong class="text-sm">Connected devices</strong>
+                <details class="info-tip info-tip-centered">
+                  <summary aria-label="Connected devices information" title="Information">i</summary>
+                  <div class="info-tip-popover">Up to two installations can be active per profile. Select Refresh to load the list; you can revoke devices individually from here.</div>
+                </details>
+              </div>
+              <button type="button" class="text-xs accent underline" onclick="loadSharedDevices()">Refresh</button>
+            </div>
+            <div id="sharedDeviceList" class="space-y-2"></div>
           </div>
           <div class="border-t border-slate-700 mt-3 pt-3">
             <label class="text-xs muted block mb-1" for="sharedOwnerNameEdit">Profile 1</label><input id="sharedOwnerNameEdit" class="field mb-2" maxlength="40">
@@ -1797,14 +1890,24 @@
 
         <div class="settings-category-heading">Data &amp; support</div>
       <div class="border-t border-slate-700 pt-4">
-        <h3 class="font-semibold mb-2">Troubleshooting</h3>
-        <p class="text-xs muted mb-3">Download a diagnostic log to share when troubleshooting. It excludes food names, nutrition values, search text, photos, and your USDA key.</p>
+        <div class="flex items-center gap-2 mb-2">
+          <h3 class="font-semibold">Troubleshooting</h3>
+          <details class="info-tip info-tip-centered">
+            <summary aria-label="Troubleshooting information" title="Information">i</summary>
+            <div class="info-tip-popover">The diagnostic log is intended for troubleshooting. It excludes food names, nutrition values, search text, photos, and your USDA API key.</div>
+          </details>
+        </div>
         <button onclick="downloadDiagnostics()" class="secondary w-full py-3">↓ Download troubleshooting log</button>
       </div>
 
       <div class="border-t border-slate-700 pt-4 mt-2">
-        <h3 class="font-semibold mb-2">Spreadsheet export</h3>
-        <p class="text-xs muted mb-3">Export nutrition, weight, and cycle history as CSV files.</p>
+        <div class="flex items-center gap-2 mb-2">
+          <h3 class="font-semibold">Spreadsheet export</h3>
+          <details class="info-tip info-tip-centered">
+            <summary aria-label="Spreadsheet export information" title="Information">i</summary>
+            <div class="info-tip-popover">Exports nutrition, weight, and cycle history as CSV files.</div>
+          </details>
+        </div>
         <button type="button" onclick="exportCSV()" class="secondary w-full py-3">↓ Export data (CSV)</button>
       </div>
     </div>
@@ -4299,7 +4402,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.98";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.99";
 const appVersionFooter=document.getElementById("appVersionFooter");if(appVersionFooter)appVersionFooter.textContent=`v${APP_VERSION}`;
 // Device-local by design: profile switching and shared-workspace snapshots never replace this value.
 const APPEARANCE_KEY="macrotrack_appearance_mode_v1";
