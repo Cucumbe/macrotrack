@@ -113,6 +113,7 @@
     body[data-color-mode="light"][data-profile-theme="pink"] .goal-mode-switch{background:#faeaf1;border-color:#efcddd}
     body[data-color-mode="light"][data-profile-theme="pink"] .goal-mode-button.active{background:#f28ab7;color:#54263f}
     body[data-color-mode="light"][data-profile-theme="pink"] .goal-calorie-summary{background:#fff4f8;border-color:#f0d8e3}
+    .settings-category-heading{font-size:15px;font-weight:750;line-height:1.25;padding-top:5px;letter-spacing:-.01em}
     .other-goals-disclosure{border:1px solid #34445c;border-radius:12px;background:#0b1320;overflow:hidden}
     .other-goals-disclosure>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 12px;cursor:pointer;list-style:none;font-size:14px;font-weight:650}
     .other-goals-disclosure>summary::-webkit-details-marker{display:none}
@@ -1500,8 +1501,10 @@
   <div class="modal-content settings-modal-content">
     <div class="settings-modal-body">
       <div class="settings-modal-header"><h2 class="text-xl font-bold">Settings</h2><button type="button" onclick="closeSettings()" class="settings-modal-close muted" aria-label="Close settings">×</button></div>
-      <p class="text-sm muted mb-5">Customize your daily nutrition targets.</p>
+      <p class="text-sm muted mb-5">Manage your nutrition, preferences, backups, and shared workspace.</p>
       <div class="space-y-4">
+        <div class="settings-category-heading">Profile &amp; preferences</div>
+
       <div class="border-t border-slate-700 pt-4">
         <div class="flex items-center justify-between gap-3 mb-3">
           <h3 class="font-semibold">Nutrition targets</h3>
@@ -1537,7 +1540,7 @@
           <strong id="goalPercentTotal" class="text-sm tabular-nums">100%</strong>
         </div>
         <p id="goalPercentPreview" class="text-xs muted mt-2" aria-live="polite">Percentages and grams are calculated from the same calorie target.</p>
-        <p class="text-xs muted mt-1">Calories: 4 kcal/g carbs, 9 kcal/g fat, 4 kcal/g protein. Editing grams recalculates calories and percentages; editing calories or percentages recalculates grams.</p>
+        <p class="text-xs muted mt-1">Macro calories use 4/9/4 kcal per gram. Changing grams recalculates calories and percentages; changing calories or percentages recalculates grams.</p>
       </div>
       <details id="otherNutrientGoalsDisclosure" class="other-goals-disclosure">
         <summary><span>Other nutrient goals</span><span class="text-xs muted font-normal">Customize</span></summary>
@@ -1569,7 +1572,7 @@
           <option value="light">Light mode</option>
           <option value="dark">Dark mode</option>
         </select>
-        <p class="text-xs muted mt-2">This appearance setting applies to both profiles on this device and is not synced through the shared space. Follow device settings automatically switches between light and dark when your device appearance changes.</p>
+        <p class="text-xs muted mt-2">Applies to both profiles on this device; not synced through the shared space. “Follow device settings” tracks your iPhone appearance.</p>
       </div>
 
       <div class="border-t border-slate-700 pt-4">
@@ -1578,37 +1581,52 @@
           <input id="homeProfileSwipeEnabled" type="checkbox" class="w-5 h-5 accent-blue-500">
           Swipe left or right on Home to switch profiles
         </label>
-        <p class="text-xs muted">Off by default. When enabled, a deliberate horizontal swipe across a clear area of the Home Screen switches profiles without changing the selected date. Buttons, fields, food rows, charts, vertical scrolling, and screen-edge gestures are ignored. This preference is saved on this device only.</p>
+        <p class="text-xs muted">Device only. A horizontal swipe on a clear area of Home switches profiles; controls, charts, and scrolling are ignored.</p>
       </div>
 
+
+        <div class="settings-category-heading">Food &amp; AI</div>
       <div class="border-t border-slate-700 pt-4">
-        <h3 class="font-semibold mb-2">AI nutrition-label reader</h3>
-        <label class="flex items-center gap-3 text-sm mb-3" for="geminiEnabled">
+        <h3 class="font-semibold mb-2">AI label reader</h3>
+        <label class="flex items-center gap-3 text-sm mb-2" for="geminiEnabled">
           <input id="geminiEnabled" type="checkbox" class="w-5 h-5 accent-blue-500">
           Use Gemini AI when online
         </label>
-        <p class="text-xs muted mb-3">When enabled, label photos are resized on your phone and sent to Google Gemini through your private Cloudflare Worker. Google’s free API tier may use submitted content to improve Google products. Do not send sensitive photos. If AI is disabled, offline, or unavailable, MacroTrack uses on-device OCR instead.</p>
-        <label class="text-sm muted block mb-1" for="geminiWorkerUrl">Cloudflare Worker URL</label>
-        <input id="geminiWorkerUrl" type="url" inputmode="url" autocomplete="url" class="field mb-3" placeholder="https://your-worker.your-name.workers.dev">
- <label class="text-sm muted block mb-1" for="geminiAppToken">Private app access code (initial setup)</label>
- <input id="geminiAppToken" type="password" autocomplete="off" class="field" placeholder="Only needed before connecting a shared profile">
- <p class="text-xs muted mt-2">After connecting to a shared workspace, each installation uses its own revocable device token for Gemini and owner-only backups. The master APP_TOKEN is only needed for initial workspace setup; it is never copied between devices and must never be placed in GitHub. The Worker URL and Gemini preference sync with your encrypted profile.</p>
-        <button type="button" onclick="testGeminiWorker()" class="secondary w-full py-3 mt-3">Test Cloud AI connection</button>
-        <p id="geminiConnectionStatus" class="text-xs muted mt-2" aria-live="polite"></p>
+        <p class="text-xs muted mb-3">Label photos are sent to Google Gemini through your private Worker. Google's free API tier may use submitted content to improve its products; avoid sensitive photos. Otherwise, MacroTrack uses on-device OCR.</p>
+        <details id="geminiConnectionDetails" class="other-goals-disclosure mt-3">
+          <summary><span>Connection settings</span><span class="text-xs muted font-normal">Worker URL &amp; setup code</span></summary>
+          <div class="other-goals-content">
+            <label class="text-sm muted block mb-1" for="geminiWorkerUrl">Cloudflare Worker URL</label>
+            <input id="geminiWorkerUrl" type="url" inputmode="url" autocomplete="url" class="field mb-3" placeholder="https://your-worker.your-name.workers.dev">
+            <label class="text-sm muted block mb-1" for="geminiAppToken">Private app access code</label>
+            <input id="geminiAppToken" type="password" autocomplete="off" class="field" placeholder="Only needed for initial workspace setup">
+            <p class="text-xs muted mt-2">After pairing, each installation uses its own revocable device token. The master access code is never copied to paired devices or stored in GitHub.</p>
+            <button type="button" onclick="testGeminiWorker()" class="secondary w-full py-3 mt-3">Test Cloud AI connection</button>
+            <p id="geminiConnectionStatus" class="text-xs muted mt-2" aria-live="polite"></p>
+          </div>
+        </details>
       </div>
 
       <div class="border-t border-slate-700 pt-4">
-        <h3 class="font-semibold mb-2">Encrypted cloud backup</h3>
+        <h3 class="font-semibold mb-2">USDA food search</h3>
+        <label class="text-sm muted block mb-1" for="fdcApiKey">USDA FoodData Central API key (optional)</label>
+        <input id="fdcApiKey" type="password" autocomplete="off" class="field" placeholder="Leave blank to use the demo key">
+ <p class="text-xs muted mt-2">Optional. A personal key raises the demo search limit and stays on this device; it is not shared or included in GitHub. <a class="text-blue-400 underline" href="https://api.data.gov/signup/" target="_blank" rel="noopener">Get a free key</a>.</p>
+      </div>
+
+
+        <div class="settings-category-heading">Backup &amp; recovery</div>
+      <div class="border-t border-slate-700 pt-4">
+        <h3 class="font-semibold mb-2">Cloud backup</h3>
         <label id="cloudBackupEnabledLabel" class="flex items-center gap-3 text-sm mb-3" for="cloudBackupEnabled">
           <input id="cloudBackupEnabled" type="checkbox" class="w-5 h-5 accent-blue-500" onchange="setCloudBackupEnabled(this.checked)">
           Automatically back up changes to Cloudflare
         </label>
- <p class="text-xs muted mb-3">With shared coaching connected, an owner-profile installation can use its own revocable device token for cloud-backup access; the master APP_TOKEN is not copied to paired devices. Without passkey recovery, the cloud-backup password must be entered on each new installation. When passkey recovery is enabled, MacroTrack can restore the backup key after Face ID verification. Partner-profile installations do not get cloud-backup access.</p>
-        <p class="text-xs muted mb-3">Changes are saved on this device immediately. Automatic encrypted backups wait 15 seconds after the last change and upload at most once per hour, only when the backup contents have changed. If Safari is backgrounded or closed, uploads may pause; MacroTrack checks for pending changes when reopened or back online. For a confirmed cloud copy before leaving, use “Back up now” and wait for “Encrypted backup complete.”</p>
+        <p class="text-xs muted mb-3">Backups are encrypted before upload and update automatically when changes are made (at most once per hour while Safari is active and online). Owner devices have cloud-backup access; partner devices do not. Passkey recovery can restore the owner's backup key on a new device.</p>
 
         <div id="cloudBackupDeviceUnlocked" class="hidden rounded-xl border border-emerald-800 bg-emerald-950/30 p-3 mb-3">
           <p class="text-sm font-medium text-emerald-300">This device is unlocked</p>
-          <p class="text-xs muted mt-1">Your backup key is saved in this browser. You can back up and restore here without re-entering the password.</p>
+          <p class="text-xs muted mt-1">Backup access is unlocked on this device.</p>
           <div class="grid grid-cols-2 gap-2 mt-3">
             <button type="button" onclick="cloudBackupNow({manual:true})" class="secondary w-full py-3">↑ Back up now</button>
             <button type="button" onclick="loadCloudBackups()" class="secondary w-full py-3">View backups</button>
@@ -1633,7 +1651,7 @@
 
         <div id="cloudBackupExistingPanel" class="mb-3">
           <p class="text-sm font-medium mb-1">Restoring on a new device?</p>
-          <p class="text-xs muted mb-2">Enter the same password you originally used to create these backups. On iPhone, tap the key icon above the keyboard and choose your saved MacroTrack password. Then choose a backup to restore.</p>
+          <p class="text-xs muted mb-2">Enter the password used to create your cloud backups.</p>
           <form id="cloudBackupExistingForm" autocomplete="on" onsubmit="event.preventDefault();loadCloudBackups()">
             <label class="text-xs muted block mb-1" for="cloudBackupPassword">Existing backup password</label>
             <div class="flex gap-2 items-stretch">
@@ -1643,13 +1661,13 @@
             <button type="submit" class="secondary w-full py-3 mt-2">View available backups</button>
           </form>
           <button type="button" class="primary w-full py-3 mt-2" onclick="unlockCloudBackupsOnThisDevice()">Unlock backup access (no restore)</button>
-          <p class="text-xs muted mt-2">Verifies your existing password and saves the encryption key on this installation. It does not restore or replace diary data.</p>
+          <p class="text-xs muted mt-2">Unlocks backups without replacing diary data.</p>
           <button type="button" class="text-blue-300 text-sm underline mt-3" onclick="openCloudBackupCreatePanel()">First time? Create a backup password</button>
         </div>
 
         <div id="cloudBackupCreatePanel" class="hidden rounded-xl border border-slate-700 p-3 mb-3">
           <h4 class="font-medium text-sm mb-1">Create a new backup password</h4>
-          <p class="text-xs muted mb-3">Use this only if you have never created cloud backups before. Save this password in your password manager. Existing backups will not be overwritten.</p>
+          <p class="text-xs muted mb-3">Create a vault only if you have never used cloud backups. Save the password in your password manager.</p>
           <form id="cloudBackupCreateForm" autocomplete="on" onsubmit="event.preventDefault();createCloudBackupVault()">
             <label class="text-xs muted block mb-1" for="cloudBackupPasswordConfirm">Create password (at least 16 characters)</label>
             <input id="cloudBackupPasswordConfirm" name="new-password" type="password" autocomplete="new-password" autocapitalize="none" autocorrect="off" spellcheck="false" class="field mb-2" placeholder="Create a strong backup password" minlength="16" required>
@@ -1668,30 +1686,67 @@
             <button type="button" onclick="loadCloudBackups()" class="secondary w-full py-3">View backups</button>
           </div>
         </div>
-        <button id="cloudBackupUsageRefreshButton" type="button" onclick="refreshCloudBackupUsage()" class="secondary w-full py-2 mt-2">Refresh backup usage</button>
         <p id="cloudBackupStatus" class="text-xs muted mt-3" aria-live="polite">Cloud backups are not configured.</p>
-        <div id="cloudBackupUsage" class="text-xs muted mt-2 whitespace-pre-line" aria-live="polite"></div>
+        <details id="backupStorageDetails" class="other-goals-disclosure mt-3">
+          <summary><span>Storage details</span><span class="text-xs muted font-normal">Usage &amp; refresh</span></summary>
+          <div class="other-goals-content">
+            <button id="cloudBackupUsageRefreshButton" type="button" onclick="refreshCloudBackupUsage()" class="secondary w-full py-2">Refresh backup usage</button>
+            <div id="cloudBackupUsage" class="text-xs muted mt-2 whitespace-pre-line" aria-live="polite"></div>
+          </div>
+        </details>
         <div id="cloudBackupList" class="space-y-2 mt-3"></div>
 
         <div id="passkeyRecoveryPanel" class="rounded-xl border border-slate-700 p-3 mt-4">
-          <h4 class="font-semibold text-sm mb-1">Passkey device recovery</h4>
-          <p class="text-xs muted mb-3">Use a passkey saved in Apple Passwords / iCloud Keychain. MacroTrack uses Face ID to verify you and a passkey-derived encryption key to restore your shared profile and, for the owner, cloud-backup access. No email account, domain, Firebase account, or separate recovery password is involved. Keep iCloud Keychain and Apple Account two-factor authentication enabled.</p>
-          <label class="text-xs muted block mb-1" for="passkeyRecoveryBackupPassword">Current cloud-backup password (only needed once if this profile has an existing backup vault)</label>
-          <input id="passkeyRecoveryBackupPassword" type="password" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" class="field mb-2" placeholder="Leave blank if cloud backups are not configured">
-          <div class="grid grid-cols-2 gap-2">
-            <button type="button" class="primary py-3" onclick="enrollPasskeyRecovery()">Enable passkey recovery</button>
-            <button type="button" class="secondary py-3" onclick="testPasskeyRecovery()">Test recovery</button>
+          <h4 class="font-semibold text-sm mb-1">Passkey recovery</h4>
+          <p class="text-xs muted mb-3">Use Apple Passwords / iCloud Keychain and Face ID to restore this profile and, for the owner, cloud-backup access. Keep iCloud Keychain and Apple Account two-factor authentication enabled.</p>
+          <div id="passkeyRecoveryBackupPasswordWrap" class="hidden mb-2">
+            <label class="text-xs muted block mb-1" for="passkeyRecoveryBackupPassword">Existing cloud-backup password (one-time setup)</label>
+            <input id="passkeyRecoveryBackupPassword" type="password" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" class="field" placeholder="Enter your current backup password">
           </div>
+          <button type="button" class="primary w-full py-3" onclick="enrollPasskeyRecovery()">Enable passkey recovery</button>
           <button type="button" class="secondary w-full py-2 mt-2" onclick="restoreWithPasskeyRecovery()">Restore this profile on this device</button>
-          <button type="button" class="secondary w-full py-2 mt-2" onclick="uploadPasskeyRecoveryPackage(true)">Refresh recovery package now</button>
           <p id="passkeyRecoveryStatus" class="text-xs muted mt-3" aria-live="polite">Passkey recovery is not enabled on this installation.</p>
-          <p class="text-xs muted mt-2">“Test recovery” verifies the passkey, retrieves the encrypted package, and decrypts it without changing your data, issuing a device token, or removing an existing installation. Use a Safari Private Browsing tab to test the recovery path.</p>
+          <details id="passkeyAdvancedDetails" class="other-goals-disclosure mt-3">
+            <summary><span>Advanced recovery</span><span class="text-xs muted font-normal">Manual package refresh</span></summary>
+            <div class="other-goals-content">
+              <button type="button" class="secondary w-full py-2" onclick="uploadPasskeyRecoveryPackage(true)">Refresh recovery package now</button>
+            </div>
+          </details>
         </div>
       </div>
 
+      <div class="border-t border-slate-700 pt-4 mt-2">
+        <h3 class="font-semibold mb-2">Full backup &amp; restore</h3>
+        <p class="text-xs muted mb-3">Download or restore a complete local copy of MacroTrack.</p>
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" onclick="exportFullBackup()" class="secondary w-full py-3">↓ Download backup</button>
+          <button type="button" onclick="openBackupImport()" class="secondary w-full py-3">↑ Import backup</button>
+        </div>
+        <input id="fullBackupImportFile" type="file" accept=".json,application/json" class="hidden" onchange="importFullBackup(event)">
+        <p class="text-xs muted mt-3">Includes app data, settings, and configured API access codes. The JSON is unencrypted; store it privately. Temporary label photos are excluded.</p>
+        <details id="encryptedDeviceRecoveryDisclosure" class="other-goals-disclosure mt-3">
+          <summary><span>Encrypted device recovery</span><span class="text-xs muted font-normal">Manual export &amp; restore</span></summary>
+          <div class="other-goals-content">
+          <p class="text-xs muted mb-3">For either profile. Sync first, then save this password-protected file separately from its password. It stays on this device and is not uploaded to Cloudflare.</p>
+          <label class="text-xs muted block mb-1" for="deviceRecoveryExportPassword">New recovery password (at least 16 characters)</label>
+          <input id="deviceRecoveryExportPassword" type="password" autocomplete="new-password" autocapitalize="none" autocorrect="off" spellcheck="false" minlength="16" maxlength="1024" class="field mb-2" placeholder="Create a recovery-file password">
+          <label class="text-xs muted block mb-1" for="deviceRecoveryExportPasswordConfirm">Confirm recovery password</label>
+          <input id="deviceRecoveryExportPasswordConfirm" type="password" autocomplete="new-password" autocapitalize="none" autocorrect="off" spellcheck="false" minlength="16" maxlength="1024" class="field mb-3" placeholder="Enter the same password again">
+          <button type="button" class="secondary w-full py-3" onclick="downloadEncryptedDeviceRecovery()">↓ Download encrypted device recovery</button>
+          <div class="border-t border-slate-700 mt-4 pt-4">
+            <label class="text-xs muted block mb-1" for="deviceRecoveryImportPassword">Recovery-file password</label>
+            <input id="deviceRecoveryImportPassword" type="password" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="1024" class="field mb-2" placeholder="Enter the password used for this file">
+            <button type="button" class="secondary w-full py-3" onclick="openEncryptedDeviceRecoveryImport()">↑ Restore encrypted device recovery</button>
+            <input id="deviceRecoveryImportFile" type="file" accept=".mtdevice,application/octet-stream,application/json" class="hidden" onchange="importEncryptedDeviceRecovery(event)">
+          </div>
+          <p id="deviceRecoveryStatus" class="text-xs muted mt-3" aria-live="polite">Restoring rotates this device token. If recovery is interrupted, MacroTrack can resume with the saved pending token. A revoked token requires a fresh invitation.</p>
+          </div>
+        </details>
+      </div>
+
+        <div class="settings-category-heading">Shared workspace</div>
       <div id="sharedWorkspaceSection" class="border-t border-slate-700 pt-4">
-        <h3 class="font-semibold mb-2">Shared coaching space</h3>
-        <p class="text-xs muted mb-3">Each profile has its own diary, nutrition goals, weight history, and cycle history. Saved foods and recent foods are shared. Blue identifies your profile; pink identifies your partner's.</p>
+        <p class="text-xs muted mb-3">Each profile has its own diary and tracking history. Saved and recent foods are shared; shared data is encrypted before sync.</p>
         <div id="sharedWorkspaceSetup">
           <label class="text-xs muted block mb-1" for="sharedMyName">Your profile name</label>
           <input id="sharedMyName" class="field mb-2" maxlength="40" value="My profile" placeholder="Your name">
@@ -1712,17 +1767,20 @@
  <button type="button" class="secondary py-3" onclick="syncSharedWorkspaceNow(true)">Sync now</button>
  </div>
  <button id="sharedAddDeviceButton" type="button" class="secondary w-full py-3 mt-2" onclick="createAdditionalDeviceInvitation()">Connect this profile on another device</button>
- <button id="sharedPublishPreferencesButton" type="button" class="secondary w-full py-3 mt-2" onclick="publishSharedProfilePreferences()">Publish settings from this installation</button>
- <p class="text-xs muted mt-1">Use this once on the existing Safari installation that has your correct settings. Future changes sync automatically. Credentials and API keys are never published.</p>
-          <button id="sharedRevokePartnerButton" type="button" class="text-xs text-rose-300 underline mt-2 hidden" onclick="revokeSharedPartnerDevice()">Revoke all partner devices</button>
           <div id="sharedInviteOutputPanel" class="hidden mt-3">
             <label id="sharedInviteCodeTitle" class="text-xs muted block mb-1" for="sharedInviteCodeOutput">One-time pairing code · expires in 15 minutes</label>
             <textarea id="sharedInviteCodeOutput" class="field text-xs" rows="3" readonly></textarea>
             <button type="button" class="secondary w-full py-2 mt-2" onclick="copySharedInvitation()">Copy pairing code</button>
           </div>
+          <details id="sharedDeviceManagementDisclosure" class="other-goals-disclosure mt-3">
+            <summary><span>Manage devices &amp; profiles</span><span class="text-xs muted font-normal">Rename, review, revoke</span></summary>
+            <div class="other-goals-content">
+              <button id="sharedPublishPreferencesButton" type="button" class="secondary w-full py-2 mb-3" onclick="publishSharedProfilePreferences()">Publish settings from this installation</button>
+              <p class="text-xs muted mb-3">Use once on the existing installation with the correct settings. Credentials and API keys are never published.</p>
+              <button id="sharedRevokePartnerButton" type="button" class="text-xs text-rose-300 underline mb-3 hidden" onclick="revokeSharedPartnerDevice()">Revoke all partner devices</button>
           <div class="border-t border-slate-700 mt-3 pt-3">
             <div class="flex items-center justify-between gap-2 mb-2"><strong class="text-sm">Connected devices</strong><button type="button" class="text-xs accent underline" onclick="loadSharedDevices()">Refresh</button></div>
-            <p class="text-xs muted mb-2">Up to two installations per profile. You can revoke individual devices without disconnecting the other installations.</p>
+            <p class="text-xs muted mb-2">Up to two installations per profile. Revoke devices individually.</p>
             <div id="sharedDeviceList" class="space-y-2"><p class="text-xs muted">Select Refresh to load connected devices.</p></div>
           </div>
           <div class="border-t border-slate-700 mt-3 pt-3">
@@ -1730,53 +1788,23 @@
             <label class="text-xs muted block mb-1" for="sharedPartnerNameEdit">Profile 2</label><input id="sharedPartnerNameEdit" class="field mb-2" maxlength="40">
             <button type="button" class="secondary w-full py-2" onclick="saveSharedProfileNames()">Save profile names</button>
           </div>
-          <button type="button" class="text-xs text-red-300 underline mt-3" onclick="disconnectSharedDevice()">Disconnect this device</button>
+              <button type="button" class="text-xs text-red-300 underline mt-3" onclick="disconnectSharedDevice()">Disconnect this device</button>
+            </div>
+          </details>
         </div>
-        <p class="text-xs muted mt-3">Shared content is encrypted on each device before syncing. Each profile keeps its own diary, goals, weight, and cycle history. Only saved foods and recent foods are shared. The invitation is one-time and expires after 15 minutes.</p>
       </div>
 
-      <div class="border-t border-slate-700 pt-4">
-        <h3 class="font-semibold mb-2">Online food search</h3>
-        <label class="text-sm muted block mb-1" for="fdcApiKey">USDA FoodData Central API key (optional)</label>
-        <input id="fdcApiKey" type="password" autocomplete="off" class="field" placeholder="Leave blank to use the demo key">
- <p class="text-xs muted mt-2">A free USDA key raises the demo search limit. It stays local to this installation and is not included in shared settings or the public GitHub file. Add it separately on another device if you use a personal key. <a class="text-blue-400 underline" href="https://api.data.gov/signup/" target="_blank" rel="noopener">Get a free key</a>.</p>
-      </div>
 
+        <div class="settings-category-heading">Data &amp; support</div>
       <div class="border-t border-slate-700 pt-4">
         <h3 class="font-semibold mb-2">Troubleshooting</h3>
-        <p class="text-xs muted mb-3">Download a technical log if something stops working. It includes errors and app events, but excludes food names, nutrition values, search text, photos, and your USDA key. Attach the downloaded JSON file to your ChatGPT conversation for review.</p>
+        <p class="text-xs muted mb-3">Download a diagnostic log to share when troubleshooting. It excludes food names, nutrition values, search text, photos, and your USDA key.</p>
         <button onclick="downloadDiagnostics()" class="secondary w-full py-3">↓ Download troubleshooting log</button>
       </div>
 
       <div class="border-t border-slate-700 pt-4 mt-2">
-        <h3 class="font-semibold mb-2">Full backup &amp; restore</h3>
-        <p class="text-xs muted mb-3">Download a complete backup of MacroTrack data and settings, or restore a backup on this device or another device.</p>
-        <div class="grid grid-cols-2 gap-2">
-          <button type="button" onclick="exportFullBackup()" class="secondary w-full py-3">↓ Download backup</button>
-          <button type="button" onclick="openBackupImport()" class="secondary w-full py-3">↑ Import backup</button>
-        </div>
-        <input id="fullBackupImportFile" type="file" accept=".json,application/json" class="hidden" onchange="importFullBackup(event)">
-        <p class="text-xs muted mt-3">Backups include your food diary, saved foods, weight and cycle history, goals, app settings, and configured API access codes. The JSON file is not encrypted; store it privately. Temporary label photos are not included.</p>
-        <div class="border-t border-slate-700 mt-4 pt-4">
-          <h4 class="font-semibold mb-1">Encrypted device recovery</h4>
-          <p class="text-xs muted mb-3">For either shared profile, including partner devices. Creates a password-protected recovery file containing this installation's data and its own shared-space access. Export after Sync now succeeds, then save the file somewhere safe and keep its password separately. This file is not uploaded to Cloudflare.</p>
-          <label class="text-xs muted block mb-1" for="deviceRecoveryExportPassword">New recovery password (at least 16 characters)</label>
-          <input id="deviceRecoveryExportPassword" type="password" autocomplete="new-password" autocapitalize="none" autocorrect="off" spellcheck="false" minlength="16" maxlength="1024" class="field mb-2" placeholder="Create a recovery-file password">
-          <label class="text-xs muted block mb-1" for="deviceRecoveryExportPasswordConfirm">Confirm recovery password</label>
-          <input id="deviceRecoveryExportPasswordConfirm" type="password" autocomplete="new-password" autocapitalize="none" autocorrect="off" spellcheck="false" minlength="16" maxlength="1024" class="field mb-3" placeholder="Enter the same password again">
-          <button type="button" class="secondary w-full py-3" onclick="downloadEncryptedDeviceRecovery()">↓ Download encrypted device recovery</button>
-          <div class="border-t border-slate-700 mt-4 pt-4">
-            <label class="text-xs muted block mb-1" for="deviceRecoveryImportPassword">Recovery-file password</label>
-            <input id="deviceRecoveryImportPassword" type="password" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="1024" class="field mb-2" placeholder="Enter the password used for this file">
-            <button type="button" class="secondary w-full py-3" onclick="openEncryptedDeviceRecoveryImport()">↑ Restore encrypted device recovery</button>
-            <input id="deviceRecoveryImportFile" type="file" accept=".mtdevice,application/octet-stream,application/json" class="hidden" onchange="importEncryptedDeviceRecovery(event)">
-          </div>
-          <p id="deviceRecoveryStatus" class="text-xs muted mt-3" aria-live="polite">Restoring rotates the saved device token to this installation. If the browser closes during recovery, the app can resume using the locally saved pending token. A token already revoked by the owner requires a fresh invitation. Owner access can be recovered with APP_TOKEN and an existing encrypted cloud backup.</p>
-        </div>
-      </div>
-      <div class="border-t border-slate-700 pt-4 mt-2">
         <h3 class="font-semibold mb-2">Spreadsheet export</h3>
-        <p class="text-xs muted mb-3">Download nutrition, weight, and cycle history as CSV files for Excel or Google Sheets.</p>
+        <p class="text-xs muted mb-3">Export nutrition, weight, and cycle history as CSV files.</p>
         <button type="button" onclick="exportCSV()" class="secondary w-full py-3">↓ Export data (CSV)</button>
       </div>
     </div>
@@ -4271,7 +4299,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.97";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.98";
 const appVersionFooter=document.getElementById("appVersionFooter");if(appVersionFooter)appVersionFooter.textContent=`v${APP_VERSION}`;
 // Device-local by design: profile switching and shared-workspace snapshots never replace this value.
 const APPEARANCE_KEY="macrotrack_appearance_mode_v1";
@@ -4463,7 +4491,7 @@ function confirmOtherNutrientGoalReset(){
  showToast("Default nutrient goals loaded. Save settings to apply them.");
 }
 function openSettings(){
- document.getElementById("otherNutrientGoalsDisclosure").open=false;
+ for(const id of ["otherNutrientGoalsDisclosure","geminiConnectionDetails","backupStorageDetails","passkeyAdvancedDetails","sharedDeviceManagementDisclosure","encryptedDeviceRecoveryDisclosure"])document.getElementById(id)?.removeAttribute("open");
  fillOtherNutrientGoalFields(goals.otherNutrients||defaultOtherNutrientGoals);
  document.getElementById("appearanceMode").value=getSavedAppearanceMode();
  document.getElementById("homeProfileSwipeEnabled").checked=homeProfileSwipeEnabled();
@@ -6237,6 +6265,7 @@ async function createSharedWorkspace(){
     localStorage.setItem(SHARED_WORKER_URL_KEY,sharedWorkspaceUrl);localStorage.setItem(SHARED_ACTIVE_PROFILE_KEY,ownerProfileId);persistSharedWorkspaceLocal();renderSharedProfilePicker();renderSharedSettings();
     try{localStorage.setItem(SHARED_SYNC_DIRTY_KEY,"1")}catch{}
     await syncSharedWorkspaceNow(true);
+    await renderPasskeyRecoveryStatus();
     startSharedRevisionPolling();
     showToast("Shared space created. Generate an invitation for your partner.");
   }catch(error){
@@ -6325,6 +6354,7 @@ async function joinSharedWorkspace(){
     localStorage.setItem(SHARED_ACTIVE_PROFILE_KEY,joined.profileId);persistSharedWorkspaceLocal();loadActiveProfileFromState();renderSharedSettings();renderCloudBackupStatus();renderCloudBackupControls();
     try{localStorage.setItem(SHARED_SYNC_DIRTY_KEY,"1")}catch{}
     const initialSyncSucceeded=await syncSharedWorkspaceNow(false);
+    await renderPasskeyRecoveryStatus();
     startSharedRevisionPolling();
     pendingJoinAccess=null;
     if(initialSyncSucceeded)showToast(`Connected ${joined.profileName||"the profile"}. Local diary history was merged and the cloud workspace is synchronized.`);
@@ -6406,7 +6436,7 @@ async function disconnectSharedDevice(){
   await deleteSharedIndexedRecord("shared-device-token").catch(()=>{});await deleteSharedIndexedRecord("shared-workspace-key").catch(()=>{});
   sharedDeviceToken="";sharedWorkspaceKeyRaw="";sharedWorkspaceUrl="";sharedDeviceProfileId="";sharedDevicesCache=[];
   try{localStorage.removeItem(SHARED_SYNC_DIRTY_KEY)}catch{}
-  renderSharedSettings();renderCloudBackupStatus();renderCloudBackupControls();setSharedWorkspaceMessage("This device is disconnected. Its locally stored profile data has been kept.",true);showToast("This device was disconnected. Local profile data was kept.");
+  renderSharedSettings();renderCloudBackupStatus();renderCloudBackupControls();renderPasskeyRecoveryStatus();setSharedWorkspaceMessage("This device is disconnected. Its locally stored profile data has been kept.",true);showToast("This device was disconnected. Local profile data was kept.");
 }
 function captureActiveProfileAndStamp(){
   if(!sharedWorkspaceState||sharedProfileLoading)return;
@@ -7572,6 +7602,20 @@ function schedulePasskeyRecoveryPackageUpload(delay=PASSKEY_PACKAGE_UPLOAD_DEBOU
  if(passkeyRecoveryUploadTimer)clearTimeout(passkeyRecoveryUploadTimer);
  passkeyRecoveryUploadTimer=setTimeout(()=>{passkeyRecoveryUploadTimer=null;uploadPasskeyRecoveryPackage(false).catch(()=>{});},delay);
 }
+async function passkeyHasExistingOwnerBackup(deviceRecord){
+ if(passkeyProfileRole(deviceRecord)!=="owner")return false;
+ if(localStorage.getItem(CLOUD_BACKUP_ENABLED_KEY)==="true")return true;
+ const primary=await readCloudKeyRecord().catch(()=>null);
+ if(primary)return true;
+ try{
+  const response=await cloudWorkerRequest("/backup/list",{method:"GET"}),listed=await response.json();
+  return !!(listed?.ok&&Array.isArray(listed.backups)&&listed.backups.length);
+ }catch{return false}
+}
+async function passkeyNeedsBackupPassword(deviceRecord){
+ const wrapper=await readSharedIndexedRecord(PASSKEY_BACKUP_WRAP_RECORD_ID).catch(()=>null);
+ return !wrapper?.wrappedKey&&await passkeyHasExistingOwnerBackup(deviceRecord);
+}
 async function enrollPasskeyRecovery(){
  const buttonStatus="Preparing passkey recovery…";
  try{
@@ -7580,26 +7624,20 @@ async function enrollPasskeyRecovery(){
   const existing=await readSharedIndexedRecord(PASSKEY_RECOVERY_META_ID).catch(()=>null);
   if(existing?.credentialId&&existing.profileId===context.deviceRecord.profileId){
    const backupPasswordInput=document.getElementById("passkeyRecoveryBackupPassword"),backupPassword=backupPasswordInput?.value||"";
-   const wrapper=await readSharedIndexedRecord(PASSKEY_BACKUP_WRAP_RECORD_ID).catch(()=>null);
    const primary=await readCloudKeyRecord().catch(()=>null);
-   if(context.role==="owner"&&(localStorage.getItem(CLOUD_BACKUP_ENABLED_KEY)==="true"||primary)&&!wrapper?.wrappedKey){
-    if(backupPassword.length<16)throw new Error("This passkey is already enrolled. Enter the current cloud-backup password once to attach backup access, then tap Enable passkey recovery again.");
+   if(await passkeyNeedsBackupPassword(context.deviceRecord)){
+    if(backupPassword.length<16)throw new Error("Enter the current cloud-backup password once to attach backup access to this passkey.");
     await passkeyPrepareCloudBackupWrap(backupPassword,primary);
     if(backupPasswordInput)backupPasswordInput.value="";
    }
    const result=await uploadPasskeyRecoveryPackage(true);
-   if(result)setPasskeyRecoveryStatus("Passkey recovery is enabled for this profile. Its encrypted package is current.");
+   if(result){setPasskeyRecoveryStatus("Passkey recovery is enabled. Its encrypted package is current.");await renderPasskeyRecoveryStatus();}
    return;
   }
   const backupPasswordInput=document.getElementById("passkeyRecoveryBackupPassword"),backupPassword=backupPasswordInput?.value||"";
   const primaryBackupRecord=await readCloudKeyRecord().catch(()=>null);
-  let remoteBackupsExist=false;
-  if(context.role==="owner"&&!primaryBackupRecord&&localStorage.getItem(CLOUD_BACKUP_ENABLED_KEY)!=="true"){
-   try{const response=await cloudWorkerRequest("/backup/list",{method:"GET"}),listed=await response.json();remoteBackupsExist=!!(listed?.ok&&listed.backups?.length);}
-   catch{}
-  }
-  const backupConfigured=context.role==="owner"&&(localStorage.getItem(CLOUD_BACKUP_ENABLED_KEY)==="true"||!!primaryBackupRecord||remoteBackupsExist);
-  if(backupConfigured&&backupPassword.length<16)throw new Error("Cloud backups already exist for this owner profile. Enter the current cloud-backup password above once so passkey recovery can restore them too.");
+  const backupConfigured=await passkeyHasExistingOwnerBackup(context.deviceRecord);
+  if(backupConfigured&&backupPassword.length<16)throw new Error("Enter the current cloud-backup password once to include backup access in passkey recovery.");
   setPasskeyRecoveryStatus(buttonStatus);
   const profile=sharedProfileById(context.deviceRecord.profileId);
   const options=await passkeyRequest(context.workerUrl,"/passkey/recovery/register/options",{userName:"MacroTrack "+String(profile?.name||"profile").slice(0,40),displayName:"MacroTrack recovery · "+String(profile?.name||"profile").slice(0,40)},context.deviceRecord.token);
@@ -7645,7 +7683,8 @@ async function enrollPasskeyRecovery(){
   if(backupPasswordInput)backupPasswordInput.value="";
   const uploaded=await uploadPasskeyRecoveryPackage(true);
   if(!uploaded)throw new Error("The passkey was created, but its encrypted recovery package could not be uploaded. Keep this installation connected and tap Refresh recovery package now after resolving the error.");
-  setPasskeyRecoveryStatus("Passkey recovery is enabled for this profile. The encrypted package is stored on Cloudflare and refreshes automatically after profile changes.");
+  setPasskeyRecoveryStatus("Passkey recovery is enabled. The encrypted package is stored and refreshes automatically after profile changes.");
+  await renderPasskeyRecoveryStatus();
  }catch(error){
   setPasskeyRecoveryStatus(error?.message||"Could not enable passkey recovery.",true);
  }
@@ -7672,12 +7711,11 @@ async function passkeyFetchAndDecryptPackage(workerUrl,verification,prfKeys){
  if(isValidRecoveryWorkerUrl(payload.workerUrl)!==workerUrl)throw new Error("The recovery package references a different MacroTrack Worker. Contact the workspace owner before continuing.");
  return {payload,meta,checked};
 }
-async function passkeyRecoverySession(readOnly=true){
+async function passkeyRecoverySession(){
  if(!window.isSecureContext||!navigator.credentials?.get)throw new Error("Passkey recovery requires HTTPS and a browser with WebAuthn support.");
  const workerUrl=passkeyWorkerUrl();if(!workerUrl)throw new Error("The MacroTrack Worker URL is invalid.");
  setPasskeyRecoveryStatus("Looking for your MacroTrack passkey…");
  const options=await passkeyRequest(workerUrl,"/passkey/recovery/options",{});
- const salt=passkeyB64UrlToBytes(options.prfSalt);
  const {credential,prfOutput}=await passkeyGetCredentialPrf("",options.prfSalt,options.rpId,passkeyB64UrlToBytes(options.challenge));
  const credentialId=passkeyBytesToB64Url(new Uint8Array(credential.rawId));
  if(!credential.response.userHandle)throw new Error("The selected passkey did not return its registered account handle. Recovery was stopped without changing any device.");
@@ -7693,16 +7731,7 @@ async function passkeyRecoverySession(readOnly=true){
  const prfKeys=await passkeyDeriveKeys(prfOutput);
  setPasskeyRecoveryStatus("Downloading and decrypting the recovery package…");
  const restored=await passkeyFetchAndDecryptPackage(workerUrl,verification,prfKeys);
- if(readOnly){
-  setPasskeyRecoveryStatus("Test successful. Face ID/passkey verification worked, the encrypted package downloaded, and its contents decrypted and validated. No profile data changed, and no active installation was replaced or revoked.");
-  return {ok:true,readOnly:true,...restored,prfKeys,verification};
- }
- return {ok:true,readOnly:false,...restored,prfKeys,verification};
-}
-async function testPasskeyRecovery(){
- try{
-  await passkeyRecoverySession(true);
- }catch(error){setPasskeyRecoveryStatus(error?.message||"Passkey recovery test failed.",true);}
+ return {ok:true,...restored,prfKeys,verification};
 }
 async function passkeyCommitRecoveredState(session){
  const {payload,meta,prfKeys,verification}=session;
@@ -7751,7 +7780,7 @@ async function passkeyCommitRecoveredState(session){
 }
 async function restoreWithPasskeyRecovery(){
  try{
-  const session=await passkeyRecoverySession(false);
+  const session=await passkeyRecoverySession();
   const date=session.payload.createdAt?new Date(session.payload.createdAt).toLocaleString():"unknown date";
   const message="Restore this MacroTrack profile on this installation?\n\nProfile: "+(session.payload.storage?.macrotrack_shared_workspace_v1?"shared workspace":"MacroTrack profile")+"\nRecovery package: "+date+"\nRole: "+session.meta.role+"\n\nThis replaces MacroTrack data stored in this browser and replaces the old installation's device slot. The original installation will lose access. Continue?";
   if(!confirm(message)){setPasskeyRecoveryStatus("Recovery cancelled. No device slot or local data was changed.");return false;}
@@ -7774,10 +7803,15 @@ async function renderPasskeyRecoveryStatus(){
   const connected=!!(device?.token&&device?.workspaceId&&device?.profileId);
   if(enable)enable.disabled=!connected;
   if(refresh)refresh.disabled=!(connected&&meta?.credentialId&&key?.key);
+  const backupPasswordWrap=document.getElementById("passkeyRecoveryBackupPasswordWrap");
+  if(backupPasswordWrap){
+   const needed=connected?await passkeyNeedsBackupPassword(device):false;
+   backupPasswordWrap.classList.toggle("hidden",!needed);
+  }
   if(meta?.credentialId&&key?.key&&meta.profileId===device?.profileId){
    const state=await readSharedIndexedRecord(PASSKEY_RECOVERY_UPLOAD_STATE_ID).catch(()=>null);
    setPasskeyRecoveryStatus(state?.packageUpdatedAt?"Passkey recovery is enabled. Last package refresh: "+new Date(state.packageUpdatedAt).toLocaleString()+".":"Passkey enrolled. The recovery package is being prepared.");
-  }else if(!connected)setPasskeyRecoveryStatus("Connect this installation to a shared profile before enabling recovery. Test recovery can be run in a separate Private Browsing tab once a passkey has been enrolled.");
+  }else if(!connected)setPasskeyRecoveryStatus("Connect this device to a shared profile before enabling recovery.");
  }catch{}
 }
 
