@@ -4271,7 +4271,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.96";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.16.97";
 const appVersionFooter=document.getElementById("appVersionFooter");if(appVersionFooter)appVersionFooter.textContent=`v${APP_VERSION}`;
 // Device-local by design: profile switching and shared-workspace snapshots never replace this value.
 const APPEARANCE_KEY="macrotrack_appearance_mode_v1";
@@ -7617,7 +7617,7 @@ async function enrollPasskeyRecovery(){
   if(creationExtensions?.prf?.enabled!==true)throw new Error("This passkey provider does not support the PRF extension required for encrypted MacroTrack recovery. No recovery credential was registered. Use Apple Passwords / iCloud Keychain in current Safari.");
   const credentialId=passkeyBytesToB64Url(new Uint8Array(credential.rawId));
   const registration=await passkeyRequest(context.workerUrl,"/passkey/recovery/register/complete",{
-   challenge:options.challenge,credentialId,clientDataJSON:passkeyB64UrlEncodeBytes(credential.response.clientDataJSON),attestationObject:passkeyB64Encode(credential.response.attestationObject)
+   challenge:options.challenge,credentialId,clientDataJSON:passkeyB64UrlEncodeBytes(credential.response.clientDataJSON),attestationObject:passkeyB64UrlEncodeBytes(credential.response.attestationObject)
   },context.deviceRecord.token);
   if(registration.profileId!==context.deviceRecord.profileId||registration.role!==context.role){
    await passkeyRequest(context.workerUrl,"/passkey/recovery/unregister",{},context.deviceRecord.token).catch(()=>{});
@@ -7651,7 +7651,6 @@ async function enrollPasskeyRecovery(){
  }
 }
 function passkeyB64UrlEncodeBytes(value){return passkeyBytesToB64Url(passkeyArrayBuffer(value))}
-function passkeyB64Encode(value){const bytes=passkeyArrayBuffer(value);let binary="";for(const byte of bytes)binary+=String.fromCharCode(byte);return btoa(binary)}
 async function passkeyFetchAndDecryptPackage(workerUrl,verification,prfKeys){
  const response=await fetch(workerUrl+"/passkey/recovery/download",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ticket:verification.ticket}),cache:"no-store"});
  if(!response.ok){let message=`Could not retrieve the encrypted recovery package (HTTP ${response.status}).`;try{message=(await response.json()).error||message}catch{}throw new Error(message);}
@@ -7686,9 +7685,9 @@ async function passkeyRecoverySession(readOnly=true){
  setPasskeyRecoveryStatus("Verifying your passkey…");
  const verification=await passkeyRequest(workerUrl,"/passkey/recovery/verify",{
   challenge:options.challenge,credentialId,userHandle,
-  clientDataJSON:passkeyB64Encode(credential.response.clientDataJSON),
-  authenticatorData:passkeyB64Encode(credential.response.authenticatorData),
-  signature:passkeyB64Encode(credential.response.signature)
+  clientDataJSON:passkeyB64UrlEncodeBytes(credential.response.clientDataJSON),
+  authenticatorData:passkeyB64UrlEncodeBytes(credential.response.authenticatorData),
+  signature:passkeyB64UrlEncodeBytes(credential.response.signature)
  });
  if(verification.credentialId!==credentialId)throw new Error("The verified passkey did not match the selected credential.");
  const prfKeys=await passkeyDeriveKeys(prfOutput);
