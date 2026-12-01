@@ -4577,6 +4577,7 @@ function swipeMotionAllowed(){
 function clearSwipeElementStyles(element){
  if(!element)return;
  element.style.removeProperty("transform");element.style.removeProperty("opacity");element.style.removeProperty("will-change");element.style.removeProperty("transition");
+ element.style.removeProperty("border-top-left-radius");element.style.removeProperty("border-bottom-left-radius");
  delete element.dataset.swipeTransitioning;
 }
 let activeParallelHomeSwipe=null;
@@ -4654,21 +4655,44 @@ function animateParallelHomeTransition(element,offset,scope="content"){
  const state=beginParallelHomeSwipe(element,offset,0,scope);if(!state)return false;
  finishParallelHomeSwipe(state,true);return true;
 }
-function setParallelUnderlayDrag(underlay,dx,width){
- if(!underlay)return;
- const offset=Math.max(0,Math.min(width,Number(dx)||0));underlay.style.willChange="transform";underlay.style.transition="none";underlay.style.transform=`translate3d(${-width+offset}px,0,0)`;
+const DETAIL_DECK_PARALLAX=0.045,DETAIL_DECK_START_SCALE=0.965,DETAIL_DECK_CORNER_RADIUS=18;
+function detailDeckFrame(delta,width){
+ const span=Math.max(1,Number(width)||1),progress=Math.max(0,Math.min(1,(Number(delta)||0)/span));
+ return {
+  progress,
+  underlayX:-span*DETAIL_DECK_PARALLAX*(1-progress),
+  underlayScale:DETAIL_DECK_START_SCALE+(1-DETAIL_DECK_START_SCALE)*progress,
+  cornerRadius:DETAIL_DECK_CORNER_RADIUS*progress
+ };
 }
-function animateDetailParallelBack(screen,underlay,dx,backAction,commit=true){
+function applyDetailDeckDrag(screen,underlay,dx,width){
+ const frame=detailDeckFrame(dx,width);
+ if(screen){screen.dataset.swipeTransitioning="true";screen.style.willChange="transform";screen.style.transition="none";screen.style.transform=`translate3d(${Math.max(0,Math.min(width,Number(dx)||0)).toFixed(1)}px,0,0)`;screen.style.borderTopLeftRadius=`${frame.cornerRadius.toFixed(2)}px`;screen.style.borderBottomLeftRadius=`${frame.cornerRadius.toFixed(2)}px`;}
+ if(underlay){underlay.style.willChange="transform";underlay.style.transition="none";underlay.style.transform=`translate3d(${frame.underlayX.toFixed(2)}px,0,0) scale(${frame.underlayScale.toFixed(4)})`;}
+ return frame;
+}
+function animateDetailDeckBack(screen,underlay,dx,backAction,commit=true){
  if(!screen||typeof backAction!=="function")return;
  const width=Math.max(window.innerWidth||0,screen.getBoundingClientRect().width||0),current=Math.max(0,Math.min(width,Number(dx)||0));
- if(!swipeMotionAllowed()){clearSwipeElementStyles(screen);if(underlay)clearSwipeElementStyles(underlay);backAction();return;}
- screen.dataset.swipeTransitioning="true";screen.style.willChange="transform";screen.style.transition="none";
- const screenTo=commit?width:0,underlayFrom=-width+current,underlayTo=commit?0:-width;
+ const currentFrame=detailDeckFrame(current,width),destinationX=commit?width:0;
+ const destinationUnderlay="translate3d(0px,0,0) scale(1)";
  const remaining=commit?width-current:current,duration=commit?Math.max(105,Math.min(190,Math.round(100+90*(remaining/width)))):Math.max(100,Math.min(160,Math.round(85+75*(current/width))));
+ const options={duration,easing:"cubic-bezier(.22,.75,.25,1)",fill:"both"};
+ if(!swipeMotionAllowed()){
+  clearSwipeElementStyles(screen);if(underlay)clearSwipeElementStyles(underlay);
+  if(commit)backAction();
+  return;
+ }
  let screenAnimation,underlayAnimation;
  try{
-  screenAnimation=screen.animate([{transform:`translate3d(${current}px,0,0)`},{transform:`translate3d(${screenTo}px,0,0)`}],{duration,easing:"cubic-bezier(.22,.75,.25,1)",fill:"both"});
-  if(underlay)underlayAnimation=underlay.animate([{transform:`translate3d(${underlayFrom}px,0,0)`},{transform:`translate3d(${underlayTo}px,0,0)`}],{duration,easing:"cubic-bezier(.22,.75,.25,1)",fill:"both"});
+  screenAnimation=screen.animate([
+   {transform:`translate3d(${current}px,0,0)`,borderTopLeftRadius:`${currentFrame.cornerRadius}px`,borderBottomLeftRadius:`${currentFrame.cornerRadius}px`},
+   {transform:`translate3d(${destinationX}px,0,0)`,borderTopLeftRadius:commit?`${DETAIL_DECK_CORNER_RADIUS}px`:"0px",borderBottomLeftRadius:commit?`${DETAIL_DECK_CORNER_RADIUS}px`:"0px"}
+  ],options);
+  if(underlay)underlayAnimation=underlay.animate([
+   {transform:`translate3d(${currentFrame.underlayX}px,0,0) scale(${currentFrame.underlayScale})`},
+   {transform:destinationUnderlay}
+  ],options);
  }catch{screenAnimation=null;underlayAnimation=null;}
  const finish=()=>{screenAnimation?.cancel();underlayAnimation?.cancel();clearSwipeElementStyles(screen);if(underlay)clearSwipeElementStyles(underlay);if(commit)backAction();};
  if(!screenAnimation){finish();return;}
@@ -4751,18 +4775,17 @@ document.addEventListener("pointermove",event=>{
  }
  if(state.horizontal){
   const width=Math.max(window.innerWidth,state.screen?.getBoundingClientRect().width||0),offset=Math.max(0,Math.min(width,dx));
-  state.screen.dataset.swipeTransitioning="true";state.screen.style.willChange="transform";state.screen.style.transition="none";state.screen.style.transform=`translate3d(${offset}px,0,0)`;
-  setParallelUnderlayDrag(state.underlay,offset,width);if(event.cancelable)event.preventDefault();
+  applyDetailDeckDrag(state.screen,state.underlay,offset,width);if(event.cancelable)event.preventDefault();
  }
 },{capture:true,passive:false});
 document.addEventListener("pointerup",event=>{
  const state=detailEdgePointer;if(!state||event.pointerId!==state.pointerId)return;detailEdgePointer=null;
  const screen=document.getElementById(state.screenId),underlay=state.underlay,dx=event.clientX-state.startX,qualifies=detailEdgeSwipeQualifies(state.startX,state.startY,event.clientX,event.clientY);
- if(screen&&detailScreenCanUseEdgeBack(screen,null)&&qualifies){if(event.cancelable)event.preventDefault();animateDetailParallelBack(screen,underlay,dx,()=>DETAIL_BACK_ACTIONS[state.screenId]?.(),true);}
- else if(screen&&state.horizontal)animateDetailParallelBack(screen,underlay,dx,()=>{},false);
+ if(screen&&detailScreenCanUseEdgeBack(screen,null)&&qualifies){if(event.cancelable)event.preventDefault();animateDetailDeckBack(screen,underlay,dx,()=>DETAIL_BACK_ACTIONS[state.screenId]?.(),true);}
+ else if(screen&&state.horizontal)animateDetailDeckBack(screen,underlay,dx,()=>{},false);
 },{capture:true});
 document.addEventListener("pointercancel",event=>{
- if(detailEdgePointer&&event.pointerId===detailEdgePointer.pointerId){const state=detailEdgePointer;detailEdgePointer=null;if(state.horizontal)animateDetailParallelBack(state.screen,state.underlay,event.clientX-state.startX,()=>{},false);}
+ if(detailEdgePointer&&event.pointerId===detailEdgePointer.pointerId){const state=detailEdgePointer;detailEdgePointer=null;if(state.horizontal)animateDetailDeckBack(state.screen,state.underlay,event.clientX-state.startX,()=>{},false);}
 },{capture:true});
 
 const HOME_PROFILE_SWIPE_EDGE_GUARD=28,HOME_PROFILE_SWIPE_DISTANCE=72;
@@ -4920,7 +4943,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.10";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.13";
 const appVersionFooter=document.getElementById("appVersionFooter");if(appVersionFooter)appVersionFooter.textContent=`v${APP_VERSION}`;
 // Device-local by design: profile switching and shared-workspace snapshots never replace this value.
 const APPEARANCE_KEY="macrotrack_appearance_mode_v1";
