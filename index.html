@@ -2248,7 +2248,7 @@ function renderHomeMonthCalendar(){
   const d=new Date(iso+"T12:00:00"),selected=iso===selectedDate,isToday=iso===today(),progress=homeDateMacroProgress(iso),showRing=iso<=today()&&(progress!==null||isToday);
   const label=d.toLocaleDateString(undefined,{weekday:"long",month:"long",day:"numeric",year:"numeric"});
   const ring=showRing?homeMacroRingMarkup(iso,"month",progress):"";
-  return `<button type="button" class="home-month-day${selected?" is-selected":""}${isToday?" is-today":""}" data-home-date="${iso}" aria-label="${escapeHTML(homeDateAccessibilityLabel(label,progress,isToday))}" aria-pressed="${selected}">${ring}<span class="home-month-day-label">${d.getDate()}</span></button>`;
+  return `<button type="button" class="home-month-day${selected?" is-selected":""}${isToday?" is-today":""}" data-home-date="${iso}" aria-label="${escapeHTML(homeDateAccessibilityLabel(label,progress,isToday))}" aria-pressed="${selected}" onclick="setSelectedDate('${iso}')">${ring}<span class="home-month-day-label">${d.getDate()}</span></button>`;
  }).join("");
 }
 function positionHomeMonthCalendar(trigger){
@@ -4525,7 +4525,7 @@ const nutrientReferenceGoals={
 function getOtherNutrientGoal(key){return Object.prototype.hasOwnProperty.call(goals.otherNutrients||{},key)?goals.otherNutrients[key]:defaultOtherNutrientGoals[key]??null}
 function openNutritionDetails(){document.getElementById("nutritionDetails").classList.remove("hidden");renderNutritionDetails()}
 function closeNutritionDetails(){document.getElementById("nutritionDetails").classList.add("hidden")}
-const SWIPE_SNAP_BACK_MS=180,SWIPE_EXIT_MS=150,SWIPE_ENTER_MS=190;
+const SWIPE_SNAP_BACK_MS=150,SWIPE_ENTER_MS=135;
 function swipeMotionAllowed(){
  try{return !(window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches)&&typeof Element!="undefined"&&typeof Element.prototype.animate==="function";}catch{return false;}
 }
@@ -4537,43 +4537,34 @@ function clearSwipeElementStyles(element){
 function setSwipeElementDrag(element,delta,scale=.24,maxOffset=48){
  if(!element||element.dataset.swipeTransitioning==="true")return 0;
  const raw=Number(delta)||0,offset=Math.max(-maxOffset,Math.min(maxOffset,raw*scale));
- element.style.willChange="transform, opacity";element.style.transition="none";
+ element.style.willChange="transform";element.style.transition="none";element.style.removeProperty("opacity");
  element.style.transform=`translate3d(${offset.toFixed(1)}px,0,0)`;
- element.style.opacity=String(1-Math.min(.07,Math.abs(offset)/700));
  return offset;
 }
 function animateSwipeSnapBack(element){
  if(!element)return;
- const fromTransform=element.style.transform||"translate3d(0,0,0)",fromOpacity=element.style.opacity||"1";
- if(!element.style.transform&&!element.style.opacity){clearSwipeElementStyles(element);return;}
+ const fromTransform=element.style.transform||"translate3d(0,0,0)";
+ if(!element.style.transform){clearSwipeElementStyles(element);return;}
  if(!swipeMotionAllowed()){clearSwipeElementStyles(element);return;}
- element.dataset.swipeTransitioning="true";element.style.willChange="transform, opacity";
- const animation=element.animate([{transform:fromTransform,opacity:fromOpacity},{transform:"translate3d(0,0,0)",opacity:1}],{duration:SWIPE_SNAP_BACK_MS,easing:"cubic-bezier(.22,.75,.25,1)"});
+ element.dataset.swipeTransitioning="true";element.style.willChange="transform";element.style.removeProperty("opacity");
+ const animation=element.animate([{transform:fromTransform},{transform:"translate3d(0,0,0)"}],{duration:SWIPE_SNAP_BACK_MS,easing:"cubic-bezier(.22,.75,.25,1)"});
  animation.onfinish=()=>{animation.cancel();clearSwipeElementStyles(element);};
  animation.oncancel=()=>{if(element.dataset.swipeTransitioning==="true")clearSwipeElementStyles(element);};
 }
 function animateSwipeTransition(element,direction,commit){
- if(!element){return typeof commit==="function"?commit():false;}
- if(element.dataset.swipeTransitioning==="true")return false;
- if(!swipeMotionAllowed()){clearSwipeElementStyles(element);return typeof commit==="function"?commit():false;}
- const sign=Number(direction)<0?-1:1,fromTransform=element.style.transform||"translate3d(0,0,0)",fromOpacity=element.style.opacity||"1";
- const width=Math.max(280,element.clientWidth||window.innerWidth||320),travel=Math.min(132,Math.max(82,Math.round(width*.30)));
- element.dataset.swipeTransitioning="true";element.style.willChange="transform, opacity";
- let exitCompleted=false,exit;
- try{exit=element.animate([{transform:fromTransform,opacity:fromOpacity},{transform:`translate3d(${sign*travel}px,0,0)`,opacity:.94}],{duration:SWIPE_EXIT_MS,easing:"cubic-bezier(.4,0,1,1)"});}
- catch{clearSwipeElementStyles(element);return typeof commit==="function"?commit():false;}
- exit.onfinish=()=>{
-  exitCompleted=true;exit.cancel();element.style.transform=`translate3d(${-sign*Math.max(26,Math.round(travel*.34))}px,0,0)`;element.style.opacity=".9";
-  let committed=true;try{if(typeof commit==="function"&&commit()===false)committed=false;}catch(error){committed=false;console.error(error);}
-  requestAnimationFrame(()=>requestAnimationFrame(()=>{
-   if(!committed){animateSwipeSnapBack(element);return;}
-   const startTransform=element.style.transform||`translate3d(${-sign*30}px,0,0)`,startOpacity=element.style.opacity||".9";
-   const enter=element.animate([{transform:startTransform,opacity:startOpacity},{transform:"translate3d(0,0,0)",opacity:1}],{duration:SWIPE_ENTER_MS,easing:"cubic-bezier(.22,.8,.2,1)"});
-   enter.onfinish=()=>{enter.cancel();clearSwipeElementStyles(element);};
-   enter.oncancel=()=>{if(element.dataset.swipeTransitioning==="true")clearSwipeElementStyles(element);};
-  }));
- };
- exit.oncancel=()=>{if(!exitCompleted&&element.dataset.swipeTransitioning==="true")clearSwipeElementStyles(element);};
+ if(element?.dataset.swipeTransitioning==="true")return false;
+ let committed=true;
+ try{if(typeof commit==="function"&&commit()===false)committed=false;}catch(error){committed=false;console.error(error);}
+ if(!committed){if(element?.style.transform)animateSwipeSnapBack(element);return false;}
+ if(!element)return true;
+ clearSwipeElementStyles(element);
+ if(!swipeMotionAllowed())return true;
+ const sign=Number(direction)<0?-1:1,width=Math.max(280,element.clientWidth||window.innerWidth||320);
+ const travel=Math.min(34,Math.max(22,Math.round(width*.075)));
+ element.dataset.swipeTransitioning="true";element.style.willChange="transform";
+ const animation=element.animate([{transform:`translate3d(${-sign*travel}px,0,0)`},{transform:"translate3d(0,0,0)"}],{duration:SWIPE_ENTER_MS,easing:"cubic-bezier(.22,.8,.2,1)"});
+ animation.onfinish=()=>{animation.cancel();clearSwipeElementStyles(element);};
+ animation.oncancel=()=>{if(element.dataset.swipeTransitioning==="true")clearSwipeElementStyles(element);};
  return true;
 }
 function animateDetailEdgeBack(screen,backAction){
@@ -4581,7 +4572,7 @@ function animateDetailEdgeBack(screen,backAction){
  if(!swipeMotionAllowed()){clearSwipeElementStyles(screen);backAction();return;}
  const fromTransform=screen.style.transform||"translate3d(0,0,0)",width=Math.max(window.innerWidth,screen.getBoundingClientRect().width||0);
  screen.dataset.swipeTransitioning="true";screen.style.willChange="transform";
- const animation=screen.animate([{transform:fromTransform,opacity:1},{transform:`translate3d(${width}px,0,0)`,opacity:.98}],{duration:210,easing:"cubic-bezier(.22,.75,.25,1)"});
+ screen.style.removeProperty("opacity");const animation=screen.animate([{transform:fromTransform},{transform:`translate3d(${width}px,0,0)`}],{duration:210,easing:"cubic-bezier(.22,.75,.25,1)"});
  animation.onfinish=()=>{animation.cancel();clearSwipeElementStyles(screen);backAction();};
  animation.oncancel=()=>{if(screen.dataset.swipeTransitioning==="true")clearSwipeElementStyles(screen);};
 }
@@ -4668,17 +4659,17 @@ document.addEventListener("pointermove",event=>{
   if(Math.abs(dx)>=10&&Math.abs(dx)>Math.abs(dy)*1.35)state.horizontal=true;
   else if(Math.abs(dy)>=18&&Math.abs(dy)>Math.abs(dx)*1.35){homeProfileSwipePointer=null;return;}
  }
- if(state.horizontal){setSwipeElementDrag(state.content,dx,.56,Math.min(104,window.innerWidth*.28));if(event.cancelable)event.preventDefault();}
+ if(state.horizontal){if(event.cancelable)event.preventDefault();}
 },{capture:true,passive:false});
 document.addEventListener("pointerup",event=>{
  const state=homeProfileSwipePointer;if(!state||event.pointerId!==state.pointerId)return;homeProfileSwipePointer=null;
  const dx=event.clientX-state.startX;
  if(homeProfileSwipeQualifies(state.startX,state.startY,event.clientX,event.clientY,window.innerWidth)){
   if(event.cancelable)event.preventDefault();
-  animateSwipeTransition(state.content,Math.sign(dx),()=>switchProfileFromHomeSwipe(dx));
- }else if(state.horizontal)animateSwipeSnapBack(state.content);
+  clearSwipeElementStyles(state.content);switchProfileFromHomeSwipe(dx);
+ }else clearSwipeElementStyles(state.content);
 },{capture:true});
-document.addEventListener("pointercancel",event=>{if(homeProfileSwipePointer&&event.pointerId===homeProfileSwipePointer.pointerId){const content=homeProfileSwipePointer.content;homeProfileSwipePointer=null;animateSwipeSnapBack(content);}},{capture:true});
+document.addEventListener("pointercancel",event=>{if(homeProfileSwipePointer&&event.pointerId===homeProfileSwipePointer.pointerId){const content=homeProfileSwipePointer.content;homeProfileSwipePointer=null;clearSwipeElementStyles(content);}},{capture:true});
 
 const HOME_DATE_EDGE_SWIPE_ZONE=28,HOME_DATE_EDGE_SWIPE_DISTANCE=72;
 let homeDateEdgeSwipePointer=null;
@@ -4782,7 +4773,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.06";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.07";
 const appVersionFooter=document.getElementById("appVersionFooter");if(appVersionFooter)appVersionFooter.textContent=`v${APP_VERSION}`;
 // Device-local by design: profile switching and shared-workspace snapshots never replace this value.
 const APPEARANCE_KEY="macrotrack_appearance_mode_v1";
