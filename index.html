@@ -2233,13 +2233,13 @@
           <h3 class="font-semibold">Troubleshooting</h3>
           <details class="info-tip info-tip-centered">
             <summary aria-label="Troubleshooting information" title="Information">i</summary>
-            <div class="info-tip-popover">The diagnostic log is intended for troubleshooting. It excludes food names, nutrition values, search text, photos, and your cloud-search credentials.</div>
+            <div class="info-tip-popover">The general diagnostic log is intended for troubleshooting and excludes food names, nutrition values, search text, photos, and cloud-search credentials. The separate AI food-search log retains the submitted food-search text (up to 160 characters, with common credential, email, phone-number and URL patterns redacted) so matching failures can be diagnosed. It stays on this device and is shared only if you explicitly download and send that log.</div>
           </details>
         </div>
         <button onclick="downloadDiagnostics()" class="secondary w-full py-3">↓ Download troubleshooting log</button>
         <div class="border-t border-slate-700 mt-4 pt-4">
           <div class="font-semibold text-sm mb-1">AI food-search log</div>
-          <p class="text-xs muted mb-3">Keeps the last 80 search attempts on this device. Includes timings, status codes, retry details, and provider request IDs. Excludes search terms, food names, nutrition values, source content, IP addresses, and credentials.</p>
+          <p class="text-xs muted mb-3">Keeps up to 160 recent search lifecycle events on this device. Includes the submitted search text (up to 160 characters; common credential, email, phone-number and URL patterns are redacted), timings, provider paths, status codes, retry details, and request IDs. It excludes returned food names, nutrition values, source URLs/content, IP addresses, and credentials. The log stays on this device and is shared only when you explicitly download and send it; it is not backed up or synchronized.</p>
           <button type="button" onclick="downloadFoodSearchDiagnostics()" class="secondary w-full py-3">↓ Download AI search log</button>
         </div>
       </div>
@@ -4077,7 +4077,7 @@ function normalizeGeminiFoodResult(item,market,citations=[]){
   vitaminA:geminiFoodNumber(item.vitamin_a_percent_dv),vitaminC:geminiFoodNumber(item.vitamin_c_percent_dv),calcium:geminiFoodNumber(item.calcium_percent_dv),iron:geminiFoodNumber(item.iron_percent_dv),
   source:String(item.source||"AI web research").trim().slice(0,80),sourceLabel:String(item.source_label||`Cloudflare AI · ${market||"web lookup"}`).trim().slice(0,120),
   _geminiConfidence:confidence,_geminiConfidenceNote:String(item.confidence_note||"").trim().slice(0,240),
-  _geminiSourceSummary:String(item.source_summary||"").trim().slice(0,240),_geminiBasis:basis
+  _geminiSourceSummary:String(item.source_summary||"").trim().slice(0,240),_geminiMatchNote:String(item.match_reason||"").trim().slice(0,180),_geminiBasis:basis
  };
  const citationById=new Map((Array.isArray(citations)?citations:[]).map(citation=>[String(citation?.id||""),{title:String(citation?.title||"Nutrition source").trim().slice(0,140),url:String(citation?.url||"")} ]));
  const nutrientSources={};
@@ -4179,11 +4179,12 @@ function geminiFoodCardMarkup(food,index,scope){
  const macros=`C ${macroValue(food.carbs)} · F ${macroValue(food.fat)} · P ${macroValue(food.protein)}`;
  const brand=food.brand?`<span class="food-brand-inline">· ${escapeHTML(food.brand)}</span>`:"";
  const summary=food._geminiSourceSummary?`<div class="gemini-food-sub">${escapeHTML(food._geminiSourceSummary)}</div>`:"";
+ const matchNote=food._geminiMatchNote?`<div class="gemini-food-meta">Matched your search: ${escapeHTML(food._geminiMatchNote)}</div>`:"";
  const confidenceNote=food._geminiConfidenceNote?`<div class="gemini-food-meta">${escapeHTML(food._geminiConfidenceNote)}</div>`:"";
  const action=scope==="meal"?`selectMealGeminiIngredient(${index})`:`selectFoodSearchResult('${scope==="library"?"browse-online":"online"}',${index})`;
  const customize=food._geminiCustomization?`<button type="button" class="secondary gemini-food-action gemini-customize-trigger" onclick="toggleGeminiFoodCustomization(${index},'${scope}')">${food._geminiCustomizing?"Hide options":"Customize"}</button>`:"";
  const panel=food._geminiCustomizing?renderGeminiCustomizationPanel(food,index,scope):"";
- return `<article class="gemini-food-result"><div class="gemini-food-main"><div class="font-semibold text-sm break-words">${escapeHTML(food.name||"Food")}${brand}</div><div class="gemini-food-sub">${escapeHTML(basis)} · ${calories} kcal</div><div class="gemini-food-macros">${macros}</div>${summary}<div class="gemini-food-meta"><span class="gemini-confidence">${confidenceLabel}</span></div>${confidenceNote}${geminiNutrientSourceMarkup(food)}</div><div class="gemini-food-actions"><button type="button" class="primary gemini-food-action" onclick="${action}">Use</button>${customize}</div>${panel}</article>`;
+ return `<article class="gemini-food-result"><div class="gemini-food-main"><div class="font-semibold text-sm break-words">${escapeHTML(food.name||"Food")}${brand}</div><div class="gemini-food-sub">${escapeHTML(basis)} · ${calories} kcal</div><div class="gemini-food-macros">${macros}</div>${summary}${matchNote}<div class="gemini-food-meta"><span class="gemini-confidence">${confidenceLabel}</span></div>${confidenceNote}${geminiNutrientSourceMarkup(food)}</div><div class="gemini-food-actions"><button type="button" class="primary gemini-food-action" onclick="${action}">Use</button>${customize}</div>${panel}</article>`;
 }
 function renderGeminiFoodResults(targetId,context,results,meta,noMatchText=""){
  const root=document.getElementById(targetId);if(!root)return;
@@ -4299,9 +4300,9 @@ function cancelFoodSearch(context="",options={}){
  if(!options.silent)setFoodSearchStatus(options.status||"Search cancelled.",target.status);
  setFoodSearchButtonState(active.context,"idle");
  lastOnlineSearchAt=Date.now()-2500;
- if(options.reason==="background_resume")recordFoodSearchDiagnostic("interrupted",{requestId:active.requestId,context:active.context,durationMs:Math.max(0,Math.round(performance.now()-active.startedPerf)),online:navigator.onLine,errorCode:"background_resume_retry"});
+ if(options.reason==="background_resume")recordFoodSearchDiagnostic("interrupted",{requestId:active.requestId,context:active.context,searchQuery:active.query,durationMs:Math.max(0,Math.round(performance.now()-active.startedPerf)),online:navigator.onLine,errorCode:"background_resume_retry"});
  else if(!options.silent){
-  recordFoodSearchDiagnostic("cancelled",{requestId:active.requestId,context:active.context,durationMs:Math.max(0,Math.round(performance.now()-active.startedPerf)),online:navigator.onLine,errorCode:"cancelled_by_user"});
+  recordFoodSearchDiagnostic("cancelled",{requestId:active.requestId,context:active.context,searchQuery:active.query,durationMs:Math.max(0,Math.round(performance.now()-active.startedPerf)),online:navigator.onLine,errorCode:"cancelled_by_user"});
   recordDiagnostic("gemini_food_search_cancelled",{context:active.context});
  }
  return true;
@@ -4337,7 +4338,7 @@ function resumePendingFoodSearch(){
   clearPendingFoodSearch(pending.requestId);return false;
  }
  const target=geminiSearchTargets(pending.context);setFoodSearchStatus("Resuming your interrupted food search…",target.status);
- recordFoodSearchDiagnostic("resumed",{requestId:pending.requestId,context:pending.context,online:true});
+ recordFoodSearchDiagnostic("resumed",{requestId:pending.requestId,context:pending.context,searchQuery:pending.query,online:true});
  pendingFoodSearchResumeScheduled=true;foodSearchBackgroundedAt=0;
  setTimeout(()=>{
   const current=readPendingFoodSearch();
@@ -4378,7 +4379,7 @@ async function searchGeminiFoods(context="main"){
  setFoodSearchButtonState(context,"searching");
  updateStatus("Searching food sources…");
  root.innerHTML='<div class="flex items-center gap-2 text-sm muted py-3"><div class="spinner"></div>Researching food information…</div>';
- recordFoodSearchDiagnostic("started",{requestId:searchDiagnosticId,context,online:navigator.onLine});
+ recordFoodSearchDiagnostic("started",{requestId:searchDiagnosticId,context,searchQuery:query,online:navigator.onLine});
  recordDiagnostic("gemini_food_search_started",{context,online:true});
  let keepPendingForResume=false;
  try{
@@ -4409,7 +4410,7 @@ async function searchGeminiFoods(context="main"){
   else updateStatus(String(payload.noMatchReason||"No reliable nutrition match was found."));
   const serverDiagnostics=payload?.diagnostics&&typeof payload.diagnostics==="object"?payload.diagnostics:{};
   recordFoodSearchDiagnostic(normalized.length?"succeeded":"no_match",{
-   requestId:searchDiagnosticId,context,durationMs:Math.round(performance.now()-searchStartedAt),httpStatus:response.status,
+   requestId:searchDiagnosticId,context,searchQuery:query,durationMs:Math.round(performance.now()-searchStartedAt),httpStatus:response.status,
    ...serverDiagnostics,serverMs:serverDiagnostics.totalMs,marketCode:serverDiagnostics.marketCode||meta.marketCode,sourceCount:serverDiagnostics.sourceCount??meta.citations.length,
    resultCount:normalized.length,online:navigator.onLine
   });
@@ -4419,12 +4420,12 @@ async function searchGeminiFoods(context="main"){
    const retryableInterruption=!navigator.onLine||((document.hidden||foodSearchBackgroundedAt>0)&&(error?.name==="AbortError"||Number(error?.status||0)===0));
    if(retryableInterruption){
     keepPendingForResume=true;root.innerHTML="";updateStatus("Search paused while MacroTrack was in the background. It will resume when you return.");
-    recordFoodSearchDiagnostic("interrupted",{requestId:searchDiagnosticId,context,durationMs:Math.round(performance.now()-searchStartedAt),online:navigator.onLine,errorCode:"background_interruption"});
+    recordFoodSearchDiagnostic("interrupted",{requestId:searchDiagnosticId,context,searchQuery:query,durationMs:Math.round(performance.now()-searchStartedAt),online:navigator.onLine,errorCode:"background_interruption"});
    }else{
     root.innerHTML="";updateStatus(error?.message||"AI search failed. Check your connection and try again.");
     const serverDiagnostics=error?.diagnostics&&typeof error.diagnostics==="object"?error.diagnostics:{};
     recordFoodSearchDiagnostic("failed",{
-     requestId:searchDiagnosticId,context,durationMs:Math.round(performance.now()-searchStartedAt),httpStatus:Number(error?.status||0),
+     requestId:searchDiagnosticId,context,searchQuery:query,durationMs:Math.round(performance.now()-searchStartedAt),httpStatus:Number(error?.status||0),
      providerRequestId:error?.providerRequestId||serverDiagnostics.providerRequestId||"",...serverDiagnostics,serverMs:serverDiagnostics.totalMs,
      errorCode:serverDiagnostics.errorCode|| (Number(error?.status||0)===0?"client_network_or_fetch_error":"http_request_failed"),online:navigator.onLine
     });
@@ -5841,7 +5842,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.38";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.39";
 const appVersionFooter=document.getElementById("appVersionFooter");if(appVersionFooter)appVersionFooter.textContent=`v${APP_VERSION}`;
 // Device-local by design: profile switching and shared-workspace snapshots never replace this value.
 const APPEARANCE_KEY="macrotrack_appearance_mode_v1";
@@ -5923,6 +5924,15 @@ function recordFoodSearchDiagnostic(event,details={}){
  const events=new Set(["started","succeeded","no_match","failed","cancelled","resumed","interrupted","downloaded"]);
  if(!events.has(event))return;
  const entry={time:new Date().toISOString(),event};
+ const rawSearchQuery=String(details.searchQuery??"").replace(/[\u0000-\u001f\u007f]/g," ").replace(/\s+/g," ").trim();
+ const safeSearchQuery=rawSearchQuery
+  .replace(/\bBearer\s+[A-Za-z0-9._~+\/-]{12,}\b/gi,"Bearer [redacted]")
+  .replace(/\b(api[_ -]?key|access[_ -]?token|password|secret)\s*[:=]\s*[^,;\s]+/gi,"$1=[redacted]")
+  .replace(/\b(?:sk|ghp|gho|glpat|xox[baprs])-[A-Za-z0-9_-]{16,}\b/gi,"[redacted]")
+  .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi,"[email redacted]")
+  .replace(/(?<!\d)\+?\d[\d(). -]{6,}\d(?!\d)/g,"[number redacted]")
+  .replace(/https?:\/\/[^\s]+/gi,"[URL redacted]").slice(0,160);
+ if(safeSearchQuery)entry.searchQuery=safeSearchQuery;
  const textFields={
   requestId:[/^[a-zA-Z0-9._:-]{8,80}$/,80],context:[/^(main|library|meal)$/,12],stage:[/^[a-z_]{1,40}$/,40],
   errorCode:[/^[a-z0-9_]{1,60}$/,60],marketCode:[/^[A-Z]{2}$/,2],marketSource:[/^(device_override|network_location)$/,24],
@@ -5945,7 +5955,7 @@ function downloadFoodSearchDiagnostics(){
  recordFoodSearchDiagnostic("downloaded",{online:navigator.onLine});
  const report={
   app:"MacroTrack",kind:"AI food-search diagnostics",version:APP_VERSION,exportedAt:new Date().toISOString(),
-  privacy:"This file contains technical search lifecycle data only. It excludes search text, food names, nutrition values, source URLs/content, IP addresses, and credentials.",
+  privacy:"Includes submitted food-search text (up to 160 characters per event, with common credential, email, phone-number and URL patterns redacted) to troubleshoot product matching. Stored on this device; shared only if you explicitly download and send this AI-search log. Excluded from backups and synchronization. Excludes returned food names, nutrition values, source URLs/content, IP addresses and credentials.",
   environment:{userAgent:navigator.userAgent,language:navigator.language||"",online:navigator.onLine,timezone:Intl.DateTimeFormat().resolvedOptions().timeZone||""},
   events:foodSearchDiagnosticEvents
  };
