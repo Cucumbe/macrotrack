@@ -5842,7 +5842,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.42";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.43";
 const appVersionFooter=document.getElementById("appVersionFooter");if(appVersionFooter)appVersionFooter.textContent=`v${APP_VERSION}`;
 // Device-local by design: profile switching and shared-workspace snapshots never replace this value.
 const APPEARANCE_KEY="macrotrack_appearance_mode_v1";
@@ -6204,7 +6204,7 @@ function saveSettings(){
   localStorage.removeItem("macrotrack_online_search_cache_v3");
   localStorage.removeItem("macrotrack_online_search_cache_v5");
  }catch(e){recordDiagnostic("settings_storage_error",{message:e.message})}
- persist();applyHomeProfileSwipeSetting();applyHomeDateEdgeSwipeSetting();closeSettings(true);render();renderLabelReaderToggle();showToast("Settings saved.");
+ persist();stampSharedProfileStorageKey(GOAL_KEY);applyHomeProfileSwipeSetting();applyHomeDateEdgeSwipeSetting();closeSettings(true);render();renderLabelReaderToggle();showToast("Settings saved.");
 }
 function validIsoDate(value){if(!/^\d{4}-\d{2}-\d{2}$/.test(String(value||"")))return false;const d=new Date(value+"T12:00:00");return Number.isFinite(d.getTime())&&dateString(d)===value}
 function makeLocalId(prefix){return prefix+"_"+Date.now().toString(36)+"_"+Math.random().toString(36).slice(2,8)}
@@ -7599,10 +7599,36 @@ function setProfileStorageSnapshot(storage={}) {
  } finally { sharedProfileLoading=false; }
  renderLabelReaderToggle();
  }
+function sharedStorageKeyTimestamp(profile,key){
+  const value=profile?.storageUpdatedAt?.[key]||"",stamp=Date.parse(value);
+  return Number.isFinite(stamp)?stamp:0;
+}
 function captureActiveProfileToWorkspace() {
   const profile=activeSharedProfile();if(!profile||sharedProfileLoading)return;
-  profile.storage=getProfileStorageSnapshot();profile.updatedAt=new Date().toISOString();
+  const snapshot=getProfileStorageSnapshot(),previous=profile.storage&&typeof profile.storage==="object"?profile.storage:{};
+  const storageUpdatedAt=profile.storageUpdatedAt&&typeof profile.storageUpdatedAt==="object"?{...profile.storageUpdatedAt}:{};
+  const keys=new Set([...SHARED_PROFILE_KEYS,...Object.keys(previous),...Object.keys(snapshot)]),now=new Date().toISOString();
+  let storageChanged=false;
+  for(const key of keys){
+    const had=Object.prototype.hasOwnProperty.call(previous,key),has=Object.prototype.hasOwnProperty.call(snapshot,key);
+    if(had!==has||(had&&previous[key]!==snapshot[key])){storageUpdatedAt[key]=now;storageChanged=true;}
+  }
+  profile.storage=snapshot;
+  if(Object.keys(storageUpdatedAt).length)profile.storageUpdatedAt=storageUpdatedAt;
+  // Do not refresh the whole profile timestamp for a no-op capture. A device
+  // polling for cloud changes must not make its unchanged, stale local settings
+  // appear newer than the actual edit on another device.
+  if(storageChanged)profile.updatedAt=now;
   localStorage.setItem(SHARED_WORKSPACE_KEY,JSON.stringify(sharedWorkspaceState));
+}
+function stampSharedProfileStorageKey(key){
+  const profile=activeSharedProfile();if(!profile||sharedProfileLoading||!SHARED_PROFILE_KEYS.includes(key))return;
+  const now=new Date().toISOString();
+  profile.storage=getProfileStorageSnapshot();
+  profile.storageUpdatedAt={...(profile.storageUpdatedAt||{}),[key]:now};
+  profile.updatedAt=now;
+  localStorage.setItem(SHARED_WORKSPACE_KEY,JSON.stringify(sharedWorkspaceState));
+  scheduleSharedSync(800);
 }
 function sharedRecordStamp(row) {
   const value=row?.updatedAt||row?.timestamp||row?.lastUsed||row?.createdAt||"";
@@ -7733,16 +7759,31 @@ function mergeSharedStates(a,b) {
     const old=profilesMap.get(profile.id);
     if(!old){profilesMap.set(profile.id,cleanProfile);continue;}
     const newest=(Date.parse(profile.updatedAt||0)||0)>=(Date.parse(old.updatedAt||0)||0)?cleanProfile:old;
-    const storage={...(old.storage||{}),...(newest.storage||{})};
+    const storage={...(old.storage||{}),...(newest.storage||{})},storageUpdatedAt={...(old.storageUpdatedAt||{}),...(profile.storageUpdatedAt||{})};
     const tombstones=[...(old.tombstones||[]),...(profile.tombstones||[])];
     const tombMap=new Map();for(const t of tombstones){const k=`${t.key}|${t.id}`,prior=tombMap.get(k);if(!prior||(Date.parse(t.deletedAt||0)>Date.parse(prior.deletedAt||0)))tombMap.set(k,t);}
     for(const key of SHARED_PROFILE_KEYS){
+      const oldHas=Object.prototype.hasOwnProperty.call(old.storage||{},key),profileHas=Object.prototype.hasOwnProperty.call(profile.storage||{},key);
       const av=old.storage?.[key],bv=profile.storage?.[key];
-      let aa,bb;try{aa=JSON.parse(av||"null")}catch{}try{bb=JSON.parse(bv||"null")}catch{}
-      if(Array.isArray(aa)||Array.isArray(bb))storage[key]=JSON.stringify(mergeSharedArray(key,aa,bb,[...tombMap.values()]));
-      else if(aa&&typeof aa==="object"&&bb&&typeof bb==="object")storage[key]=JSON.stringify((Date.parse(profile.updatedAt||0)||0)>=(Date.parse(old.updatedAt||0)||0)?bb:aa);
+      let aa,bb;try{aa=JSON.parse(av??"null")}catch{}try{bb=JSON.parse(bv??"null")}catch{}
+      if(Array.isArray(aa)||Array.isArray(bb)){
+        storage[key]=JSON.stringify(mergeSharedArray(key,aa,bb,[...tombMap.values()]));
+      }else{
+        const oldKeyStamp=sharedStorageKeyTimestamp(old,key),profileKeyStamp=sharedStorageKeyTimestamp(profile,key);
+        // Explicit per-key timestamps outrank legacy profile-wide timestamps.
+        // Thus a newer diary edit cannot make an older goal object win.
+        const useProfile=oldKeyStamp&&profileKeyStamp
+          ?profileKeyStamp>=oldKeyStamp
+          :profileKeyStamp?true:oldKeyStamp?false
+          :(Date.parse(profile.updatedAt||0)||0)>=(Date.parse(old.updatedAt||0)||0);
+        const chosenStorage=useProfile?profile.storage:old.storage,chosenHas=useProfile?profileHas:oldHas;
+        if(chosenHas)storage[key]=chosenStorage[key];else delete storage[key];
+      }
+      const latestKeyStamp=Math.max(sharedStorageKeyTimestamp(old,key),sharedStorageKeyTimestamp(profile,key));
+      if(latestKeyStamp)storageUpdatedAt[key]=new Date(latestKeyStamp).toISOString();
+      else delete storageUpdatedAt[key];
     }
-    profilesMap.set(profile.id,{...sharedJsonCopy(newest),storage,tombstones:[...tombMap.values()]});
+    profilesMap.set(profile.id,{...sharedJsonCopy(newest),storage,storageUpdatedAt,tombstones:[...tombMap.values()]});
   }
   const profiles=[...profilesMap.values()].sort((x,y)=>x.theme===y.theme?x.id.localeCompare(y.id):(x.theme==="blue"?-1:1));
   // The former generic shared food bank included every logged food. The new
@@ -7868,7 +7909,8 @@ async function sharedRequest(path,options={}){
   return sharedFetch(url,path,options,sharedDeviceToken);
 }
 function createEmptySharedProfile(id,name,theme){
-  return {id,name,theme,updatedAt:new Date().toISOString(),storage:{[STORAGE_KEY]:"[]",[GOAL_KEY]:JSON.stringify({...defaultGoals}),[WEIGHT_KEY]:"[]",[CYCLE_KEY]:"[]"},tombstones:[]};
+  const now=new Date().toISOString(),storage={[STORAGE_KEY]:"[]",[GOAL_KEY]:JSON.stringify({...defaultGoals}),[WEIGHT_KEY]:"[]",[CYCLE_KEY]:"[]"};
+  return {id,name,theme,updatedAt:now,storage,storageUpdatedAt:Object.fromEntries(Object.keys(storage).map(key=>[key,now])),tombstones:[]};
 }
 function currentProfileIds(){return sharedWorkspaceState?.profiles?.map(p=>p.id)||[]}
 function storeSharedWorkspaceState(){if(!sharedWorkspaceState)return;sharedWorkspaceState.updatedAt=new Date().toISOString();persistSharedWorkspaceLocal()}
@@ -8012,11 +8054,13 @@ async function joinSharedWorkspace(){
       // For a profile's first installation, import local goals and preferences.
       // When pairing a second installation, the existing cloud profile remains
       // authoritative so stale/default local settings cannot overwrite it.
-      if(!joined.isAdditionalDevice&&preJoinStorage[GOAL_KEY])migrated[GOAL_KEY]=preJoinStorage[GOAL_KEY];
+      const joinedProfileNow=new Date().toISOString();
+      joiningProfile.storageUpdatedAt=joiningProfile.storageUpdatedAt&&typeof joiningProfile.storageUpdatedAt==="object"?{...joiningProfile.storageUpdatedAt}:{};
+      if(!joined.isAdditionalDevice&&preJoinStorage[GOAL_KEY]){migrated[GOAL_KEY]=preJoinStorage[GOAL_KEY];joiningProfile.storageUpdatedAt[GOAL_KEY]=joinedProfileNow;}
       for(const key of ["macrotrack_weight_unit_v1","macrotrack_cycle_estimate_refreshed_at_v1"]){
-        if(!joined.isAdditionalDevice&&preJoinStorage[key])migrated[key]=preJoinStorage[key];
+        if(!joined.isAdditionalDevice&&preJoinStorage[key]){migrated[key]=preJoinStorage[key];joiningProfile.storageUpdatedAt[key]=joinedProfileNow;}
       }
-      joiningProfile.storage=migrated;joiningProfile.updatedAt=new Date().toISOString();
+      joiningProfile.storage=migrated;joiningProfile.updatedAt=joinedProfileNow;
       // The joining partner's diary, goals, weight and cycle history stay in
       // their profile. Saved and recent foods are merged into workspace-wide lists.
       sharedWorkspaceState.sharedSavedFoods=mergeSharedFoodRows(sharedWorkspaceState.sharedSavedFoods||[],preJoinSavedFoods,"saved",sharedWorkspaceState.sharedFoodTombstones||[]);
@@ -8049,12 +8093,13 @@ async function publishSharedProfilePreferences(){
   const profile=activeSharedProfile();
   if(!profile){showToast("The active profile could not be found.");return;}
   if(!confirm(`Publish the current non-secret settings from this installation to ${profile.name||"this profile"}? Other installations using this profile will receive these preferences. Diary entries and nutrition goals are not replaced by this action. API keys, APP_TOKEN, device tokens and backup passwords are never published.`))return;
-  const storage={...(profile.storage||{})};
+  const storage={...(profile.storage||{})},storageUpdatedAt={...(profile.storageUpdatedAt||{})},now=new Date().toISOString();
   for(const key of SHARED_PROFILE_PREFERENCE_KEYS){
-    const value=localStorage.getItem(key);
-    if(value===null)delete storage[key];else storage[key]=value;
+    const value=localStorage.getItem(key),had=Object.prototype.hasOwnProperty.call(storage,key);
+    if(value===null){if(had){delete storage[key];storageUpdatedAt[key]=now;}}
+    else{if(!had||storage[key]!==value)storageUpdatedAt[key]=now;storage[key]=value;}
   }
-  profile.storage=storage;profile.updatedAt=new Date().toISOString();
+  profile.storage=storage;profile.storageUpdatedAt=storageUpdatedAt;profile.updatedAt=now;
   sharedWorkspaceState.updatedAt=profile.updatedAt;persistSharedWorkspaceLocal();
   sharedSyncNeedsPriority=true;
   try{localStorage.setItem(SHARED_SYNC_DIRTY_KEY,"1")}catch{}
