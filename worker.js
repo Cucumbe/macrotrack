@@ -27,7 +27,7 @@
 const ALLOWED_ORIGIN = "https://cucumbe.github.io";
 const MODEL = "gemini-3.5-flash-lite"; // Nutrition-label photo extraction only.
 const FOOD_SEARCH_MODEL = "@cf/google/gemma-4-26b-a4b-it";
-const WORKER_BUILD_VERSION = "2.17.41";
+const WORKER_BUILD_VERSION = "2.17.42";
 const MAX_IMAGE_BASE64_CHARS = 2_100_000;
 const MAX_TOTAL_IMAGE_BASE64_CHARS = 4_400_000;
 const MAX_EXTRACT_REQUEST_BYTES = 4_700_000;
@@ -909,8 +909,8 @@ export function classifyFoodSearchQuery(query) {
   const restaurantBrands = /\b(mcdonalds|chipotle|five guys|burger king|wendys|taco bell|subway|starbucks|kfc|chick fil a|panda express|dominos|pizza hut|pret a manger|shake shack|popeyes|dunkin|tim hortons|nandos|papa johns|jimmy johns|big mac|quarter pounder|whopper|baconator|mc nuggets)\b/;
   if (restaurantBrands.test(q) || /\b(restaurant|takeaway|fast food|menu item|drive thru)\b/.test(q)) return "web";
   const packagedSignals = /\b(barcode|nutrition label|packaged|brand|flavour|flavor|chocolate chip|strawberry|vanilla|zero sugar|diet|light|original recipe|crisps|chips|cereal|stroopwafel|stroopwafels|biscuits|cookies|protein shake|sauce|spread|ready meal|granola bar|protein bar|pop ?tarts)\b/;
-  const commonBrands = /\b(daelmans|coca cola|pepsi|oreo|nutella|heinz|danone|alpro|arla|campina|frieslandcampina|jordans|kelloggs|kellogg|nestle|magnum|ben and jerrys|lactalis|quaker|lays|pringles|yoplait|activia|oikos|chobani)\b/;
-  const genericModifiers = /\b(raw|cooked|boiled|grilled|roasted|fresh|frozen|large|medium|small|boneless|skinless|ground|minced|lean|whole|skim|skimmed|semi skimmed|semi-skimmed|low fat|low-fat|fat free|fat-free|diced|chopped|sliced|plain|unsweetened)\b/;
+  const commonBrands = /\b(daelmans|coca cola|pepsi|oreo|nutella|heinz|danone|alpro|arla|campina|frieslandcampina|jordans|kelloggs|kellogg|nestle|magnum|ben and jerrys|lactalis|quaker|lays|pringles|yoplait|activia|oikos|chobani|hood|good and gather|good gather|freshchoice)\b/;
+  const genericModifiers = /\b(raw|cooked|boiled|grilled|roasted|fresh|frozen|large|medium|small|boneless|skinless|ground|minced|lean|whole|skim|skimmed|semi skimmed|semi-skimmed|low fat|low-fat|fat free|fat-free|heavy|whipping|whipped|double|single|cooking|light|diced|chopped|sliced|plain|unsweetened)\b/;
   if (packagedSignals.test(q) || commonBrands.test(q) || (q.split(" ").length >= 3 && !genericModifiers.test(q))) return "off";
   return "usda";
 }
@@ -922,7 +922,7 @@ export function classifyFoodSearchQuery(query) {
 // OFF records above unrelated regional variants.
 export function shouldSearchUSDAForBrandedFood(query) {
   const q = normalizeFoodSearchText(query);
-  return /\b(kelloggs?|pop ?tarts|quaker|oreo|nutella|heinz|coca cola|pepsi|pringles|lays|doritos|fritos|cheetos|hostess|betty crocker|general mills|nabisco|kraft)\b/.test(q);
+  return /\b(kelloggs?|pop ?tarts|quaker|oreo|nutella|heinz|coca cola|pepsi|pringles|lays|doritos|fritos|cheetos|hostess|betty crocker|general mills|nabisco|kraft|hood|good and gather|good gather|freshchoice)\b/.test(q);
 }
 
 // Prefer primary brand/restaurant nutrition sources in the same Tavily request.
@@ -1160,15 +1160,44 @@ function providerNumber(value) {
   return Number.isFinite(n) && n >= 0 && n <= 100000000 ? n : null;
 }
 
-function providerMatchScore(query, candidate) {
-  const norm = value => String(value || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+const PROVIDER_MATCH_STOPWORDS = new Set(["per", "the", "and", "with", "for", "food", "of"]);
+const PROVIDER_NEUTRAL_DESCRIPTORS = new Set(["raw", "ripe", "red", "green", "yellow", "fresh", "whole", "fluid", "large", "medium", "small", "plain", "with", "added", "vitamin", "d"]);
+const PROVIDER_FORM_MODIFIERS = new Set(["powder", "powdered", "dried", "dehydrated", "juice", "paste", "puree", "pureed", "sauce", "concentrate", "extract", "flakes", "flake", "chips", "chip", "oil", "syrup", "canned", "pickled", "roasted", "smoked", "breaded", "frozen"]);
+function providerTextTokens(value) {
+  return String(value || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim().split(" ")
+    .filter(token => token.length > 1 && !PROVIDER_MATCH_STOPWORDS.has(token));
+}
+function providerTokenMatches(queryToken, candidateTokens) {
+  return candidateTokens.some(word => word === queryToken || word === `${queryToken}s` || `${word}s` === queryToken ||
+    (word.startsWith(queryToken) && word.length - queryToken.length <= 2) ||
+    (queryToken.startsWith(word) && queryToken.length - word.length <= 2));
+}
+export function providerMatchScore(query, candidate) {
+  const norm = value => String(value || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
   const q = norm(query), text = norm(candidate);
   if (!q || !text) return 0;
-  if (text === q || text.startsWith(`${q} `)) return 1;
-  const tokens = q.split(" ").filter(x => x.length > 1 && !["per", "the", "and", "with", "for", "food"].includes(x));
-  if (!tokens.length) return text.includes(q) ? 0.9 : 0;
-  const found = tokens.filter(token => text.split(" ").some(word => word === token || word === `${token}s` || `${word}s` === token || word.startsWith(token) && word.length - token.length <= 2 || token.startsWith(word) && token.length - word.length <= 2));
-  return found.length / tokens.length;
+  const queryTokens = providerTextTokens(q);
+  const candidateTokens = providerTextTokens(text);
+  if (!queryTokens.length || !candidateTokens.length) return text === q ? 1.2 : 0;
+  const found = queryTokens.filter(token => providerTokenMatches(token, candidateTokens));
+  const coverage = found.length / queryTokens.length;
+  if (coverage < 0.45) return coverage;
+
+  // Relevance leads the ranking. A generic search for "tomato" should prefer
+  // the ordinary tomato over tomato powder, even if the powder's record has
+  // more nutrient fields. Explicitly requested forms remain full matches.
+  let score = coverage * 0.78;
+  if (text === q) score += 0.32;
+  else if (text.startsWith(`${q} `) || text.includes(` ${q} `)) score += 0.18;
+  else if (coverage === 1) score += 0.12;
+  const unrequestedForms = candidateTokens.filter(token => PROVIDER_FORM_MODIFIERS.has(token) && !queryTokens.includes(token));
+  score -= Math.min(0.7, unrequestedForms.length * 0.42);
+  const unrelatedExtras = candidateTokens.filter(token => !queryTokens.some(queryToken => providerTokenMatches(queryToken, [token])) &&
+    !PROVIDER_NEUTRAL_DESCRIPTORS.has(token) && !PROVIDER_FORM_MODIFIERS.has(token) && !/^\d+$/.test(token));
+  score -= Math.min(0.12, unrelatedExtras.length * 0.025);
+  return Math.max(0, Math.min(1.25, score));
 }
 
 function providerCompleteness(candidate) {
@@ -1197,16 +1226,41 @@ function providerConfidence(candidate, score, provider) {
   return "low";
 }
 
-function sortProviderCandidates(items) {
-  const rank = { high: 3, medium: 2, low: 1 };
-  return items.sort((a, b) => (rank[b.confidence] - rank[a.confidence]) || (providerCompleteness(b) - providerCompleteness(a)) || ((b._matchScore || 0) - (a._matchScore || 0)));
+export function sortFoodSearchResults(items, query, nutrientFields = FOOD_NUTRIENT_FIELDS) {
+  const confidenceRank = { high: 3, medium: 2, low: 1 };
+  const coverage = item => nutrientFields.reduce((count, field) => count + (item?.[field] !== null && item?.[field] !== undefined ? 1 : 0), 0);
+  const relevance = item => providerMatchScore(query, `${String(item?.food_name || "")} ${String(item?.brand || "")}`);
+  return items.sort((a, b) =>
+    (relevance(b) - relevance(a)) ||
+    ((confidenceRank[b?.confidence] || 0) - (confidenceRank[a?.confidence] || 0)) ||
+    (coverage(b) - coverage(a))
+  );
+}
+
+export function sortProviderCandidates(items) {
+  const confidenceRank = { high: 3, medium: 2, low: 1 };
+  const dataTypeRank = { Foundation: 4, "SR Legacy": 3, "Survey (FNDDS)": 2, Branded: 1 };
+  return items.sort((a, b) =>
+    ((b._matchScore || 0) - (a._matchScore || 0)) ||
+    ((dataTypeRank[b._dataType] || 0) - (dataTypeRank[a._dataType] || 0)) ||
+    ((confidenceRank[b.confidence] || 0) - (confidenceRank[a.confidence] || 0)) ||
+    (providerCompleteness(b) - providerCompleteness(a))
+  );
+}
+
+export function normalizeFdcServingUnit(value) {
+  const unit = String(value || "").trim().toLowerCase().replace(/\./g, "");
+  if (["g", "grm", "gram", "grams"].includes(unit)) return "g";
+  if (["ml", "mlt", "milliliter", "milliliters", "millilitre", "millilitres"].includes(unit)) return "ml";
+  return "";
 }
 
 export function mapFdcFoodCandidate(food, query = "", marketCode = "US") {
   if (!food || typeof food !== "object") return null;
   const description = String(food.description || food.lowercaseDescription || "").trim();
   if (!description) return null;
-  const score = providerMatchScore(query, `${description} ${food.brandName || ""} ${food.brandOwner || ""}`);
+  const brandName = String(food.brandName || food.brandOwner || "").trim();
+  const score = providerMatchScore(query, `${description} ${brandName}`);
   if (score < 0.45) return null;
   const rows = Array.isArray(food.foodNutrients) ? food.foodNutrients : [];
   const byId = new Map(rows.map(row => [Number(row.nutrientId || row.nutrient?.id || 0), providerNumber(row.value ?? row.amount)]));
@@ -1214,37 +1268,51 @@ export function mapFdcFoodCandidate(food, query = "", marketCode = "US") {
     const row = rows.find(item => new RegExp(name, "i").test(String(item.nutrientName || item.nutrient?.name || "")));
     return providerNumber(row?.value ?? row?.amount);
   };
-  const nutrient = (id, name) => byId.get(id) ?? byName(name);
+  const nutrientRaw = (id, name) => byId.get(id) ?? byName(name);
   const dataType = String(food.dataType || "");
-  const servingSize = providerNumber(food.servingSize);
-  const servingUnit = String(food.servingSizeUnit || "").trim().toLowerCase();
   const branded = dataType.toLowerCase() === "branded";
-  const perServing = branded && servingSize !== null;
-  const basis = perServing ? "per_serving" : "per_100g";
+  const servingSize = providerNumber(food.servingSize);
+  const servingUnit = normalizeFdcServingUnit(food.servingSizeUnit);
+
+  // USDA's Global Branded Food Products Database standardizes reported label
+  // values to a 100 g or 100 ml basis. Convert those values back to the record's
+  // label serving before exposing the candidate, rather than labelling 100 ml
+  // values as though they belonged to (for example) a 15 ml tablespoon.
+  if (branded && (servingSize === null || !servingUnit)) return null;
+  const perServing = branded && servingSize !== null && Boolean(servingUnit);
+  const scale = perServing ? servingSize / 100 : 1;
+  const basis = perServing ? "per_serving" : branded && servingUnit === "ml" ? "per_100ml" : "per_100g";
+  const scaleNutrient = (id, name) => {
+    const amount = nutrientRaw(id, name);
+    return amount === null ? null : amount * scale;
+  };
   const results = {
-    calories_kcal: nutrient(1008, "energy.*kcal|energy"), protein_g: nutrient(1003, "^protein$"),
-    carbohydrates_g: nutrient(1005, "carbohydrate, by difference|carbohydrate"), total_fat_g: nutrient(1004, "total lipid|total fat"),
-    saturated_fat_g: nutrient(1258, "total saturated"), cholesterol_mg: nutrient(1253, "^cholesterol$"),
-    sodium_mg: nutrient(1093, "^sodium"), dietary_fiber_g: nutrient(1079, "fiber, total dietary|dietary fiber"),
-    total_sugars_g: nutrient(2000, "sugars, total|total sugars"), potassium_mg: nutrient(1092, "^potassium"),
-    polyunsaturated_fat_g: nutrient(1293, "total polyunsaturated"), monounsaturated_fat_g: nutrient(1292, "total monounsaturated"),
-    trans_fat_g: nutrient(1257, "total trans"),
-    vitamin_a_percent_dv: (() => { const n = nutrient(1106, "vitamin a, rae"); return n === null ? null : Math.round(n / 900 * 1000) / 10; })(),
-    vitamin_c_percent_dv: (() => { const n = nutrient(1162, "vitamin c"); return n === null ? null : Math.round(n / 90 * 1000) / 10; })(),
-    calcium_percent_dv: (() => { const n = nutrient(1087, "^calcium"); return n === null ? null : Math.round(n / 1300 * 1000) / 10; })(),
-    iron_percent_dv: (() => { const n = nutrient(1089, "^iron"); return n === null ? null : Math.round(n / 18 * 1000) / 10; })()
+    calories_kcal: scaleNutrient(1008, "energy.*kcal|energy"), protein_g: scaleNutrient(1003, "^protein$"),
+    carbohydrates_g: scaleNutrient(1005, "carbohydrate, by difference|carbohydrate"), total_fat_g: scaleNutrient(1004, "total lipid|total fat"),
+    saturated_fat_g: scaleNutrient(1258, "total saturated"), cholesterol_mg: scaleNutrient(1253, "^cholesterol$"),
+    sodium_mg: scaleNutrient(1093, "^sodium"), dietary_fiber_g: scaleNutrient(1079, "fiber, total dietary|dietary fiber"),
+    total_sugars_g: scaleNutrient(2000, "sugars, total|total sugars"), potassium_mg: scaleNutrient(1092, "^potassium"),
+    polyunsaturated_fat_g: scaleNutrient(1293, "total polyunsaturated"), monounsaturated_fat_g: scaleNutrient(1292, "total monounsaturated"),
+    trans_fat_g: scaleNutrient(1257, "total trans"),
+    vitamin_a_percent_dv: (() => { const n = scaleNutrient(1106, "vitamin a, rae"); return n === null ? null : Math.round(n / 900 * 1000) / 10; })(),
+    vitamin_c_percent_dv: (() => { const n = scaleNutrient(1162, "vitamin c"); return n === null ? null : Math.round(n / 90 * 1000) / 10; })(),
+    calcium_percent_dv: (() => { const n = scaleNutrient(1087, "^calcium"); return n === null ? null : Math.round(n / 1300 * 1000) / 10; })(),
+    iron_percent_dv: (() => { const n = scaleNutrient(1089, "^iron"); return n === null ? null : Math.round(n / 18 * 1000) / 10; })()
   };
   if (Object.values(results).filter(value => value !== null).length < 4) return null;
-  const candidateName = description;
-  if (!providerNutritionPlausible(query, { food_name: candidateName, ...results })) return null;
+  if (!providerNutritionPlausible(query, { food_name: description, ...results })) return null;
   const sourceId = String(food.fdcId || "");
   const sourceUrl = sourceId ? `https://fdc.nal.usda.gov/food-details/${encodeURIComponent(sourceId)}/nutrients` : "https://fdc.nal.usda.gov/";
+  const servingDescription = perServing ? `${servingSize} ${servingUnit}` : basis === "per_100ml" ? "100 ml" : "100 g";
   const candidate = {
-    food_name: description, brand: String(food.brandName || food.brandOwner || "").trim(), nutrition_basis: basis,
-    serving_description: perServing ? `${servingSize} ${servingUnit || "g"}` : "100 g",
-    serving_weight_g: perServing && servingUnit === "g" ? servingSize : (perServing ? null : 100),
+    food_name: description, brand: brandName, nutrition_basis: basis,
+    serving_description: servingDescription,
+    serving_weight_g: perServing && servingUnit === "g" ? servingSize : (basis === "per_100g" ? 100 : null),
     package_weight_g: null, package_piece_count: null, ...results,
-    confidence: "medium", confidence_note: branded && String(marketCode || "US").toUpperCase() !== "US" ? "USDA branded record from the US product database; confirm the local-market formulation and serving basis before logging." : "Structured USDA FoodData Central record; confirm the serving basis before logging.",
+    confidence: "medium",
+    confidence_note: branded
+      ? `USDA branded-label values converted from their standardized per-100-${servingUnit} basis to the listed ${servingDescription} serving.`
+      : "Structured USDA FoodData Central food-composition values on a per-100-gram basis.",
     source_summary: `USDA FoodData Central · ${dataType || "food composition"}`, source_ids: ["D1"],
     source: "USDA FoodData Central", source_label: `USDA FoodData Central · ${dataType || "food data"}`,
     source_url: sourceUrl, _matchScore: score, _provider: "usda", _dataType: dataType
@@ -1253,8 +1321,9 @@ export function mapFdcFoodCandidate(food, query = "", marketCode = "US") {
   // A US branded record is useful while travelling, but cannot establish that
   // the local-market formulation is identical. Keep that cross-market caveat
   // visible in the confidence tier rather than silently presenting High.
-  if (branded && String(marketCode || "US").toUpperCase() !== "US" && candidate.confidence === "high") {
-    candidate.confidence = "medium";
+  if (branded && String(marketCode || "US").toUpperCase() !== "US") {
+    if (candidate.confidence === "high") candidate.confidence = "medium";
+    candidate.confidence_note += " This is a US-market record; confirm the local-market formulation.";
   }
   return candidate;
 }
@@ -1324,16 +1393,22 @@ export function mapOpenFoodFactsCandidate(product, query = "", marketCode = "") 
   return candidate;
 }
 
-async function searchUSDAProvider(query, env, marketCode = "US") {
+async function searchUSDAProvider(query, env, marketCode = "US", includeBranded = classifyFoodSearchQuery(query) === "off") {
   if (!String(env.USDA_FDC_API_KEY || "").trim()) return { configured: false, results: [], status: 0 };
   const started = Date.now();
+  const dataTypes = includeBranded
+    ? ["Foundation", "SR Legacy", "Survey (FNDDS)", "Branded"]
+    : ["Foundation", "SR Legacy", "Survey (FNDDS)"];
   const response = await fetch(`https://api.nal.usda.gov/fdc/v1/foods/search?api_key=${encodeURIComponent(String(env.USDA_FDC_API_KEY).trim())}`, {
     method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ query, pageSize: 8, pageNumber: 1, dataType: ["Foundation", "SR Legacy", "Survey (FNDDS)", "Branded"] })
+    body: JSON.stringify({ query, pageSize: 25, pageNumber: 1, dataType: dataTypes })
   });
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) return { configured: true, results: [], status: response.status, durationMs: Date.now() - started };
-  const results = (Array.isArray(payload.foods) ? payload.foods : []).map(food => mapFdcFoodCandidate(food, query, marketCode)).filter(Boolean);
+  const foods = (Array.isArray(payload.foods) ? payload.foods : []).filter(food =>
+    includeBranded || String(food?.dataType || "").toLowerCase() !== "branded"
+  );
+  const results = foods.map(food => mapFdcFoodCandidate(food, query, marketCode)).filter(Boolean);
   return { configured: true, results: sortProviderCandidates(results), status: response.status, durationMs: Date.now() - started };
 }
 
@@ -1351,7 +1426,7 @@ async function searchOpenFoodFactsProvider(query, marketCode = "") {
   });
   const started = Date.now();
   const response = await fetch(`https://world.openfoodfacts.org/cgi/search.pl?${params.toString()}`, {
-    headers: { "Accept": "application/json", "User-Agent": "MacroTrack/2.17.41 (+https://cucumbe.github.io/macrotrack/)" }
+    headers: { "Accept": "application/json", "User-Agent": "MacroTrack/2.17.42 (+https://cucumbe.github.io/macrotrack/)" }
   });
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) return { configured: true, results: [], status: response.status, durationMs: Date.now() - started };
@@ -1809,7 +1884,7 @@ export default {
       const routeClass = classifyFoodSearchQuery(query);
       const attachDatabaseIds = (items) => items.map((item, index) => ({ ...item, source_ids: [`D${index + 1}`] }));
       const directResponse = (items, citations, path, status = 200, noMatchReason = "") => {
-        const normalized = sortProviderCandidates(items.slice(0, 3));
+        const normalized = sortProviderCandidates(items).slice(0, 3);
         sourceCount = citations.length;
         resultCount = normalized.length;
         providerPath = path;
@@ -1817,11 +1892,11 @@ export default {
         diagnosticErrorCode = normalized.length ? "success" : "no_match";
         return foodSearchJson({ ok: true, query, market: marketName, marketCode: market.code, marketSource: market.source, results: normalized, citations, noMatchReason: normalized.length ? "" : (noMatchReason || "No reliable matching nutrition record was found. Try another provider or AI web search."), providerPath: path }, status);
       };
-      const directSearch = async (provider) => {
+      const directSearch = async (provider, includeBranded = routeClass === "off") => {
         if (provider === "usda") {
           diagnosticStage = "usda_search";
           try {
-            const found = await searchUSDAProvider(query, env, market.code);
+            const found = await searchUSDAProvider(query, env, market.code, includeBranded);
             usdaMs = Number(found.durationMs || 0);
             usdaStatus = Number(found.status || 0);
             return found;
@@ -1879,7 +1954,7 @@ export default {
       // database matches fall through to the Tavily + Gemma research path.
       let compareDatabasePromise = null;
       if (providerMode === "compare") {
-        compareDatabasePromise = Promise.allSettled([directSearch("usda"), directSearch("off")]);
+        compareDatabasePromise = Promise.allSettled([directSearch("usda", true), directSearch("off")]);
       } else if (providerMode === "auto" && routeClass === "usda") {
         const found = await directSearch("usda");
         if (isProviderResultGood(found.results || [])) {
@@ -2508,15 +2583,12 @@ export default {
         }
         return result;
       }).filter(item => item && item.food_name && allowedNutrients.some(field => item[field] !== null));
-      const confidenceRank = { high: 3, medium: 2, low: 1 };
-      const nutrientCoverage = item => allowedNutrients.reduce((count, field) => count + (item[field] !== null ? 1 : 0), 0);
-      // The visible confidence tier is the primary ranking. When two results
-      // have the same tier (e.g. both High confidence), show the one with more
-      // explicitly sourced nutrient values first. Explicit zero counts as data.
-      results.sort((a, b) =>
-        (confidenceRank[b.confidence] - confidenceRank[a.confidence]) ||
-        (nutrientCoverage(b) - nutrientCoverage(a))
-      );
+      // Search relevance comes first: a generic ingredient should outrank a
+      // powder, sauce, extract or other different preparation even when that
+      // derivative record contains more nutrients. Confidence and sourced
+      // nutrient completeness break ties between equally relevant products.
+      const sortExtractedResults = items => sortFoodSearchResults(items, query, allowedNutrients);
+      sortExtractedResults(results);
       if (compareDatabasePromise) {
         const settled = await compareDatabasePromise;
         const databaseResults = settled.flatMap(result => result.status === "fulfilled" ? (result.value?.results || []) : []);
@@ -2525,10 +2597,7 @@ export default {
           if (!results.some(existing => String(existing.food_name).toLowerCase() === String(item.food_name).toLowerCase() && String(existing.source) === String(item.source))) results.push(item);
         }
       }
-      results.sort((a, b) =>
-        (confidenceRank[b.confidence] - confidenceRank[a.confidence]) ||
-        (nutrientCoverage(b) - nutrientCoverage(a))
-      );
+      sortExtractedResults(results);
       diagnosticStage = "complete";
       resultCount = results.length;
       diagnosticErrorCode = results.length ? "success" : "no_match";
