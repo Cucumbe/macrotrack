@@ -2336,8 +2336,16 @@ function renderHomeWeekStrip(){
   const d=new Date(iso+"T12:00:00"),selected=iso===selectedDate,isToday=iso===today(),progress=homeDateMacroProgress(iso),showRing=iso<=today()&&(progress!==null||isToday);
   const label=d.toLocaleDateString(undefined,{weekday:"long",month:"long",day:"numeric",year:"numeric"});
   const ring=showRing?homeMacroRingMarkup(iso,"week",progress):"";
-  return `<button type="button" class="home-week-day${selected?" is-selected":""}${isToday?" is-today":""}" data-home-date="${iso}" aria-label="${escapeHTML(homeDateAccessibilityLabel(label,progress,isToday))}" aria-pressed="${selected}" onclick="setSelectedDate('${iso}')"><span class="home-week-weekday">${HOME_WEEKDAY_SHORT_LABELS[d.getDay()]}</span><span class="home-week-number-wrap">${ring}<span class="home-week-number">${d.getDate()}</span></span></button>`;
+  return `<button type="button" class="home-week-day${selected?" is-selected":""}${isToday?" is-today":""}" data-home-date="${iso}" aria-label="${escapeHTML(homeDateAccessibilityLabel(label,progress,isToday))}" aria-pressed="${selected}" onclick="setSelectedDate('${iso}',{animate:false,preserveWeek:true})"><span class="home-week-weekday">${HOME_WEEKDAY_SHORT_LABELS[d.getDay()]}</span><span class="home-week-number-wrap">${ring}<span class="home-week-number">${d.getDate()}</span></span></button>`;
  }).join("");
+}
+function updateHomeWeekStripSelection(){
+ const strip=document.getElementById("homeWeekStrip");if(!strip)return;
+ strip.querySelectorAll(".home-week-day").forEach(button=>{
+  const selected=button.dataset.homeDate===selectedDate;
+  button.classList.toggle("is-selected",selected);
+  button.setAttribute("aria-pressed",String(selected));
+ });
 }
 function renderHomeMonthCalendar(){
  const panel=document.getElementById("homeMonthCalendar"),grid=document.getElementById("homeMonthCalendarGrid");if(!panel||!grid||panel.classList.contains("hidden"))return;
@@ -2379,11 +2387,17 @@ function changeHomeCalendarMonth(offset){homeCalendarDisplayedMonth=homeMonthShi
 function selectHomeCalendarToday(){setSelectedDate(today())}
 function changeDate(offset){setSelectedDate(homeDateShift(selectedDate,offset),{direction:Number(offset)>0?"next":"previous"})}
 function runHomeDateTransition(value,options={}){
- const previous=selectedDate,direction=options.direction||(value>previous?"next":"previous"),scope="content";
+ const previous=selectedDate,previousWeekStart=homeVisibleWeekStart,direction=options.direction||(value>previous?"next":"previous"),scope="content";
  const target=document.getElementById("homeSwipeContent");
  const update=()=>{
   if(options.dragSurface)clearSwipeElementStyles(options.dragSurface);
-  closeHomeMonthCalendar();selectedDate=value;render();
+  closeHomeMonthCalendar();selectedDate=value;
+  // Selecting a date from the already-visible week should not rebuild the week
+  // strip or run a second, post-render slide. Update only the date-dependent
+  // dashboard and the selected marker; the Home edge-swipe controller remains
+  // responsible for its own paired, finger-tracked animation.
+  if(options.preserveWeek===true&&homeVisibleWeekStart===previousWeekStart)renderHomeDateDashboard({preserveWeekStrip:true});
+  else render();
   const nutritionDetails=document.getElementById("nutritionDetails");if(nutritionDetails&&!nutritionDetails.classList.contains("hidden"))renderNutritionDetails();
  };
  if(value===previous){closeHomeMonthCalendar();if(options.dragSurface)clearSwipeElementStyles(options.dragSurface);return false;}
@@ -2412,11 +2426,11 @@ function homeDateHeadingLabel(iso,currentDate=today()){
  const options={month:"short",day:"numeric"};if(date.getFullYear()!==currentYear)options.year="numeric";
  return date.toLocaleDateString(undefined,options);
 }
-function renderDate(){
+function renderDate(options={}){
  const isToday=selectedDate===today(),label=homeDateHeadingLabel(selectedDate),dateButton=document.getElementById("homeWeekMonthToggle"),dateLabel=document.getElementById("homeWeekMonthTitle");
  if(dateLabel)dateLabel.textContent=label;
  if(dateButton){dateButton.classList.toggle("is-today",isToday);dateButton.setAttribute("aria-label",`Choose diary date, selected ${label}`)}
- renderHomeWeekStrip();
+ if(options.preserveWeekStrip)updateHomeWeekStripSelection();else renderHomeWeekStrip();
  if(!document.getElementById("homeMonthCalendar")?.classList.contains("hidden"))renderHomeMonthCalendar();
 }
 function installHomeWeekStripGestures(){
@@ -2451,7 +2465,7 @@ function installHomeWeekStripGestures(){
  view.addEventListener("click",event=>{if(!homeWeekStripSuppressClick)return;event.preventDefault();event.stopImmediatePropagation();homeWeekStripSuppressClick=false;},true);
 }
 installHomeWeekStripGestures();
-let homeActionMenuOpen=false,homeActionDockScrollRaf=0;
+let homeActionMenuOpen=false,homeActionDockScrollIdleTimer=0,homeActionDockLastScrollY=0,homeActionDockTravel=0,homeActionDockHideDistance=86,homeActionDockSettleAnimation=null,homeActionDockSettlingTo=null;
 function setHomeActionMenuOpen(open){
  const dock=document.getElementById("homeActionDock"),button=document.getElementById("homeActionFabButton"),menu=document.getElementById("homeActionMenu");if(!dock||!button||!menu)return;
  homeActionMenuOpen=!!open;dock.classList.toggle("menu-open",homeActionMenuOpen);
@@ -2471,29 +2485,111 @@ function runHomeAction(action){
   case "logCycle":openCycleScreen();break;
  }
 }
-function syncHomeActionDockToScroll(){
- const dock=document.getElementById("homeActionDock");if(!dock)return;
- const scrollY=Math.max(0,window.scrollY||document.scrollingElement?.scrollTop||document.documentElement.scrollTop||0);
- const style=getComputedStyle(dock),bottom=parseFloat(style.bottom)||22;
- const hideDistance=Math.max(1,dock.offsetHeight+bottom+2);
- const reducedMotion=!!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
- // In the normal mode the dock follows the page at 1:1 speed. Opacity fades
- // over exactly the same distance. Scrolling upward reverses both values.
- const travel=reducedMotion?(scrollY>8?hideDistance:0):Math.min(hideDistance,scrollY);
- const progress=Math.max(0,Math.min(1,travel/hideDistance));
- dock.style.transform=`translate3d(0,${travel.toFixed(2)}px,0)`;
- dock.style.opacity=String(1-progress);
- const hidden=progress>=.999;
- dock.classList.toggle("is-scroll-hidden",hidden);dock.setAttribute("aria-hidden",String(hidden));
- dock.toggleAttribute("inert",hidden);
+function readHomeActionDockScrollY(){
+ return Math.max(0,window.scrollY||document.scrollingElement?.scrollTop||document.documentElement.scrollTop||0);
 }
-function scheduleHomeActionDockScrollSync(){
- if(homeActionDockScrollRaf)return;
- homeActionDockScrollRaf=requestAnimationFrame(()=>{homeActionDockScrollRaf=0;syncHomeActionDockToScroll()});
+function measureHomeActionDockHideDistance(dock){
+ const style=getComputedStyle(dock),bottom=parseFloat(style.bottom)||22;
+ return Math.max(1,dock.offsetHeight+bottom+2);
+}
+function readHomeActionDockRenderedTravel(dock){
+ if(!homeActionDockSettleAnimation)return homeActionDockTravel;
+ const transform=getComputedStyle(dock).transform||"";
+ const matrix=transform.match(/^matrix\(([^)]+)\)$/),matrix3d=transform.match(/^matrix3d\(([^)]+)\)$/);
+ if(matrix){const values=matrix[1].split(",").map(Number);if(Number.isFinite(values[5]))return Math.max(0,Math.min(homeActionDockHideDistance,values[5]));}
+ if(matrix3d){const values=matrix3d[1].split(",").map(Number);if(Number.isFinite(values[13]))return Math.max(0,Math.min(homeActionDockHideDistance,values[13]));}
+ return homeActionDockTravel;
+}
+function cancelHomeActionDockSettle(){
+ const animation=homeActionDockSettleAnimation;
+ homeActionDockSettleAnimation=null;homeActionDockSettlingTo=null;
+ if(animation){animation.onfinish=null;animation.oncancel=null;try{animation.cancel()}catch{}}
+}
+function applyHomeActionDockTravel(dock,travel){
+ if(!dock)return;
+ homeActionDockHideDistance=measureHomeActionDockHideDistance(dock);
+ homeActionDockTravel=Math.max(0,Math.min(homeActionDockHideDistance,Number(travel)||0));
+ const progress=homeActionDockTravel/homeActionDockHideDistance,hidden=progress>=.999;
+ dock.style.transition="none";
+ dock.style.transform=`translate3d(0,${homeActionDockTravel.toFixed(2)}px,0)`;
+ dock.style.opacity=String(1-progress);
+ dock.style.visibility=hidden?"hidden":"visible";
+ if(progress>.005){dock.style.pointerEvents="none";dock.toggleAttribute("inert",true)}
+ else{dock.style.removeProperty("pointer-events");dock.toggleAttribute("inert",false)}
+ dock.classList.toggle("is-scroll-hidden",hidden);dock.setAttribute("aria-hidden",String(hidden));
+}
+function settleHomeActionDock(){
+ const dock=document.getElementById("homeActionDock");if(!dock)return;
+ if(homeActionDockScrollIdleTimer){clearTimeout(homeActionDockScrollIdleTimer);homeActionDockScrollIdleTimer=0}
+ const distance=measureHomeActionDockHideDistance(dock),progress=homeActionDockTravel/distance;
+ const reducedMotion=!!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+ const destination=progress>=.5?distance:0;
+ if(Math.abs(destination-homeActionDockTravel)<.5){cancelHomeActionDockSettle();applyHomeActionDockTravel(dock,destination);return}
+ if(homeActionDockSettleAnimation&&homeActionDockSettlingTo===destination)return;
+ cancelHomeActionDockSettle();
+ if(reducedMotion||typeof dock.animate!=="function"){
+  applyHomeActionDockTravel(dock,destination);return;
+ }
+ const from=homeActionDockTravel,fromOpacity=1-from/distance,toOpacity=destination===0?1:0;
+ dock.style.visibility="visible";dock.style.pointerEvents="none";dock.toggleAttribute("inert",true);
+ let animation;
+ try{
+  animation=dock.animate([
+   {transform:`translate3d(0,${from.toFixed(2)}px,0)`,opacity:fromOpacity},
+   {transform:`translate3d(0,${destination.toFixed(2)}px,0)`,opacity:toOpacity}
+  ],{duration:145,easing:"cubic-bezier(.2,.8,.2,1)",fill:"both"});
+ }catch{applyHomeActionDockTravel(dock,destination);return}
+ homeActionDockSettleAnimation=animation;homeActionDockSettlingTo=destination;
+ animation.onfinish=()=>{
+  if(homeActionDockSettleAnimation!==animation)return;
+  homeActionDockSettleAnimation=null;homeActionDockSettlingTo=null;
+  animation.onfinish=null;animation.oncancel=null;try{animation.cancel()}catch{}
+  applyHomeActionDockTravel(dock,destination);
+ };
+ animation.oncancel=()=>{
+  if(homeActionDockSettleAnimation===animation){homeActionDockSettleAnimation=null;homeActionDockSettlingTo=null;}
+ };
+}
+function handleHomeActionDockScroll(){
+ const dock=document.getElementById("homeActionDock");if(!dock)return;
+ const currentY=readHomeActionDockScrollY(),delta=currentY-homeActionDockLastScrollY;
+ homeActionDockLastScrollY=currentY;
+ if(Math.abs(delta)<.25)return;
+ const renderedTravel=readHomeActionDockRenderedTravel(dock);
+ cancelHomeActionDockSettle();
+ if(homeActionMenuOpen)closeHomeActionMenu();
+ const reducedMotion=!!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+ if(reducedMotion){
+  applyHomeActionDockTravel(dock,currentY>8?measureHomeActionDockHideDistance(dock):0);
+ }else{
+  applyHomeActionDockTravel(dock,renderedTravel+delta);
+ }
+ if(homeActionDockScrollIdleTimer)clearTimeout(homeActionDockScrollIdleTimer);
+ // Scroll deltas move the dock 1:1 while the finger or momentum is moving.
+ // Once scrolling ends, it settles to a complete visible/hidden state instead
+ // of remaining at a translucent intermediate position.
+ homeActionDockScrollIdleTimer=setTimeout(settleHomeActionDock,170);
+}
+function initializeHomeActionDockScrollState(){
+ const dock=document.getElementById("homeActionDock");if(!dock)return;
+ cancelHomeActionDockSettle();if(homeActionDockScrollIdleTimer){clearTimeout(homeActionDockScrollIdleTimer);homeActionDockScrollIdleTimer=0}
+ homeActionDockLastScrollY=readHomeActionDockScrollY();
+ const distance=measureHomeActionDockHideDistance(dock);
+ applyHomeActionDockTravel(dock,homeActionDockLastScrollY>=distance*.5?distance:0);
+}
+function refreshHomeActionDockGeometry(){
+ const dock=document.getElementById("homeActionDock");if(!dock)return;
+ const wasSettling=!!homeActionDockSettleAnimation,hadPendingSettle=!!homeActionDockScrollIdleTimer;
+ const renderedTravel=readHomeActionDockRenderedTravel(dock),progress=homeActionDockHideDistance?renderedTravel/homeActionDockHideDistance:0;
+ cancelHomeActionDockSettle();homeActionDockLastScrollY=readHomeActionDockScrollY();
+ homeActionDockHideDistance=measureHomeActionDockHideDistance(dock);
+ applyHomeActionDockTravel(dock,progress*homeActionDockHideDistance);
+ if(wasSettling)settleHomeActionDock();
+ else if(hadPendingSettle){clearTimeout(homeActionDockScrollIdleTimer);homeActionDockScrollIdleTimer=setTimeout(settleHomeActionDock,170);}
 }
 (function installHomeActionDock(){
  const dock=document.getElementById("homeActionDock");if(!dock)return;
- syncHomeActionDockToScroll();
+ initializeHomeActionDockScrollState();
  document.addEventListener("pointerdown",event=>{
   if(!homeActionMenuOpen)return;
   const target=event.target instanceof Element?event.target:null;
@@ -2509,13 +2605,11 @@ function scheduleHomeActionDockScrollSync(){
   closeHomeActionMenu();document.getElementById("homeActionFabButton")?.focus({preventScroll:true});
  },true);
  document.addEventListener("scroll",()=>{if(homeActionMenuOpen)closeHomeActionMenu();},{capture:true,passive:true});
- window.addEventListener("scroll",()=>{
-  if(homeActionMenuOpen)closeHomeActionMenu();
-  syncHomeActionDockToScroll();
- },{passive:true});
- window.addEventListener("resize",scheduleHomeActionDockScrollSync,{passive:true});
- window.visualViewport?.addEventListener("resize",scheduleHomeActionDockScrollSync,{passive:true});
- window.addEventListener("pageshow",()=>{closeHomeActionMenu();scheduleHomeActionDockScrollSync()},{passive:true});
+ window.addEventListener("scroll",handleHomeActionDockScroll,{passive:true});
+ window.addEventListener("scrollend",settleHomeActionDock,{passive:true});
+ window.addEventListener("resize",refreshHomeActionDockGeometry,{passive:true});
+ window.visualViewport?.addEventListener("resize",refreshHomeActionDockGeometry,{passive:true});
+ window.addEventListener("pageshow",()=>{closeHomeActionMenu();initializeHomeActionDockScrollState()},{passive:true});
 })();
 document.addEventListener("pointerdown",event=>{
  const panel=document.getElementById("homeMonthCalendar");if(!panel||panel.classList.contains("hidden"))return;
@@ -2625,8 +2719,12 @@ function renderCalorieMacroProgress(t,fillPercent){
  const bar=document.getElementById("calorieBar");
  bar.setAttribute("aria-valuenow",String(Math.round(widths.filled)));
 }
-function render(){renderDate();const t=totals();document.getElementById("calorieTotal").textContent=fmtDashboard(t.calories);document.getElementById("calorieRemaining").textContent=t.calories<=goals.calories?fmtDashboard(goals.calories-t.calories)+" kcal remaining":fmtDashboard(t.calories-goals.calories)+" kcal over goal";const cp=progress(t.calories,goals.calories);document.getElementById("caloriePercent").textContent=Math.round(cp)+"%";renderCalorieMacroProgress(t,cp);document.getElementById("calorieGoalLabel").textContent="Goal: "+fmtDashboard(goals.calories)+" kcal";
-[["carbs",t.carbs,"carbsTotal","carbsBar","carbsGoalLabel"],["fat",t.fat,"fatTotal","fatBar","fatGoalLabel"],["protein",t.protein,"proteinTotal","proteinBar","proteinGoalLabel"]].forEach(([k,v,tid,bid,gid])=>{document.getElementById(tid).textContent=fmtDashboard(v)+"g";setProgress(bid,v,goals[k]);document.getElementById(gid).textContent=fmtDashboard(v)+" / "+fmtDashboard(goals[k])+"g"});renderFoods();renderSavedFoods();renderFoodSearch();renderMeals()}
+function renderHomeDashboardSummary(){
+ const t=totals();document.getElementById("calorieTotal").textContent=fmtDashboard(t.calories);document.getElementById("calorieRemaining").textContent=t.calories<=goals.calories?fmtDashboard(goals.calories-t.calories)+" kcal remaining":fmtDashboard(t.calories-goals.calories)+" kcal over goal";const cp=progress(t.calories,goals.calories);document.getElementById("caloriePercent").textContent=Math.round(cp)+"%";renderCalorieMacroProgress(t,cp);document.getElementById("calorieGoalLabel").textContent="Goal: "+fmtDashboard(goals.calories)+" kcal";
+ [["carbs",t.carbs,"carbsTotal","carbsBar","carbsGoalLabel"],["fat",t.fat,"fatTotal","fatBar","fatGoalLabel"],["protein",t.protein,"proteinTotal","proteinBar","proteinGoalLabel"]].forEach(([k,v,tid,bid,gid])=>{document.getElementById(tid).textContent=fmtDashboard(v)+"g";setProgress(bid,v,goals[k]);document.getElementById(gid).textContent=fmtDashboard(v)+" / "+fmtDashboard(goals[k])+"g"});
+}
+function renderHomeDateDashboard(options={}){renderDate(options);renderHomeDashboardSummary();renderFoods()}
+function render(){renderDate();renderHomeDashboardSummary();renderFoods();renderSavedFoods();renderFoodSearch();renderMeals()}
 function escapeHTML(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function renderFoods(){
  const entries=sortDiaryEntriesNewestFirst(dailyFoods()),countLabel=entries.length+(entries.length===1?" item":" items");
@@ -4925,21 +5023,37 @@ function detailDeckFrame(delta,width){
   cornerRadius:DETAIL_DECK_CORNER_RADIUS*progress
  };
 }
-function applyDetailDeckDrag(screen,underlay,dx,width){
+// Scaling Home around the center of the full page can pull already-scrolled
+// dashboard content down into the space above its sticky date/profile header.
+// Anchor the scale at that header's current viewport position instead. Because
+// the header is sticky, its local Y coordinate changes with document scrolling.
+function detailDeckHomeUnderlayOrigin(underlay){
+ if(underlay?.id!=="homeScreen")return null;
+ const header=document.getElementById("homeTopHeader"),homeRect=underlay.getBoundingClientRect(),headerRect=header?.getBoundingClientRect();
+ const measured=headerRect&&Number.isFinite(headerRect.top)&&Number.isFinite(homeRect.top)?headerRect.top-homeRect.top:window.scrollY||0;
+ const anchorY=Math.max(0,Number(measured)||0);
+ return {value:`50% ${anchorY.toFixed(2)}px`,previous:underlay.style?.transformOrigin||""};
+}
+function restoreDetailDeckUnderlayOrigin(underlay,originState){
+ if(!underlay||!originState)return;
+ underlay.style.transformOrigin=originState.previous||"";
+}
+function applyDetailDeckDrag(screen,underlay,dx,width,underlayOriginState=null){
  const frame=detailDeckFrame(dx,width);
  if(screen){screen.dataset.swipeTransitioning="true";screen.style.willChange="transform";screen.style.transition="none";screen.style.transform=`translate3d(${Math.max(0,Math.min(width,Number(dx)||0)).toFixed(1)}px,0,0)`;screen.style.borderTopLeftRadius=`${frame.cornerRadius.toFixed(2)}px`;screen.style.borderBottomLeftRadius=`${frame.cornerRadius.toFixed(2)}px`;}
- if(underlay){underlay.style.willChange="transform";underlay.style.transition="none";underlay.style.transform=`translate3d(${frame.underlayX.toFixed(2)}px,0,0) scale(${frame.underlayScale.toFixed(4)})`;}
+ if(underlay){if(underlayOriginState?.value)underlay.style.transformOrigin=underlayOriginState.value;underlay.style.willChange="transform";underlay.style.transition="none";underlay.style.transform=`translate3d(${frame.underlayX.toFixed(2)}px,0,0) scale(${frame.underlayScale.toFixed(4)})`;}
  return frame;
 }
-function animateDetailDeckBack(screen,underlay,dx,backAction,commit=true){
- if(!screen||typeof backAction!=="function")return;
+function animateDetailDeckBack(screen,underlay,dx,backAction,commit=true,underlayOriginState=null){
+ if(!screen||typeof backAction!=="function"){restoreDetailDeckUnderlayOrigin(underlay,underlayOriginState);return;}
+ if(underlay&&underlayOriginState?.value)underlay.style.transformOrigin=underlayOriginState.value;
  const width=Math.max(window.innerWidth||0,screen.getBoundingClientRect().width||0),current=Math.max(0,Math.min(width,Number(dx)||0));
  const currentFrame=detailDeckFrame(current,width),destinationX=commit?width:0;
  const destinationUnderlay="translate3d(0px,0,0) scale(1)";
  const remaining=commit?width-current:current,duration=commit?Math.max(105,Math.min(190,Math.round(100+90*(remaining/width)))):Math.max(100,Math.min(160,Math.round(85+75*(current/width))));
  const options={duration,easing:"cubic-bezier(.22,.75,.25,1)",fill:"both"};
  if(!swipeMotionAllowed()){
-  clearSwipeElementStyles(screen);if(underlay)clearSwipeElementStyles(underlay);
+  clearSwipeElementStyles(screen);if(underlay)clearSwipeElementStyles(underlay);restoreDetailDeckUnderlayOrigin(underlay,underlayOriginState);
   if(commit)backAction();
   return;
  }
@@ -4954,7 +5068,7 @@ function animateDetailDeckBack(screen,underlay,dx,backAction,commit=true){
    {transform:destinationUnderlay}
   ],options);
  }catch{screenAnimation=null;underlayAnimation=null;}
- const finish=()=>{screenAnimation?.cancel();underlayAnimation?.cancel();clearSwipeElementStyles(screen);if(underlay)clearSwipeElementStyles(underlay);if(commit)backAction();};
+ const finish=()=>{screenAnimation?.cancel();underlayAnimation?.cancel();clearSwipeElementStyles(screen);if(underlay)clearSwipeElementStyles(underlay);restoreDetailDeckUnderlayOrigin(underlay,underlayOriginState);if(commit)backAction();};
  if(!screenAnimation){finish();return;}
  Promise.all([screenAnimation.finished.catch(()=>null),underlayAnimation?.finished.catch(()=>null)||Promise.resolve()]).then(finish);
 }
@@ -5024,7 +5138,8 @@ document.addEventListener("pointerdown",event=>{
  const target=event.target instanceof Element?event.target:null,screen=target?.closest(".detail-screen");
  if(!detailScreenCanUseEdgeBack(screen,target)||screen.dataset.swipeTransitioning==="true")return;
  try{screen.setPointerCapture?.(event.pointerId)}catch{}
- detailEdgePointer={pointerId:event.pointerId,startX:event.clientX,startY:event.clientY,screenId:screen.id,screen,underlay:detailSwipeUnderlay(screen),horizontal:false};
+ const underlay=detailSwipeUnderlay(screen);
+ detailEdgePointer={pointerId:event.pointerId,startX:event.clientX,startY:event.clientY,screenId:screen.id,screen,underlay,underlayOriginState:detailDeckHomeUnderlayOrigin(underlay),horizontal:false};
 },{capture:true,passive:true});
 document.addEventListener("pointermove",event=>{
  const state=detailEdgePointer;if(!state||event.pointerId!==state.pointerId)return;
@@ -5035,17 +5150,17 @@ document.addEventListener("pointermove",event=>{
  }
  if(state.horizontal){
   const width=Math.max(window.innerWidth,state.screen?.getBoundingClientRect().width||0),offset=Math.max(0,Math.min(width,dx));
-  applyDetailDeckDrag(state.screen,state.underlay,offset,width);if(event.cancelable)event.preventDefault();
+  applyDetailDeckDrag(state.screen,state.underlay,offset,width,state.underlayOriginState);if(event.cancelable)event.preventDefault();
  }
 },{capture:true,passive:false});
 document.addEventListener("pointerup",event=>{
  const state=detailEdgePointer;if(!state||event.pointerId!==state.pointerId)return;detailEdgePointer=null;
  const screen=document.getElementById(state.screenId),underlay=state.underlay,dx=event.clientX-state.startX,qualifies=detailEdgeSwipeQualifies(state.startX,state.startY,event.clientX,event.clientY);
- if(screen&&detailScreenCanUseEdgeBack(screen,null)&&qualifies){if(event.cancelable)event.preventDefault();animateDetailDeckBack(screen,underlay,dx,()=>DETAIL_BACK_ACTIONS[state.screenId]?.(),true);}
- else if(screen&&state.horizontal)animateDetailDeckBack(screen,underlay,dx,()=>{},false);
+ if(screen&&detailScreenCanUseEdgeBack(screen,null)&&qualifies){if(event.cancelable)event.preventDefault();animateDetailDeckBack(screen,underlay,dx,()=>DETAIL_BACK_ACTIONS[state.screenId]?.(),true,state.underlayOriginState);}
+ else if(screen&&state.horizontal)animateDetailDeckBack(screen,underlay,dx,()=>{},false,state.underlayOriginState);
 },{capture:true});
 document.addEventListener("pointercancel",event=>{
- if(detailEdgePointer&&event.pointerId===detailEdgePointer.pointerId){const state=detailEdgePointer;detailEdgePointer=null;if(state.horizontal)animateDetailDeckBack(state.screen,state.underlay,event.clientX-state.startX,()=>{},false);}
+ if(detailEdgePointer&&event.pointerId===detailEdgePointer.pointerId){const state=detailEdgePointer;detailEdgePointer=null;if(state.horizontal)animateDetailDeckBack(state.screen,state.underlay,event.clientX-state.startX,()=>{},false,state.underlayOriginState);}
 },{capture:true});
 
 const HOME_PROFILE_SWIPE_EDGE_GUARD=28,HOME_PROFILE_SWIPE_DISTANCE=72;
@@ -5203,7 +5318,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.18";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.19";
 const appVersionFooter=document.getElementById("appVersionFooter");if(appVersionFooter)appVersionFooter.textContent=`v${APP_VERSION}`;
 // Device-local by design: profile switching and shared-workspace snapshots never replace this value.
 const APPEARANCE_KEY="macrotrack_appearance_mode_v1";
