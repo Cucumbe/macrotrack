@@ -26,7 +26,7 @@
 const ALLOWED_ORIGIN = "https://cucumbe.github.io";
 const MODEL = "gemini-3.5-flash-lite"; // Nutrition-label photo extraction only.
 const FOOD_SEARCH_MODEL = "@cf/cloudflare/clairic-flash";
-const WORKER_BUILD_VERSION = "2.17.29";
+const WORKER_BUILD_VERSION = "2.17.30";
 const MAX_IMAGE_BASE64_CHARS = 2_100_000;
 const MAX_TOTAL_IMAGE_BASE64_CHARS = 4_400_000;
 const MAX_EXTRACT_REQUEST_BYTES = 4_700_000;
@@ -562,11 +562,14 @@ function workersAIErrorResponse(detail, providerStatus, diagnostics = null) {
   const status = Number(providerStatus || 0) || undefined;
   const quotaReached = status === 429 || /(neuron|quota|daily.{0,20}limit|rate.?limit|limit exceeded)/i.test(messageText);
   const capacityIssue = status === 503 || /(capacity|overloaded|temporarily unavailable)/i.test(messageText);
+  const schemaIssue = /(schema|field spec|unknown (?:field|key)|invalid (?:field|parameter)|validation)/i.test(messageText);
   const message = quotaReached
     ? "Cloudflare Workers AI daily allowance or rate limit reached. Try again after the daily reset."
     : capacityIssue
       ? "Cloudflare Workers AI is temporarily unavailable. Try again in a moment."
-      : "Cloudflare Workers AI could not complete food analysis. Try again when online.";
+      : schemaIssue
+        ? "Cloudflare rejected the food-search extraction schema. This is a server-side configuration error, not an internet connection problem."
+        : "Cloudflare Workers AI could not process the food data. This is an upstream model-service error, not an indication that your device is offline.";
   return json({ ok: false, error: message, ...(status ? { providerStatus: status } : {}), ...(diagnostics ? { diagnostics } : {}) }, quotaReached ? 429 : capacityIssue ? 503 : 502);
 }
 
@@ -851,6 +854,7 @@ export default {
         "Prefer nutrition values per 100 g (or 100 ml for liquids) when explicitly shown. Otherwise use the source's stated serving or package basis. Extract numeric values only when printed in the source; never estimate, calculate, convert, or fill in a missing nutrient. Use null when the source does not explicitly state a value. Zero is valid only when explicitly printed.",
         "For generic foods, prefer authoritative food-composition records such as USDA FoodData Central in the United States or NUBEL in Belgium. For branded or fast-food items, prefer the exact brand/product and official nutrition source. Extract all 19 requested nutrient fields available in each source, not only calories and macros.",
         "Use the source index printed immediately before each excerpt. Source indices are 1-based. Return a candidate only when the name matches the requested item and at least one nutrient is explicitly available.",
+        "Candidate field guide: food_name is the source's exact matching food/product name; source_index is the 1-based source index; serving_weight_g/package_weight_g/package_piece_count are explicit serving/package quantities; calories_kcal, protein_g, carbohydrates_g, total_fat_g, saturated_fat_g, cholesterol_mg, sodium_mg, salt_g, dietary_fiber_g, total_sugars_g, added_sugars_g, potassium_mg, polyunsaturated_fat_g, monounsaturated_fat_g, trans_fat_g, vitamin_a_percent_dv, vitamin_c_percent_dv, calcium_percent_dv, and iron_percent_dv are numeric values only when explicitly printed in that same source and on the same basis. Do not convert units or infer missing values.",
         ...modelSources
       ].join("\n\n");
 
@@ -875,14 +879,19 @@ export default {
         calcium_percent_dv: { type: "number", unit: "% DV", decimals: 1, source_only: true },
         iron_percent_dv: { type: "number", unit: "% DV", decimals: 1, source_only: true }
       };
-      const candidateProperties = {
-        food_name: { type: "text", instructions: "Exact name of this matching food or product as printed in the source." },
-        source_index: { type: "number", decimals: 0, minimum: 1, maximum: sources.length, source_only: true, instructions: "The 1-based Source index associated with this candidate. Do not select a different source." },
-        serving_weight_g: { type: "number", unit: "g", decimals: 1, source_only: true, instructions: "Serving weight in grams, only if explicitly printed." },
-        package_weight_g: { type: "number", unit: "g", decimals: 1, source_only: true, instructions: "Package net weight in grams, only if explicitly printed." },
-        package_piece_count: { type: "number", decimals: 0, source_only: true, instructions: "Number of pieces in the package, only if explicitly printed." },
-        ...nutrientSpecs
-      };
+      // Clairic's documented object-list schema only accepts a basic type for
+      // each nested property. Do not put source_only, unit, decimals, bounds,
+      // or instructions inside these child specs: those options are not valid
+      // for nested object properties and cause the AI binding to reject the
+      // entire request before inference starts.
+      const candidateProperties = Object.fromEntries([
+        ["food_name", "text"],
+        ["source_index", "number"],
+        ["serving_weight_g", "number"],
+        ["package_weight_g", "number"],
+        ["package_piece_count", "number"],
+        ...Object.keys(nutrientSpecs).map(field => [field, "number"])
+      ].map(([field, type]) => [field, { type }]));
       const clairicInput = {
         model: "clairic-flash",
         state: modelState,
@@ -906,7 +915,9 @@ export default {
         const detail = `${String(error?.message || "")} ${String(error?.cause?.message || "")}`;
         workersAiStatus = Number(error?.status || error?.statusCode || error?.cause?.status || 0);
         diagnosticStage = "workers_ai_inference";
-        diagnosticErrorCode = "workers_ai_exception";
+        diagnosticErrorCode = /(schema|field spec|unknown (?:field|key)|invalid (?:field|parameter)|validation)/i.test(detail)
+          ? "workers_ai_schema_error"
+          : "workers_ai_exception";
         return workersAIErrorResponse(detail, workersAiStatus, makeFoodSearchDiagnostics());
       }
       workersAiMs = Date.now() - workersAiStartedAt;
@@ -950,6 +961,66 @@ export default {
         const number = Number(String(value).replace(/,/g, "."));
         return Number.isFinite(number) && number >= 0 && number <= 100000000 ? number : null;
       };
+      const nutrientLabelPatterns = {
+        calories_kcal: /\b(?:calories?|energy|kcal)\b/i,
+        protein_g: /\b(?:protein|proteines?|eiwitten|eiwit|eiweiss)\b/i,
+        carbohydrates_g: /\b(?:carbohydrates?|carbs|koolhydraten|glucides|kohlenhydrate)\b/i,
+        total_fat_g: /\b(?:total fat|(?<!saturated )fat|lipid|vetten|matieres grasses|fett)\b/i,
+        saturated_fat_g: /\b(?:saturated fat|saturated|verzadigde|acides gras satures|gesattigte)\b/i,
+        cholesterol_mg: /\bcholesterol\b/i,
+        sodium_mg: /\bsodium\b/i,
+        salt_g: /\b(?:salt|zout|sel|salz)\b/i,
+        dietary_fiber_g: /\b(?:dietary fiber|fiber|fibre|voedingsvezels|fibres|ballaststoffe)\b/i,
+        total_sugars_g: /\b(?:total sugars|sugars|sugar|suikers|sucres|zucker)\b/i,
+        added_sugars_g: /\b(?:added sugars|toegevoegde suikers|sucres ajoutes|zugesetzte zucker)\b/i,
+        potassium_mg: /\b(?:potassium|kalium)\b/i,
+        polyunsaturated_fat_g: /\b(?:polyunsaturated|meervoudig onverzadigde|polyinsatures|mehrfach ungesattigt)\b/i,
+        monounsaturated_fat_g: /\b(?:monounsaturated|enkelvoudig onverzadigde|monoinsatures|einfach ungesattigt)\b/i,
+        trans_fat_g: /\b(?:trans fat|transvet|acides gras trans|transfett)\b/i,
+        vitamin_a_percent_dv: /\b(?:vitamin a|vitamine a)\b/i,
+        vitamin_c_percent_dv: /\b(?:vitamin c|vitamine c)\b/i,
+        calcium_percent_dv: /\bcalcium\b/i,
+        iron_percent_dv: /\b(?:iron|fer|eisen|ijzer)\b/i
+      };
+      const escapeRegExp = value => String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const sourceExplicitlySupports = (sourceText, field, numericValue) => {
+        const labelPattern = nutrientLabelPatterns[field];
+        if (!labelPattern || numericValue === null || numericValue === undefined) return false;
+        const canonical = String(Number(numericValue));
+        const [whole, fraction] = canonical.split(".");
+        const numberPattern = fraction
+          ? `${escapeRegExp(whole)}[.,]${escapeRegExp(fraction)}(?:0+)?`
+          : `${escapeRegExp(whole)}(?:[.,]0+)?`;
+        const numericToken = new RegExp(`(?<![\\d.,])${numberPattern}(?![\\d.,])`, "g");
+        const text = String(sourceText || "");
+        let match;
+        while ((match = numericToken.exec(text))) {
+          const numberStart = match.index;
+          const numberEnd = match.index + match[0].length;
+          const contextStart = Math.max(0, numberStart - 48);
+          const contextEnd = Math.min(text.length, numberEnd + 48);
+          const context = text.slice(contextStart, contextEnd);
+          const labels = new RegExp(labelPattern.source, "ig");
+          let label;
+          while ((label = labels.exec(context))) {
+            const labelStart = contextStart + label.index;
+            const labelEnd = labelStart + label[0].length;
+            const gap = labelEnd <= numberStart
+              ? text.slice(labelEnd, numberStart)
+              : (numberEnd <= labelStart ? text.slice(numberEnd, labelStart) : "");
+            // Require a direct label/value relationship; do not let (for
+            // example) sodium's number validate the nearby total-fat field.
+            if (gap.length <= 24 && !/\d/.test(gap)) return true;
+          }
+        }
+        return false;
+      };
+      const sourceExplicitlySupportsServingWeight = (sourceText, numericValue) => {
+        if (numericValue === null || numericValue === undefined) return false;
+        const canonical = String(Number(numericValue));
+        const numberPattern = escapeRegExp(canonical).replace(/\\\./g, "[.,]").replace(/\\,/g, "[.,]");
+        return new RegExp(`(?<![\\d.,])${numberPattern}(?![\\d.,])\\s*(?:g|grams?)\\b`, "i").test(String(sourceText || ""));
+      };
       const confidenceLabel = score => score >= 0.84 ? "high" : score >= 0.58 ? "medium" : "low";
       const normalizeBasis = sourceText => {
         const text = String(sourceText || "").toLowerCase().replace(/\s+/g, " ");
@@ -962,7 +1033,8 @@ export default {
       const results = candidateValues.slice(0, 3).map((rawCandidate, index) => {
         const candidate = unwrapTyped(rawCandidate);
         if (!candidate || typeof candidate !== "object" || Array.isArray(candidate)) return null;
-        const sourceIndex = Math.round(cleanNumber(readCandidateField(candidate, "source_index")) || 0);
+        const sourceIndexValue = cleanNumber(readCandidateField(candidate, "source_index"));
+        const sourceIndex = Number.isInteger(sourceIndexValue) ? sourceIndexValue : 0;
         const source = sources[sourceIndex - 1];
         if (!source) return null;
         const foodName = String(readCandidateField(candidate, "food_name") || "").trim().slice(0, 140);
@@ -987,15 +1059,23 @@ export default {
           brand: "",
           nutrition_basis: nutritionBasis,
           serving_description: nutritionBasis === "per_100g" ? "100 g" : nutritionBasis === "per_100ml" ? "100 ml" : nutritionBasis === "per_serving" ? "Per serving" : nutritionBasis === "per_package" ? "Per package" : servingWeight ? `${servingWeight} g` : "Serving",
-          serving_weight_g: servingWeight,
-          package_weight_g: cleanNumber(readCandidateField(candidate, "package_weight_g")),
-          package_piece_count: cleanNumber(readCandidateField(candidate, "package_piece_count")),
+          serving_weight_g: sourceExplicitlySupportsServingWeight(source.content, servingWeight) ? servingWeight : null,
+          package_weight_g: (() => { const value = cleanNumber(readCandidateField(candidate, "package_weight_g")); return sourceExplicitlySupportsServingWeight(source.content, value) ? value : null; })(),
+          package_piece_count: (() => { const value = cleanNumber(readCandidateField(candidate, "package_piece_count")); return value !== null && new RegExp(`(?<![\\d.,])${escapeRegExp(String(value))}(?![\\d.,])\\s*(?:pieces?|pcs|stuks|pi[eè]ces)\\b`, "i").test(source.content) ? value : null; })(),
           confidence,
           confidence_note: `Source match and extracted nutrient confidence: ${confidence}.`,
           source_summary: source.title,
           source_ids: [source.id]
         };
-        for (const field of allowedNutrients) result[field] = cleanNumber(readCandidateField(candidate, field));
+        for (const field of allowedNutrients) {
+          const value = cleanNumber(readCandidateField(candidate, field));
+          // Nested object properties cannot use Clairic's source_only option.
+          // Apply a strict local provenance gate instead: keep a numeric value
+          // only when the same value appears near that nutrient's label in the
+          // exact source assigned to this candidate. This avoids cross-source
+          // mixing and drops unsupported/generative guesses.
+          result[field] = sourceExplicitlySupports(source.content, field, value) ? value : null;
+        }
         return result;
       }).filter(item => item && item.food_name && allowedNutrients.some(field => item[field] !== null));
       const confidenceRank = { high: 3, medium: 2, low: 1 };
