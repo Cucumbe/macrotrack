@@ -1277,7 +1277,7 @@
     </div>
     <div class="flex gap-2">
       <div class="search-input-wrap">
-        <input id="foodSearchInput" class="field search-field" type="search" autocomplete="off" placeholder="e.g. tomato, whole milk, Aldi chicken..." oninput="renderFoodSearch();updateFoodSearchClearButton('main')" onkeydown="if(event.key==='Enter'){event.preventDefault();searchGeminiFoods('main')}">
+        <input id="foodSearchInput" class="field search-field" type="search" autocomplete="off" placeholder="e.g. tomato, whole milk, Aldi chicken..." oninput="handleFoodSearchInput('main')" onkeydown="if(event.key==='Enter'){event.preventDefault();searchGeminiFoods('main')}">
         <button id="foodSearchClearButton" type="button" class="search-clear-button hidden" onclick="clearFoodSearch('main')" aria-label="Clear food search" title="Clear search">×</button>
       </div>
       <button id="onlineSearchButton" type="button" onclick="searchGeminiFoods('main')" class="primary px-4 shrink-0"><span aria-hidden="true">✧</span> Search</button>
@@ -1614,7 +1614,7 @@
       </div>
       <div class="flex gap-2">
         <div class="search-input-wrap">
-          <input id="foodLibrarySearch" class="field search-field" type="search" autocomplete="off" placeholder="Search saved foods or any ingredient..." oninput="renderFoodBrowse();updateFoodSearchClearButton('library')" onkeydown="if(event.key==='Enter'){event.preventDefault();if(foodBrowseMode!=='saved')searchGeminiFoods('library')}">
+          <input id="foodLibrarySearch" class="field search-field" type="search" autocomplete="off" placeholder="Search saved foods or any ingredient..." oninput="handleFoodSearchInput('library')" onkeydown="if(event.key==='Enter'){event.preventDefault();if(foodBrowseMode!=='saved')searchGeminiFoods('library')}">
           <button id="foodLibrarySearchClearButton" type="button" class="search-clear-button hidden" onclick="clearFoodSearch('library')" aria-label="Clear food search" title="Clear search">×</button>
         </div>
         <button id="foodLibraryOnlineSearchButton" type="button" class="primary food-library-online-button px-3" onclick="searchGeminiFoods('library')"><span aria-hidden="true">✧</span> Search</button>
@@ -3468,7 +3468,13 @@ let localFoodSearchMatches=[];
 let onlineFoodSearchMatches=[];
 let onlineSearchBusy=false;
 let onlineSearchRequestToken=0;
+let onlineSearchAbortController=null;
+let onlineSearchActive=null;
 let lastOnlineSearchAt=0;
+const FOOD_SEARCH_PENDING_KEY="macrotrack_food_search_pending_v1";
+const FOOD_SEARCH_PENDING_TTL_MS=30*60*1000;
+let pendingFoodSearchResumeScheduled=false;
+let foodSearchBackgroundedAt=0;
 let displayedOnlineQuery="";
 let displayedOnlineBrand="";
 let displayedOnlineContext="main";
@@ -3731,12 +3737,13 @@ function openSavedFoodLibrary(){
  foodBrowseMode="saved";
  const screen=document.getElementById("foodLibraryScreen"),title=document.getElementById("foodLibraryTitle"),input=document.getElementById("foodLibrarySearch"),online=document.getElementById("foodLibraryOnlineResults"),status=document.getElementById("foodLibraryOnlineStatus"),onlineButton=document.getElementById("foodLibraryOnlineSearchButton");
  if(title)title.textContent="My saved foods";
- if(input){input.value="";input.placeholder="Search saved foods...";}
+ const preserveLibrarySearch=onlineSearchActive?.context==="library";
+ if(input){if(!preserveLibrarySearch)input.value="";input.placeholder="Search saved foods...";}
  updateFoodSearchClearButton("library");
- if(online){online.innerHTML="";online.classList.add("hidden");}
+ if(online){if(!preserveLibrarySearch)online.innerHTML="";online.classList.add("hidden");}
  if(status){status.textContent="";status.classList.add("hidden");}
  if(onlineButton)onlineButton.classList.add("hidden");
- if(displayedOnlineContext==="library"){onlineFoodSearchMatches=[];displayedOnlineQuery="";displayedOnlineBrand="";displayedOnlineContext="";}
+ if(displayedOnlineContext==="library"&&!preserveLibrarySearch){onlineFoodSearchMatches=[];displayedOnlineQuery="";displayedOnlineBrand="";displayedOnlineContext="";}
  if(screen)screen.classList.remove("hidden");
  renderFoodBrowse();
 }
@@ -3745,12 +3752,13 @@ function openFoodBrowse(mode="all"){
  foodBrowseMode="all";
  const screen=document.getElementById("foodLibraryScreen"),title=document.getElementById("foodLibraryTitle"),input=document.getElementById("foodLibrarySearch"),online=document.getElementById("foodLibraryOnlineResults"),status=document.getElementById("foodLibraryOnlineStatus"),onlineButton=document.getElementById("foodLibraryOnlineSearchButton");
  if(title)title.textContent="Browse foods";
- if(input){input.value="";input.placeholder="Search saved foods or any ingredient...";}
+ const preserveLibrarySearch=onlineSearchActive?.context==="library"||(displayedOnlineContext==="library"&&Boolean(displayedOnlineQuery));
+ if(input){if(!preserveLibrarySearch)input.value="";input.placeholder="Search saved foods or any ingredient...";}
  updateFoodSearchClearButton("library");
- if(online){online.innerHTML="";online.classList.remove("hidden");}
- if(status){status.textContent="";status.classList.add("hidden");}
+ if(online){if(!preserveLibrarySearch)online.innerHTML="";online.classList.remove("hidden");}
+ if(status&&!preserveLibrarySearch){status.textContent="";status.classList.add("hidden");}
  if(onlineButton)onlineButton.classList.remove("hidden");
- if(displayedOnlineContext==="library"){onlineFoodSearchMatches=[];displayedOnlineQuery="";displayedOnlineBrand="";displayedOnlineContext="";}
+ if(displayedOnlineContext==="library"&&!preserveLibrarySearch){onlineFoodSearchMatches=[];displayedOnlineQuery="";displayedOnlineBrand="";displayedOnlineContext="";}
  if(screen)screen.classList.remove("hidden");
  renderFoodBrowse();
 }
@@ -3981,6 +3989,8 @@ function updateFoodSearchClearButton(context="main"){
 function clearFoodSearch(context="main"){
  const library=context==="library",input=document.getElementById(library?"foodLibrarySearch":"foodSearchInput");
  if(!input)return;
+ if(onlineSearchActive?.context===context)cancelFoodSearch(context);
+ const pending=readPendingFoodSearch();if(pending?.context===context)clearPendingFoodSearch(pending.requestId);
  input.value="";
  updateFoodSearchClearButton(context);
  // Invalidate an in-flight request so late provider responses cannot repopulate cleared results.
@@ -3990,6 +4000,13 @@ function clearFoodSearch(context="main"){
  for(const id of ["foodSearchStatus","foodLibraryOnlineStatus"]){const node=document.getElementById(id);if(node){node.textContent="";node.classList.add("hidden");}}
  if(library)renderFoodBrowse();else{renderFoodSearch();const scroller=document.getElementById("foodSearchResultsScroll");if(scroller)scroller.scrollTop=0;}
  input.focus({preventScroll:true});
+}
+function handleFoodSearchInput(context="main"){
+ const input=document.getElementById(context==="library"?"foodLibrarySearch":"foodSearchInput");
+ if(!input)return;
+ if(onlineSearchActive?.context===context&&foodSearchNorm(input.value.trim())!==onlineSearchActive.queryKey)cancelFoodSearch(context);
+ updateFoodSearchClearButton(context);
+ if(context==="library")renderFoodBrowse();else renderFoodSearch();
 }
 function geminiFoodNumber(value){
  if(value===null||value===undefined||value==="")return "";
@@ -4230,36 +4247,143 @@ function getFoodSearchAffinityId(){
   return id;
  }catch{return ""}
 }
+function readPendingFoodSearch(){
+ try{
+  const value=JSON.parse(localStorage.getItem(FOOD_SEARCH_PENDING_KEY)||"null");
+  if(!value||typeof value!=="object"||Array.isArray(value))return null;
+  const context=["main","library"].includes(value.context)?value.context:"";
+  const query=String(value.query||"").trim(),startedAt=Number(value.startedAt)||0,requestId=String(value.requestId||"");
+  if(!context||query.length<2||query.length>160||!startedAt||!requestId)return null;
+  return {context,query,startedAt,requestId};
+ }catch{return null}
+}
+function savePendingFoodSearch(active){
+ if(!active||!['main','library'].includes(active.context))return false;
+ try{
+  localStorage.setItem(FOOD_SEARCH_PENDING_KEY,JSON.stringify({context:active.context,query:active.query,startedAt:active.startedAt,requestId:active.requestId}));
+  return true;
+ }catch{return false}
+}
+function clearPendingFoodSearch(requestId=""){
+ try{
+  const current=readPendingFoodSearch();
+  if(!requestId||!current||current.requestId===requestId)localStorage.removeItem(FOOD_SEARCH_PENDING_KEY);
+ }catch{}
+}
+function setFoodSearchButtonState(context,state){
+ const target=geminiSearchTargets(context),button=document.getElementById(target.button);if(!button)return;
+ if(!button.dataset.idleHtml)button.dataset.idleHtml=button.innerHTML;
+ button.disabled=false;
+ if(state==="searching"){
+  button.innerHTML="Cancel";button.setAttribute("aria-label","Cancel food search");button.title="Tap to cancel this search";button.dataset.searchState="searching";
+ }else{
+  button.innerHTML=button.dataset.idleHtml;button.removeAttribute("aria-label");button.removeAttribute("title");delete button.dataset.searchState;
+ }
+}
+function cancelFoodSearch(context="",options={}){
+ const active=onlineSearchActive;if(!active||context&&active.context!==context)return false;
+ onlineSearchRequestToken++;
+ const controller=onlineSearchAbortController;
+ onlineSearchAbortController=null;onlineSearchActive=null;onlineSearchBusy=false;
+ if(!options.preservePending)clearPendingFoodSearch(active.requestId);
+ try{if(controller&&!controller.signal.aborted)controller.abort()}catch{}
+ const target=geminiSearchTargets(active.context),root=document.getElementById(target.root);
+ if(root)root.innerHTML="";
+ if(!options.silent)setFoodSearchStatus(options.status||"Search cancelled.",target.status);
+ setFoodSearchButtonState(active.context,"idle");
+ lastOnlineSearchAt=Date.now()-2500;
+ if(options.reason==="background_resume")recordFoodSearchDiagnostic("interrupted",{requestId:active.requestId,context:active.context,durationMs:Math.max(0,Math.round(performance.now()-active.startedPerf)),online:navigator.onLine,errorCode:"background_resume_retry"});
+ else if(!options.silent){
+  recordFoodSearchDiagnostic("cancelled",{requestId:active.requestId,context:active.context,durationMs:Math.max(0,Math.round(performance.now()-active.startedPerf)),online:navigator.onLine,errorCode:"cancelled_by_user"});
+  recordDiagnostic("gemini_food_search_cancelled",{context:active.context});
+ }
+ return true;
+}
+function prepareFoodSearchResumeUI(context,query){
+ const target=geminiSearchTargets(context),input=document.getElementById(target.input);
+ if(!input||!document.getElementById(target.button)||!document.getElementById(target.root))return false;
+ if(context==="library"){
+  foodBrowseMode="all";
+  const screen=document.getElementById("foodLibraryScreen"),title=document.getElementById("foodLibraryTitle"),online=document.getElementById("foodLibraryOnlineResults"),onlineButton=document.getElementById("foodLibraryOnlineSearchButton");
+  if(title)title.textContent="Browse foods";input.placeholder="Search saved foods or any ingredient...";
+  if(online)online.classList.remove("hidden");if(onlineButton)onlineButton.classList.remove("hidden");if(screen)screen.classList.remove("hidden");
+ }
+ if(!input.value.trim())input.value=query;
+ if(foodSearchNorm(input.value.trim())!==foodSearchNorm(query))return false;
+ if(context==="library")renderFoodBrowse();else renderFoodSearch();
+ return true;
+}
+function resumePendingFoodSearch(){
+ if(pendingFoodSearchResumeScheduled||!navigator.onLine||document.hidden)return false;
+ const pending=readPendingFoodSearch();if(!pending)return false;
+ const age=Date.now()-pending.startedAt;
+ if(age<0||age>FOOD_SEARCH_PENDING_TTL_MS){clearPendingFoodSearch(pending.requestId);return false}
+ if(onlineSearchBusy){
+  // iOS may preserve the page's JS heap while suspending its fetch. If the app
+  // returns with that request still pending, abort it and resubmit from the
+  // device-local descriptor. A completed request has already cleared busy.
+  if(onlineSearchActive?.requestId===pending.requestId&&foodSearchBackgroundedAt&&Date.now()-foodSearchBackgroundedAt>=2000){
+   cancelFoodSearch(pending.context,{preservePending:true,silent:true,reason:"background_resume",status:"Resuming your interrupted food search…"});
+  }else return false;
+ }
+ if(!prepareFoodSearchResumeUI(pending.context,pending.query)){
+  clearPendingFoodSearch(pending.requestId);return false;
+ }
+ const target=geminiSearchTargets(pending.context);setFoodSearchStatus("Resuming your interrupted food search…",target.status);
+ recordFoodSearchDiagnostic("resumed",{requestId:pending.requestId,context:pending.context,online:true});
+ pendingFoodSearchResumeScheduled=true;foodSearchBackgroundedAt=0;
+ setTimeout(()=>{
+  const current=readPendingFoodSearch();
+  if(!onlineSearchBusy&&current?.requestId===pending.requestId){
+   lastOnlineSearchAt=0;
+   const resumedRequest=searchGeminiFoods(pending.context);
+   pendingFoodSearchResumeScheduled=false;
+   Promise.resolve(resumedRequest).catch(error=>console.error("Food search resume failed",error));
+  }else pendingFoodSearchResumeScheduled=false;
+ },150);
+ return true;
+}
 async function searchGeminiFoods(context="main"){
  const target=geminiSearchTargets(context),input=document.getElementById(target.input),button=document.getElementById(target.button),root=document.getElementById(target.root),status=document.getElementById(target.status);
  if(!input||!button||!root)return;
- const query=String(input.value||"").trim(),queryKey=foodSearchNorm(query);
  const updateStatus=message=>{if(status){status.textContent=message;status.classList.remove("hidden")}};
+ if(onlineSearchBusy){
+  if(onlineSearchActive?.context===context){cancelFoodSearch(context);return}
+  updateStatus("Another food search is already running. Return to its search screen to cancel it.");return;
+ }
+ const query=String(input.value||"").trim(),queryKey=foodSearchNorm(query);
  if(query.length<2){updateStatus("Enter at least two characters.");return}
  if(query.length>160){updateStatus("Keep the search under 160 characters.");return}
  if(!navigator.onLine){updateStatus("Offline. Your saved and recent foods are still available.");return}
- try{await sharedDeviceCredentialsReady}catch{}
- if(!geminiReadyConfig()){updateStatus("Enable AI food search and check its connection in Settings.");return}
- if(onlineSearchBusy)return;
  const now=Date.now();if(now-lastOnlineSearchAt<2500){updateStatus("Please wait a moment before searching again.");return}
  const requestToken=++onlineSearchRequestToken;
+ const controller=typeof AbortController==="function"?new AbortController():null;
+ const searchDiagnosticId=createFoodSearchDiagnosticId(),searchStartedAt=performance.now();
+ const active={context,query,queryKey,requestId:searchDiagnosticId,startedAt:now,startedPerf:searchStartedAt};
+ onlineSearchAbortController=controller;onlineSearchActive=active;foodSearchBackgroundedAt=0;
  onlineSearchBusy=true;lastOnlineSearchAt=now;displayedOnlineContext=context;
  if(context==="meal"){
   mealGeminiFoodSearchMatches=[];mealGeminiFoodSearchMeta={market:"",marketCode:"",citations:[],query};
  }else{
   onlineFoodSearchMatches=[];onlineFoodSearchMeta={market:"",marketCode:"",citations:[],query};displayedOnlineQuery="";displayedOnlineBrand="";
+  savePendingFoodSearch(active);
  }
- button.disabled=true;const originalText=button.innerHTML;button.innerHTML='<span class="spinner inline-block" style="width:13px;height:13px;border-width:2px;vertical-align:-2px"></span> Searching';
+ setFoodSearchButtonState(context,"searching");
  updateStatus("Searching food sources…");
  root.innerHTML='<div class="flex items-center gap-2 text-sm muted py-3"><div class="spinner"></div>Researching food information…</div>';
- const searchDiagnosticId=createFoodSearchDiagnosticId(),searchStartedAt=performance.now();
  recordFoodSearchDiagnostic("started",{requestId:searchDiagnosticId,context,online:navigator.onLine});
  recordDiagnostic("gemini_food_search_started",{context,online:true});
+ let keepPendingForResume=false;
  try{
-  const response=await cloudWorkerRequest("/food-search",{method:"POST",headers:{"Content-Type":"application/json","X-MacroTrack-Search-ID":searchDiagnosticId,"X-MacroTrack-Session-ID":getFoodSearchAffinityId()},body:JSON.stringify({query,marketOverride:loadGeminiSettings().marketOverride||"",providerMode:loadGeminiSettings().providerMode||"auto"})});
+  try{await sharedDeviceCredentialsReady}catch{}
+  if(requestToken!==onlineSearchRequestToken)return;
+  if(!geminiReadyConfig())throw new Error("Enable AI food search and check its connection in Settings.");
+  const requestOptions={method:"POST",headers:{"Content-Type":"application/json","X-MacroTrack-Search-ID":searchDiagnosticId,"X-MacroTrack-Session-ID":getFoodSearchAffinityId()},body:JSON.stringify({query,marketOverride:loadGeminiSettings().marketOverride||"",providerMode:loadGeminiSettings().providerMode||"auto"})};
+  if(controller)requestOptions.signal=controller.signal;
+  const response=await cloudWorkerRequest("/food-search",requestOptions);
   const payload=await response.json();
   if(!payload?.ok)throw new Error(payload?.error||"AI food search failed.");
-  if(requestToken!==onlineSearchRequestToken||foodSearchNorm(input.value.trim())!==queryKey)return;
+  if(requestToken!==onlineSearchRequestToken)return;
   const market=String(payload.market||"your region");
   const citations=Array.isArray(payload.citations)?payload.citations:[];
   const normalized=(Array.isArray(payload.results)?payload.results:[]).map(item=>normalizeGeminiFoodResult(item,market,citations)).filter(Boolean).slice(0,3);
@@ -4285,17 +4409,28 @@ async function searchGeminiFoods(context="main"){
   recordDiagnostic("gemini_food_search_finished",{context,resultCount:normalized.length,marketCode:meta.marketCode,sourceCount:meta.citations.length});
  }catch(error){
   if(requestToken===onlineSearchRequestToken){
-   root.innerHTML="";updateStatus(error?.message||"AI search failed. Check your connection and try again.");
-   const serverDiagnostics=error?.diagnostics&&typeof error.diagnostics==="object"?error.diagnostics:{};
-   recordFoodSearchDiagnostic("failed",{
-    requestId:searchDiagnosticId,context,durationMs:Math.round(performance.now()-searchStartedAt),httpStatus:Number(error?.status||0),
-    providerRequestId:error?.providerRequestId||serverDiagnostics.providerRequestId||"",...serverDiagnostics,serverMs:serverDiagnostics.totalMs,
-    errorCode:serverDiagnostics.errorCode|| (Number(error?.status||0)===0?"client_network_or_fetch_error":"http_request_failed"),online:navigator.onLine
-   });
-   recordDiagnostic("gemini_food_search_failed",{context,status:Number(error?.status||0),providerStatus:Number(error?.providerStatus||0),providerRequestId:String(error?.providerRequestId||"").slice(0,100)});console.error("AI food search failed",error)
+   const retryableInterruption=!navigator.onLine||((document.hidden||foodSearchBackgroundedAt>0)&&(error?.name==="AbortError"||Number(error?.status||0)===0));
+   if(retryableInterruption){
+    keepPendingForResume=true;root.innerHTML="";updateStatus("Search paused while MacroTrack was in the background. It will resume when you return.");
+    recordFoodSearchDiagnostic("interrupted",{requestId:searchDiagnosticId,context,durationMs:Math.round(performance.now()-searchStartedAt),online:navigator.onLine,errorCode:"background_interruption"});
+   }else{
+    root.innerHTML="";updateStatus(error?.message||"AI search failed. Check your connection and try again.");
+    const serverDiagnostics=error?.diagnostics&&typeof error.diagnostics==="object"?error.diagnostics:{};
+    recordFoodSearchDiagnostic("failed",{
+     requestId:searchDiagnosticId,context,durationMs:Math.round(performance.now()-searchStartedAt),httpStatus:Number(error?.status||0),
+     providerRequestId:error?.providerRequestId||serverDiagnostics.providerRequestId||"",...serverDiagnostics,serverMs:serverDiagnostics.totalMs,
+     errorCode:serverDiagnostics.errorCode|| (Number(error?.status||0)===0?"client_network_or_fetch_error":"http_request_failed"),online:navigator.onLine
+    });
+    recordDiagnostic("gemini_food_search_failed",{context,status:Number(error?.status||0),providerStatus:Number(error?.providerStatus||0),providerRequestId:String(error?.providerRequestId||"").slice(0,100)});console.error("AI food search failed",error)
+   }
   }
  }finally{
-  onlineSearchBusy=false;button.disabled=false;button.innerHTML=originalText;
+  if(requestToken===onlineSearchRequestToken){
+   onlineSearchBusy=false;onlineSearchAbortController=null;onlineSearchActive=null;
+   if(!keepPendingForResume)clearPendingFoodSearch(searchDiagnosticId);
+   setFoodSearchButtonState(context,"idle");
+   if(keepPendingForResume&&!document.hidden&&navigator.onLine)setTimeout(()=>resumePendingFoodSearch(),250);
+  }
  }
 }
 function searchOnlineFoods(context="main"){return searchGeminiFoods(context)}
@@ -4314,8 +4449,18 @@ function selectMealGeminiIngredient(index){
  openMealIngredientFood(data,null);
  document.getElementById("foodModalTitle").textContent="Review AI ingredient";
 }
-window.addEventListener("online",()=>setFoodSearchStatus("Internet available. Search your foods instantly or tap Search for online results."));
-window.addEventListener("offline",()=>{onlineFoodSearchMatches=[];const main=document.getElementById("foodSearchOnline"),browse=document.getElementById("foodLibraryOnlineResults");if(main)main.innerHTML="";if(browse)browse.innerHTML="";setFoodSearchStatus("Offline: searching saved foods, recent history, and meal ingredients only.");setFoodSearchStatus("Offline: online food search is unavailable.","foodLibraryOnlineStatus")});
+window.addEventListener("online",()=>{setFoodSearchStatus("Internet available. Search your foods instantly or tap Search for online results.");resumePendingFoodSearch()});
+window.addEventListener("pagehide",()=>{if(onlineSearchBusy)foodSearchBackgroundedAt=Date.now()});
+window.addEventListener("pageshow",()=>resumePendingFoodSearch());
+document.addEventListener("visibilitychange",()=>{
+ if(document.hidden){if(onlineSearchBusy)foodSearchBackgroundedAt=Date.now();return}
+ resumePendingFoodSearch();
+});
+window.addEventListener("offline",()=>{
+ if(onlineSearchActive&&["main","library"].includes(onlineSearchActive.context))cancelFoodSearch(onlineSearchActive.context,{preservePending:true,silent:true,status:"Search paused while offline. It will resume when your connection returns."});
+ setFoodSearchStatus("Offline: searching saved foods, recent history, and meal ingredients only.");
+ setFoodSearchStatus("Offline: online food search is unavailable.","foodLibraryOnlineStatus");
+});
 
 // ---------------- CLOUD-FIRST AI LABEL READING ----------------
 const GEMINI_MODEL="gemini-3.5-flash-lite";
@@ -5689,7 +5834,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.36";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.37";
 const appVersionFooter=document.getElementById("appVersionFooter");if(appVersionFooter)appVersionFooter.textContent=`v${APP_VERSION}`;
 // Device-local by design: profile switching and shared-workspace snapshots never replace this value.
 const APPEARANCE_KEY="macrotrack_appearance_mode_v1";
@@ -5768,7 +5913,7 @@ function createFoodSearchDiagnosticId(){
  try{const bytes=new Uint8Array(16);window.crypto.getRandomValues(bytes);return [...bytes].map(value=>value.toString(16).padStart(2,"0")).join("")}catch{return `mt${Date.now().toString(36)}${Math.random().toString(36).slice(2,12)}`}
 }
 function recordFoodSearchDiagnostic(event,details={}){
- const events=new Set(["started","succeeded","no_match","failed","downloaded"]);
+ const events=new Set(["started","succeeded","no_match","failed","cancelled","resumed","interrupted","downloaded"]);
  if(!events.has(event))return;
  const entry={time:new Date().toISOString(),event};
  const textFields={
@@ -6432,7 +6577,7 @@ function getMacroTrackStorageSnapshot(){
  const storage={};
  for(let i=0;i<localStorage.length;i++){
   const key=localStorage.key(i);
-  if(key&&key.startsWith(FULL_BACKUP_PREFIX)&&![FOOD_SEARCH_DIAG_KEY,CLOUD_BACKUP_LAST_SIG_KEY,CLOUD_BACKUP_LAST_TIME_KEY,CLOUD_BACKUP_LAST_ID_KEY,CLOUD_BACKUP_RECOVERY_VERSION_KEY,CLOUD_BACKUP_DIRTY_KEY].includes(key))storage[key]=localStorage.getItem(key);
+  if(key&&key.startsWith(FULL_BACKUP_PREFIX)&&![FOOD_SEARCH_DIAG_KEY,FOOD_SEARCH_PENDING_KEY,CLOUD_BACKUP_LAST_SIG_KEY,CLOUD_BACKUP_LAST_TIME_KEY,CLOUD_BACKUP_LAST_ID_KEY,CLOUD_BACKUP_RECOVERY_VERSION_KEY,CLOUD_BACKUP_DIRTY_KEY].includes(key))storage[key]=localStorage.getItem(key);
  }
  return storage;
 }
@@ -9408,6 +9553,7 @@ applyHomeProfileSwipeSetting();
 applyHomeDateEdgeSwipeSetting();
 render();
 renderFoodSearch();
+setTimeout(()=>{if(!onlineSearchBusy)resumePendingFoodSearch()},250);
 renderGeminiScanCount();
 renderLabelReaderToggle();
 initCloudBackup();
