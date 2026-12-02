@@ -2492,14 +2492,6 @@ function measureHomeActionDockHideDistance(dock){
  const style=getComputedStyle(dock),bottom=parseFloat(style.bottom)||22;
  return Math.max(1,dock.offsetHeight+bottom+2);
 }
-function readHomeActionDockRenderedTravel(dock){
- if(!homeActionDockSettleAnimation)return homeActionDockTravel;
- const transform=getComputedStyle(dock).transform||"";
- const matrix=transform.match(/^matrix\(([^)]+)\)$/),matrix3d=transform.match(/^matrix3d\(([^)]+)\)$/);
- if(matrix){const values=matrix[1].split(",").map(Number);if(Number.isFinite(values[5]))return Math.max(0,Math.min(homeActionDockHideDistance,values[5]));}
- if(matrix3d){const values=matrix3d[1].split(",").map(Number);if(Number.isFinite(values[13]))return Math.max(0,Math.min(homeActionDockHideDistance,values[13]));}
- return homeActionDockTravel;
-}
 function cancelHomeActionDockSettle(){
  const animation=homeActionDockSettleAnimation;
  homeActionDockSettleAnimation=null;homeActionDockSettlingTo=null;
@@ -2521,12 +2513,14 @@ function applyHomeActionDockTravel(dock,travel){
 function settleHomeActionDock(){
  const dock=document.getElementById("homeActionDock");if(!dock)return;
  if(homeActionDockScrollIdleTimer){clearTimeout(homeActionDockScrollIdleTimer);homeActionDockScrollIdleTimer=0}
- const distance=measureHomeActionDockHideDistance(dock),progress=homeActionDockTravel/distance;
- const reducedMotion=!!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
- const destination=progress>=.5?distance:0;
+ const distance=measureHomeActionDockHideDistance(dock),currentY=readHomeActionDockScrollY();
+ // The dock is only allowed to rest visibly at the actual top of Home.
+ // Anywhere below the top threshold it settles completely off-screen.
+ const destination=currentY<=8?0:distance;
  if(Math.abs(destination-homeActionDockTravel)<.5){cancelHomeActionDockSettle();applyHomeActionDockTravel(dock,destination);return}
  if(homeActionDockSettleAnimation&&homeActionDockSettlingTo===destination)return;
  cancelHomeActionDockSettle();
+ const reducedMotion=!!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
  if(reducedMotion||typeof dock.animate!=="function"){
   applyHomeActionDockTravel(dock,destination);return;
  }
@@ -2555,37 +2549,34 @@ function handleHomeActionDockScroll(){
  const currentY=readHomeActionDockScrollY(),delta=currentY-homeActionDockLastScrollY;
  homeActionDockLastScrollY=currentY;
  if(Math.abs(delta)<.25)return;
- const renderedTravel=readHomeActionDockRenderedTravel(dock);
  cancelHomeActionDockSettle();
  if(homeActionMenuOpen)closeHomeActionMenu();
  const reducedMotion=!!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+ homeActionDockHideDistance=measureHomeActionDockHideDistance(dock);
  if(reducedMotion){
-  applyHomeActionDockTravel(dock,currentY>8?measureHomeActionDockHideDistance(dock):0);
+  applyHomeActionDockTravel(dock,currentY<=8?0:homeActionDockHideDistance);
  }else{
-  applyHomeActionDockTravel(dock,renderedTravel+delta);
+  // Use absolute scroll position, not accumulated direction deltas. The dock
+  // can move only inside the final hide-distance nearest the top of Home.
+  // Scrolling up anywhere deeper on the page therefore cannot reveal it.
+  applyHomeActionDockTravel(dock,Math.min(currentY,homeActionDockHideDistance));
  }
  if(homeActionDockScrollIdleTimer)clearTimeout(homeActionDockScrollIdleTimer);
- // Scroll deltas move the dock 1:1 while the finger or momentum is moving.
- // Once scrolling ends, it settles to a complete visible/hidden state instead
- // of remaining at a translucent intermediate position.
  homeActionDockScrollIdleTimer=setTimeout(settleHomeActionDock,170);
 }
 function initializeHomeActionDockScrollState(){
  const dock=document.getElementById("homeActionDock");if(!dock)return;
  cancelHomeActionDockSettle();if(homeActionDockScrollIdleTimer){clearTimeout(homeActionDockScrollIdleTimer);homeActionDockScrollIdleTimer=0}
  homeActionDockLastScrollY=readHomeActionDockScrollY();
- const distance=measureHomeActionDockHideDistance(dock);
- applyHomeActionDockTravel(dock,homeActionDockLastScrollY>=distance*.5?distance:0);
+ homeActionDockHideDistance=measureHomeActionDockHideDistance(dock);
+ applyHomeActionDockTravel(dock,homeActionDockLastScrollY<=8?0:homeActionDockHideDistance);
 }
 function refreshHomeActionDockGeometry(){
  const dock=document.getElementById("homeActionDock");if(!dock)return;
- const wasSettling=!!homeActionDockSettleAnimation,hadPendingSettle=!!homeActionDockScrollIdleTimer;
- const renderedTravel=readHomeActionDockRenderedTravel(dock),progress=homeActionDockHideDistance?renderedTravel/homeActionDockHideDistance:0;
- cancelHomeActionDockSettle();homeActionDockLastScrollY=readHomeActionDockScrollY();
+ cancelHomeActionDockSettle();if(homeActionDockScrollIdleTimer){clearTimeout(homeActionDockScrollIdleTimer);homeActionDockScrollIdleTimer=0}
+ homeActionDockLastScrollY=readHomeActionDockScrollY();
  homeActionDockHideDistance=measureHomeActionDockHideDistance(dock);
- applyHomeActionDockTravel(dock,progress*homeActionDockHideDistance);
- if(wasSettling)settleHomeActionDock();
- else if(hadPendingSettle){clearTimeout(homeActionDockScrollIdleTimer);homeActionDockScrollIdleTimer=setTimeout(settleHomeActionDock,170);}
+ applyHomeActionDockTravel(dock,homeActionDockLastScrollY<=8?0:homeActionDockHideDistance);
 }
 (function installHomeActionDock(){
  const dock=document.getElementById("homeActionDock");if(!dock)return;
@@ -5318,7 +5309,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.19";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.20";
 const appVersionFooter=document.getElementById("appVersionFooter");if(appVersionFooter)appVersionFooter.textContent=`v${APP_VERSION}`;
 // Device-local by design: profile switching and shared-workspace snapshots never replace this value.
 const APPEARANCE_KEY="macrotrack_appearance_mode_v1";
