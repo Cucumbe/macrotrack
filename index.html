@@ -450,7 +450,7 @@
     .main-food-search-results-scroll::-webkit-scrollbar-thumb{background:#64748b66;border-radius:99px}
     .food-library-online-button{white-space:nowrap;flex:0 0 auto}
     .gemini-food-result{display:flex;align-items:flex-start;gap:11px;padding:12px;border:1px solid #34445c;border-radius:14px;background:#172235;margin-bottom:9px;min-width:0}
-    .gemini-food-thumb{display:grid;place-items:center;flex:0 0 42px;width:42px;height:42px;border-radius:12px;background:#26364b;font-size:23px;line-height:1}
+    .gemini-food-thumb{display:grid;place-items:center;flex:0 0 54px;width:54px;height:54px;border-radius:12px;background:#26364b;overflow:hidden}.gemini-food-thumb img{display:block;width:100%;height:100%;object-fit:contain;background:#fff;border-radius:10px}
     .gemini-food-main{flex:1;min-width:0}
     .gemini-food-sub{font-size:11px;color:#94a3b8;margin-top:3px}
     .gemini-food-macros{font-size:11px;color:#aab8ca;margin-top:6px;display:flex;flex-wrap:wrap;gap:8px}
@@ -3809,7 +3809,7 @@ function foodResultCard(food,index,kind,brandQuery=""){
 function selectFoodSearchResult(kind,index){
  const isLocal=kind==="local",food=isLocal?localFoodSearchMatches[index]:onlineFoodSearchMatches[index];if(!food)return;
  if(kind==="browse-online")closeFoodBrowse();
- const data={...food};delete data._localKind;delete data._label;delete data._searchScore;delete data._brandMatch;
+ const data={...food};delete data._localKind;delete data._label;delete data._searchScore;delete data._brandMatch;for(const key of Object.keys(data))if(key.startsWith("_gemini"))delete data[key];
  openFoodModal(false,data);
  document.getElementById("foodModalTitle").textContent=isLocal?(food._localKind==="saved"?"Review saved food":food._localKind==="ingredient"?"Review recipe ingredient":food._localKind==="shared"?"Review shared food":"Review recent food"):`Review ${food.sourceLabel||"online result"}`;
 }
@@ -3966,7 +3966,6 @@ function normalizeGeminiFoodResult(item,market){
   if(servingGrams===""&&packageWeightG!=="")servingGrams=packageWeightG;
  }else if(!serving){serving="1 serving"}
  const confidence=["high","medium","low"].includes(String(item.confidence||"").toLowerCase())?String(item.confidence).toLowerCase():"low";
- const emoji=String(item.food_emoji||"").trim();
  const food={
   name,brand:String(item.brand||"").trim().slice(0,100),serving,servingGrams:servingGrams===""?0:Number(servingGrams)||0,
   piecesPerServing:parseServingMeta(serving).pieces||0,
@@ -3978,7 +3977,7 @@ function normalizeGeminiFoodResult(item,market){
   polyFat:geminiFoodNumber(item.polyunsaturated_fat_g),monoFat:geminiFoodNumber(item.monounsaturated_fat_g),transFat:geminiFoodNumber(item.trans_fat_g),
   vitaminA:geminiFoodNumber(item.vitamin_a_percent_dv),vitaminC:geminiFoodNumber(item.vitamin_c_percent_dv),calcium:geminiFoodNumber(item.calcium_percent_dv),iron:geminiFoodNumber(item.iron_percent_dv),
   source:"AI web research",sourceLabel:`Cloudflare AI · ${market||"web lookup"}`,
-  _geminiEmoji:/^[\p{Extended_Pictographic}\uFE0F\u200D]{1,8}$/u.test(emoji)?emoji:"🍽️",
+  _geminiImageUrl:(()=>{try{const u=new URL(String(item.image_url||""));return u.protocol==="https:"&&!u.username&&!u.password?u.href:""}catch{return ""}})(),
   _geminiConfidence:confidence,_geminiConfidenceNote:String(item.confidence_note||"").trim().slice(0,240),
   _geminiSourceSummary:String(item.source_summary||"").trim().slice(0,240),
   _geminiBasis:basis
@@ -4020,7 +4019,8 @@ function geminiFoodCardMarkup(food,index,scope){
  const summary=food._geminiSourceSummary?`<div class="gemini-food-sub">${escapeHTML(food._geminiSourceSummary)}</div>`:"";
  const confidenceNote=food._geminiConfidenceNote?`<div class="gemini-food-meta">${escapeHTML(food._geminiConfidenceNote)}</div>`:"";
  const action=scope==="meal"?`selectMealGeminiIngredient(${index})`:`selectFoodSearchResult('${scope==="library"?"browse-online":"online"}',${index})`;
- return `<article class="gemini-food-result"><div class="gemini-food-thumb" aria-hidden="true">${escapeHTML(food._geminiEmoji||"🍽️")}</div><div class="gemini-food-main"><div class="font-semibold text-sm break-words">${escapeHTML(food.name||"Food")}${brand}</div><div class="gemini-food-sub">${escapeHTML(basis)} · ${calories} kcal</div><div class="gemini-food-macros">${macros}</div>${summary}<div class="gemini-food-meta"><span class="gemini-confidence">${confidenceLabel}</span></div>${confidenceNote}</div><button type="button" class="primary gemini-food-action" onclick="${action}">Use</button></article>`;
+ const image=food._geminiImageUrl?`<div class="gemini-food-thumb"><img src="${escapeHTML(food._geminiImageUrl)}" alt="${escapeHTML(food.name||"Food")}" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.parentElement.remove()"></div>`:"";
+ return `<article class="gemini-food-result">${image}<div class="gemini-food-main"><div class="font-semibold text-sm break-words">${escapeHTML(food.name||"Food")}${brand}</div><div class="gemini-food-sub">${escapeHTML(basis)} · ${calories} kcal</div><div class="gemini-food-macros">${macros}</div>${summary}<div class="gemini-food-meta"><span class="gemini-confidence">${confidenceLabel}</span></div>${confidenceNote}</div><button type="button" class="primary gemini-food-action" onclick="${action}">Use</button></article>`;
 }
 function renderGeminiFoodResults(targetId,context,results,meta,noMatchText=""){
  const root=document.getElementById(targetId);if(!root)return;
@@ -4125,7 +4125,7 @@ function renderGeminiScanCount(){
 }
 const GEMINI_CONNECTION_TEST_KEY="macrotrack_gemini_connection_test_v1";
 // Bump this when a Worker update changes the connection checks used by cloud AI features.
-const GEMINI_CONNECTION_CHECK_REVISION="2.17.23";
+const GEMINI_CONNECTION_CHECK_REVISION="2.17.24";
 function normalizeGeminiWorkerUrl(value){return String(value||"").trim().replace(/\/+$/,"")}
 function readGeminiConnectionTest(){
  try{
@@ -5477,7 +5477,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.23";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.24";
 const appVersionFooter=document.getElementById("appVersionFooter");if(appVersionFooter)appVersionFooter.textContent=`v${APP_VERSION}`;
 // Device-local by design: profile switching and shared-workspace snapshots never replace this value.
 const APPEARANCE_KEY="macrotrack_appearance_mode_v1";
