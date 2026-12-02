@@ -17,6 +17,9 @@
 const ALLOWED_ORIGIN = "https://cucumbe.github.io";
 const MODEL = "gemini-3.5-flash-lite";
 const MAX_IMAGE_BASE64_CHARS = 2_100_000;
+const MAX_TOTAL_IMAGE_BASE64_CHARS = 4_400_000;
+const MAX_EXTRACT_REQUEST_BYTES = 4_700_000;
+const MAX_LABEL_IMAGES = 4;
 const MAX_SHARED_DEVICES_PER_PROFILE = 2;
 const MAX_SHARED_DEVICES_PER_WORKSPACE = 4;
 
@@ -47,7 +50,8 @@ const MAX_REQUESTS_PER_WINDOW = 12;
 const nutritionSchema = {
   type: "object",
   properties: {
-    food_name: { type: "string", description: "Visible food or product name from the package or main heading of a written nutrition summary; empty if not readable." },
+    food_name: { type: "string", description: "Visible food or product variant name, excluding the separately identified brand where possible; empty if not readable." },
+    brand: { type: "string", description: "Prominently printed product brand from the package front or another supplied image of the same product; empty if no brand can be identified confidently." },
     nutrition_basis: { type: "string", description: "Exactly one of: per_100g, per_100ml, per_serving, per_package, unknown. Identify the basis printed on the label or clearly stated in the written summary." },
     serving_description: { type: "string", description: "Exact printed serving amount if the declaration is per serving or package. For a per-100-g declaration use 100 g. Empty if not stated." },
     serving_weight_g: { type: "string", description: "Serving mass in grams only when explicitly printed; for per_100g use 100; empty otherwise." },
@@ -79,7 +83,7 @@ const nutritionSchema = {
     uncertain_fields: { type: "array", items: { type: "string" }, description: "Field names whose text or value was difficult to read or ambiguous." }
   },
   required: [
-    "food_name", "nutrition_basis", "serving_description", "serving_weight_g",
+    "food_name", "brand", "nutrition_basis", "serving_description", "serving_weight_g",
     "serving_quantity", "serving_unit", "package_weight_g", "package_piece_count", "calories_kcal",
     "protein_g", "carbohydrates_g", "total_fat_g", "saturated_fat_g",
     "cholesterol_mg", "sodium_mg", "salt_g", "salt_label_entry", "dietary_fiber_g",
@@ -1337,32 +1341,49 @@ export default {
     if (rateLimited(ip)) return json({ ok: false, error: "Temporary request limit reached. Try again later." }, 429);
 
     const contentLength = Number(request.headers.get("Content-Length") || 0);
-    if (contentLength > 2_500_000) return json({ ok: false, error: "Image request is too large. Try a closer crop." }, 413);
+    if (contentLength > MAX_EXTRACT_REQUEST_BYTES) return json({ ok: false, error: "Combined photos exceed the upload limit. Try fewer photos or crop closer to the useful content." }, 413);
 
     let body;
     try { body = await request.json(); }
     catch { return json({ ok: false, error: "Request body must be valid JSON." }, 400); }
 
-    const imageBase64 = body?.imageBase64;
-    const mimeType = body?.mimeType;
-    if (typeof imageBase64 !== "string" || imageBase64.length < 100 || imageBase64.length > MAX_IMAGE_BASE64_CHARS) {
-      return json({ ok: false, error: "Image data is missing or too large." }, 400);
+    // Accept the original single-image payload for compatibility with older app
+    // versions, while new clients send an ordered `images` array.
+    const images = Array.isArray(body?.images)
+      ? body.images
+      : (typeof body?.imageBase64 === "string" ? [{ imageBase64: body.imageBase64, mimeType: body.mimeType }] : []);
+    if (!images.length || images.length > MAX_LABEL_IMAGES) {
+      return json({ ok: false, error: `Choose between 1 and ${MAX_LABEL_IMAGES} photos.` }, 400);
     }
-    if (!["image/jpeg", "image/png", "image/webp"].includes(mimeType)) {
-      return json({ ok: false, error: "Supported image types are JPEG, PNG, and WebP." }, 415);
-    }
-    if (!/^[A-Za-z0-9+/]+={0,2}$/.test(imageBase64)) {
-      return json({ ok: false, error: "Image data encoding is invalid." }, 400);
+    let totalImageChars = 0;
+    for (const image of images) {
+      const imageBase64 = image?.imageBase64;
+      const mimeType = image?.mimeType;
+      if (typeof imageBase64 !== "string" || imageBase64.length < 100 || imageBase64.length > MAX_IMAGE_BASE64_CHARS) {
+        return json({ ok: false, error: "One of the photos is missing or too large." }, 400);
+      }
+      if (!["image/jpeg", "image/png", "image/webp"].includes(mimeType)) {
+        return json({ ok: false, error: "Supported image types are JPEG, PNG, and WebP." }, 415);
+      }
+      if (!/^[A-Za-z0-9+/]+={0,2}$/.test(imageBase64)) {
+        return json({ ok: false, error: "One of the photos has an invalid image encoding." }, 400);
+      }
+      totalImageChars += imageBase64.length;
+      if (totalImageChars > MAX_TOTAL_IMAGE_BASE64_CHARS) {
+        return json({ ok: false, error: "Combined photos exceed the upload limit. Try fewer photos or crop closer to the useful content." }, 413);
+      }
     }
 
     const prompt = [
-      "You extract nutrition information from either (1) a photo of a food-package nutrition declaration or (2) a screenshot/photo of a written nutrition summary, search result, AI response, table, or bulleted list. Both source types are valid; do not require a printed package label.",
+      "You extract nutrition and product identity from one or more images supplied together for a single food product. Images may include the package front, a separate package nutrition panel, ingredients/weight panels, or multiple screenshots showing different parts of the same nutrition table. Also accept a single screenshot/photo of a written nutrition summary, search result, AI response, table, or bulleted list; do not require a printed package label.",
+      "Analyze all supplied images together as one evidence set. Use the package-front image to identify the product name and brand, and use the clearest nutrition-panel image(s) for nutrient values. If the nutrition table continues across screenshots, combine complementary rows into one complete set without averaging values from separate images or treating repeated values as separate foods. Use the stated nutrition basis from the selected declaration. Do not mix values from visibly different products or variants. If images appear to show different products and their relationship is unclear, leave ambiguous identity fields empty and use only a clearly matching nutrition panel.",
+      "Return food_name as the product/variant name and brand as the separately printed brand. Do not combine the brand and product name into one field when both can be distinguished. Copy spelling from the package; leave brand empty rather than guessing when no clear brand is visible.",
       "For a package label, locate the actual nutrition declaration. It may appear at the very bottom of a dense ingredients block, after ingredients and allergen warnings. Do not mistake ingredient text for nutrition values.",
       "For a written summary or screenshot, read the visible headings, tables, bullets, approximate values, and numeric ranges as nutrition data. A leading tilde (~), approximately, about, or similar means the displayed single number is an estimate; use that number as-is.",
       "When a nutrient is expressed as a range (for example 189–246 kcal, 9.6–11.8 g, or 0.75–0.94 g), calculate the arithmetic midpoint of its two endpoints and return that one value. Calculate each nutrient midpoint independently. Never concatenate the endpoints or return the range itself. Keep up to four decimal places when needed, use a period as the decimal separator, and omit units from numeric fields.",
       "When a nutrient is shown as one estimate without a range (for example ~218 kcal or about 11.3 g), use the displayed number unchanged. Do not create a range, average unrelated foods, or infer a missing nutrient. Do not mark a clear approximate value as uncertain solely because it is approximate or was averaged from a range.",
       "If the image contains multiple foods, product variants, or comparison sections, identify the main food from the most specific heading and use its primary nutrition block. Do not combine values from different variants or from a secondary comparison/example-serving block. Prefer a clearly identified per-100-g or per-100-ml set when one is provided; otherwise use the main item's stated serving or package basis.",
-      "Set food_name to the visible product name. In a written summary without a package name, use the main food/product named in the heading or the most specific matching section. Do not use the search engine name or source website as the food name.",
+      "Set food_name to the visible product or variant name, excluding the separate brand when possible. In a written summary without a package name, use the main food/product named in the heading or the most specific matching section. Do not use the search engine name or source website as the food name. Set brand to the prominently printed brand name only when visible in the supplied images.",
       "Read Dutch, French, German, and English headings. Common equivalents include: gemiddelde voedingswaarde / valeurs nutritionnelles moyennes / durchschnittliche Nährwerte; energie / énergie / Energie; vetten / matières grasses / Fett; waarvan verzadigde vetzuren / acides gras saturés / davon gesättigte Fettsäuren; koolhydraten / glucides / Kohlenhydrate; waarvan suikers / sucres / davon Zucker; voedingsvezels / fibres alimentaires / Ballaststoffe; eiwitten / protéines / Eiweiß; zout / sel / Salz.",
       "Identify the reference basis. If the selected declaration or summary explicitly says per 100 g, per 100g, or equivalent, set nutrition_basis to per_100g, serving_description to 100 g, and serving_weight_g to 100. If it says per 100 ml, set per_100ml. If it is per portion/serving, set per_serving and read the serving amount and mass. If it is per package, set per_package. If no reference basis is legible, use unknown. Never guess a basis.",
       "When the energy row gives both kJ and kcal, extract the kcal value. For example, 621 kJ / 148 kcal means calories_kcal is 148, not 621.",
@@ -1387,7 +1408,7 @@ export default {
       store: false,
       input: [
         { type: "text", text: prompt },
-        { type: "image", data: imageBase64, mime_type: mimeType }
+        ...images.map(image => ({ type: "image", data: image.imageBase64, mime_type: image.mimeType }))
       ],
       response_format: {
         type: "text",
@@ -1416,7 +1437,7 @@ export default {
       // Return sanitized status only; do not echo provider headers, keys, or request data.
       const message = upstream.status === 429 ? "Gemini free-tier rate limit reached." :
         upstream.status === 503 ? "Gemini is temporarily unavailable." :
-        upstream.status === 400 ? "Gemini could not process this photo." :
+        upstream.status === 400 ? `Gemini could not process the supplied photo${images.length===1?"":"s"}.` :
         upstream.status === 403 ? "Gemini API key or project access was rejected." :
         `Gemini request failed (${upstream.status}).`;
       return json({ ok: false, error: message, providerStatus: upstream.status }, 502);

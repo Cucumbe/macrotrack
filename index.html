@@ -1175,7 +1175,7 @@
         <h2 class="text-lg font-bold">Add food</h2>
         <details class="info-tip">
           <summary aria-label="Add food information" title="Information">i</summary>
-          <div class="info-tip-popover">With Gemini enabled, upload nutrition labels or screenshots of nutrition estimates. Numeric ranges are averaged; single estimates are used as shown. Review values before logging.</div>
+          <div class="info-tip-popover">With Gemini enabled, select up to four photos of the same product. Combine the package front (for its name and brand) with nutrition-label photos, or upload multiple screenshots when a nutrition table continues across screens. Gemini reads the images together. On-device OCR still reads one photo at a time. Review values before logging.</div>
         </details>
       </div>
       <a id="geminiScanCount" href="https://aistudio.google.com/usage" target="_blank" rel="noopener noreferrer" class="text-xs muted" style="text-decoration:none;white-space:nowrap" title="MacroTrack Gemini requests attempted on this browser today. Open Google AI Studio for your project-wide usage and rate limits.">AI attempts today · 0 ↗</a>
@@ -1193,7 +1193,8 @@
       </label>
     </div>
     <p id="labelReaderHint" class="label-reader-hint hidden">Enable Gemini and configure your Worker in Settings to use cloud label reading.</p>
-    <input id="photoInput" type="file" accept="image/*" class="hidden" onchange="scanLabel(event)">
+    <p class="text-xs muted mt-2">Gemini can combine up to 4 photos of the same product — for example, the package front plus its nutrition label, or several screenshots of one nutrition table.</p>
+    <input id="photoInput" type="file" accept="image/*" multiple class="hidden" onchange="scanLabel(event)">
   </section>
 
   <section id="scanStatus" class="panel p-4 mb-4 hidden">
@@ -3893,8 +3894,10 @@ async function setLabelReaderMode(useGemini){
  renderLabelReaderToggle();
  if(sharedWorkspaceState&&!sharedProfileLoading)persist();
 }
-async function prepareGeminiImage(file){
- let source=null,objectUrl=null;
+const MAX_GEMINI_LABEL_IMAGES=4;
+const MAX_GEMINI_LABEL_IMAGE_BYTES=3200000;
+async function prepareGeminiImage(file,maxBytes=1500000){
+ let source=null,objectUrl=null,canvas=null;
  try{
   if(typeof createImageBitmap==="function"){
    source=await createImageBitmap(file);
@@ -3909,35 +3912,26 @@ async function prepareGeminiImage(file){
   }
   const width=source.width||source.naturalWidth,height=source.height||source.naturalHeight;
   if(!width||!height)throw new Error("The selected photo has no readable dimensions.");
-  const maxSide=2200,scale=Math.min(1,maxSide/Math.max(width,height));
-  const canvas=document.createElement("canvas");
-  canvas.width=Math.max(1,Math.round(width*scale));
-  canvas.height=Math.max(1,Math.round(height*scale));
+  canvas=document.createElement("canvas");
   const ctx=canvas.getContext("2d");
   if(!ctx)throw new Error("This browser could not prepare the photo.");
-  ctx.imageSmoothingEnabled=true;
-  ctx.imageSmoothingQuality="high";
-  ctx.fillStyle="#fff";
-  ctx.fillRect(0,0,canvas.width,canvas.height);
-  ctx.drawImage(source,0,0,width,height,0,0,canvas.width,canvas.height);
-  if(source&&typeof source.close==="function")source.close();
-  source=null;
-  if(objectUrl){URL.revokeObjectURL(objectUrl);objectUrl=null;}
-
-  let blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/jpeg",0.76));
-  if(!blob)throw new Error("The photo could not be compressed.");
-  if(blob.size>1400000){
-   const resized=document.createElement("canvas");
-   const reduce=1800/Math.max(canvas.width,canvas.height);
-   resized.width=Math.max(1,Math.round(canvas.width*reduce));
-   resized.height=Math.max(1,Math.round(canvas.height*reduce));
-   const rctx=resized.getContext("2d");
-   rctx.drawImage(canvas,0,0,resized.width,resized.height);
-   blob=await new Promise(resolve=>resized.toBlob(resolve,"image/jpeg",0.68));
-   resized.width=1;resized.height=1;
+  let scale=Math.min(1,2200/Math.max(width,height));
+  let blob=null;
+  // Preserve label text: reduce JPEG quality gently first, then reduce dimensions
+  // only as needed to keep the combined multi-photo request under its size cap.
+  const qualities=[0.82,0.78,0.74,0.70,0.68,0.66];
+  for(let attempt=0;attempt<qualities.length;attempt++){
+   canvas.width=Math.max(1,Math.round(width*scale));
+   canvas.height=Math.max(1,Math.round(height*scale));
+   ctx.fillStyle="#fff";ctx.fillRect(0,0,canvas.width,canvas.height);
+   ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality="high";
+   ctx.drawImage(source,0,0,width,height,0,0,canvas.width,canvas.height);
+   blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/jpeg",qualities[attempt]));
+   if(!blob)throw new Error("The photo could not be compressed.");
+   if(blob.size<=maxBytes)break;
+   if(attempt===2||attempt===4)scale*=0.86;
   }
-  canvas.width=1;canvas.height=1;
-  if(!blob||blob.size>1500000)throw new Error("The photo is too large to send. Try cropping closer to the nutrition panel.");
+  if(!blob||blob.size>maxBytes)throw new Error("One of the selected photos is too large to send clearly. Try cropping it or selecting fewer photos.");
   const dataUrl=await new Promise((resolve,reject)=>{
    const reader=new FileReader();
    reader.onload=()=>resolve(String(reader.result||""));
@@ -3948,6 +3942,7 @@ async function prepareGeminiImage(file){
   if(comma<0)throw new Error("The photo could not be encoded.");
   return {imageBase64:dataUrl.slice(comma+1),mimeType:"image/jpeg",bytes:blob.size};
  }finally{
+  if(canvas){canvas.width=1;canvas.height=1;}
   if(source&&typeof source.close==="function"){try{source.close()}catch{}}
   if(objectUrl){try{URL.revokeObjectURL(objectUrl)}catch{}}
  }
@@ -3982,6 +3977,7 @@ function mapGeminiNutrition(extraction){
  const uncertain=Array.isArray(extraction.uncertain_fields)?extraction.uncertain_fields:[];
  const display={
   food_name:extraction.food_name||"",
+  brand:extraction.brand||"",
   nutrition_basis:per100g?"per_100g":basis,
   serving_description:serving,
   serving_weight_g:per100g?"100":(extraction.serving_weight_g||""),
@@ -4014,6 +4010,7 @@ function mapGeminiNutrition(extraction){
  };
  return {
   name:String(extraction.food_name||"").trim(),
+  brand:String(extraction.brand||"").trim(),
   serving,
   servingGrams:grams!==""?grams:(meta.grams||""),
   packageWeightG,
@@ -4040,18 +4037,31 @@ function mapGeminiNutrition(extraction){
   ocrText:"Gemini AI extraction review\n"+JSON.stringify(display,null,2)
  };
 }
-async function requestGeminiLabel(file,cfg){
- const image=await prepareGeminiImage(file);
+async function requestGeminiLabel(files,cfg,onProgress=()=>{}){
+ const selected=Array.from(files||[]).filter(file=>file instanceof Blob);
+ if(!selected.length)throw new Error("Choose at least one photo.");
+ if(selected.length>MAX_GEMINI_LABEL_IMAGES)throw new Error(`Choose no more than ${MAX_GEMINI_LABEL_IMAGES} photos at once.`);
+ const perImageBudget=Math.min(1500000,Math.floor(MAX_GEMINI_LABEL_IMAGE_BYTES/selected.length));
+ const images=[];
+ let totalBytes=0;
+ for(let i=0;i<selected.length;i++){
+  onProgress(selected.length===1?"Preparing photo for Gemini AI…":`Preparing photo ${i+1} of ${selected.length} for Gemini AI…`);
+  const prepared=await prepareGeminiImage(selected[i],perImageBudget);
+  totalBytes+=prepared.bytes;
+  images.push({imageBase64:prepared.imageBase64,mimeType:prepared.mimeType});
+ }
+ if(totalBytes>MAX_GEMINI_LABEL_IMAGE_BYTES)throw new Error("The selected photos are too large together. Try fewer photos or crop them closer to the useful content.");
  const controller=new AbortController();
- const timeout=setTimeout(()=>controller.abort(),45000);
+ const timeout=setTimeout(()=>controller.abort(),75000);
  try{
-  // Count MacroTrack requests initiated from this browser. Google's authoritative
-  // project-wide quota remains visible in AI Studio and may include other clients.
+  // This is one Gemini interaction containing all selected images. It does not
+  // issue one paid/model request per photo.
+  onProgress(selected.length===1?"Sending photo to Gemini AI…":`Sending all ${selected.length} photos together to Gemini AI…`);
   recordGeminiScanAttempt();
   const response=await fetch(cfg.workerUrl+"/extract",{
    method:"POST",
    headers:{"Content-Type":"application/json","Authorization":"Bearer "+cfg.appToken},
-   body:JSON.stringify(image),
+   body:JSON.stringify({images}),
    signal:controller.signal
   });
   const payload=await response.json().catch(()=>({}));
@@ -4183,13 +4193,17 @@ async function recoverSaltFromPhoto(file){
 
 async function scanLabel(event){
  const inputElement=event.target;
- const file=inputElement.files&&inputElement.files[0];
- if(!file)return;
- setPendingLabelPhoto(file);
+ let files=Array.from(inputElement.files||[]);
+ if(!files.length)return;
+ if(files.length>MAX_GEMINI_LABEL_IMAGES){
+  files=files.slice(0,MAX_GEMINI_LABEL_IMAGES);
+  showToast(`Using the first ${MAX_GEMINI_LABEL_IMAGES} photos. Gemini supports up to ${MAX_GEMINI_LABEL_IMAGES} at once.`);
+ }
+ setPendingLabelPhoto(files[0]);
  const wantsGemini=getLabelReaderMode()==="gemini";
  const cfg=wantsGemini?geminiReadyConfig():null;
  if(wantsGemini&&!cfg){
-  showToast("Gemini is disabled or not configured in Settings. Using on-device OCR.");
+  showToast("Gemini is disabled or not configured in Settings. Using on-device OCR for the first photo.");
  }
  if(wantsGemini&&cfg&&navigator.onLine){
   const status=document.getElementById("scanStatus");
@@ -4199,55 +4213,58 @@ async function scanLabel(event){
   const spinner=document.getElementById("scanSpinner");
   status.classList.remove("hidden");
   spinner.classList.remove("hidden");
-  message.textContent="Sending an optimized label photo to Gemini AI…";
-  percent.textContent="Cloud extraction";
-  bar.style.width="35%";
-  recordDiagnostic("gemini_ocr_started",{online:true});
+  message.textContent=files.length===1?"Preparing nutrition photo for Gemini AI…":`Preparing ${files.length} photos for Gemini AI…`;
+  percent.textContent=files.length===1?"Cloud extraction":"Multi-photo cloud extraction";
+  bar.style.width="15%";
+  recordDiagnostic("gemini_ocr_started",{online:true,imageCount:files.length});
   try{
-   const parsed=await requestGeminiLabel(file,cfg);
+   const parsed=await requestGeminiLabel(files,cfg,text=>{message.textContent=text;});
    let saltRecovered=false;
    if((parsed.salt===""||parsed.salt==null)&&(parsed.sodium===""||parsed.sodium==null)){
     message.textContent="Checking the salt line on your device…";
     percent.textContent="Local salt check";
     bar.style.width="75%";
-    try{
-     const saltRead=await recoverSaltFromPhoto(file);
-     if(saltRead&&saltRead.salt!==""){
-      parsed.salt=saltRead.salt;
-      parsed.sodium=Math.round(Number(saltRead.salt)*400*10)/10;
-      parsed.ocrText=(parsed.ocrText||"Gemini AI extraction review")+"\n\n--- On-device salt check ---\n"+saltRead.text;
-      saltRecovered=true;
-      recordDiagnostic("gemini_salt_recovered_locally");
-     }else{
-      recordDiagnostic("gemini_salt_not_found_locally");
+    for(let i=0;i<files.length;i++){
+     try{
+      const saltRead=await recoverSaltFromPhoto(files[i]);
+      if(saltRead&&saltRead.salt!==""){
+       parsed.salt=saltRead.salt;
+       parsed.sodium=Math.round(Number(saltRead.salt)*400*10)/10;
+       parsed.ocrText=(parsed.ocrText||"Gemini AI extraction review")+`\n\n--- On-device salt check · photo ${i+1} ---\n`+saltRead.text;
+       saltRecovered=true;
+       recordDiagnostic("gemini_salt_recovered_locally",{photoIndex:i+1});
+       break;
+      }
+     }catch(error){
+      recordDiagnostic("gemini_salt_ocr_failed",{photoIndex:i+1,message:error?.message||String(error)});
      }
-    }catch(error){
-     recordDiagnostic("gemini_salt_ocr_failed",{message:error?.message||String(error)});
     }
+    if(!saltRecovered)recordDiagnostic("gemini_salt_not_found_locally");
    }
    status.classList.add("hidden");
    spinner.classList.add("hidden");
    bar.style.width="100%";
    inputElement.value="";
    openFoodModal(false,parsed);
-   recordDiagnostic("gemini_ocr_completed");
+   recordDiagnostic("gemini_ocr_completed",{imageCount:files.length});
    const core=["calories","protein","carbs","fat"].filter(k=>parsed[k]!==""&&parsed[k]!=null).length;
-   showToast(saltRecovered?"Salt recovered from the label using on-device OCR. Review all values before saving.":(core>=3?"Gemini read the label. Review every value before saving.":"Gemini returned partial results. Review and correct missing values."));
+   showToast(saltRecovered?"Gemini read the photos; salt was checked on-device. Review all values before saving.":(core>=3?`Gemini read ${files.length===1?"the photo":`${files.length} photos together`}. Review every value before saving.`:"Gemini returned partial results. Review and correct missing values."));
    return;
   }catch(error){
    status.classList.add("hidden");
    spinner.classList.add("hidden");
    inputElement.value="";
-   recordDiagnostic("gemini_ocr_failed",{message:error.message||"Cloud AI failed",status:error.status||0,online:true});
-   showToast("Gemini unavailable. Switching to on-device OCR.");
-   await scanLabelLocal(file,null);
+   recordDiagnostic("gemini_ocr_failed",{message:error.message||"Cloud AI failed",status:error.status||0,online:true,imageCount:files.length});
+   if(files.length>1)showToast("Gemini could not read the photos together. On-device OCR will scan the first photo only.");
+   else showToast("Gemini unavailable. Switching to on-device OCR.");
+   await scanLabelLocal(files[0],null);
    return;
   }
  }
- if(wantsGemini&&cfg&&!navigator.onLine)showToast("Offline: using on-device OCR.");
- await scanLabelLocal(file,inputElement);
+ if(wantsGemini&&cfg&&!navigator.onLine)showToast(files.length>1?"Offline: on-device OCR can scan only the first selected photo.":"Offline: using on-device OCR.");
+ else if(files.length>1)showToast("On-device OCR reads one photo at a time. Scanning the first photo; use Gemini to combine photos.");
+ await scanLabelLocal(files[0],inputElement);
 }
-
 async function scanLabelLocal(file,inputElement){
  if(!file)return;
  const status=document.getElementById("scanStatus");
@@ -5075,7 +5092,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.15";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.16";
 const appVersionFooter=document.getElementById("appVersionFooter");if(appVersionFooter)appVersionFooter.textContent=`v${APP_VERSION}`;
 // Device-local by design: profile switching and shared-workspace snapshots never replace this value.
 const APPEARANCE_KEY="macrotrack_appearance_mode_v1";
