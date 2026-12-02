@@ -172,6 +172,34 @@
     .calorie-ring:before{content:"";position:absolute;inset:9px;background:#131c2b;border-radius:50%}.ring-content{position:relative;text-align:center}
     .detail-screen{position:fixed;inset:0;z-index:70;background:#171923;color:#f1f5f9;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom);touch-action:pan-y;overscroll-behavior-x:contain}
     .detail-screen.hidden{display:none!important}
+    /* Home quick actions stay above the scrolling Home content but below every expanded screen/modal. */
+    .home-action-dock{position:fixed;right:max(18px,calc((100vw - 576px)/2 + 20px));bottom:calc(env(safe-area-inset-bottom,0px) + 22px);z-index:44;width:62px;height:62px;opacity:1;transform:translate3d(0,0,0);transition:opacity .2s ease,transform .28s cubic-bezier(.22,.75,.22,1);will-change:opacity,transform;-webkit-tap-highlight-color:transparent}
+    .home-action-dock.is-scroll-hidden{opacity:0;transform:translate3d(0,calc(100% + 68px),0);pointer-events:none}
+    .home-action-fab{display:grid;place-items:center;width:62px;height:62px;border:0;border-radius:50%;background:#2563eb;color:#fff;box-shadow:0 7px 22px #0005;font-size:34px;font-weight:400;line-height:1;cursor:pointer;touch-action:manipulation;transition:transform .16s ease,background-color .16s ease,box-shadow .16s ease}
+    .home-action-fab:active{transform:scale(.95)}
+    .home-action-fab:focus-visible,.home-action-menu-item:focus-visible{outline:3px solid #93c5fd;outline-offset:3px}
+    .home-action-fab-plus{display:block;transform:rotate(0);transition:transform .18s cubic-bezier(.2,.8,.2,1)}
+    .home-action-fab[aria-expanded="true"] .home-action-fab-plus{transform:rotate(45deg)}
+    .home-action-menu{position:absolute;right:0;bottom:calc(100% + 12px);display:flex;flex-direction:column;gap:4px;width:min(224px,calc(100vw - 32px));max-height:min(360px,calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px) - 112px));overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:7px;background:#172235;border:1px solid #34445c;border-radius:17px;box-shadow:0 14px 34px #0008;opacity:0;visibility:hidden;pointer-events:none;transform:translate3d(0,9px,0) scale(.98);transform-origin:bottom right;transition:opacity .16s ease,transform .18s cubic-bezier(.2,.8,.2,1),visibility 0s linear .18s}
+    .home-action-dock.menu-open .home-action-menu{opacity:1;visibility:visible;pointer-events:auto;transform:translate3d(0,0,0);transition-delay:0s}
+    .home-action-menu-item{display:flex;align-items:center;gap:11px;width:100%;min-height:44px;padding:7px 10px;border:0;border-radius:11px;background:transparent;color:#e2e8f0;text-align:left;font-size:14px;font-weight:650;line-height:1.2;cursor:pointer;touch-action:manipulation}
+    .home-action-menu-item:active{background:#253247}
+    .home-action-menu-icon{display:grid;place-items:center;width:29px;height:29px;flex:0 0 29px;border-radius:9px;background:#2563eb24;color:#93c5fd}
+    .home-action-menu-icon svg{width:18px;height:18px;display:block;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+    body[data-profile-theme="pink"] .home-action-fab{background:#be185d}
+    body[data-profile-theme="pink"] .home-action-menu-icon{background:#db277724;color:#f9a8d4}
+    body[data-profile-theme="pink"] .home-action-menu{background:#211520;border-color:#67465a;color:#fce7f3}
+    body[data-profile-theme="pink"] .home-action-menu-item{color:#fce7f3}
+    body[data-profile-theme="pink"] .home-action-menu-item:active{background:#3b2534}
+    body[data-color-mode="light"][data-profile-theme="blue"] .home-action-fab{background:#4097f5}
+    body[data-color-mode="light"][data-profile-theme="pink"] .home-action-fab{background:#db2777}
+    body[data-color-mode="light"] .home-action-menu{background:#fff;border-color:#d8e0ec;box-shadow:0 14px 34px #17203330}
+    body[data-color-mode="light"] .home-action-menu-item{color:#1e293b}
+    body[data-color-mode="light"] .home-action-menu-item:active{background:#f1f5f9}
+    body[data-color-mode="light"][data-profile-theme="blue"] .home-action-menu-icon{background:#4097f51c;color:#347fc9}
+    body[data-color-mode="light"][data-profile-theme="pink"] .home-action-menu-icon{background:#db27771b;color:#be185d}
+    body[data-color-mode="light"][data-profile-theme="pink"] .home-action-menu-item:active{background:#fff4f8}
+    @media(prefers-reduced-motion:reduce){.home-action-dock,.home-action-fab,.home-action-fab-plus,.home-action-menu{transition:none!important}}
     #homeScreen.home-profile-swipe-enabled{touch-action:pan-y}
     #homeScreen.home-date-edge-swipe-enabled{touch-action:pan-y}
     .detail-header{height:76px;flex-shrink:0;display:grid;grid-template-columns:76px 1fr 76px;align-items:center;padding:0 12px;border-bottom:1px solid #303442}
@@ -1214,6 +1242,32 @@
   <footer class="text-center text-xs muted pb-1">MacroTrack · Private profile data with encrypted shared food collections</footer>
   <div id="appVersionFooter" class="text-center muted pb-6" style="font-size:10px;line-height:1.2"></div>
   </div><!-- /homeSwipeContent -->
+</div>
+
+<div id="homeActionDock" class="home-action-dock" aria-label="Home quick actions">
+  <div id="homeActionMenu" class="home-action-menu" role="menu" aria-label="Quick actions" aria-hidden="true">
+    <button type="button" class="home-action-menu-item" role="menuitem" onclick="runHomeAction('quickAdd')">
+      <span class="home-action-menu-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span><span>Quick add</span>
+    </button>
+    <button type="button" class="home-action-menu-item" role="menuitem" onclick="runHomeAction('browseFoods')">
+      <span class="home-action-menu-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.3"/><path d="m15.5 15.5 5 5"/></svg></span><span>Browse foods</span>
+    </button>
+    <button type="button" class="home-action-menu-item" role="menuitem" onclick="runHomeAction('scanLabel')">
+      <span class="home-action-menu-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><path d="M7 12h10M9 9v6M12 9v6M15 9v6"/></svg></span><span>Scan nutrition label</span>
+    </button>
+    <button type="button" class="home-action-menu-item" role="menuitem" onclick="runHomeAction('logMeal')">
+      <span class="home-action-menu-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 11h16a8 8 0 0 1-16 0Z"/><path d="M7 7c1.2-1.6 2.8-2.4 5-2.4S15.8 5.4 17 7M8 19h8"/></svg></span><span>Log a meal</span>
+    </button>
+    <button type="button" class="home-action-menu-item" role="menuitem" onclick="runHomeAction('logWeight')">
+      <span class="home-action-menu-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="4.5" width="16" height="16" rx="2.5"/><path d="M8.5 10a3.5 3.5 0 0 1 7 0M12 10l1.5-1.5"/></svg></span><span>Log weight</span>
+    </button>
+    <button type="button" class="home-action-menu-item" role="menuitem" onclick="runHomeAction('logCycle')">
+      <span class="home-action-menu-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="16" rx="2.5"/><path d="M8 3v4M16 3v4M3.5 9.5h17M8 13h.01M12 13h.01M16 13h.01M8 17h.01M12 17h.01"/></svg></span><span>Log cycle</span>
+    </button>
+  </div>
+  <button id="homeActionFabButton" type="button" class="home-action-fab" onclick="toggleHomeActionMenu()" aria-label="Open quick actions" aria-haspopup="menu" aria-expanded="false" aria-controls="homeActionMenu">
+    <span class="home-action-fab-plus" aria-hidden="true">＋</span>
+  </button>
 </div>
 
 <div id="foodDiaryScreen" class="detail-screen hidden" aria-label="Expanded food diary">
@@ -2360,6 +2414,59 @@ function installHomeWeekStripGestures(){
  view.addEventListener("click",event=>{if(!homeWeekStripSuppressClick)return;event.preventDefault();event.stopImmediatePropagation();homeWeekStripSuppressClick=false;},true);
 }
 installHomeWeekStripGestures();
+let homeActionMenuOpen=false,homeActionLastScrollY=0;
+function setHomeActionMenuOpen(open){
+ const dock=document.getElementById("homeActionDock"),button=document.getElementById("homeActionFabButton"),menu=document.getElementById("homeActionMenu");if(!dock||!button||!menu)return;
+ homeActionMenuOpen=!!open;dock.classList.toggle("menu-open",homeActionMenuOpen);
+ button.setAttribute("aria-expanded",String(homeActionMenuOpen));button.setAttribute("aria-label",homeActionMenuOpen?"Close quick actions":"Open quick actions");
+ menu.setAttribute("aria-hidden",String(!homeActionMenuOpen));
+}
+function toggleHomeActionMenu(){setHomeActionMenuOpen(!homeActionMenuOpen)}
+function closeHomeActionMenu(){if(homeActionMenuOpen)setHomeActionMenuOpen(false)}
+function runHomeAction(action){
+ closeHomeActionMenu();
+ switch(action){
+  case "quickAdd":openFoodModal(false);break;
+  case "browseFoods":openFoodBrowse("all");break;
+  case "scanLabel":document.getElementById("photoInput")?.click();break;
+  case "logMeal":openMealsScreen();break;
+  case "logWeight":openWeightScreen();break;
+  case "logCycle":openCycleScreen();break;
+ }
+}
+(function installHomeActionDock(){
+ const dock=document.getElementById("homeActionDock");if(!dock)return;
+ const readScrollY=()=>Math.max(0,window.scrollY||document.scrollingElement?.scrollTop||document.documentElement.scrollTop||0);
+ const setDockHidden=hidden=>{
+  dock.classList.toggle("is-scroll-hidden",!!hidden);dock.setAttribute("aria-hidden",String(!!hidden));
+  dock.toggleAttribute("inert",!!hidden);
+ };
+ homeActionLastScrollY=readScrollY();setDockHidden(homeActionLastScrollY>8);
+ document.addEventListener("pointerdown",event=>{
+  if(!homeActionMenuOpen)return;
+  const target=event.target instanceof Element?event.target:null;
+  if(!target?.closest("#homeActionDock"))closeHomeActionMenu();
+ },{capture:true,passive:true});
+ document.addEventListener("focusin",event=>{
+  if(!homeActionMenuOpen)return;
+  const target=event.target instanceof Element?event.target:null;
+  if(!target?.closest("#homeActionDock"))closeHomeActionMenu();
+ },true);
+ document.addEventListener("keydown",event=>{
+  if(event.key!=="Escape"||!homeActionMenuOpen)return;
+  closeHomeActionMenu();document.getElementById("homeActionFabButton")?.focus({preventScroll:true});
+ },true);
+ document.addEventListener("scroll",()=>{if(homeActionMenuOpen)closeHomeActionMenu();},{capture:true,passive:true});
+ window.addEventListener("scroll",()=>{
+  const currentY=readScrollY(),delta=currentY-homeActionLastScrollY;homeActionLastScrollY=currentY;
+  if(delta>1.5&&currentY>8)setDockHidden(true);
+  else if(delta< -1.5||currentY<=8)setDockHidden(false);
+  if(homeActionMenuOpen)closeHomeActionMenu();
+ },{passive:true});
+ window.addEventListener("pageshow",()=>{
+  homeActionLastScrollY=readScrollY();setDockHidden(homeActionLastScrollY>8);closeHomeActionMenu();
+ },{passive:true});
+})();
 document.addEventListener("pointerdown",event=>{
  const panel=document.getElementById("homeMonthCalendar");if(!panel||panel.classList.contains("hidden"))return;
  const target=event.target instanceof Element?event.target:null;if(!target?.closest("#homeWeekMonthToggle,#homeMonthCalendar"))closeHomeMonthCalendar();
@@ -4943,7 +5050,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.13";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.14";
 const appVersionFooter=document.getElementById("appVersionFooter");if(appVersionFooter)appVersionFooter.textContent=`v${APP_VERSION}`;
 // Device-local by design: profile switching and shared-workspace snapshots never replace this value.
 const APPEARANCE_KEY="macrotrack_appearance_mode_v1";
