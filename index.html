@@ -449,11 +449,41 @@
     .main-food-search-results-scroll::-webkit-scrollbar{width:5px}
     .main-food-search-results-scroll::-webkit-scrollbar-thumb{background:#64748b66;border-radius:99px}
     .food-library-online-button{white-space:nowrap;flex:0 0 auto}
-    .gemini-food-result{display:flex;align-items:flex-start;gap:11px;padding:12px;border:1px solid #34445c;border-radius:14px;background:#172235;margin-bottom:9px;min-width:0}
+    .gemini-food-result{display:flex;flex-wrap:wrap;align-items:flex-start;gap:11px;padding:12px;border:1px solid #34445c;border-radius:14px;background:#172235;margin-bottom:9px;min-width:0}
     .gemini-food-main{flex:1;min-width:0}
     .gemini-food-sub{font-size:11px;color:#94a3b8;margin-top:3px}
     .gemini-food-macros{font-size:11px;color:#aab8ca;margin-top:6px;display:flex;flex-wrap:wrap;gap:8px}
     .gemini-food-action{flex:0 0 auto;align-self:center;padding:8px 11px;font-size:12px;border-radius:10px}
+    .gemini-food-actions{display:flex;flex-direction:column;align-items:stretch;justify-content:center;gap:6px;flex:0 0 auto;min-width:76px}
+    .gemini-customize-trigger{background:#22344c;color:#cbd5e1;border:1px solid #40536c}
+    .gemini-customizer{flex:1 0 100%;width:100%;min-width:0;margin-top:3px;padding-top:10px;border-top:1px solid #34445c}
+    .gemini-custom-description{font-size:10px;line-height:1.45;color:#94a3b8;margin:5px 0 8px}
+    .gemini-custom-group{padding:8px 0;border-top:1px solid #34445c}
+    .gemini-custom-group-title{font-size:11px;font-weight:700;margin-bottom:6px;color:#cbd5e1}
+    .gemini-custom-group-title span{font-weight:400;color:#94a3b8}
+    .gemini-custom-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+    .gemini-custom-option{display:flex;align-items:flex-start;gap:7px;min-width:0;padding:7px;border:1px solid #34445c;border-radius:9px;background:#111b2b;font-size:10px;line-height:1.3}
+    .gemini-custom-option input{flex:0 0 auto;margin:1px 0 0;accent-color:#3b82f6}
+    .gemini-custom-option-copy{display:flex;flex-direction:column;gap:3px;min-width:0}
+    .gemini-custom-option-copy small{color:#94a3b8;font-size:9px}
+    .gemini-custom-total{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;margin-top:8px;padding:8px 9px;border-radius:9px;background:#111b2b;font-size:10px}
+    .gemini-custom-total strong{font-size:10px;text-align:right}
+    .gemini-custom-use{padding:8px 12px;font-size:11px;border-radius:9px}
+    .gemini-custom-use:disabled{opacity:.45;cursor:not-allowed}
+    .gemini-nutrient-source-details{margin-top:7px;font-size:10px;color:#94a3b8}
+    .gemini-nutrient-source-details summary{cursor:pointer;color:#94a3b8}
+    .gemini-nutrient-source-details>div{display:grid;gap:3px;margin-top:5px}
+    .gemini-nutrient-source-details>div span{color:#64748b;font-weight:650}
+    @media(max-width:370px){.gemini-custom-options{grid-template-columns:1fr}.gemini-food-actions{min-width:68px}}
+    body[data-profile-theme="pink"] .gemini-custom-option{background:#211722;border-color:#5a3b52}
+    body[data-profile-theme="pink"] .gemini-customizer,body[data-profile-theme="pink"] .gemini-custom-group{border-color:#5a3b52}
+    body[data-profile-theme="pink"] .gemini-customize-trigger{background:#3b2534;color:#fce7f3;border-color:#70445f}
+    body[data-color-mode="light"] .gemini-customizer,body[data-color-mode="light"] .gemini-custom-group{border-color:#d8e0ec}
+    body[data-color-mode="light"] .gemini-custom-option,body[data-color-mode="light"] .gemini-custom-total{background:#f8fafc;border-color:#d8e0ec;color:#334155}
+    body[data-color-mode="light"] .gemini-custom-group-title{color:#334155}
+    body[data-color-mode="light"] .gemini-custom-description,body[data-color-mode="light"] .gemini-custom-option-copy small{color:#64748b}
+    body[data-color-mode="light"] .gemini-customize-trigger{background:#eff6ff;color:#1e40af;border-color:#bfdbfe}
+    body[data-color-mode="light"][data-profile-theme="pink"] .gemini-custom-option,body[data-color-mode="light"][data-profile-theme="pink"] .gemini-custom-total{background:#fff8fc;border-color:#f0d8e3}
     .gemini-food-meta{font-size:10px;color:#94a3b8;margin-top:7px;display:flex;align-items:center;gap:7px;flex-wrap:wrap}
     .gemini-confidence{font-size:10px;line-height:1;padding:4px 6px;border-radius:999px;background:#334155;color:#e2e8f0}
     .gemini-grounding-footer{margin-top:8px;padding:9px 10px;border:1px solid #34445c;border-radius:12px;background:#111b2b}
@@ -2827,11 +2857,11 @@ function closeFoodDiaryScreen(){
 function savedFoodCollectionRow(f,index,scope="home"){
  const isRecipe=!!f._recipeIngredient,foodId=escapeHTML(encodeURIComponent(String(f.id??"")));
  const addAttrs=scope==="library"
-  ?`data-library-action="add-saved" ${isRecipe?`data-food-index="${index}" data-recipe-candidate="true"`:`data-food-id="${foodId}"`}`
-  :`data-saved-action="add" data-saved-index="${index}"`;
+  ?`data-library-action="add-saved" data-saved-food-id="${foodId}"`
+  :`data-saved-action="add" data-saved-food-id="${foodId}"`;
  const editAttrs=scope==="library"
-  ?`data-library-action="edit-saved" ${isRecipe?`data-food-index="${index}" data-recipe-candidate="true"`:`data-food-id="${foodId}"`}`
-  :`data-saved-action="edit" data-saved-index="${index}"`;
+  ?`data-library-action="edit-saved" data-saved-food-id="${foodId}"`
+  :`data-saved-action="edit" data-saved-food-id="${foodId}"`;
  const content=`<div class="food-row food-saved-row flex justify-between items-center gap-3"><div class="min-w-0 flex-1"><div class="food-title-line"><span class="font-semibold text-sm">${escapeHTML(f.name||"Unnamed food")}</span>${f.brand?`<span class="food-brand-inline">· ${escapeHTML(f.brand)}</span>`:""}</div><div class="text-xs muted mt-1">${fmtWhole(f.calories)} kcal · C ${fmtWhole(f.carbs)}g · F ${fmtWhole(f.fat)}g · P ${fmtWhole(f.protein)}g</div></div><div class="flex items-center gap-2 shrink-0"><button type="button" class="primary px-3 py-2 text-xs" ${addAttrs}>Log</button><button type="button" class="secondary px-3 py-2 text-xs" ${editAttrs}>Edit</button></div></div>`;
  return foodSwipeRow(f,isRecipe?"recipe":"saved",content,false);
 }
@@ -2851,8 +2881,8 @@ function deleteSavedFood(id){if(!confirm("Remove this food from My Foods?"))retu
 document.getElementById("savedFoodList").addEventListener("click",event=>{
  const button=event.target.closest("button[data-saved-action]");
  if(!button)return;
- const index=Number(button.dataset.savedIndex),action=button.dataset.savedAction;
- const food=savedFoodCollectionCandidates()[index];if(!food)return;
+ const action=button.dataset.savedAction,id=decodeURIComponent(button.dataset.savedFoodId||"");
+ const food=savedFoodCollectionCandidates().find(item=>String(item.id??"")===id);if(!food)return;
  if(action==="add"){if(food._recipeIngredient)logRecipeIngredientFood(food);else useSavedFood(food.id)}
  else if(action==="edit"){if(food._recipeIngredient)editRecipeIngredientSource(food);else editSavedFood(food.id)}
  else if(action==="delete"&&!food._recipeIngredient)deleteSavedFood(food.id);
@@ -3407,7 +3437,10 @@ function saveFoodTemplate(){
  const existingIndex=editingSavedFoodId?savedFoods.findIndex(f=>String(f.id)===String(editingSavedFoodId)):-1;
  const duplicateIndex=savedFoods.findIndex(f=>foodIdentityKey(f)===foodIdentityKey(base)&&String(f.id)!==String(editingSavedFoodId||""));
  if(duplicateIndex>=0&&!confirm("A saved food with this name and brand already exists. Replace that entry?"))return;
- const item={...base,id:editingSavedFoodId||(duplicateIndex>=0?savedFoods[duplicateIndex].id:(crypto.randomUUID?crypto.randomUUID():String(Date.now())))};
+ const previous=existingIndex>=0?savedFoods[existingIndex]:duplicateIndex>=0?savedFoods[duplicateIndex]:null;
+ const id=editingSavedFoodId||(duplicateIndex>=0?savedFoods[duplicateIndex].id:(crypto.randomUUID?crypto.randomUUID():String(Date.now())));
+ const originalCreatedAt=previous?.createdAt||previous?.savedAt||previous?.updatedAt||previous?.timestamp||"";
+ const item={...base,id,...(originalCreatedAt?{createdAt:originalCreatedAt}:previous?{}:{createdAt:new Date().toISOString()})};
  if(existingIndex>=0)savedFoods[existingIndex]=item;else if(duplicateIndex>=0)savedFoods[duplicateIndex]=item;else savedFoods.push(item);
  editingSavedFoodId=item.id;persist();renderSavedFoods();
  if(pendingLabelPhotoUrl){const saveBtn=document.querySelector('#foodModal button[onclick="saveFoodTemplate()"]');if(saveBtn)saveBtn.textContent="✓ Saved to My Foods";showToast("Saved to My Foods. You can still log this food.");return}
@@ -3608,28 +3641,25 @@ function diaryHistoryFoodRows(){
  return rows;
 }
 function savedFoodCollectionCandidates(){
- const byIdentity=new Map(),activityByIdentity=new Map();let sequence=0;
+ const byIdentity=new Map();let sequence=0;
  const stampMs=value=>{
   if(typeof value==="number"&&Number.isFinite(value))return value<1e12?value*1000:value;
   const parsed=Date.parse(String(value||""));return Number.isFinite(parsed)?parsed:0;
  };
- const noteActivity=(food,stamp)=>{
+ const add=(food,createdAt=0)=>{
   const key=foodIdentityKey(food);if(!key||key==="|")return;
-  const time=stampMs(stamp||food.lastUsed||food.timestamp||food.updatedAt||food.createdAt||food.date);
-  if(time>(activityByIdentity.get(key)||0))activityByIdentity.set(key,time);
- };
- recentFoods.forEach(food=>noteActivity(food,food.lastUsed||food.timestamp||food.updatedAt||food.createdAt||food.date));
- diaryHistoryFoodRows().forEach(food=>noteActivity(food,food.timestamp||food.updatedAt||food.createdAt||food.date));
- const add=(food,recordTime=0)=>{
-  const key=foodIdentityKey(food);if(!key||key==="|")return;
+  const candidate={food,createdAt:stampMs(createdAt),sequence:sequence++};
   const existing=byIdentity.get(key);
-  const candidate={food,priority:Math.max(activityByIdentity.get(key)||0,recordTime||0),sequence:sequence++};
-  if(!existing||candidate.priority>existing.priority)byIdentity.set(key,candidate);
+  if(!existing||candidate.createdAt>existing.createdAt||(candidate.createdAt===existing.createdAt&&candidate.sequence>existing.sequence))byIdentity.set(key,candidate);
  };
- // Existing user-saved foods remain the canonical record when a recipe uses
- // the same name and brand.
- for(const food of savedFoods)add({...food},stampMs(food.lastUsed||food.timestamp||food.updatedAt||food.createdAt||food.date));
- const savedKeys=new Set(byIdentity.keys()),recipeByIdentity=new Map();
+ // Saved templates are ordered by creation, never by last use. `updatedAt` is
+ // only a legacy fallback for older shared records that predate `createdAt`.
+ // When no timestamp exists, reverse the retained collection order because
+ // older app versions appended newly created saved foods to the end.
+ for(const food of savedFoods){
+  add({...food},food.createdAt||food.savedAt||food.updatedAt||food.timestamp||"");
+ }
+ const savedKeys=new Set(byIdentity.keys()),recipeByIdentity=new Map();let recipeSequence=sequence;
  if(typeof meals!=="undefined"&&Array.isArray(meals))for(const meal of meals){
   for(const ingredient of meal?.ingredients||[]){
    const key=foodIdentityKey(ingredient);if(!key||key==="|"||savedKeys.has(key))continue;
@@ -3637,15 +3667,17 @@ function savedFoodCollectionCandidates(){
     stampMs(ingredient.lastUsed),stampMs(ingredient.updatedAt),stampMs(ingredient.timestamp),stampMs(ingredient.createdAt),
     stampMs(meal.updatedAt),stampMs(meal.createdAt)
    );
-   const previous=recipeByIdentity.get(key);if(previous&&previous.recordTime>recordTime)continue;
+   const createdAt=ingredient.createdAt||ingredient.savedAt||meal.createdAt||ingredient.updatedAt||meal.updatedAt||ingredient.timestamp||"";
+   const createdTime=stampMs(createdAt);
+   const previous=recipeByIdentity.get(key);if(previous&&previous.createdTime>createdTime)continue;
    const food={...ingredient,id:`recipe-food:${encodeURIComponent(String(meal.id||"meal"))}:${encodeURIComponent(String(ingredient.id||key))}`,_recipeIngredient:true,_recipeMealId:String(meal.id||""),_recipeIngredientId:String(ingredient.id||""),_recipeMealName:String(meal.name||""),_collectionSortTime:recordTime};
-   recipeByIdentity.set(key,{food,recordTime});
+   recipeByIdentity.set(key,{food,createdAt,createdTime,sequence:recipeSequence++});
   }
  }
- for(const {food,recordTime} of recipeByIdentity.values())add(food,recordTime);
+ for(const {food,createdAt} of recipeByIdentity.values())add(food,createdAt);
  return [...byIdentity.values()].sort((a,b)=>{
-  if(a.priority!==b.priority)return b.priority-a.priority;
-  return a.sequence-b.sequence;
+  if(a.createdAt!==b.createdAt)return b.createdAt-a.createdAt;
+  return b.sequence-a.sequence;
  }).map(item=>item.food);
 }
 function localFoodCandidates(query,brandQuery=""){
@@ -3744,7 +3776,7 @@ function renderFoodBrowse(){
   const f=item.food,id=encodeURIComponent(String(f.id??""));
   const brandText=f.brand?`<span class="food-brand-inline">· ${escapeHTML(f.brand)}</span>`:"";
   const detail=`${escapeHTML(f.serving||"per serving")} · ${fmtWhole(f.calories)} kcal · C ${fmtWhole(f.carbs)}g · F ${fmtWhole(f.fat)}g · P ${fmtWhole(f.protein)}g`;
-  if(foodBrowseMode==="saved")return `<div class="panel p-3 mb-2"><div class="flex justify-between items-start gap-3"><div class="min-w-0 flex-1"><div class="food-title-line"><span class="font-semibold text-sm">${escapeHTML(f.name||"Unnamed food")}</span>${brandText}</div><div class="text-xs muted mt-1">${detail}</div></div><div class="flex gap-1 shrink-0"><button type="button" class="primary px-3 py-2 text-xs" data-library-action="add-saved" data-food-index="${item.index}" ${f._recipeIngredient?`data-recipe-candidate="true"`: `data-food-id="${id}"`}>Log</button><button type="button" class="secondary px-3 py-2 text-xs" data-library-action="edit-saved" data-food-index="${item.index}" ${f._recipeIngredient?`data-recipe-candidate="true"`: `data-food-id="${id}"`}>Edit</button>${f._recipeIngredient?"":`<button type="button" class="text-red-400 px-2" data-library-action="delete-saved" data-food-id="${id}" aria-label="Delete ${escapeHTML(f.name)}">×</button>`}</div></div></div>`;
+  if(foodBrowseMode==="saved")return `<div class="panel p-3 mb-2"><div class="flex justify-between items-start gap-3"><div class="min-w-0 flex-1"><div class="food-title-line"><span class="font-semibold text-sm">${escapeHTML(f.name||"Unnamed food")}</span>${brandText}</div><div class="text-xs muted mt-1">${detail}</div></div><div class="flex gap-1 shrink-0"><button type="button" class="primary px-3 py-2 text-xs" data-library-action="add-saved" data-saved-food-id="${escapeHTML(id)}">Log</button><button type="button" class="secondary px-3 py-2 text-xs" data-library-action="edit-saved" data-saved-food-id="${escapeHTML(id)}">Edit</button>${f._recipeIngredient?"":`<button type="button" class="text-red-400 px-2" data-library-action="delete-saved" data-food-id="${escapeHTML(id)}" aria-label="Delete ${escapeHTML(f.name)}">×</button>`}</div></div></div>`;
   return `<button type="button" class="secondary w-full text-left p-3 mb-2" data-library-action="select" data-food-index="${item.index}"><div class="flex justify-between gap-3"><div class="min-w-0"><div class="food-title-line"><span class="font-semibold text-sm">${escapeHTML(f.name||"Unnamed food")}</span>${brandText}</div><div class="text-xs muted mt-1">${detail}</div></div><div class="text-right shrink-0"><div class="font-bold">${fmtWhole(f.calories)}</div><div class="text-xs muted">kcal</div><div class="text-xs text-blue-300 mt-2">Select ›</div></div></div></button>`;
  };
  if(foodBrowseMode==="saved"){
@@ -3768,12 +3800,14 @@ document.getElementById("foodLibraryList").addEventListener("click",event=>{
  if(action==="select"){selectFoodBrowseResult(Number(button.dataset.foodIndex));return}
  const id=decodeURIComponent(button.dataset.foodId||"");
  if(action==="add-saved"){
-  const item=foodBrowseMatches[Number(button.dataset.foodIndex)];closeFoodBrowse();
-  if(button.dataset.recipeCandidate==="true"&&item)logRecipeIngredientFood(item.food);else useSavedFood(id);
+  const savedId=decodeURIComponent(button.dataset.savedFoodId||"");
+  const food=savedFoodCollectionCandidates().find(item=>String(item.id??"")===savedId);closeFoodBrowse();
+  if(food){if(food._recipeIngredient)logRecipeIngredientFood(food);else useSavedFood(food.id)}
  }
  else if(action==="edit-saved"){
-  const item=foodBrowseMatches[Number(button.dataset.foodIndex)];closeFoodBrowse();
-  if(button.dataset.recipeCandidate==="true"&&item)editRecipeIngredientSource(item.food);else editSavedFood(id);
+  const savedId=decodeURIComponent(button.dataset.savedFoodId||"");
+  const food=savedFoodCollectionCandidates().find(item=>String(item.id??"")===savedId);closeFoodBrowse();
+  if(food){if(food._recipeIngredient)editRecipeIngredientSource(food);else editSavedFood(food.id)}
  }
  else if(action==="delete-saved"){deleteSavedFood(id);renderFoodBrowse()}
  else if(action==="add-recent"||action==="edit-recent"){
@@ -3961,7 +3995,38 @@ function geminiFoodNumber(value){
  if(value===null||value===undefined||value==="")return "";
  const n=Number(value);return Number.isFinite(n)&&n>=0&&n<=100000000?n:"";
 }
-function normalizeGeminiFoodResult(item,market){
+function normalizeGeminiCustomization(raw){
+ if(!raw||typeof raw!=="object"||!Array.isArray(raw.groups))return null;
+ const mode=raw.mode==="replace"?"replace":"add";
+ const groups=[];
+ for(const sourceGroup of raw.groups.slice(0,5)){
+  const id=String(sourceGroup?.id||"").trim().replace(/[^a-z0-9_-]/gi,"").slice(0,24),label=String(sourceGroup?.label||"").trim().slice(0,48);
+  if(!id||!label||!Array.isArray(sourceGroup?.options))continue;
+  const selection=sourceGroup.selection==="multiple"?"multiple":"single";
+  const options=sourceGroup.options.slice(0,8).map(option=>{
+   const optionId=String(option?.id||"").trim().replace(/[^a-z0-9_-]/gi,"").slice(0,32),name=String(option?.name||"").trim().slice(0,64),portion=String(option?.portion||"").trim().slice(0,48);
+   if(!optionId||!name||!portion)return null;
+   const nutrients={};
+   for(const field of ["calories_kcal","protein_g","carbohydrates_g","total_fat_g","saturated_fat_g","cholesterol_mg","sodium_mg","dietary_fiber_g","total_sugars_g","trans_fat_g"]){
+    const value=option?.nutrients?.[field];const n=value===null||value===undefined||value===""?null:Number(value);
+    nutrients[field]=Number.isFinite(n)&&n>=0&&n<=100000000?n:null;
+   }
+   if(["calories_kcal","protein_g","carbohydrates_g","total_fat_g"].some(field=>nutrients[field]===null))return null;
+   const nutrientSources={};for(const [field,ids] of Object.entries(option?.nutrient_sources||{}))nutrientSources[field]=Array.isArray(ids)?ids.map(String).filter(id=>/^S[1-3]$/.test(id)||/^D[1-9]$/.test(id)).slice(0,3):[];
+   return {id:optionId,name,portion,nutrients,nutrient_sources:nutrientSources,default_selected:mode==="replace"&&Boolean(option?.default_selected),source_ids:Array.isArray(option?.source_ids)?option.source_ids.map(String).filter(id=>/^S[1-3]$/.test(id)||/^D[1-9]$/.test(id)).slice(0,3):[]};
+  }).filter(Boolean);
+  if(options.length<2)continue;
+  const required=mode==="replace"&&Boolean(sourceGroup.required);
+  const defaultOptionId=mode==="replace"?String(sourceGroup?.default_option_id||"").trim():"";
+  const defaultOptionIds=mode==="replace"&&Array.isArray(sourceGroup?.default_option_ids)?sourceGroup.default_option_ids.map(String).filter(id=>options.some(option=>option.id===id)).slice(0,8):options.filter(option=>option.default_selected).map(option=>option.id);
+  const selectedSingle=options.some(option=>option.id===defaultOptionId)?defaultOptionId:(options.find(option=>option.default_selected)?.id||"");
+  if(selection==="single"&&required&&!selectedSingle)continue;
+  groups.push({id,label,selection,required,default_option_id:selectedSingle,default_option_ids:defaultOptionIds,options});
+ }
+ if(!groups.length||(mode==="replace"&&groups.filter(group=>group.required).length<2))return null;
+ return {mode,title:String(raw.title||"Customize ingredients").trim().slice(0,48)||"Customize ingredients",description:String(raw.description||"Nutrition totals update from the selected components.").trim().slice(0,180),sourceDate:String(raw.source_date||"").trim().slice(0,32),sourceMarket:String(raw.source_market||"").trim().slice(0,32),nameTemplate:String(raw.name_template||"").trim().slice(0,100),groups};
+}
+function normalizeGeminiFoodResult(item,market,citations=[]){
  if(!item||typeof item!=="object")return null;
  const name=String(item.food_name||"").trim().slice(0,140);if(!name)return null;
  const basis=String(item.nutrition_basis||"").toLowerCase();
@@ -3988,9 +4053,24 @@ function normalizeGeminiFoodResult(item,market){
   vitaminA:geminiFoodNumber(item.vitamin_a_percent_dv),vitaminC:geminiFoodNumber(item.vitamin_c_percent_dv),calcium:geminiFoodNumber(item.calcium_percent_dv),iron:geminiFoodNumber(item.iron_percent_dv),
   source:String(item.source||"AI web research").trim().slice(0,80),sourceLabel:String(item.source_label||`Cloudflare AI · ${market||"web lookup"}`).trim().slice(0,120),
   _geminiConfidence:confidence,_geminiConfidenceNote:String(item.confidence_note||"").trim().slice(0,240),
-  _geminiSourceSummary:String(item.source_summary||"").trim().slice(0,240),
-  _geminiBasis:basis
+  _geminiSourceSummary:String(item.source_summary||"").trim().slice(0,240),_geminiBasis:basis
  };
+ const citationById=new Map((Array.isArray(citations)?citations:[]).map(citation=>[String(citation?.id||""),{title:String(citation?.title||"Nutrition source").trim().slice(0,140),url:String(citation?.url||"")} ]));
+ const nutrientSources={};
+ for(const [field,ids] of Object.entries(item.nutrient_sources||{})){
+  if(!Array.isArray(ids))continue;
+  const matches=[...new Set(ids.map(String))].map(id=>citationById.get(id)).filter(Boolean);
+  if(matches.length)nutrientSources[field]=matches.slice(0,3);
+ }
+ if(Object.keys(nutrientSources).length)food._geminiNutrientSources=nutrientSources;
+ const customization=normalizeGeminiCustomization(item.customization);
+ if(customization){
+  food._geminiCustomization=customization;food._geminiCustomizing=false;food._geminiCustomizationSelected={};
+  for(const group of customization.groups){
+   if(group.selection==="single")food._geminiCustomizationSelected[group.id]=group.default_option_id||"";
+   else food._geminiCustomizationSelected[group.id]=group.default_option_ids.slice();
+  }
+ }
  return food;
 }
 function geminiSearchTargets(context){
@@ -4017,6 +4097,55 @@ function renderGeminiSources(root,meta,scope){
  if(links.childElementCount)wrap.appendChild(links);
  if(wrap.childNodes.length)root.appendChild(wrap);
 }
+function geminiCustomizationSelection(food,group){
+ const value=food?._geminiCustomizationSelected?.[group.id];
+ return group.selection==="multiple"?(Array.isArray(value)?value:[]):String(value||"");
+}
+function calculateGeminiCustomization(food){
+ const config=food?._geminiCustomization;if(!config)return null;
+ const selected=[];let requiredMissing=false;
+ for(const group of config.groups){
+  const selection=geminiCustomizationSelection(food,group);
+  const ids=group.selection==="multiple"?selection:[selection].filter(Boolean);
+  if(group.required&&!ids.length)requiredMissing=true;
+  for(const id of ids){const option=group.options.find(row=>row.id===id);if(option)selected.push({group,option})}
+ }
+ const fields={calories_kcal:"calories",protein_g:"protein",carbohydrates_g:"carbs",total_fat_g:"fat",saturated_fat_g:"satFat",cholesterol_mg:"cholesterol",sodium_mg:"sodium",dietary_fiber_g:"fiber",total_sugars_g:"sugar",trans_fat_g:"transFat"};
+ const totals={};
+ for(const [sourceField,targetField] of Object.entries(fields)){
+  const values=selected.map(row=>row.option.nutrients[sourceField]);
+  const base=config.mode==="add"?food[targetField]:0;
+  const baseKnown=base!==null&&base!==undefined&&base!==""&&Number.isFinite(Number(base));
+  totals[targetField]=requiredMissing||(config.mode==="add"&&!baseKnown)||values.some(value=>value===null||value===undefined||value==="")?"":(config.mode==="add"?Number(base):0)+values.reduce((sum,value)=>sum+Number(value||0),0);
+ }
+ return {totals,selected,requiredMissing};
+}
+function renderGeminiCustomizationPanel(food,index,scope){
+ const config=food._geminiCustomization,calculation=calculateGeminiCustomization(food);if(!config||!calculation)return "";
+ const groups=config.groups.map(group=>{
+  const selected=geminiCustomizationSelection(food,group);
+  const options=group.options.map(option=>{
+   const checked=group.selection==="multiple"?selected.includes(option.id):selected===option.id;
+   const type=group.selection==="multiple"?"checkbox":"radio";
+   const kcal=option.nutrients.calories_kcal;
+   const meta=`${option.portion}${kcal!==null?` · ${fmtWhole(kcal)} kcal`:""}`;
+   const name=group.selection==="single"?`name="gemini-${index}-${escapeHTML(group.id)}"`:"";
+   return `<label class="gemini-custom-option"><input type="${type}" ${name} value="${escapeHTML(option.id)}" ${checked?"checked":""} onchange="updateGeminiFoodCustomization(${index},'${scope}','${escapeHTML(group.id)}','${escapeHTML(option.id)}',this.checked)"><span class="gemini-custom-option-copy"><span>${escapeHTML(option.name)}</span><small>${escapeHTML(meta)}</small></span></label>`;
+  }).join("");
+  return `<section class="gemini-custom-group"><div class="gemini-custom-group-title">${escapeHTML(group.label)}${group.required?"":" <span>(optional)</span>"}</div><div class="gemini-custom-options">${options}</div></section>`;
+ }).join("");
+ const t=calculation.totals,macro=v=>v===""?"—":`${fmtWhole(v)}g`,kcal=t.calories===""?"—":fmtWhole(t.calories);
+ const sourceDate=config.sourceDate?`Source data: ${config.sourceDate}${config.sourceMarket?` · ${config.sourceMarket}`:""}. `:"";
+ return `<div class="gemini-customizer"><div class="flex items-center justify-between gap-2"><div class="font-semibold text-sm">${escapeHTML(config.title)}</div><button type="button" class="text-xs muted" onclick="toggleGeminiFoodCustomization(${index},'${scope}')" aria-label="Close ingredient customizer">Close</button></div><p class="gemini-custom-description">${escapeHTML(config.description)} ${escapeHTML(sourceDate)}Actual portions may vary.</p>${groups}<div class="gemini-custom-total"><span>Current build</span><strong>${kcal} kcal · C ${macro(t.carbs)} · F ${macro(t.fat)} · P ${macro(t.protein)}</strong></div><div class="flex justify-end mt-2"><button type="button" class="primary gemini-custom-use" onclick="useCustomizedGeminiFood(${index},'${scope}')" ${calculation.requiredMissing?"disabled":""}>Use this build</button></div></div>`;
+}
+function geminiNutrientSourceMarkup(food){
+ const sourceMap=food?._geminiNutrientSources||{};
+ const labels={calories_kcal:"Calories",protein_g:"Protein",carbohydrates_g:"Carbohydrates",total_fat_g:"Total fat",saturated_fat_g:"Saturated fat",sodium_mg:"Sodium",dietary_fiber_g:"Fiber",total_sugars_g:"Sugars"};
+ const rows=Object.entries(labels).flatMap(([field,label])=>(sourceMap[field]||[]).map(source=>({label,source})));
+ if(!rows.length)return "";
+ const unique=[...new Map(rows.map(row=>[`${row.label}|${row.source.title}|${row.source.url}`,row])).values()];
+ return `<details class="gemini-nutrient-source-details"><summary>Nutrition source attribution</summary><div>${unique.map(row=>`<div><span>${escapeHTML(row.label)}:</span> ${escapeHTML(row.source.title)}</div>`).join("")}</div></details>`;
+}
 function geminiFoodCardMarkup(food,index,scope){
  const confidence=food._geminiConfidence||"low";
  const confidenceLabel=confidence==="high"?"High confidence":confidence==="medium"?"Review match":"Approximate match";
@@ -4028,7 +4157,9 @@ function geminiFoodCardMarkup(food,index,scope){
  const summary=food._geminiSourceSummary?`<div class="gemini-food-sub">${escapeHTML(food._geminiSourceSummary)}</div>`:"";
  const confidenceNote=food._geminiConfidenceNote?`<div class="gemini-food-meta">${escapeHTML(food._geminiConfidenceNote)}</div>`:"";
  const action=scope==="meal"?`selectMealGeminiIngredient(${index})`:`selectFoodSearchResult('${scope==="library"?"browse-online":"online"}',${index})`;
- return `<article class="gemini-food-result"><div class="gemini-food-main"><div class="font-semibold text-sm break-words">${escapeHTML(food.name||"Food")}${brand}</div><div class="gemini-food-sub">${escapeHTML(basis)} · ${calories} kcal</div><div class="gemini-food-macros">${macros}</div>${summary}<div class="gemini-food-meta"><span class="gemini-confidence">${confidenceLabel}</span></div>${confidenceNote}</div><button type="button" class="primary gemini-food-action" onclick="${action}">Use</button></article>`;
+ const customize=food._geminiCustomization?`<button type="button" class="secondary gemini-food-action gemini-customize-trigger" onclick="toggleGeminiFoodCustomization(${index},'${scope}')">${food._geminiCustomizing?"Hide options":"Customize"}</button>`:"";
+ const panel=food._geminiCustomizing?renderGeminiCustomizationPanel(food,index,scope):"";
+ return `<article class="gemini-food-result"><div class="gemini-food-main"><div class="font-semibold text-sm break-words">${escapeHTML(food.name||"Food")}${brand}</div><div class="gemini-food-sub">${escapeHTML(basis)} · ${calories} kcal</div><div class="gemini-food-macros">${macros}</div>${summary}<div class="gemini-food-meta"><span class="gemini-confidence">${confidenceLabel}</span></div>${confidenceNote}${geminiNutrientSourceMarkup(food)}</div><div class="gemini-food-actions"><button type="button" class="primary gemini-food-action" onclick="${action}">Use</button>${customize}</div>${panel}</article>`;
 }
 function renderGeminiFoodResults(targetId,context,results,meta,noMatchText=""){
  const root=document.getElementById(targetId);if(!root)return;
@@ -4036,9 +4167,50 @@ function renderGeminiFoodResults(targetId,context,results,meta,noMatchText=""){
  const heading=context==="meal"?"Food ingredients":"Food search results";
  const emptyState=results.length?"":`<div class="text-sm muted py-3">${escapeHTML(noMatchText||"No reliable match found. Try a more specific name or enter the food manually.")}</div>`;
  root.innerHTML=`<div class="flex items-center justify-between gap-2 mb-2"><div class="text-xs font-bold muted uppercase tracking-wide">${heading}</div>${market?`<span class="text-xs muted">${escapeHTML(market)}</span>`:""}</div>${results.map((food,index)=>geminiFoodCardMarkup(food,index,context)).join("")}${emptyState}`;
- // Keep source links visible even when AI found no sufficiently reliable match.
  renderGeminiSources(root,meta,context);
 }
+function geminiResultsForScope(scope){
+ if(scope==="meal")return {matches:mealGeminiFoodSearchMatches,meta:mealGeminiFoodSearchMeta,target:"mealIngredientGeminiResults",context:"meal"};
+ if(scope==="library")return {matches:onlineFoodSearchMatches,meta:onlineFoodSearchMeta,target:"foodLibraryOnlineResults",context:"library"};
+ return {matches:onlineFoodSearchMatches,meta:onlineFoodSearchMeta,target:"foodSearchOnline",context:"main"};
+}
+function rerenderGeminiScope(scope){const state=geminiResultsForScope(scope);renderGeminiFoodResults(state.target,state.context,state.matches,state.meta);}
+function toggleGeminiFoodCustomization(index,scope){
+ const state=geminiResultsForScope(scope),food=state.matches[index];if(!food?._geminiCustomization)return;
+ food._geminiCustomizing=!food._geminiCustomizing;rerenderGeminiScope(scope);
+}
+function updateGeminiFoodCustomization(index,scope,groupId,optionId,checked){
+ const state=geminiResultsForScope(scope),food=state.matches[index],group=food?._geminiCustomization?.groups?.find(row=>row.id===groupId);if(!food||!group)return;
+ const selected=food._geminiCustomizationSelected||(food._geminiCustomizationSelected={});
+ if(group.selection==="multiple"){
+  const values=Array.isArray(selected[groupId])?selected[groupId].slice():[];
+  selected[groupId]=checked?[...new Set([...values,optionId])]:values.filter(id=>id!==optionId);
+ }else if(checked)selected[groupId]=optionId;
+ rerenderGeminiScope(scope);
+}
+function useCustomizedGeminiFood(index,scope){
+ const state=geminiResultsForScope(scope),food=state.matches[index];if(!food?._geminiCustomization)return;
+ const calculation=calculateGeminiCustomization(food);if(!calculation||calculation.requiredMissing){showToast("Choose an option in each required ingredient group.");return;}
+ const data={...food,...calculation.totals};
+ const selectedNames=calculation.selected.map(row=>row.option.name);
+ const config=food._geminiCustomization;
+ if(config.nameTemplate){
+  const protein=calculation.selected.find(row=>row.group.id==="protein")?.option.name||"";
+  const tortilla=calculation.selected.find(row=>row.group.id==="tortilla")?.option.id||"";
+  data.name=config.nameTemplate.replace("{protein}",protein)+(tortilla==="no-tortilla"?" Bowl":"");
+ }else data.name=`${String(food.name||"Food").replace(/\s*\(customized\)$/i,"")} (customized)`;
+ data.serving=String(food.serving||"1 serving").replace(/standard build|standard portions/ig,"customized");
+ data.servingGrams=0;data.piecesPerServing=0;
+ data._geminiSourceSummary=`Selected components: ${selectedNames.join(", ")}. ${food._geminiSourceSummary||""}`.trim().slice(0,240);
+ data._geminiConfidenceNote=`Customized from the cited component portions. Actual restaurant portions may vary. ${food._geminiConfidenceNote||""}`.trim().slice(0,240);
+ for(const key of Object.keys(data))if(key.startsWith("_gemini"))delete data[key];
+ if(scope==="meal"){
+  closeMealIngredientPicker();openMealIngredientFood(data,null);document.getElementById("foodModalTitle").textContent="Review customized ingredient";
+ }else{
+  if(scope==="library")closeFoodBrowse();openFoodModal(false,data);document.getElementById("foodModalTitle").textContent="Review customized food";
+ }
+}
+
 function clearStaleMealGeminiResults(){
  const input=document.getElementById("mealIngredientSearch"),q=String(input?.value||"").trim();
  if(mealGeminiFoodSearchMeta.query&&foodSearchNorm(mealGeminiFoodSearchMeta.query)!==foodSearchNorm(q)){
@@ -4089,8 +4261,9 @@ async function searchGeminiFoods(context="main"){
   if(!payload?.ok)throw new Error(payload?.error||"AI food search failed.");
   if(requestToken!==onlineSearchRequestToken||foodSearchNorm(input.value.trim())!==queryKey)return;
   const market=String(payload.market||"your region");
-  const normalized=(Array.isArray(payload.results)?payload.results:[]).map(item=>normalizeGeminiFoodResult(item,market)).filter(Boolean).slice(0,3);
-  const meta={market,marketCode:String(payload.marketCode||""),citations:Array.isArray(payload.citations)?payload.citations:[],query};
+  const citations=Array.isArray(payload.citations)?payload.citations:[];
+  const normalized=(Array.isArray(payload.results)?payload.results:[]).map(item=>normalizeGeminiFoodResult(item,market,citations)).filter(Boolean).slice(0,3);
+  const meta={market,marketCode:String(payload.marketCode||""),citations,query};
   if(context==="meal"){
    mealGeminiFoodSearchMatches=normalized;mealGeminiFoodSearchMeta=meta;
    renderGeminiFoodResults(target.root,"meal",normalized,meta,payload.noMatchReason||"No reliable match found. Try a more specific name or add the ingredient manually.");
@@ -4161,7 +4334,7 @@ function renderGeminiScanCount(){
 }
 const GEMINI_CONNECTION_TEST_KEY="macrotrack_gemini_connection_test_v1";
 // Bump this when a Worker update changes the connection checks used by cloud AI features.
-const GEMINI_CONNECTION_CHECK_REVISION="2.17.33";
+const GEMINI_CONNECTION_CHECK_REVISION="2.17.35";
 function normalizeGeminiWorkerUrl(value){return String(value||"").trim().replace(/\/+$/,"")}
 function readGeminiConnectionTest(){
  try{
@@ -5516,7 +5689,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.33";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.36";
 const appVersionFooter=document.getElementById("appVersionFooter");if(appVersionFooter)appVersionFooter.textContent=`v${APP_VERSION}`;
 // Device-local by design: profile switching and shared-workspace snapshots never replace this value.
 const APPEARANCE_KEY="macrotrack_appearance_mode_v1";
