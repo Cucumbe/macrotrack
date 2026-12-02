@@ -27,7 +27,7 @@
 const ALLOWED_ORIGIN = "https://cucumbe.github.io";
 const MODEL = "gemini-3.5-flash-lite"; // Nutrition-label photo extraction only.
 const FOOD_SEARCH_MODEL = "@cf/google/gemma-4-26b-a4b-it";
-const WORKER_BUILD_VERSION = "2.17.40";
+const WORKER_BUILD_VERSION = "2.17.41";
 const MAX_IMAGE_BASE64_CHARS = 2_100_000;
 const MAX_TOTAL_IMAGE_BASE64_CHARS = 4_400_000;
 const MAX_EXTRACT_REQUEST_BYTES = 4_700_000;
@@ -722,9 +722,13 @@ export function extractFoodNutritionTableMatch(sourceText, targetNames = [], ser
   let matched = scored.filter(row => row.score === bestScore);
   const description = normalizeFoodSearchText(servingDescription);
   const sizeConstraint = /\bfoot ?long\b|\b12 ?inch\b|\b12in\b/.test(description)
-    ? "footlong" : /\b6 ?inch\b|\b6in\b|\bsix inch\b/.test(description) ? "sixinch" : "";
+    ? "footlong" : /\b6 ?inch\b|\b6in\b|\bsix inch\b/.test(description) ? "6-inch" : "";
   if (sizeConstraint) {
     const filtered = matched.filter(row => {
+      // A size embedded directly in the product row wins over contextual
+      // notes such as “double values for footlong nutrition information”.
+      const rowVariant = explicitFoodServingVariant(row.name || "");
+      if (rowVariant) return rowVariant === sizeConstraint;
       const context = normalizeFoodSearchText(row.context);
       if (sizeConstraint === "footlong") return /\bfoot ?long\b|\b12 ?inch\b|\b12in\b/.test(context);
       return /\b6 ?inch\b|\b6in\b|\bsix inch\b/.test(context);
@@ -742,7 +746,13 @@ export function extractFoodNutritionTableMatch(sourceText, targetNames = [], ser
 }
 
 function foodTableServingVariant(row) {
-  const context = normalizeFoodSearchText(`${row?.name || ""} ${row?.context || ""}`);
+  // The product row is authoritative. A nearby table note often says that
+  // footlong nutrition is double the 6-inch values; that note must not turn a
+  // row explicitly labelled `6" Product` into a Footlong candidate.
+  const rowVariant = explicitFoodServingVariant(row?.name || "");
+  if (rowVariant === "footlong") return "Footlong sandwich";
+  if (rowVariant === "6-inch") return "6-inch sandwich";
+  const context = normalizeFoodSearchText(row?.context || "");
   if (/\bfoot ?long\b|\b12 ?inch\b|\b12in\b/.test(context)) return "Footlong sandwich";
   if (/\b6 ?inch\b|\b6in\b|\bsix inch\b/.test(context)) return "6-inch sandwich";
   return "";
@@ -869,7 +879,7 @@ export function extractFoodNutritionTableCandidates(sourceText, targetNames = []
     const signature = JSON.stringify({ name: normalizeFoodSearchText(row.name.replace(/^\s*(?:foot ?long|6 ?inch|12 ?inch)\s+/i, "")), servingDescription, servingSize: row.servingSize, nutrients: row.nutrients });
     if (seen.has(signature)) continue;
     seen.add(signature);
-    const foodName = String(row.name).replace(/^\s*(?:foot ?long|6 ?inch|12 ?inch)\s+/i, "").trim();
+    const foodName = String(row.name).replace(/^\s*(?:foot ?long|6\s*(?:inch|in\.?|["″])|12\s*(?:inch|in\.?|["″]))\s+/i, "").trim();
     candidates.push({ ...row, foodName: foodName || row.name, servingDescription });
   }
   // A page may expose nutrition as a vertical Nutrient | Value | %DV table
@@ -1073,6 +1083,77 @@ export function buildChipotleBurritoReference(query = "Chipotle chicken burrito"
   };
 }
 
+const SUBWAY_BAJA_CHIPOTLE_2024_SOURCE_URL = "https://www.subway.com/en-us/-/media/northamerica/usa/nutrition/nutritiondocuments/us_nutrition_12-2-2024.pdf#page=1";
+const SUBWAY_BAJA_CHIPOTLE_2024_SOURCE_LABEL = "Subway U.S. Nutrition Information · December 2024 · Limited Time/Regional";
+const SUBWAY_BAJA_CHIPOTLE_SIX_INCH_NUTRIENTS = Object.freeze({
+  calories_kcal: 490, total_fat_g: 21, saturated_fat_g: 5, trans_fat_g: 0,
+  cholesterol_mg: 65, sodium_mg: 1200, carbohydrates_g: 50, dietary_fiber_g: 5,
+  total_sugars_g: 6, added_sugars_g: 3, protein_g: 25,
+  vitamin_a_percent_dv: 15, vitamin_c_percent_dv: 40, calcium_percent_dv: 4, iron_percent_dv: 6
+});
+const SUBWAY_REFERENCE_NUTRIENT_FIELDS = Object.freeze(Object.keys(SUBWAY_BAJA_CHIPOTLE_SIX_INCH_NUTRIENTS));
+
+export function isSubwayBajaChipotleChickenQuery(query) {
+  const q = normalizeFoodSearchText(query);
+  if (!/\bsubway\b/.test(q) || !/\bchipotle\b/.test(q) || !/\bchicken\b/.test(q)) return false;
+  // This is specifically the source-listed sandwich shorthand, not a search
+  // for the Baja Chipotle sauce, dressing, or a different menu category.
+  return !/\b(sauce|dressing|salad|wrap|bowl|topping|condiment)\b/.test(q);
+}
+
+export function buildSubwayBajaChipotleChickenReference(query = "Subway chipotle chicken") {
+  const requestedVariant = explicitFoodServingVariant(query);
+  const variants = requestedVariant === "6-inch" ? ["6-inch"]
+    : requestedVariant === "footlong" ? ["footlong"] : ["6-inch", "footlong"];
+  return variants.map(variant => {
+    const multiplier = variant === "footlong" ? 2 : 1;
+    const nutrients = Object.fromEntries(SUBWAY_REFERENCE_NUTRIENT_FIELDS.map(field => [
+      field, SUBWAY_BAJA_CHIPOTLE_SIX_INCH_NUTRIENTS[field] * multiplier
+    ]));
+    const nutrientSources = Object.fromEntries(SUBWAY_REFERENCE_NUTRIENT_FIELDS.map(field => [field, ["D1"]]));
+    const servingWeight = 262 * multiplier;
+    const sizeLabel = variant === "footlong" ? "Footlong" : "6-inch";
+    return {
+      food_name: "Baja Chipotle Chicken",
+      brand: "Subway",
+      nutrition_basis: "per_serving",
+      serving_description: `${sizeLabel} sandwich · ${servingWeight} g`,
+      serving_weight_g: servingWeight,
+      package_weight_g: null,
+      package_piece_count: null,
+      calories_kcal: nutrients.calories_kcal,
+      protein_g: nutrients.protein_g,
+      carbohydrates_g: nutrients.carbohydrates_g,
+      total_fat_g: nutrients.total_fat_g,
+      saturated_fat_g: nutrients.saturated_fat_g,
+      trans_fat_g: nutrients.trans_fat_g,
+      cholesterol_mg: nutrients.cholesterol_mg,
+      sodium_mg: nutrients.sodium_mg,
+      salt_g: null,
+      dietary_fiber_g: nutrients.dietary_fiber_g,
+      total_sugars_g: nutrients.total_sugars_g,
+      added_sugars_g: nutrients.added_sugars_g,
+      potassium_mg: null,
+      polyunsaturated_fat_g: null,
+      monounsaturated_fat_g: null,
+      vitamin_a_percent_dv: nutrients.vitamin_a_percent_dv,
+      vitamin_c_percent_dv: nutrients.vitamin_c_percent_dv,
+      calcium_percent_dv: nutrients.calcium_percent_dv,
+      iron_percent_dv: nutrients.iron_percent_dv,
+      confidence: "low",
+      confidence_note: "Historical U.S. reference from Subway's December 2, 2024 guide, listed under Limited Time Offer/Regional Subs. This does not confirm the item is currently sold or available in your region. The guide says Footlong nutrition is double the 6-inch serving.",
+      source_summary: "Subway U.S. Nutrition Information · December 2, 2024 · page 1",
+      match_reason: `Matched your wording to Subway's listed product “Baja Chipotle Chicken”. This is a historical, limited-time/regional menu listing; confirm it matches the sandwich you ordered.`,
+      source_ids: ["D1"],
+      nutrient_sources: nutrientSources,
+      source: "Subway official nutrition reference",
+      source_label: SUBWAY_BAJA_CHIPOTLE_2024_SOURCE_LABEL,
+      source_url: SUBWAY_BAJA_CHIPOTLE_2024_SOURCE_URL,
+      _provider: "subway_reference"
+    };
+  });
+}
+
 function providerNumber(value) {
   if (value === null || value === undefined || value === "") return null;
   const n = Number(String(value).replace(/,/g, "."));
@@ -1270,7 +1351,7 @@ async function searchOpenFoodFactsProvider(query, marketCode = "") {
   });
   const started = Date.now();
   const response = await fetch(`https://world.openfoodfacts.org/cgi/search.pl?${params.toString()}`, {
-    headers: { "Accept": "application/json", "User-Agent": "MacroTrack/2.17.40 (+https://cucumbe.github.io/macrotrack/)" }
+    headers: { "Accept": "application/json", "User-Agent": "MacroTrack/2.17.41 (+https://cucumbe.github.io/macrotrack/)" }
   });
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) return { configured: true, results: [], status: response.status, durationMs: Date.now() - started };
@@ -1779,6 +1860,18 @@ export default {
         const item = buildChipotleBurritoReference(query);
         const citations = [{ id: "D1", title: item.source_label, url: item.source_url }];
         return directResponse([item], citations, "chipotle_reference_builder");
+      }
+
+      // Subway's December 2024 U.S. guide contains an exact “6-inch Baja
+      // Chipotle Chicken” row under Limited Time Offer/Regional Subs. Tavily's
+      // search result for “Baja Chipotle” can instead point to the 14 g sauce
+      // listing, while PDF raw-content extraction is not consistently returned.
+      // Surface the source-dated sandwich reference directly, with an explicit
+      // historical/regional warning and the guide's stated Footlong multiplier.
+      if (["auto", "web"].includes(providerMode) && isSubwayBajaChipotleChickenQuery(query)) {
+        const items = buildSubwayBajaChipotleChickenReference(query);
+        const citations = [{ id: "D1", title: SUBWAY_BAJA_CHIPOTLE_2024_SOURCE_LABEL, url: SUBWAY_BAJA_CHIPOTLE_2024_SOURCE_URL }];
+        return directResponse(items, citations, "subway_baja_chipotle_reference");
       }
 
       // Automatic mode uses a single best-fit database first. For US branded
