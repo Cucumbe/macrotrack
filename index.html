@@ -1889,7 +1889,7 @@
           <h3 class="font-semibold">AI services</h3>
           <details class="info-tip info-tip-centered">
             <summary aria-label="AI label reader information" title="Information">i</summary>
-            <div class="info-tip-popover">Food research uses Tavily to retrieve sources and Cloudflare Workers AI (Gemma 4) to analyze them. Nutrition-label photos continue to use Gemini. Search runs only when you press Enter or Search. The market follows this device's current internet location by default; change Food search market in Settings if needed.</div>
+            <div class="info-tip-popover">Food research uses Tavily to retrieve sources and Cloudflare Workers AI (Clairic Flash) to extract them. Nutrition-label photos continue to use Gemini. Search runs only when you press Enter or Search. The market follows this device's current internet location by default; change Food search market in Settings if needed.</div>
           </details>
         </div>
         <label class="flex items-center gap-3 text-sm mb-2" for="geminiEnabled">
@@ -4141,7 +4141,7 @@ function renderGeminiScanCount(){
 }
 const GEMINI_CONNECTION_TEST_KEY="macrotrack_gemini_connection_test_v1";
 // Bump this when a Worker update changes the connection checks used by cloud AI features.
-const GEMINI_CONNECTION_CHECK_REVISION="2.17.26";
+const GEMINI_CONNECTION_CHECK_REVISION="2.17.29";
 function normalizeGeminiWorkerUrl(value){return String(value||"").trim().replace(/\/+$/,"")}
 function readGeminiConnectionTest(){
  try{
@@ -5493,7 +5493,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.28";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.29";
 const appVersionFooter=document.getElementById("appVersionFooter");if(appVersionFooter)appVersionFooter.textContent=`v${APP_VERSION}`;
 // Device-local by design: profile switching and shared-workspace snapshots never replace this value.
 const APPEARANCE_KEY="macrotrack_appearance_mode_v1";
@@ -5578,16 +5578,16 @@ function recordFoodSearchDiagnostic(event,details={}){
  const textFields={
   requestId:[/^[a-zA-Z0-9._:-]{8,80}$/,80],context:[/^(main|library|meal)$/,12],stage:[/^[a-z_]{1,40}$/,40],
   errorCode:[/^[a-z0-9_]{1,60}$/,60],marketCode:[/^[A-Z]{2}$/,2],marketSource:[/^(device_override|network_location)$/,24],
-  providerRequestId:[/^[a-zA-Z0-9._:-]{1,100}$/,100],model:[/^@cf\/google\/gemma-4-26b-a4b-it$/,48],workerVersion:[/^\d{1,3}\.\d{1,3}\.\d{1,3}$/,16]
+  providerRequestId:[/^[a-zA-Z0-9._:-]{1,100}$/,100],model:[/^@cf\/cloudflare\/clairic-flash$/,64],workerVersion:[/^\d{1,3}\.\d{1,3}\.\d{1,3}$/,16]
  };
  for(const [key,[pattern,max]] of Object.entries(textFields)){
   const value=String(details[key]??"").trim().slice(0,max);
   if(value&&pattern.test(value))entry[key]=value;
  }
- for(const key of ["durationMs","serverMs","tavilyMs","workersAiMs","httpStatus","tavilyInitialStatus","tavilyStatus","workersAiStatus","sourceCount","resultCount"]){
+ for(const key of ["durationMs","serverMs","tavilyMs","workersAiMs","modelPasses","modelInputTokens","modelOutputTokens","httpStatus","tavilyInitialStatus","tavilyStatus","workersAiStatus","sourceCount","resultCount"]){
   const value=Number(details[key]);if(Number.isFinite(value)&&value>=0)entry[key]=Math.min(value,key.toLowerCase().includes("ms")?600000:1000000);
  }
- for(const key of ["fallbackUsed","online"]){if(typeof details[key]==="boolean")entry[key]=details[key]}
+ for(const key of ["fallbackUsed","online","modelTruncated"]){if(typeof details[key]==="boolean")entry[key]=details[key]}
  foodSearchDiagnosticEvents.push(entry);
  foodSearchDiagnosticEvents=foodSearchDiagnosticEvents.slice(-FOOD_SEARCH_DIAG_LIMIT);
  try{localStorage.setItem(FOOD_SEARCH_DIAG_KEY,JSON.stringify(foodSearchDiagnosticEvents))}catch{}
