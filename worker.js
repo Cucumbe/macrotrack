@@ -27,7 +27,7 @@
 const ALLOWED_ORIGIN = "https://cucumbe.github.io";
 const MODEL = "gemini-3.5-flash-lite"; // Nutrition-label photo extraction only.
 const FOOD_SEARCH_MODEL = "@cf/google/gemma-4-26b-a4b-it";
-const WORKER_BUILD_VERSION = "2.17.39";
+const WORKER_BUILD_VERSION = "2.17.40";
 const MAX_IMAGE_BASE64_CHARS = 2_100_000;
 const MAX_TOTAL_IMAGE_BASE64_CHARS = 4_400_000;
 const MAX_EXTRACT_REQUEST_BYTES = 4_700_000;
@@ -562,6 +562,45 @@ const FOOD_TABLE_STOPWORDS = new Set(["subway", "sandwich", "sandwiches", "sub",
 function foodTableTokens(value) {
   return normalizeFoodSearchText(value).split(" ").filter(token => token.length > 1 && !FOOD_TABLE_STOPWORDS.has(token));
 }
+function decodeFoodHtmlEntities(value) {
+  return String(value || "")
+    .replace(/&nbsp;|&#160;/gi, " ")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&#(\d+);/g, (_match, code) => {
+      const point = Number(code);
+      return Number.isInteger(point) && point >= 0 && point <= 0x10ffff ? String.fromCodePoint(point) : " ";
+    })
+    .replace(/&#x([0-9a-f]+);/gi, (_match, code) => {
+      const point = Number.parseInt(code, 16);
+      return Number.isInteger(point) && point >= 0 && point <= 0x10ffff ? String.fromCodePoint(point) : " ";
+    });
+}
+
+/**
+ * Tavily may return restaurant nutrition tables as HTML instead of Markdown.
+ * Convert each <tr> into a pipe-delimited row before excerpt compaction and
+ * verification so a cell remains paired with its actual column heading.
+ */
+function normalizeFoodSourceMarkup(value) {
+  let text = String(value || "");
+  if (!/[<>]/.test(text)) return decodeFoodHtmlEntities(text);
+  text = text.replace(/<(script|style|noscript)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, " ");
+  text = text.replace(/<tr\b[^>]*>([\s\S]*?)<\/tr\s*>/gi, (_match, row) => {
+    const cells = [...String(row).matchAll(/<(?:th|td)\b[^>]*>([\s\S]*?)<\/(?:th|td)\s*>/gi)]
+      .map(cell => decodeFoodHtmlEntities(String(cell[1] || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()));
+    return cells.length ? `\n${cells.join(" | ")}\n` : "\n";
+  });
+  text = text
+    .replace(/<br\s*\/?\s*>/gi, "\n")
+    .replace(/<\/(?:p|div|h[1-6]|li|section|article|thead|tbody|table)\s*>/gi, "\n")
+    .replace(/<[^>]+>/g, " ");
+  return decodeFoodHtmlEntities(text).replace(/[\t ]+\n/g, "\n").replace(/\n[\t ]+/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+
 function splitFoodTableCells(line) {
   const value = String(line || "").trim();
   if (!value) return [];
@@ -573,13 +612,18 @@ function splitFoodTableCells(line) {
 function foodTableHeaderField(header) {
   const value = normalizeFoodSearchText(header);
   if (!value) return "";
-  if (/calories? from fat/.test(value)) return "";
+  // Restaurant nutrition sources use abbreviated table headings such as
+  // "Cal.", "Carb." and "Chol.". Do not mistake "Cal. From Fat" for energy.
+  if (/\bcal(?:ories?)?\s+from\s+fat\b/.test(value)) return "";
+  if (/\bnet\s+carbs?\b/.test(value)) return "";
   if (/\b(?:serving size|portion size|serving|portion)\b/.test(value)) return "__serving_size__";
-  if (/\b(?:calories?|kcal|energy)\b/.test(value)) return "calories_kcal";
+  if (/^(?:cal|calories?|kcal|energy)$/.test(value) || /\b(?:calories?|kcal|energy)\b/.test(value)) return "calories_kcal";
+  if (/^(?:carb|carbs|carbohydrate|carbohydrates)$/.test(value) || /\b(?:carbohydrates?|carbs?)\b/.test(value)) return "carbohydrates_g";
   if (/\bprotein\b/.test(value)) return "protein_g";
-  if (/\b(?:carbohydrates?|carbs?)\b/.test(value)) return "carbohydrates_g";
-  if (/\b(?:sat|saturated)\b.*\bfat\b/.test(value)) return "saturated_fat_g";
-  if (/\btrans\b.*\bfat\b/.test(value)) return "trans_fat_g";
+  if (/\b(?:sat|saturated)\s+fats?\b/.test(value)) return "saturated_fat_g";
+  if (/\btrans\s+fats?\b/.test(value)) return "trans_fat_g";
+  if (/\bpolyunsaturated\s+fats?\b/.test(value)) return "polyunsaturated_fat_g";
+  if (/\bmonounsaturated\s+fats?\b/.test(value)) return "monounsaturated_fat_g";
   if (/\bchol(?:esterol)?\b/.test(value)) return "cholesterol_mg";
   if (/\bsodium\b/.test(value)) return "sodium_mg";
   if (/\bsalt\b/.test(value)) return "salt_g";
@@ -590,7 +634,7 @@ function foodTableHeaderField(header) {
   if (/\bvitamin c\b/.test(value) && /%/.test(value)) return "vitamin_c_percent_dv";
   if (/\bcalcium\b/.test(value) && /%/.test(value)) return "calcium_percent_dv";
   if (/\biron\b/.test(value) && /%/.test(value)) return "iron_percent_dv";
-  if (/\b(?:(?:total )?fat|fats|lipids?)\b/.test(value)) return "total_fat_g";
+  if (/\b(?:total\s+)?fats?\b|\blipids?\b/.test(value)) return "total_fat_g";
   return "";
 }
 function foodTableCellNumber(cell, field, header) {
@@ -612,9 +656,9 @@ function foodTableCellNumber(cell, field, header) {
   return Math.round(converted * 10000) / 10000;
 }
 function parseFoodNutritionTableRows(sourceText) {
-  const lines = String(sourceText || "").split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+  const lines = normalizeFoodSourceMarkup(sourceText).split(/\r?\n/).map(line => line.trim()).filter(Boolean);
   const tables = [];
-  const nutrientFields = new Set(["calories_kcal", "protein_g", "carbohydrates_g", "total_fat_g", "saturated_fat_g", "trans_fat_g", "cholesterol_mg", "sodium_mg", "salt_g", "dietary_fiber_g", "total_sugars_g", "potassium_mg", "vitamin_a_percent_dv", "vitamin_c_percent_dv", "calcium_percent_dv", "iron_percent_dv"]);
+  const nutrientFields = new Set(["calories_kcal", "protein_g", "carbohydrates_g", "total_fat_g", "saturated_fat_g", "trans_fat_g", "polyunsaturated_fat_g", "monounsaturated_fat_g", "cholesterol_mg", "sodium_mg", "salt_g", "dietary_fiber_g", "total_sugars_g", "potassium_mg", "vitamin_a_percent_dv", "vitamin_c_percent_dv", "calcium_percent_dv", "iron_percent_dv"]);
   for (let headerIndex = 0; headerIndex < lines.length; headerIndex++) {
     const headers = splitFoodTableCells(lines[headerIndex]);
     if (headers.length < 4) continue;
@@ -651,9 +695,11 @@ function parseFoodNutritionTableRows(sourceText) {
 }
 
 /** Read values from one exact product row in a structured nutrition table. */
-export function extractFoodNutritionTableMatch(sourceText, targetNames = [], servingDescription = "", servingWeightG = null) {
+export function extractFoodNutritionTableMatch(sourceText, targetNames = [], servingDescription = "", servingWeightG = null, sourceTitle = "") {
   const tables = parseFoodNutritionTableRows(sourceText);
-  if (!tables.length) return { hasTable: false, matched: false, ambiguous: false, values: {} };
+  if (!tables.length) {
+    return extractVerticalFoodNutritionTableMatch(sourceText, targetNames, servingDescription, servingWeightG, sourceTitle);
+  }
   const phrases = [...new Set((Array.isArray(targetNames) ? targetNames : [targetNames]).map(String).filter(Boolean))]
     .map(foodTableTokens).filter(tokens => tokens.length >= 1);
   const scored = [];
@@ -668,7 +714,10 @@ export function extractFoodNutritionTableMatch(sourceText, targetNames = [], ser
     }
     if (score > 0) scored.push({ ...row, score });
   }
-  if (!scored.length) return { hasTable: true, matched: false, ambiguous: false, values: {} };
+  if (!scored.length) {
+    const vertical = extractVerticalFoodNutritionTableMatch(sourceText, targetNames, servingDescription, servingWeightG, sourceTitle);
+    return vertical.matched || vertical.ambiguous ? vertical : { hasTable: true, matched: false, ambiguous: false, values: {} };
+  }
   const bestScore = Math.max(...scored.map(row => row.score));
   let matched = scored.filter(row => row.score === bestScore);
   const description = normalizeFoodSearchText(servingDescription);
@@ -699,10 +748,93 @@ function foodTableServingVariant(row) {
   return "";
 }
 function explicitFoodServingVariant(value) {
-  const text = normalizeFoodSearchText(value);
+  const raw = String(value || "");
+  const text = normalizeFoodSearchText(raw);
   if (/\bfoot ?long\b|\b12 ?inch\b|\b12in\b/.test(text)) return "footlong";
-  if (/\b6 ?inch\b|\b6in\b|\bsix inch\b/.test(text)) return "6-inch";
+  if (/\b6 ?inch\b|\b6in\b|\bsix inch\b/.test(text) || /\b6\s*(?:inch(?:es)?|in\.?|[\"″])(?=\s|$)/i.test(raw)) return "6-inch";
   return "";
+}
+
+/**
+ * Parse the key/value nutrition table used by sources such as Eat This Much:
+ *   Nutrient | Value | %DV
+ *   Calories | 370 |
+ *   Fats | 4g | 5%
+ *
+ * Unlike a wide nutrition table, the nutrient name is in the first column and
+ * its value is in the second. Product identity is checked against the source
+ * title/page heading, and serving size is checked before any value is trusted.
+ */
+export function extractVerticalFoodNutritionTableMatch(sourceText, targetNames = [], servingDescription = "", servingWeightG = null, sourceTitle = "") {
+  const text = normalizeFoodSourceMarkup(sourceText);
+  const lines = text.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+  const names = [...new Set((Array.isArray(targetNames) ? targetNames : [targetNames]).map(String).filter(Boolean))];
+  if (!lines.length || !names.length) return { hasTable: false, matched: false, ambiguous: false, values: {} };
+  const headerIndex = lines.findIndex(line => {
+    const cells = splitFoodTableCells(line).map(normalizeFoodSearchText);
+    return cells.length >= 2 && cells[0] === "nutrient" && cells[1] === "value";
+  });
+  if (headerIndex < 0) return { hasTable: false, matched: false, ambiguous: false, values: {} };
+
+  const identityContext = `${sourceTitle}\n${lines.slice(0, Math.min(lines.length, headerIndex + 1)).join(" ")}`;
+  const identityScore = Math.max(0, ...names.map(name => productPhraseMatchScore(identityContext, [name])));
+  if (!identityScore) return { hasTable: true, matched: false, ambiguous: false, values: {} };
+
+  const pageVariant = explicitFoodServingVariant(`${sourceTitle}\n${lines.slice(0, Math.min(headerIndex, 24)).join(" ")}`);
+  const candidateVariant = explicitFoodServingVariant(servingDescription);
+  if (pageVariant && candidateVariant && pageVariant !== candidateVariant) {
+    return { hasTable: true, matched: false, ambiguous: false, values: {} };
+  }
+
+  const prefix = `${sourceTitle}\n${lines.slice(0, headerIndex).join(" ")}`;
+  const servingMatch = prefix.match(/\((\d{2,4}(?:\.\d+)?)\s*g\)/i) || prefix.match(/\bserving size\s*[:：]?\s*(\d{2,4}(?:\.\d+)?)\s*g\b/i);
+  const servingSize = servingMatch ? Number(servingMatch[1]) : null;
+  const expectedWeight = Number(servingWeightG);
+  if (Number.isFinite(expectedWeight) && expectedWeight > 0 && Number.isFinite(servingSize) && servingSize > 0 &&
+      Math.abs(servingSize - expectedWeight) > Math.max(2, expectedWeight * 0.015)) {
+    return { hasTable: true, matched: false, ambiguous: false, values: {} };
+  }
+
+  const values = {};
+  const ambiguousFields = new Set();
+  for (let rowIndex = headerIndex + 1; rowIndex < Math.min(lines.length, headerIndex + 160); rowIndex++) {
+    const line = lines[rowIndex];
+    if (/^(?:---+|\*\*\*+)$/.test(line)) continue;
+    const cells = splitFoodTableCells(line);
+    if (cells.length < 2) continue;
+    const label = normalizeFoodSearchText(cells[0]);
+    if (!label || /^(?:nutrient|vitamins and minerals|sugars|fatty acids|amino acids)$/.test(label) || (label === "fats" && cells.length < 2)) continue;
+    let field = foodTableHeaderField(label);
+    let valueCell = cells[1];
+    let valueHeader = cells[0];
+    // Eat This Much presents mineral and vitamin amounts in column 2 and %DV
+    // in column 3. MacroTrack stores these four fields as %DV, not mg/µg.
+    const dvFields = {
+      "vitamin a": "vitamin_a_percent_dv",
+      "vitamin c": "vitamin_c_percent_dv",
+      calcium: "calcium_percent_dv",
+      iron: "iron_percent_dv"
+    };
+    if (dvFields[label] && cells.length >= 3 && /%/.test(cells[2] || "")) {
+      field = dvFields[label];
+      valueCell = cells[2];
+      valueHeader = "% Daily Value";
+    }
+    if (!field || field === "__serving_size__") continue;
+    const amount = foodTableCellNumber(valueCell, field, valueHeader);
+    if (amount === null) continue;
+    if (Object.hasOwn(values, field) && Math.abs(values[field] - amount) > 0.0001) ambiguousFields.add(field);
+    else values[field] = amount;
+  }
+  for (const field of ambiguousFields) delete values[field];
+  if (Object.keys(values).length < 2) return { hasTable: true, matched: false, ambiguous: ambiguousFields.size > 0, values: {} };
+  const servingDescriptionSource = prefix.match(/\bFor\s+([^\n|]{2,100}?)(?=\s*\(\s*\d{2,4}(?:\.\d+)?\s*g\)|$)/i);
+  const inferredDescription = pageVariant === "footlong" ? "Footlong sandwich" : pageVariant === "6-inch" ? "6-inch sandwich" : (servingDescriptionSource?.[1] || "").trim();
+  return {
+    hasTable: true, matched: true, ambiguous: ambiguousFields.size > 0, values,
+    ...(Number.isFinite(servingSize) && servingSize > 0 ? { servingSize } : {}),
+    ...(inferredDescription ? { servingDescription: inferredDescription.slice(0, 100) } : {})
+  };
 }
 
 function historicalNutritionSourceYear(source) {
@@ -718,9 +850,8 @@ function historicalNutritionSourceYear(source) {
  * only as a deterministic fallback when the model identifies no candidates;
  * it never derives nutrition from prose or from model memory.
  */
-export function extractFoodNutritionTableCandidates(sourceText, targetNames = [], requestedQuery = "") {
+export function extractFoodNutritionTableCandidates(sourceText, targetNames = [], requestedQuery = "", sourceTitle = "") {
   const tables = parseFoodNutritionTableRows(sourceText);
-  if (!tables.length) return [];
   const phrases = [...new Set((Array.isArray(targetNames) ? targetNames : [targetNames]).map(String).filter(Boolean))]
     .map(foodTableTokens).filter(tokens => tokens.length >= 1);
   if (!phrases.length) return [];
@@ -740,6 +871,23 @@ export function extractFoodNutritionTableCandidates(sourceText, targetNames = []
     seen.add(signature);
     const foodName = String(row.name).replace(/^\s*(?:foot ?long|6 ?inch|12 ?inch)\s+/i, "").trim();
     candidates.push({ ...row, foodName: foodName || row.name, servingDescription });
+  }
+  // A page may expose nutrition as a vertical Nutrient | Value | %DV table
+  // rather than one horizontal row. Recover that page's exact product variant
+  // as a separate candidate, using its title and serving size as identity.
+  const vertical = extractVerticalFoodNutritionTableMatch(sourceText, targetNames, "", null, sourceTitle);
+  if (vertical.matched) {
+    const titleText = normalizeFoodSearchText(sourceTitle);
+    const officialName = [...new Set((Array.isArray(targetNames) ? targetNames : [targetNames]).map(String).filter(Boolean))]
+      .filter(name => !/\b(?:subway|sandwich|footlong|6 inch|6-inch)\b/i.test(name))
+      .sort((a, b) => searchEvidenceTokens(b).length - searchEvidenceTokens(a).length)
+      .find(name => productPhraseMatchScore(titleText, [name]) > 0) || String(targetNames?.[0] || "").trim();
+    const description = vertical.servingDescription || "1 sandwich";
+    const signature = JSON.stringify({ name: normalizeFoodSearchText(officialName), servingDescription: description, servingSize: vertical.servingSize, nutrients: vertical.values });
+    if (officialName && !seen.has(signature)) {
+      seen.add(signature);
+      candidates.push({ name: officialName, foodName: officialName, servingDescription: description, servingSize: vertical.servingSize ?? null, nutrients: vertical.values, context: sourceTitle, lineIndex: -1 });
+    }
   }
   return candidates.slice(0, 4);
 }
@@ -796,7 +944,8 @@ export function getFoodSearchQueryHints(query) {
     return {
       querySuffix: 'official Subway United States nutrition information menu nutrition facts PDF; resolve shortened customer names to the official product title; include exact product rows and 6 inch or footlong serving variants when available',
       searchAliases: [...new Set(searchAliases)],
-      includeDomains: ['subway.com'], searchMarket: 'United States', maxExcerptLength: 2600, maxCompletionTokens: 1800
+      includeDomains: ['subway.com'], searchMarket: 'United States', maxExcerptLength: 4200, maxCompletionTokens: 1800,
+      includeRawContent: 'markdown', supportsStructuredTables: true
     };
   }
   if (/\b(pop ?tarts|kelloggs?)\b/.test(q)) {
@@ -1121,7 +1270,7 @@ async function searchOpenFoodFactsProvider(query, marketCode = "") {
   });
   const started = Date.now();
   const response = await fetch(`https://world.openfoodfacts.org/cgi/search.pl?${params.toString()}`, {
-    headers: { "Accept": "application/json", "User-Agent": "MacroTrack/2.17.39 (+https://cucumbe.github.io/macrotrack/)" }
+    headers: { "Accept": "application/json", "User-Agent": "MacroTrack/2.17.40 (+https://cucumbe.github.io/macrotrack/)" }
   });
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) return { configured: true, results: [], status: response.status, durationMs: Date.now() - started };
@@ -1178,7 +1327,7 @@ function workersAIErrorResponse(detail, providerStatus, diagnostics = null) {
 }
 
 function cleanFoodSearchText(value, maxLength = 6000) {
-  return String(value || "").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, " ").trim().slice(0, maxLength);
+  return normalizeFoodSourceMarkup(value).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, " ").trim().slice(0, maxLength);
 }
 
 function searchEvidenceTokens(value) {
@@ -1200,13 +1349,41 @@ function productPhraseMatchScore(line, phrases = []) {
 }
 
 export function compactNutritionExcerpt(value, maxLength = 750, matchPhrases = []) {
-  const text = cleanFoodSearchText(value, 5000);
+  // Read beyond the top-of-page navigation before compacting; the matching
+  // nutrition table can appear thousands of characters after the page title.
+  const text = cleanFoodSearchText(value, 30000);
   if (text.length <= maxLength) return text;
   // Preserve the actual product row and nearby table headings when Tavily
   // returns a long restaurant nutrition guide. A nutrition-dense excerpt from
   // the wrong sandwich is not useful evidence for the requested sandwich.
   const phrases = [...new Set((Array.isArray(matchPhrases) ? matchPhrases : [matchPhrases]).map(String).filter(Boolean))];
   const lines = text.split(/\r?\n/);
+  // Preserve a vertical Nutrient | Value | %DV table as one evidence block.
+  // A normal search snippet often contains the matching product heading but
+  // stops before the nutrient rows, so a table-aware slice is essential.
+  const verticalHeaderIndex = lines.findIndex(line => {
+    const cells = splitFoodTableCells(line).map(normalizeFoodSearchText);
+    return cells.length >= 2 && cells[0] === "nutrient" && cells[1] === "value";
+  });
+  if (verticalHeaderIndex >= 0) {
+    let verticalEnd = lines.length;
+    for (let index = verticalHeaderIndex + 1; index < lines.length; index++) {
+      const cells = splitFoodTableCells(lines[index]);
+      const label = normalizeFoodSearchText(cells[0] || "");
+      if (/^(?:vitamins and minerals|sugars|fatty acids|amino acids)$/.test(label)) {
+        verticalEnd = index;
+        break;
+      }
+    }
+    const verticalStart = Math.max(0, verticalHeaderIndex - 2);
+    const verticalBlock = lines.slice(verticalStart, verticalEnd).join("\n").trim();
+    if (verticalBlock.length <= maxLength) return verticalBlock;
+    // If even this table is large, keep its serving declaration and the
+    // first 36 nutrient rows, which includes the core macros and minerals.
+    const boundedEnd = Math.min(verticalEnd, verticalHeaderIndex + 38);
+    const boundedBlock = lines.slice(verticalStart, boundedEnd).join("\n").trim();
+    if (boundedBlock.length <= maxLength) return boundedBlock;
+  }
   const candidates = [];
   if (phrases.length > 0 && lines.length > 1) {
     for (let index = 0; index < lines.length; index++) {
@@ -1313,7 +1490,10 @@ function normalizeTavilyCitations(payload, maxExcerptLength = 750, matchPhrases 
     } catch {}
     if (!url || seen.has(url)) continue;
     const title = cleanFoodSearchText(item?.title || "Nutrition source", 140) || "Nutrition source";
-    const content = compactNutritionExcerpt(item?.content || item?.raw_content || "", maxExcerptLength, matchPhrases);
+    // When requested, Tavily's raw_content carries the actual cleaned page
+    // table; its shorter content field is only a search snippet and may omit
+    // the nutrient rows even though the source title matched the product.
+    const content = compactNutritionExcerpt(item?.raw_content || item?.content || "", maxExcerptLength, matchPhrases);
     if (!content) continue;
     seen.add(url);
     sources.push({ id: `S${sources.length + 1}`, title, url, content });
@@ -1668,6 +1848,7 @@ export default {
           body: JSON.stringify({
             query: webQuery,
             max_results: 3,
+            ...(webHints.includeRawContent ? { include_raw_content: webHints.includeRawContent } : {}),
             ...(webHints.includeDomains.length ? { include_domains: webHints.includeDomains, include_domains_mode: "prefer" } : {})
           })
         });
@@ -1805,10 +1986,14 @@ export default {
 
       const modelCandidates = Array.isArray(extraction?.results) ? extraction.results : [];
       let candidateItems = modelCandidates;
-      if (!modelCandidates.length && searchAliases.length) {
+      if (searchAliases.length) {
+        // Structured rows are stronger evidence than a model-generated number
+        // that happens to cite the page. Parse the exact table rows for every
+        // matching source and prefer those rows when available, even if Gemma
+        // returned candidates whose values cannot be reconciled to its excerpts.
         const tableFallbacks = [];
         for (const source of sources) {
-          const parsedRows = extractFoodNutritionTableCandidates(source.content, [query, ...searchAliases], query);
+          const parsedRows = extractFoodNutritionTableCandidates(source.content, [query, ...searchAliases], query, source.title);
           for (const row of parsedRows) {
             const existing = tableFallbacks.find(item =>
               normalizeFoodSearchText(item.food_name) === normalizeFoodSearchText(row.foodName) &&
@@ -1826,6 +2011,8 @@ export default {
               const confidenceNote = historical
                 ? `Extracted from a ${historicalYear} nutrition table; values may not represent the current menu or recipe.`
                 : `Extracted from an exact product row in a structured nutrition table${officialSubwaySource ? " on Subway's official site" : ""}; confirm the serving and market.`;
+              const variantKey = explicitFoodServingVariant(row.servingDescription || "") || "unspecified";
+              const sourceQuality = (historical ? 0 : officialSubwaySource ? 3 : 2) * 100 + (hasCore ? 20 : 0) + Object.keys(row.nutrients || {}).length;
               tableFallbacks.push({
                 food_name: row.foodName,
                 brand: "Subway",
@@ -1837,6 +2024,8 @@ export default {
                 carbohydrates_g: row.nutrients.carbohydrates_g ?? null,
                 total_fat_g: row.nutrients.total_fat_g ?? null,
                 saturated_fat_g: row.nutrients.saturated_fat_g ?? null,
+                polyunsaturated_fat_g: row.nutrients.polyunsaturated_fat_g ?? null,
+                monounsaturated_fat_g: row.nutrients.monounsaturated_fat_g ?? null,
                 trans_fat_g: row.nutrients.trans_fat_g ?? null,
                 cholesterol_mg: row.nutrients.cholesterol_mg ?? null,
                 sodium_mg: row.nutrients.sodium_mg ?? null,
@@ -1852,13 +2041,28 @@ export default {
                 confidence_note: confidenceNote,
                 source_summary: source.title,
                 match_reason: `Matched the customer wording to the source-listed product row “${row.foodName}”.`,
-                source_ids: [source.id]
+                source_ids: [source.id],
+                _variantKey: variantKey,
+                _sourceQuality: sourceQuality
               });
             }
           }
         }
         if (tableFallbacks.length) {
-          candidateItems = tableFallbacks;
+          // Keep the best source-backed record for each explicit size variant.
+          // This avoids showing several conflicting 6-inch recipe configurations
+          // when a second source also lists a footlong version.
+          const bestByVariant = new Map();
+          for (const item of tableFallbacks) {
+            const key = item._variantKey;
+            const current = bestByVariant.get(key);
+            if (!current || item._sourceQuality > current._sourceQuality) bestByVariant.set(key, item);
+          }
+          const variantOrder = { "6-inch": 0, footlong: 1, unspecified: 2 };
+          candidateItems = [...bestByVariant.values()]
+            .sort((a, b) => (variantOrder[a._variantKey] ?? 3) - (variantOrder[b._variantKey] ?? 3) || b._sourceQuality - a._sourceQuality)
+            .slice(0, 2)
+            .map(({ _variantKey, _sourceQuality, ...item }) => item);
           sourceTableFallback = true;
         }
       }
@@ -2153,7 +2357,7 @@ export default {
         }
         const evidenceNames = [result.food_name, query, ...searchAliases];
         const sourceEvidence = supportingSources.map(source => {
-          const table = extractFoodNutritionTableMatch(source.content, evidenceNames, result.serving_description, result.serving_weight_g);
+          const table = extractFoodNutritionTableMatch(source.content, evidenceNames, result.serving_description, result.serving_weight_g, source.title);
           const scoped = table.matched || table.ambiguous ? "" : foodEvidenceContext(source.content, evidenceNames);
           return { source, table, text: scoped || (table.hasTable ? "" : source.content) };
         });
