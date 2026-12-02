@@ -2196,6 +2196,11 @@
           </details>
         </div>
         <button onclick="downloadDiagnostics()" class="secondary w-full py-3">↓ Download troubleshooting log</button>
+        <div class="border-t border-slate-700 mt-4 pt-4">
+          <div class="font-semibold text-sm mb-1">AI food-search log</div>
+          <p class="text-xs muted mb-3">Keeps the last 80 search attempts on this device. Includes timings, status codes, retry details, and provider request IDs. Excludes search terms, food names, nutrition values, source content, IP addresses, and credentials.</p>
+          <button type="button" onclick="downloadFoodSearchDiagnostics()" class="secondary w-full py-3">↓ Download AI search log</button>
+        </div>
       </div>
 
       <div class="border-t border-slate-700 pt-4 mt-2">
@@ -4055,9 +4060,11 @@ async function searchGeminiFoods(context="main"){
  button.disabled=true;const originalText=button.innerHTML;button.innerHTML='<span class="spinner inline-block" style="width:13px;height:13px;border-width:2px;vertical-align:-2px"></span> Searching';
  updateStatus("Searching nutrition sources with Cloudflare AI…");
  root.innerHTML='<div class="flex items-center gap-2 text-sm muted py-3"><div class="spinner"></div>Researching food information…</div>';
+ const searchDiagnosticId=createFoodSearchDiagnosticId(),searchStartedAt=performance.now();
+ recordFoodSearchDiagnostic("started",{requestId:searchDiagnosticId,context,online:navigator.onLine});
  recordDiagnostic("gemini_food_search_started",{context,online:true});
  try{
-  const response=await cloudWorkerRequest("/food-search",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({query,marketOverride:loadGeminiSettings().marketOverride||""})});
+  const response=await cloudWorkerRequest("/food-search",{method:"POST",headers:{"Content-Type":"application/json","X-MacroTrack-Search-ID":searchDiagnosticId},body:JSON.stringify({query,marketOverride:loadGeminiSettings().marketOverride||""})});
   const payload=await response.json();
   if(!payload?.ok)throw new Error(payload?.error||"AI food search failed.");
   if(requestToken!==onlineSearchRequestToken||foodSearchNorm(input.value.trim())!==queryKey)return;
@@ -4076,9 +4083,24 @@ async function searchGeminiFoods(context="main"){
   }
   if(normalized.length)updateStatus(`${normalized.length} ${normalized.length===1?"match":"matches"} · ${market}`);
   else updateStatus(String(payload.noMatchReason||"No reliable nutrition match was found."));
+  const serverDiagnostics=payload?.diagnostics&&typeof payload.diagnostics==="object"?payload.diagnostics:{};
+  recordFoodSearchDiagnostic(normalized.length?"succeeded":"no_match",{
+   requestId:searchDiagnosticId,context,durationMs:Math.round(performance.now()-searchStartedAt),httpStatus:response.status,
+   ...serverDiagnostics,serverMs:serverDiagnostics.totalMs,marketCode:serverDiagnostics.marketCode||meta.marketCode,sourceCount:serverDiagnostics.sourceCount??meta.citations.length,
+   resultCount:normalized.length,online:navigator.onLine
+  });
   recordDiagnostic("gemini_food_search_finished",{context,resultCount:normalized.length,marketCode:meta.marketCode,sourceCount:meta.citations.length});
  }catch(error){
-  if(requestToken===onlineSearchRequestToken){root.innerHTML="";updateStatus(error?.message||"AI search failed. Check your connection and try again.");recordDiagnostic("gemini_food_search_failed",{context,status:Number(error?.status||0),providerStatus:Number(error?.providerStatus||0),providerRequestId:String(error?.providerRequestId||"").slice(0,100)});console.error("AI food search failed",error)}
+  if(requestToken===onlineSearchRequestToken){
+   root.innerHTML="";updateStatus(error?.message||"AI search failed. Check your connection and try again.");
+   const serverDiagnostics=error?.diagnostics&&typeof error.diagnostics==="object"?error.diagnostics:{};
+   recordFoodSearchDiagnostic("failed",{
+    requestId:searchDiagnosticId,context,durationMs:Math.round(performance.now()-searchStartedAt),httpStatus:Number(error?.status||0),
+    providerRequestId:error?.providerRequestId||serverDiagnostics.providerRequestId||"",...serverDiagnostics,serverMs:serverDiagnostics.totalMs,
+    errorCode:serverDiagnostics.errorCode|| (Number(error?.status||0)===0?"client_network_or_fetch_error":"http_request_failed"),online:navigator.onLine
+   });
+   recordDiagnostic("gemini_food_search_failed",{context,status:Number(error?.status||0),providerStatus:Number(error?.providerStatus||0),providerRequestId:String(error?.providerRequestId||"").slice(0,100)});console.error("AI food search failed",error)
+  }
  }finally{
   onlineSearchBusy=false;button.disabled=false;button.innerHTML=originalText;
  }
@@ -5471,7 +5493,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.26";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.28";
 const appVersionFooter=document.getElementById("appVersionFooter");if(appVersionFooter)appVersionFooter.textContent=`v${APP_VERSION}`;
 // Device-local by design: profile switching and shared-workspace snapshots never replace this value.
 const APPEARANCE_KEY="macrotrack_appearance_mode_v1";
@@ -5541,6 +5563,48 @@ function initAppearanceModeListener(){
 window.addEventListener("pageshow",()=>applyAppearanceMode(getSavedAppearanceMode()));
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)applyAppearanceMode(getSavedAppearanceMode())});
 window.addEventListener("focus",()=>applyAppearanceMode(getSavedAppearanceMode()));
+
+const FOOD_SEARCH_DIAG_KEY="macrotrack_ai_food_search_log_v1",FOOD_SEARCH_DIAG_LIMIT=160;
+function loadFoodSearchDiagnosticEvents(){try{const value=JSON.parse(localStorage.getItem(FOOD_SEARCH_DIAG_KEY)||"[]");return Array.isArray(value)?value.slice(-FOOD_SEARCH_DIAG_LIMIT):[]}catch{return []}}
+let foodSearchDiagnosticEvents=loadFoodSearchDiagnosticEvents();
+function createFoodSearchDiagnosticId(){
+ try{if(window.crypto?.randomUUID)return window.crypto.randomUUID().replace(/-/g,"").slice(0,32)}catch{}
+ try{const bytes=new Uint8Array(16);window.crypto.getRandomValues(bytes);return [...bytes].map(value=>value.toString(16).padStart(2,"0")).join("")}catch{return `mt${Date.now().toString(36)}${Math.random().toString(36).slice(2,12)}`}
+}
+function recordFoodSearchDiagnostic(event,details={}){
+ const events=new Set(["started","succeeded","no_match","failed","downloaded"]);
+ if(!events.has(event))return;
+ const entry={time:new Date().toISOString(),event};
+ const textFields={
+  requestId:[/^[a-zA-Z0-9._:-]{8,80}$/,80],context:[/^(main|library|meal)$/,12],stage:[/^[a-z_]{1,40}$/,40],
+  errorCode:[/^[a-z0-9_]{1,60}$/,60],marketCode:[/^[A-Z]{2}$/,2],marketSource:[/^(device_override|network_location)$/,24],
+  providerRequestId:[/^[a-zA-Z0-9._:-]{1,100}$/,100],model:[/^@cf\/google\/gemma-4-26b-a4b-it$/,48],workerVersion:[/^\d{1,3}\.\d{1,3}\.\d{1,3}$/,16]
+ };
+ for(const [key,[pattern,max]] of Object.entries(textFields)){
+  const value=String(details[key]??"").trim().slice(0,max);
+  if(value&&pattern.test(value))entry[key]=value;
+ }
+ for(const key of ["durationMs","serverMs","tavilyMs","workersAiMs","httpStatus","tavilyInitialStatus","tavilyStatus","workersAiStatus","sourceCount","resultCount"]){
+  const value=Number(details[key]);if(Number.isFinite(value)&&value>=0)entry[key]=Math.min(value,key.toLowerCase().includes("ms")?600000:1000000);
+ }
+ for(const key of ["fallbackUsed","online"]){if(typeof details[key]==="boolean")entry[key]=details[key]}
+ foodSearchDiagnosticEvents.push(entry);
+ foodSearchDiagnosticEvents=foodSearchDiagnosticEvents.slice(-FOOD_SEARCH_DIAG_LIMIT);
+ try{localStorage.setItem(FOOD_SEARCH_DIAG_KEY,JSON.stringify(foodSearchDiagnosticEvents))}catch{}
+}
+function downloadFoodSearchDiagnostics(){
+ recordFoodSearchDiagnostic("downloaded",{online:navigator.onLine});
+ const report={
+  app:"MacroTrack",kind:"AI food-search diagnostics",version:APP_VERSION,exportedAt:new Date().toISOString(),
+  privacy:"This file contains technical search lifecycle data only. It excludes search text, food names, nutrition values, source URLs/content, IP addresses, and credentials.",
+  environment:{userAgent:navigator.userAgent,language:navigator.language||"",online:navigator.onLine,timezone:Intl.DateTimeFormat().resolvedOptions().timeZone||""},
+  events:foodSearchDiagnosticEvents
+ };
+ const blob=new Blob([JSON.stringify(report,null,2)],{type:"application/json"});
+ const url=URL.createObjectURL(blob),anchor=document.createElement("a");anchor.href=url;anchor.download=`MacroTrack-AI-search-${today()}.json`;
+ document.body.appendChild(anchor);anchor.click();anchor.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);
+ showToast("AI search log downloaded.");
+}
 
 let diagnosticEvents=loadDiagnosticEvents();
 function loadDiagnosticEvents(){try{const v=JSON.parse(localStorage.getItem(DIAG_KEY)||"[]");return Array.isArray(v)?v:[]}catch{return []}}
@@ -6168,7 +6232,7 @@ function getMacroTrackStorageSnapshot(){
  const storage={};
  for(let i=0;i<localStorage.length;i++){
   const key=localStorage.key(i);
-  if(key&&key.startsWith(FULL_BACKUP_PREFIX)&&![CLOUD_BACKUP_LAST_SIG_KEY,CLOUD_BACKUP_LAST_TIME_KEY,CLOUD_BACKUP_LAST_ID_KEY,CLOUD_BACKUP_RECOVERY_VERSION_KEY,CLOUD_BACKUP_DIRTY_KEY].includes(key))storage[key]=localStorage.getItem(key);
+  if(key&&key.startsWith(FULL_BACKUP_PREFIX)&&![FOOD_SEARCH_DIAG_KEY,CLOUD_BACKUP_LAST_SIG_KEY,CLOUD_BACKUP_LAST_TIME_KEY,CLOUD_BACKUP_LAST_ID_KEY,CLOUD_BACKUP_RECOVERY_VERSION_KEY,CLOUD_BACKUP_DIRTY_KEY].includes(key))storage[key]=localStorage.getItem(key);
  }
  return storage;
 }
@@ -6567,7 +6631,7 @@ async function cloudWorkerRequest(path,options={}){
   if(masterToken.length>=16&&masterToken!==cfg.appToken){const retryHeaders=new Headers(options.headers||{});retryHeaders.set("Authorization","Bearer "+masterToken);response=await fetch(cfg.workerUrl+path,{...options,headers:retryHeaders,cache:"no-store"})}
  }
  const contentType=response.headers.get("content-type")||"";
- if(!response.ok){let message="Cloud backup request failed (HTTP "+response.status+").",body={};if(contentType.includes("json")){try{body=await response.json();if(body?.error)message=body.error}catch{}}const error=new Error(message);error.status=response.status;error.providerStatus=Number(body?.providerStatus||0)||0;error.providerRequestId=String(body?.providerRequestId||"").slice(0,100);throw error}
+ if(!response.ok){let message="Cloud backup request failed (HTTP "+response.status+").",body={};if(contentType.includes("json")){try{body=await response.json();if(body?.error)message=body.error}catch{}}const error=new Error(message);error.status=response.status;error.provider=String(body?.provider||"").slice(0,40);error.providerStatus=Number(body?.providerStatus||0)||0;error.providerRequestId=String(body?.providerRequestId||"").slice(0,100);error.diagnostics=body?.diagnostics&&typeof body.diagnostics==="object"?body.diagnostics:null;throw error}
  return response;
 }
 function openCloudKeyDatabase(){

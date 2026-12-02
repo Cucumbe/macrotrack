@@ -26,6 +26,7 @@
 const ALLOWED_ORIGIN = "https://cucumbe.github.io";
 const MODEL = "gemini-3.5-flash-lite"; // Nutrition-label photo extraction only.
 const FOOD_SEARCH_MODEL = "@cf/google/gemma-4-26b-a4b-it";
+const WORKER_BUILD_VERSION = "2.17.28";
 const MAX_IMAGE_BASE64_CHARS = 2_100_000;
 const MAX_TOTAL_IMAGE_BASE64_CHARS = 4_400_000;
 const MAX_EXTRACT_REQUEST_BYTES = 4_700_000;
@@ -183,7 +184,7 @@ function json(data, status = 200, origin = ALLOWED_ORIGIN) {
       "Cache-Control": "no-store",
       "Access-Control-Allow-Origin": origin,
       "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type, Authorization, X-MacroTrack-Credential-Id, X-MacroTrack-Package-IV",
+      "Access-Control-Allow-Headers": "Content-Type, Authorization, X-MacroTrack-Credential-Id, X-MacroTrack-Package-IV, X-MacroTrack-Search-ID",
       "Access-Control-Expose-Headers": "X-MacroTrack-Recovery-Meta",
       "Access-Control-Max-Age": "86400",
       "Vary": "Origin"
@@ -556,7 +557,7 @@ export function extractWorkersAIOutputText(payload) {
   return "";
 }
 
-function workersAIErrorResponse(detail, providerStatus) {
+function workersAIErrorResponse(detail, providerStatus, diagnostics = null) {
   const messageText = String(detail || "");
   const status = Number(providerStatus || 0) || undefined;
   const quotaReached = status === 429 || /(neuron|quota|daily.{0,20}limit|rate.?limit|limit exceeded)/i.test(messageText);
@@ -566,7 +567,7 @@ function workersAIErrorResponse(detail, providerStatus) {
     : capacityIssue
       ? "Cloudflare Workers AI is temporarily unavailable. Try again in a moment."
       : "Cloudflare Workers AI could not complete food analysis. Try again when online.";
-  return json({ ok: false, error: message, ...(status ? { providerStatus: status } : {}) }, quotaReached ? 429 : capacityIssue ? 503 : 502);
+  return json({ ok: false, error: message, ...(status ? { providerStatus: status } : {}), ...(diagnostics ? { diagnostics } : {}) }, quotaReached ? 429 : capacityIssue ? 503 : 502);
 }
 
 function cleanFoodSearchText(value, maxLength = 6000) {
@@ -628,7 +629,8 @@ function tavilyErrorResponse(status, payload = {}, response = null, options = {}
     error: selected.error,
     provider: "tavily",
     providerStatus: status || 0,
-    ...(requestId ? { providerRequestId: requestId } : {})
+    ...(requestId ? { providerRequestId: requestId } : {}),
+    ...(options.diagnostics ? { diagnostics: options.diagnostics } : {})
   }, selected.status);
 }
 
@@ -653,7 +655,7 @@ export default {
         headers: {
           "Access-Control-Allow-Origin": ALLOWED_ORIGIN,
           "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
-          "Access-Control-Allow-Headers": "Content-Type, Authorization, X-MacroTrack-Credential-Id, X-MacroTrack-Package-IV",
+          "Access-Control-Allow-Headers": "Content-Type, Authorization, X-MacroTrack-Credential-Id, X-MacroTrack-Package-IV, X-MacroTrack-Search-ID",
           "Access-Control-Expose-Headers": "X-MacroTrack-Recovery-Meta",
           "Access-Control-Max-Age": "86400",
           "Vary": "Origin"
@@ -694,6 +696,7 @@ export default {
         foodSearchConfigured: Boolean(env.AI && typeof env.AI.run === "function" && String(env.TAVILY_API_KEY || "").trim()),
         foodSearchProvider: "tavily+cloudflare-workers-ai",
         foodSearchModel: FOOD_SEARCH_MODEL,
+        workerBuildVersion: WORKER_BUILD_VERSION,
         masterTokenConfigured: Boolean(env.APP_TOKEN),
         usageMeterConfigured: Boolean(env.USAGE_DB),
         usageMeterReady,
@@ -724,8 +727,46 @@ export default {
     if (origin !== ALLOWED_ORIGIN) return json({ ok: false, error: "Origin not allowed." }, 403);
 
     if (url.pathname === "/food-search" && request.method === "POST") {
+      const foodSearchStartedAt = Date.now();
+      const requestedDiagnosticId = String(request.headers.get("X-MacroTrack-Search-ID") || "").trim().slice(0, 80);
+      const clientRequestId = /^[a-zA-Z0-9._:-]{8,80}$/.test(requestedDiagnosticId) ? requestedDiagnosticId : "";
+      let diagnosticStage = "configuration";
+      let diagnosticErrorCode = "";
+      let tavilyMs = 0;
+      let workersAiMs = 0;
+      let tavilyInitialStatus = 0;
+      let tavilyStatus = 0;
+      let workersAiStatus = 0;
+      let compatibilityRetry = false;
+      let sourceCount = 0;
+      let resultCount = 0;
+      let providerRequestId = "";
+      let marketCode = "";
+      let marketSource = "";
+      const makeFoodSearchDiagnostics = () => ({
+        ...(clientRequestId ? { clientRequestId } : {}),
+        stage: diagnosticStage,
+        ...(diagnosticErrorCode ? { errorCode: diagnosticErrorCode } : {}),
+        totalMs: Math.max(0, Date.now() - foodSearchStartedAt),
+        tavilyMs: Math.max(0, tavilyMs),
+        workersAiMs: Math.max(0, workersAiMs),
+        tavilyInitialStatus,
+        tavilyStatus,
+        workersAiStatus,
+        fallbackUsed: compatibilityRetry,
+        sourceCount,
+        resultCount,
+        ...(providerRequestId ? { providerRequestId } : {}),
+        model: FOOD_SEARCH_MODEL,
+        workerVersion: WORKER_BUILD_VERSION,
+        ...(marketCode ? { marketCode } : {}),
+        ...(marketSource ? { marketSource } : {})
+      });
+      const foodSearchJson = (payload, status = 200) => json({ ...payload, diagnostics: makeFoodSearchDiagnostics() }, status);
+
       if (!env.AI || typeof env.AI.run !== "function" || !String(env.TAVILY_API_KEY || "").trim()) {
-        return json({ ok: false, error: "AI food search is not fully configured. Check the Workers AI binding and TAVILY_API_KEY Worker secret; the existing Gemini API key still handles label scanning." }, 503);
+        diagnosticErrorCode = "configuration_missing";
+        return foodSearchJson({ ok: false, error: "AI food search is not fully configured. Check the Workers AI binding and TAVILY_API_KEY Worker secret; the existing Gemini API key still handles label scanning." }, 503);
       }
       const suppliedToken = bearerToken(request);
       let authorized = Boolean(env.APP_TOKEN && safeEqual(suppliedToken, env.APP_TOKEN));
@@ -733,16 +774,18 @@ export default {
         try { authorized = Boolean(await getSharedDevice(request, env.USAGE_DB)); }
         catch { authorized = false; }
       }
-      if (!authorized) return json({ ok: false, error: "Access code not accepted. Join the shared space or enter the private app access code." }, 401);
+      if (!authorized) { diagnosticStage = "authorization"; diagnosticErrorCode = "unauthorized"; return foodSearchJson({ ok: false, error: "Access code not accepted. Join the shared space or enter the private app access code." }, 401); }
       const ip = getClientIp(request);
-      if (rateLimited(ip)) return json({ ok: false, error: "Temporary AI food-search limit reached. Wait a few minutes and try again." }, 429);
+      if (rateLimited(ip)) { diagnosticStage = "rate_limit"; diagnosticErrorCode = "worker_rate_limited"; return foodSearchJson({ ok: false, error: "Temporary AI food-search limit reached. Wait a few minutes and try again." }, 429); }
       const contentLength = Number(request.headers.get("Content-Length") || 0);
-      if (contentLength > 6000) return json({ ok: false, error: "Food search request is too large." }, 413);
+      if (contentLength > 6000) { diagnosticStage = "request_validation"; diagnosticErrorCode = "request_too_large"; return foodSearchJson({ ok: false, error: "Food search request is too large." }, 413); }
       let body;
-      try { body = await request.json(); } catch { return json({ ok: false, error: "Request body must be valid JSON." }, 400); }
+      try { body = await request.json(); } catch { diagnosticStage = "request_validation"; diagnosticErrorCode = "invalid_json"; return foodSearchJson({ ok: false, error: "Request body must be valid JSON." }, 400); }
       const query = String(body?.query || "").trim().slice(0, 160);
-      if (query.length < 2) return json({ ok: false, error: "Enter at least two characters to search." }, 400);
+      if (query.length < 2) { diagnosticStage = "request_validation"; diagnosticErrorCode = "query_too_short"; return foodSearchJson({ ok: false, error: "Enter at least two characters to search." }, 400); }
       const market = getFoodSearchMarket(request, body?.marketOverride);
+      marketCode = String(market.code || "").slice(0, 2).toUpperCase();
+      marketSource = market.source === "device override" ? "device_override" : "network_location";
       const marketName = market.name === "unspecified country" ? "unspecified market" : market.name;
       const tavilyCountry = FOOD_SEARCH_COUNTRIES[market.code] ? marketName.toLowerCase() : undefined;
       const webQuery = `${query} nutrition facts calories serving size protein carbohydrates total fat`;
@@ -751,11 +794,12 @@ export default {
       // evidence and is passed only to Workers AI for this explicit user-initiated lookup.
       let searchResponse;
       let searchPayload = {};
-      let compatibilityRetry = false;
       const tavilyHeaders = {
         "Content-Type": "application/json",
         Authorization: `Bearer ${String(env.TAVILY_API_KEY).trim()}`
       };
+      const tavilyStartedAt = Date.now();
+      diagnosticStage = "tavily_search";
       try {
         // Fast Search is the normal one-credit path. Keep its useful evidence
         // chunks and country boost; image/full-page retrieval remain disabled.
@@ -771,6 +815,7 @@ export default {
             ...(tavilyCountry ? { country: tavilyCountry } : {})
           })
         });
+        tavilyInitialStatus = Number(searchResponse.status || 0);
         searchPayload = await searchResponse.json().catch(() => ({}));
 
         // If Tavily's API/account rejects an optional Fast-search parameter,
@@ -786,13 +831,26 @@ export default {
           });
           searchPayload = await searchResponse.json().catch(() => ({}));
         }
+        tavilyStatus = Number(searchResponse.status || 0);
+        providerRequestId = String(searchPayload?.request_id || searchResponse.headers?.get?.("x-request-id") || "").trim().slice(0, 100);
+        tavilyMs = Date.now() - tavilyStartedAt;
       } catch {
-        return json({ ok: false, error: "Could not reach the food research search service. Try again when online." }, 502);
+        tavilyMs = Date.now() - tavilyStartedAt;
+        diagnosticStage = "tavily_search";
+        diagnosticErrorCode = "tavily_network_error";
+        return foodSearchJson({ ok: false, error: "Could not reach the food research search service. Try again when online." }, 502);
       }
-      if (!searchResponse.ok) return tavilyErrorResponse(searchResponse.status, searchPayload, searchResponse, { compatibilityRetry });
+      if (!searchResponse.ok) {
+        diagnosticStage = "tavily_search";
+        diagnosticErrorCode = `tavily_http_${tavilyStatus || "unknown"}`;
+        return tavilyErrorResponse(searchResponse.status, searchPayload, searchResponse, { compatibilityRetry, diagnostics: makeFoodSearchDiagnostics() });
+      }
+      diagnosticStage = "source_normalization";
       const sources = normalizeTavilyCitations(searchPayload);
+      sourceCount = sources.length;
       if (!sources.length) {
-        return json({ ok: true, query, market: marketName, marketCode: market.code, marketSource: market.source, results: [], noMatchReason: "No usable nutrition sources were found for this search.", citations: [] }, 200);
+        diagnosticErrorCode = "no_usable_sources";
+        return foodSearchJson({ ok: true, query, market: marketName, marketCode: market.code, marketSource: market.source, results: [], noMatchReason: "No usable nutrition sources were found for this search.", citations: [] }, 200);
       }
       const systemPrompt = [
         "You are MacroTrack's food nutrition research assistant. The user explicitly submitted a food lookup. Research only the requested food/product using the supplied web sources; do not answer from model memory alone.",
@@ -820,6 +878,8 @@ export default {
       ].join("\n\n");
 
       let modelPayload;
+      diagnosticStage = "workers_ai_inference";
+      const workersAiStartedAt = Date.now();
       try {
         modelPayload = await env.AI.run(FOOD_SEARCH_MODEL, {
           messages: [
@@ -831,18 +891,27 @@ export default {
           temperature: 0.1
         });
       } catch (error) {
+        workersAiMs = Date.now() - workersAiStartedAt;
         const detail = `${String(error?.message || "")} ${String(error?.cause?.message || "")}`;
-        const providerStatus = error?.status || error?.statusCode || error?.cause?.status;
-        return workersAIErrorResponse(detail, providerStatus);
+        workersAiStatus = Number(error?.status || error?.statusCode || error?.cause?.status || 0);
+        diagnosticStage = "workers_ai_inference";
+        diagnosticErrorCode = "workers_ai_exception";
+        return workersAIErrorResponse(detail, workersAiStatus, makeFoodSearchDiagnostics());
       }
+      workersAiMs = Date.now() - workersAiStartedAt;
       if (modelPayload?.success === false || (Array.isArray(modelPayload?.errors) && modelPayload.errors.length)) {
         const detail = Array.isArray(modelPayload?.errors)
           ? modelPayload.errors.map(item => `${item?.code || ""} ${item?.message || ""}`).join(" ")
           : String(modelPayload?.error || modelPayload?.message || "Workers AI inference failed");
-        return workersAIErrorResponse(detail, modelPayload?.status || modelPayload?.statusCode);
+        workersAiStatus = Number(modelPayload?.status || modelPayload?.statusCode || 0);
+        diagnosticErrorCode = "workers_ai_provider_error";
+        return workersAIErrorResponse(detail, workersAiStatus, makeFoodSearchDiagnostics());
       }
+      diagnosticStage = "model_output";
       const outputText = extractWorkersAIOutputText(modelPayload);
-      if (!outputText) return json({
+      if (!outputText) {
+        diagnosticErrorCode = "model_empty_response";
+        return foodSearchJson({
         ok: false,
         error: "Cloudflare Workers AI returned an empty answer. The source search completed; try again shortly.",
         query,
@@ -850,10 +919,14 @@ export default {
         marketCode: market.code,
         marketSource: market.source,
         citations: sources.map(({ id, title, url }) => ({ id, title, url }))
-      }, 502);
+        }, 502);
+      }
       let extraction;
       try { extraction = parseFoodSearchJson(outputText); }
-      catch { return json({
+      catch {
+        diagnosticStage = "model_parse";
+        diagnosticErrorCode = "model_invalid_json";
+        return foodSearchJson({
         ok: false,
         error: "Cloudflare Workers AI returned an unreadable answer. The source search completed; try again shortly.",
         query,
@@ -861,7 +934,8 @@ export default {
         marketCode: market.code,
         marketSource: market.source,
         citations: sources.map(({ id, title, url }) => ({ id, title, url }))
-      }, 502); }
+        }, 502);
+      }
       const allowedNutrients = [
         "calories_kcal", "protein_g", "carbohydrates_g", "total_fat_g", "saturated_fat_g", "cholesterol_mg", "sodium_mg", "salt_g",
         "dietary_fiber_g", "total_sugars_g", "added_sugars_g", "potassium_mg", "polyunsaturated_fat_g", "monounsaturated_fat_g", "trans_fat_g",
@@ -890,7 +964,10 @@ export default {
         for (const field of allowedNutrients) result[field] = cleanNumber(item?.[field]);
         return result;
       }).filter(item => item.food_name);
-      return json({
+      diagnosticStage = "complete";
+      resultCount = results.length;
+      diagnosticErrorCode = results.length ? "success" : "no_match";
+      return foodSearchJson({
         ok: true,
         query,
         market: marketName,
