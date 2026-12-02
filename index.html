@@ -1710,10 +1710,10 @@
             <button type="button" id="resetScannedNutritionButton" class="secondary text-xs px-3 py-2 hidden" onclick="resetScannedNutritionValues()">↺ Reset to scanned values</button>
           </div>
           <div class="grid grid-cols-2 gap-2 pt-2">
-            <div><label class="text-xs muted block mb-1" for="foodCalories">Calories (kcal)</label><input id="foodCalories" class="field" type="number" min="0" step="any" placeholder="0"></div>
-            <div><label class="text-xs muted block mb-1" for="foodProtein">Protein (g)</label><input id="foodProtein" class="field" type="number" min="0" step="any" placeholder="0"></div>
-            <div><label class="text-xs muted block mb-1" for="foodCarbs">Carbs (g)</label><input id="foodCarbs" class="field" type="number" min="0" step="any" placeholder="0"></div>
-            <div><label class="text-xs muted block mb-1" for="foodFat">Fat (g)</label><input id="foodFat" class="field" type="number" min="0" step="any" placeholder="0"></div>
+            <div><label class="text-xs muted block mb-1" for="foodCalories">Calories (kcal)</label><input id="foodCalories" class="field" type="number" min="0" step="any" placeholder="—"></div>
+            <div><label class="text-xs muted block mb-1" for="foodProtein">Protein (g)</label><input id="foodProtein" class="field" type="number" min="0" step="any" placeholder="—"></div>
+            <div><label class="text-xs muted block mb-1" for="foodCarbs">Carbs (g)</label><input id="foodCarbs" class="field" type="number" min="0" step="any" placeholder="—"></div>
+            <div><label class="text-xs muted block mb-1" for="foodFat">Fat (g)</label><input id="foodFat" class="field" type="number" min="0" step="any" placeholder="—"></div>
             <div><label class="text-xs muted block mb-1" for="foodSalt">Salt (g)</label><input id="foodSalt" class="field" type="number" min="0" step="any" placeholder="e.g. 0.66"></div>
             <div><label class="text-xs muted block mb-1" for="foodSodium">Sodium (mg)</label><input id="foodSodium" class="field" type="number" min="0" step="any" placeholder="e.g. 264"></div>
             <div><label class="text-xs muted block mb-1" for="foodFiber">Fiber (g)</label><input id="foodFiber" class="field" type="number" min="0" step="any" placeholder="e.g. 1"></div>
@@ -1889,7 +1889,7 @@
           <h3 class="font-semibold">AI services</h3>
           <details class="info-tip info-tip-centered">
             <summary aria-label="AI label reader information" title="Information">i</summary>
-            <div class="info-tip-popover">Food research uses Tavily to retrieve sources and Cloudflare Workers AI (Clairic Flash) to extract them. Nutrition-label photos continue to use Gemini. Search runs only when you press Enter or Search. The market follows this device's current internet location by default; change Food search market in Settings if needed.</div>
+            <div class="info-tip-popover">Food search can use USDA FoodData Central for generic foods, Open Food Facts for packaged products, or Tavily with Cloudflare Workers AI Gemma 4 for restaurant and web research. Automatic chooses a suitable source and uses web research only when a reliable database match is unavailable. You can choose a provider below or compare all sources. Nutrition-label photos continue to use Gemini. The market follows this device's current internet location by default; change Food search market in Settings if needed. Searches run only when you press Enter or Search.</div>
           </details>
         </div>
         <label class="flex items-center gap-3 text-sm mb-2" for="geminiEnabled">
@@ -1942,6 +1942,15 @@
               <option value="AE">United Arab Emirates</option>
             </select>
             <p class="text-xs muted mt-1">Saved on this device only. Automatic follows the network country.</p>
+            <label class="text-sm muted block mt-3 mb-1" for="foodSearchProviderMode">Food search source</label>
+            <select id="foodSearchProviderMode" class="field">
+              <option value="auto">Automatic · recommended</option>
+              <option value="usda">USDA FoodData Central only</option>
+              <option value="off">Open Food Facts only</option>
+              <option value="web">AI web search only · Gemma</option>
+              <option value="compare">Compare all sources · slower</option>
+            </select>
+            <p class="text-xs muted mt-1">Automatic routes generic foods to USDA, packaged products to Open Food Facts, and restaurant items to Gemma web research. Weak database matches fall back to Gemma. The fast USDA path requires the optional USDA_FDC_API_KEY Worker secret; without it, generic foods use Gemma. Compare all runs both databases alongside web research and is slower. Open Food Facts is community-contributed; check the package label. This preference is saved on this device only.</p>
             <button type="button" onclick="testGeminiWorker()" class="secondary w-full py-3 mt-3">Test Cloud AI connection</button>
             <p id="geminiConnectionStatus" class="text-xs muted mt-2" aria-live="polite"></p>
           </div>
@@ -3977,7 +3986,7 @@ function normalizeGeminiFoodResult(item,market){
   fiber:geminiFoodNumber(item.dietary_fiber_g),sugar:geminiFoodNumber(item.total_sugars_g),addedSugar:geminiFoodNumber(item.added_sugars_g),potassium:geminiFoodNumber(item.potassium_mg),
   polyFat:geminiFoodNumber(item.polyunsaturated_fat_g),monoFat:geminiFoodNumber(item.monounsaturated_fat_g),transFat:geminiFoodNumber(item.trans_fat_g),
   vitaminA:geminiFoodNumber(item.vitamin_a_percent_dv),vitaminC:geminiFoodNumber(item.vitamin_c_percent_dv),calcium:geminiFoodNumber(item.calcium_percent_dv),iron:geminiFoodNumber(item.iron_percent_dv),
-  source:"AI web research",sourceLabel:`Cloudflare AI · ${market||"web lookup"}`,
+  source:String(item.source||"AI web research").trim().slice(0,80),sourceLabel:String(item.source_label||`Cloudflare AI · ${market||"web lookup"}`).trim().slice(0,120),
   _geminiConfidence:confidence,_geminiConfidenceNote:String(item.confidence_note||"").trim().slice(0,240),
   _geminiSourceSummary:String(item.source_summary||"").trim().slice(0,240),
   _geminiBasis:basis
@@ -4024,7 +4033,7 @@ function geminiFoodCardMarkup(food,index,scope){
 function renderGeminiFoodResults(targetId,context,results,meta,noMatchText=""){
  const root=document.getElementById(targetId);if(!root)return;
  const market=String(meta?.market||"").trim();
- const heading=context==="meal"?"AI ingredients":"AI results";
+ const heading=context==="meal"?"Food ingredients":"Food search results";
  const emptyState=results.length?"":`<div class="text-sm muted py-3">${escapeHTML(noMatchText||"No reliable match found. Try a more specific name or enter the food manually.")}</div>`;
  root.innerHTML=`<div class="flex items-center justify-between gap-2 mb-2"><div class="text-xs font-bold muted uppercase tracking-wide">${heading}</div>${market?`<span class="text-xs muted">${escapeHTML(market)}</span>`:""}</div>${results.map((food,index)=>geminiFoodCardMarkup(food,index,context)).join("")}${emptyState}`;
  // Keep source links visible even when AI found no sufficiently reliable match.
@@ -4037,6 +4046,17 @@ function clearStaleMealGeminiResults(){
   const root=document.getElementById("mealIngredientGeminiResults");if(root)root.innerHTML="";
   const status=document.getElementById("mealIngredientGeminiStatus");if(status){status.textContent="";status.classList.add("hidden")}
  }
+}
+function getFoodSearchAffinityId(){
+ const key="food_search_affinity_id_v1";
+ try{
+  let id=localStorage.getItem(key)||"";
+  if(!/^[a-f0-9-]{36}$/i.test(id)){
+   id=typeof crypto!="undefined"&&typeof crypto.randomUUID==="function"?crypto.randomUUID():"xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g,c=>{const r=Math.random()*16|0;return(c==="x"?r:(r&3|8)).toString(16)});
+   localStorage.setItem(key,id);
+  }
+  return id;
+ }catch{return ""}
 }
 async function searchGeminiFoods(context="main"){
  const target=geminiSearchTargets(context),input=document.getElementById(target.input),button=document.getElementById(target.button),root=document.getElementById(target.root),status=document.getElementById(target.status);
@@ -4058,13 +4078,13 @@ async function searchGeminiFoods(context="main"){
   onlineFoodSearchMatches=[];onlineFoodSearchMeta={market:"",marketCode:"",citations:[],query};displayedOnlineQuery="";displayedOnlineBrand="";
  }
  button.disabled=true;const originalText=button.innerHTML;button.innerHTML='<span class="spinner inline-block" style="width:13px;height:13px;border-width:2px;vertical-align:-2px"></span> Searching';
- updateStatus("Searching nutrition sources with Cloudflare AI…");
+ updateStatus("Searching food sources…");
  root.innerHTML='<div class="flex items-center gap-2 text-sm muted py-3"><div class="spinner"></div>Researching food information…</div>';
  const searchDiagnosticId=createFoodSearchDiagnosticId(),searchStartedAt=performance.now();
  recordFoodSearchDiagnostic("started",{requestId:searchDiagnosticId,context,online:navigator.onLine});
  recordDiagnostic("gemini_food_search_started",{context,online:true});
  try{
-  const response=await cloudWorkerRequest("/food-search",{method:"POST",headers:{"Content-Type":"application/json","X-MacroTrack-Search-ID":searchDiagnosticId},body:JSON.stringify({query,marketOverride:loadGeminiSettings().marketOverride||""})});
+  const response=await cloudWorkerRequest("/food-search",{method:"POST",headers:{"Content-Type":"application/json","X-MacroTrack-Search-ID":searchDiagnosticId,"X-MacroTrack-Session-ID":getFoodSearchAffinityId()},body:JSON.stringify({query,marketOverride:loadGeminiSettings().marketOverride||"",providerMode:loadGeminiSettings().providerMode||"auto"})});
   const payload=await response.json();
   if(!payload?.ok)throw new Error(payload?.error||"AI food search failed.");
   if(requestToken!==onlineSearchRequestToken||foodSearchNorm(input.value.trim())!==queryKey)return;
@@ -4141,7 +4161,7 @@ function renderGeminiScanCount(){
 }
 const GEMINI_CONNECTION_TEST_KEY="macrotrack_gemini_connection_test_v1";
 // Bump this when a Worker update changes the connection checks used by cloud AI features.
-const GEMINI_CONNECTION_CHECK_REVISION="2.17.32";
+const GEMINI_CONNECTION_CHECK_REVISION="2.17.33";
 function normalizeGeminiWorkerUrl(value){return String(value||"").trim().replace(/\/+$/,"")}
 function readGeminiConnectionTest(){
  try{
@@ -4156,7 +4176,7 @@ function currentGeminiConnectionTest(workerUrl){
 }
 function saveGeminiConnectionTest(workerUrl,result){
  if(!result?.configured)return;
- try{localStorage.setItem(GEMINI_CONNECTION_TEST_KEY,JSON.stringify({workerUrl:normalizeGeminiWorkerUrl(workerUrl),revision:GEMINI_CONNECTION_CHECK_REVISION,configured:true,foodSearchConfigured:Boolean(result.foodSearchConfigured),model:String(result.model||GEMINI_MODEL).slice(0,100),testedAt:new Date().toISOString()}))}catch{}
+ try{localStorage.setItem(GEMINI_CONNECTION_TEST_KEY,JSON.stringify({workerUrl:normalizeGeminiWorkerUrl(workerUrl),revision:GEMINI_CONNECTION_CHECK_REVISION,configured:true,foodSearchConfigured:Boolean(result.foodSearchConfigured),usdaFoodDataConfigured:Boolean(result.usdaFoodDataConfigured),openFoodFactsSearchAvailable:Boolean(result.openFoodFactsSearchAvailable),model:String(result.model||GEMINI_MODEL).slice(0,100),testedAt:new Date().toISOString()}))}catch{}
 }
 function recordGeminiScanAttempt(){
  const usage=readGeminiScanUsage(),day=today();
@@ -4174,9 +4194,10 @@ function loadGeminiSettings(){
    enabled:localStorage.getItem("macrotrack_gemini_enabled_v1")==="true",
    workerUrl:(localStorage.getItem("macrotrack_gemini_worker_url_v1")||localStorage.getItem("macrotrack_shared_worker_url_v1")||"").trim().replace(/\/+$/,""),
    appToken:localStorage.getItem("macrotrack_gemini_app_token_v1")||"",
-   marketOverride:localStorage.getItem("macrotrack_food_search_market_override_v1")||"auto"
+   marketOverride:localStorage.getItem("macrotrack_food_search_market_override_v1")||"auto",
+   providerMode:localStorage.getItem("food_search_provider_mode_v1")||"auto"
   };
- }catch{return {enabled:false,workerUrl:"",appToken:"",marketOverride:"auto"}}
+ }catch{return {enabled:false,workerUrl:"",appToken:"",marketOverride:"auto",providerMode:"auto"}}
 }
 function geminiConfigForActivation(requireEnabled=false){
  const cfg=loadGeminiSettings();
@@ -4479,12 +4500,14 @@ async function checkGeminiWorkerConnection(workerUrl,showSettingsStatus=false){
   if(!response.ok||!result?.ok)throw new Error(result?.error||"Worker health check failed.");
   const configured=Boolean(result.configured);
   const foodSearchConfigured=Boolean(result.foodSearchConfigured);
-  if(configured)saveGeminiConnectionTest(baseUrl,{...result,foodSearchConfigured});
+  const usdaFoodDataConfigured=Boolean(result.usdaFoodDataConfigured);
+  const openFoodFactsSearchAvailable=Boolean(result.openFoodFactsSearchAvailable);
+  if(configured)saveGeminiConnectionTest(baseUrl,{...result,foodSearchConfigured,usdaFoodDataConfigured,openFoodFactsSearchAvailable});
   const message=configured
-   ?`Connected · label reading ready · AI food search ${foodSearchConfigured?"configured":"needs setup"}`
+   ?`Connected · label reading ready · AI web search ${foodSearchConfigured?"configured":"needs setup"} · database fast path ${usdaFoodDataConfigured&&openFoodFactsSearchAvailable?"ready":"partially configured (USDA key optional)"}`
    :"Worker is live, but the Gemini label-reading secret is not configured.";
   if(status)status.textContent=message;
-  return {ok:configured,configured,foodSearchConfigured,reachable:true,model:result.model||GEMINI_MODEL,message};
+  return {ok:configured,configured,foodSearchConfigured,usdaFoodDataConfigured,openFoodFactsSearchAvailable,reachable:true,model:result.model||GEMINI_MODEL,message};
  }catch(error){
   const message=error?.name==="AbortError"?"Worker health check timed out.":(error?.message||"Worker health check failed.");
   if(status)status.textContent="Connection failed. Check the Worker URL and deployment.";
@@ -5493,7 +5516,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.32";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.33";
 const appVersionFooter=document.getElementById("appVersionFooter");if(appVersionFooter)appVersionFooter.textContent=`v${APP_VERSION}`;
 // Device-local by design: profile switching and shared-workspace snapshots never replace this value.
 const APPEARANCE_KEY="macrotrack_appearance_mode_v1";
@@ -5578,13 +5601,14 @@ function recordFoodSearchDiagnostic(event,details={}){
  const textFields={
   requestId:[/^[a-zA-Z0-9._:-]{8,80}$/,80],context:[/^(main|library|meal)$/,12],stage:[/^[a-z_]{1,40}$/,40],
   errorCode:[/^[a-z0-9_]{1,60}$/,60],marketCode:[/^[A-Z]{2}$/,2],marketSource:[/^(device_override|network_location)$/,24],
-  providerRequestId:[/^[a-zA-Z0-9._:-]{1,100}$/,100],model:[/^@cf\/cloudflare\/clairic-flash$/,64],workerVersion:[/^\d{1,3}\.\d{1,3}\.\d{1,3}$/,16]
+  providerRequestId:[/^[a-zA-Z0-9._:-]{1,100}$/,100],model:[/^(?:@cf\/google\/gemma-4-26b-a4b-it|none)$/,64],workerVersion:[/^\d{1,3}\.\d{1,3}\.\d{1,3}$/,16],
+  providerMode:[/^(auto|usda|off|web|compare)$/,12],providerPath:[/^[a-z0-9_]{1,64}$/,64]
  };
  for(const [key,[pattern,max]] of Object.entries(textFields)){
   const value=String(details[key]??"").trim().slice(0,max);
   if(value&&pattern.test(value))entry[key]=value;
  }
- for(const key of ["durationMs","serverMs","tavilyMs","workersAiMs","modelPasses","modelInputTokens","modelOutputTokens","httpStatus","tavilyInitialStatus","tavilyStatus","workersAiStatus","sourceCount","resultCount"]){
+ for(const key of ["durationMs","serverMs","tavilyMs","workersAiMs","usdaMs","openFoodFactsMs","usdaStatus","openFoodFactsStatus","modelPasses","modelInputTokens","modelOutputTokens","modelCachedTokens","sourceNutrientCorrections","sourceNutrientConflicts","sourceNutrientUnverified","httpStatus","tavilyInitialStatus","tavilyStatus","workersAiStatus","sourceCount","resultCount"]){
   const value=Number(details[key]);if(Number.isFinite(value)&&value>=0)entry[key]=Math.min(value,key.toLowerCase().includes("ms")?600000:1000000);
  }
  for(const key of ["fallbackUsed","online","modelTruncated"]){if(typeof details[key]==="boolean")entry[key]=details[key]}
@@ -5783,9 +5807,10 @@ function openSettings(){
  document.getElementById("geminiWorkerUrl").value=read("macrotrack_gemini_worker_url_v1")||read("macrotrack_shared_worker_url_v1");
  document.getElementById("geminiAppToken").value=read("macrotrack_gemini_app_token_v1");
  const marketSelect=document.getElementById("geminiFoodSearchMarket");if(marketSelect)marketSelect.value=read("macrotrack_food_search_market_override_v1")||"auto";
+ const providerSelect=document.getElementById("foodSearchProviderMode");if(providerSelect){const mode=read("food_search_provider_mode_v1")||"auto";providerSelect.value=["auto","usda","off","web","compare"].includes(mode)?mode:"auto";}
  const geminiTest=currentGeminiConnectionTest(document.getElementById("geminiWorkerUrl").value);
  document.getElementById("geminiConnectionStatus").textContent=geminiTest
-  ?`Previously verified · label reading ready · AI food search ${geminiTest.foodSearchConfigured?"configured":"needs setup"}`
+  ?`Previously verified · label reading ready · AI web search ${geminiTest.foodSearchConfigured?"configured":"needs setup"} · database fast path ${geminiTest.usdaFoodDataConfigured&&geminiTest.openFoodFactsSearchAvailable?"ready":"partially configured (USDA key optional)"}`
   :"";
  document.getElementById("cloudBackupEnabled").checked=localStorage.getItem(CLOUD_BACKUP_ENABLED_KEY)==="true";
  document.getElementById("cloudBackupPassword").value="";
@@ -5838,6 +5863,8 @@ function saveSettings(){
   localStorage.setItem("macrotrack_gemini_app_token_v1",appToken);
   const marketOverride=document.getElementById("geminiFoodSearchMarket")?.value||"auto";
   localStorage.setItem("macrotrack_food_search_market_override_v1",marketOverride);
+  const providerMode=document.getElementById("foodSearchProviderMode")?.value||"auto";
+  localStorage.setItem("food_search_provider_mode_v1",["auto","usda","off","web","compare"].includes(providerMode)?providerMode:"auto");
   localStorage.setItem(CLOUD_BACKUP_ENABLED_KEY,document.getElementById("cloudBackupEnabled").checked?"true":"false");
   localStorage.removeItem("macrotrack_online_search_cache_v3");
   localStorage.removeItem("macrotrack_online_search_cache_v5");
