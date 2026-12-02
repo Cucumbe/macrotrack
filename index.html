@@ -356,6 +356,13 @@
     .identity-edit-icon{color:#64748b;font-size:13px;flex:0 0 auto}
     .identity-input{min-height:46px;font-size:14px;padding:10px 11px}
     .compact-section{padding-top:2px}
+    .food-amount-focus{padding:12px;border:1.5px solid #3b82f6;border-radius:14px;background:#0b1320}
+    .food-amount-heading{margin:0 0 9px;color:#93c5fd;font-size:11px;font-weight:800;letter-spacing:.055em;text-transform:uppercase}
+    .food-amount-focus .field{min-height:54px;padding:12px 11px}
+    .food-amount-value{font-size:20px!important;font-weight:700;font-variant-numeric:tabular-nums}
+    .food-amount-unit{font-size:15px!important;font-weight:600}
+    .food-serving-details summary{padding-right:0}
+    .food-serving-details .field{min-height:44px}
     .optional-field-marker{font-size:10px;font-weight:400;margin-left:2px;text-transform:lowercase}
     .compact-label{display:block;font-size:11px;color:#94a3b8;margin-bottom:5px}
     .compact-portion-summary{display:grid;grid-template-columns:minmax(0,1.45fr) repeat(3,minmax(0,1fr));align-items:center;gap:6px;background:#0b1320;border:1px solid #34445c;border-radius:12px;padding:11px 12px}
@@ -469,6 +476,8 @@
     body[data-profile-theme="pink"] .detail-tab.active{border-color:#f472b6;color:#fff1f5}
     body[data-profile-theme="pink"] .detail-bar>div{background:#f472b6}
     body[data-profile-theme="pink"] .compact-calorie-total{color:#f9a8d4}
+    body[data-profile-theme="pink"] .food-amount-focus{border-color:#db2777}
+    body[data-profile-theme="pink"] .food-amount-heading{color:#f9a8d4}
     body[data-profile-theme="pink"] .nutrition-compact-details summary:after{color:#f472b6}
     body[data-profile-theme="pink"] input[type="checkbox"],body[data-profile-theme="pink"] input.accent-blue-500{accent-color:#ec4899!important}
     body[data-profile-theme="pink"] .calorie-ring{--tw-ring-color:#f472b6!important}
@@ -525,7 +534,12 @@
     body[data-color-mode="light"] .identity-display,
     body[data-color-mode="light"] .compact-portion-summary,
     body[data-color-mode="light"] .nutrition-compact-details,
+    body[data-color-mode="light"] .food-amount-focus,
     body[data-color-mode="light"] .shared-log-target{background:#f8fafc;border-color:#d8e0ec;color:#1e293b}
+    body[data-color-mode="light"] .food-amount-focus{border-color:#4097f5}
+    body[data-color-mode="light"] .food-amount-heading{color:#3187e4}
+    body[data-color-mode="light"][data-profile-theme="pink"] .food-amount-focus{background:#fff4f8;border-color:#e978a8}
+    body[data-color-mode="light"][data-profile-theme="pink"] .food-amount-heading{color:#d95791}
     body[data-color-mode="light"] .compact-macro strong{color:#1e293b}
     body[data-color-mode="light"] .profile-switch-wrap{background:#fff;border-color:#cbd5e1}
     body[data-color-mode="light"] .profile-tab:not(.active){background:#f1f5f9;color:#64748b}
@@ -1587,38 +1601,22 @@
         </div>
       </div>
 
-      <div class="compact-section">
-        <label class="compact-label" for="servingSize">Per serving</label>
-        <input id="servingSize" class="field" type="text" autocomplete="off" placeholder="e.g. 2 pastries (96 g) or 96 g" oninput="updateServingDefinition()">
-        <div class="hidden" aria-hidden="true">
-          <input id="gramsServing" type="hidden">
-          <input id="piecesServing" type="hidden">
-        </div>
-        <div class="grid grid-cols-2 gap-2 mt-2">
+      <section class="food-amount-focus" aria-labelledby="foodAmountHeading">
+        <h3 id="foodAmountHeading" class="food-amount-heading">How much did you eat?</h3>
+        <div class="grid grid-cols-2 gap-2 items-end">
           <div class="min-w-0">
-            <label class="compact-label" for="packageWeightG">Package weight (g) <span class="muted optional-field-marker">optional</span></label>
-            <input id="packageWeightG" class="field" type="number" min="0" max="5000" step="any" inputmode="decimal" placeholder="e.g. 300">
+            <label class="compact-label" for="portionAmount">Amount</label>
+            <input id="portionAmount" type="number" min="0" step="any" inputmode="decimal" class="field food-amount-value" value="1" oninput="updatePreview()">
           </div>
           <div class="min-w-0">
-            <label class="compact-label" for="packagePieceCount">Pieces per package <span class="muted optional-field-marker">optional</span></label>
-            <input id="packagePieceCount" class="field" type="number" min="0" max="500" step="1" inputmode="numeric" placeholder="e.g. 7">
+            <label class="compact-label" for="portionUnit">Unit</label>
+            <select id="portionUnit" class="field food-amount-unit" onchange="updatePreview()"></select>
           </div>
         </div>
-      </div>
+        <p class="hidden" id="portionHint">Choose the unit that matches what you ate.</p>
+      </section>
 
-      <div class="grid grid-cols-[0.8fr_1.2fr] gap-2 items-end">
-        <div>
-          <label class="compact-label" for="portionAmount">Amount eaten</label>
-          <input id="portionAmount" type="number" min="0" step="any" inputmode="decimal" class="field" value="1" oninput="updatePreview()">
-        </div>
-        <div>
-          <label class="compact-label" for="portionUnit">Unit</label>
-          <select id="portionUnit" class="field" onchange="updatePreview()"></select>
-        </div>
-      </div>
-      <p class="hidden" id="portionHint">Choose the unit that matches what you ate.</p>
-
-      <div class="compact-portion-summary">
+      <div class="compact-portion-summary" aria-live="polite" aria-label="Nutrition total for the amount eaten">
         <div class="compact-calorie-total"><button type="button" id="previewCaloriesButton" class="compact-calorie-edit" onclick="focusFoodCalories()" aria-label="Edit calories; focus the Calories field" title="Tap to edit calories"><span id="previewCalories">0 kcal</span></button></div>
         <div class="compact-macro"><span class="text-amber-400">C</span><strong id="previewCarbs">0g</strong></div>
         <div class="compact-macro"><span class="text-pink-400">F</span><strong id="previewFat">0g</strong></div>
@@ -1626,9 +1624,33 @@
         <p id="previewPortion" class="compact-portion-label">1 serving</p>
       </div>
 
+      <details id="servingDetails" class="nutrition-compact-details food-serving-details">
+        <summary>Serving &amp; package details</summary>
+        <div class="compact-section space-y-3 pt-2">
+          <div>
+            <label class="compact-label" for="servingSize">Per serving</label>
+            <input id="servingSize" class="field" type="text" autocomplete="off" placeholder="e.g. 2 pastries (96 g) or 96 g" oninput="updateServingDefinition()">
+            <div class="hidden" aria-hidden="true">
+              <input id="gramsServing" type="hidden">
+              <input id="piecesServing" type="hidden">
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div class="min-w-0">
+              <label class="compact-label" for="packageWeightG">Package weight (g) <span class="muted optional-field-marker">optional</span></label>
+              <input id="packageWeightG" class="field" type="number" min="0" max="5000" step="any" inputmode="decimal" placeholder="e.g. 300">
+            </div>
+            <div class="min-w-0">
+              <label class="compact-label" for="packagePieceCount">Pieces per package <span class="muted optional-field-marker">optional</span></label>
+              <input id="packagePieceCount" class="field" type="number" min="0" max="500" step="1" inputmode="numeric" placeholder="e.g. 7">
+            </div>
+          </div>
+        </div>
+      </details>
+
       <input id="foodSource" type="hidden" value="Manual entry">
       <div class="nutrition-compact-wrap">
-        <details id="nutritionFieldsDetails" class="nutrition-compact-details" open>
+        <details id="nutritionFieldsDetails" class="nutrition-compact-details">
           <summary>Nutrition values per serving</summary>
           <div class="flex justify-end pt-2">
             <button type="button" id="resetScannedNutritionButton" class="secondary text-xs px-3 py-2 hidden" onclick="resetScannedNutritionValues()">↺ Reset to scanned values</button>
@@ -2746,7 +2768,10 @@ function openFoodModal(manual,data=null){
  document.getElementById("ocrText").value=data?.ocrText||"";
  document.getElementById("foodSource").value=data?.source||"Manual entry";
  document.getElementById("ocrDetails").open=false;
- document.getElementById("nutritionFieldsDetails").open=true;
+ document.getElementById("servingDetails").open=false;
+ // Keep routine logging compact. Scanned labels remain expanded so extracted
+ // nutrient values can be reviewed before the food is added to the diary.
+ document.getElementById("nutritionFieldsDetails").open=!!pendingLabelPhotoUrl;
  resetFoodIdentityEditors();
  syncFoodIdentityDisplay();
  document.getElementById("foodModalTitle").textContent=pendingLabelPhotoUrl?"Review scanned label":data?"Add saved food":"Add food";
@@ -5050,7 +5075,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.14";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.15";
 const appVersionFooter=document.getElementById("appVersionFooter");if(appVersionFooter)appVersionFooter.textContent=`v${APP_VERSION}`;
 // Device-local by design: profile switching and shared-workspace snapshots never replace this value.
 const APPEARANCE_KEY="macrotrack_appearance_mode_v1";
