@@ -1520,7 +1520,8 @@
   </div>
   <div class="detail-body">
     <section class="panel p-4 mb-4">
-      <div class="flex items-center justify-between gap-2 mb-3"><h3 class="font-semibold">Date range</h3><button type="button" class="text-xs text-blue-300" onclick="resetAnalyticsRange()">All data</button></div>
+      <div class="flex items-center justify-between gap-2 mb-1"><h3 class="font-semibold">Date range</h3><button type="button" class="text-xs text-blue-300" onclick="resetAnalyticsRange()">All data</button></div>
+      <p class="text-xs muted mb-3" id="analyticsProfileContext">Showing this device's data</p>
       <div class="mb-3">
         <label class="compact-label" for="analyticsRangePreset">Quick range</label>
         <select id="analyticsRangePreset" class="field" onchange="handleAnalyticsRangePresetChange()">
@@ -1543,15 +1544,16 @@
     </section>
 
     <section class="panel p-4 mb-4">
-      <div class="flex items-center justify-between mb-2"><h3 class="font-semibold">Compare trends</h3><span class="text-xs muted">Indexed</span></div>
-      <p class="text-xs muted mb-3">Choose a group to compare its trends. Each line starts at 100 on its first recorded day. Toggle individual items in the legend, then save a selection as a custom filter to reuse it.</p>
+      <div class="flex items-center justify-between mb-2"><h3 class="font-semibold">Compare trends</h3><span id="analyticsCompareUnitLabel" class="text-xs muted">Indexed</span></div>
+      <p id="analyticsCompareDescription" class="text-xs muted mb-3">Compatible measures use their actual units; mixed-unit comparisons are normalized to an index.</p>
       <div class="mb-3">
         <label for="analyticsComparePreset" class="compact-label">Trend set</label>
         <select id="analyticsComparePreset" class="field" onchange="handleAnalyticsComparePresetChange()">
           <option value="weightCalories">Weight &amp; calories</option>
           <option value="macronutrients">Macronutrients</option>
           <option value="otherNutrients">Other nutrients</option>
-          <option value="minerals">Minerals and other values</option>
+          <option value="minerals">Minerals &amp; cholesterol</option>
+          <option value="vitamins">Vitamins (% DV)</option>
         </select>
       </div>
       <div id="analyticsCompareChart"></div><div id="analyticsCompareLegend" class="analytics-legend"></div>
@@ -2301,29 +2303,34 @@ let analyticsWeightView="timeline";
 let analyticsComparePreset="weightCalories";
 const analyticsVisibility={};
 const ANALYTICS_COMPARE_SERIES=[
- {source:"weightKg",key:"idx_weight",label:"Weight",color:"#60a5fa"},
- {source:"calories",key:"idx_calories",label:"Calories",color:"#fbbf24"},
- {source:"carbs",key:"idx_carbs",label:"Carbs",color:"#f472b6"},
- {source:"fat",key:"idx_fat",label:"Fat",color:"#34d399"},
- {source:"protein",key:"idx_protein",label:"Protein",color:"#a78bfa"},
- {source:"fiber",key:"idx_fiber",label:"Fiber",color:"#22d3ee"},
- {source:"sugar",key:"idx_sugar",label:"Sugars",color:"#fb923c"},
- {source:"satFat",key:"idx_satFat",label:"Saturated fat",color:"#e879f9"},
- {source:"polyFat",key:"idx_polyFat",label:"Polyunsaturated fat",color:"#60a5fa"},
- {source:"monoFat",key:"idx_monoFat",label:"Monounsaturated fat",color:"#a78bfa"},
- {source:"transFat",key:"idx_transFat",label:"Trans fat",color:"#f87171"},
- {source:"addedSugar",key:"idx_addedSugar",label:"Added sugars",color:"#e879f9"},
- {source:"salt",key:"idx_salt",label:"Salt",color:"#a3e635"},
- {source:"sodium",key:"idx_sodium",label:"Sodium",color:"#38bdf8"},
- {source:"potassium",key:"idx_potassium",label:"Potassium",color:"#fda4af"},
- {source:"cholesterol",key:"idx_cholesterol",label:"Cholesterol",color:"#fbbf24"}
+ {source:"weightKg",key:"idx_weight",label:"Weight",unit:"kg",color:"#60a5fa"},
+ {source:"calories",key:"idx_calories",label:"Calories",unit:"kcal",color:"#fbbf24"},
+ {source:"carbs",key:"idx_carbs",label:"Carbs",unit:"g",color:"#f472b6"},
+ {source:"fat",key:"idx_fat",label:"Fat",unit:"g",color:"#34d399"},
+ {source:"protein",key:"idx_protein",label:"Protein",unit:"g",color:"#a78bfa"},
+ {source:"fiber",key:"idx_fiber",label:"Fiber",unit:"g",color:"#22d3ee"},
+ {source:"sugar",key:"idx_sugar",label:"Sugars",unit:"g",color:"#fb923c"},
+ {source:"satFat",key:"idx_satFat",label:"Saturated fat",unit:"g",color:"#e879f9"},
+ {source:"polyFat",key:"idx_polyFat",label:"Polyunsaturated fat",unit:"g",color:"#60a5fa"},
+ {source:"monoFat",key:"idx_monoFat",label:"Monounsaturated fat",unit:"g",color:"#a78bfa"},
+ {source:"transFat",key:"idx_transFat",label:"Trans fat",unit:"g",color:"#f87171"},
+ {source:"addedSugar",key:"idx_addedSugar",label:"Added sugars",unit:"g",color:"#e879f9"},
+ {source:"salt",key:"idx_salt",label:"Salt",unit:"g",color:"#a3e635"},
+ {source:"sodium",key:"idx_sodium",label:"Sodium",unit:"mg",color:"#38bdf8"},
+ {source:"potassium",key:"idx_potassium",label:"Potassium",unit:"mg",color:"#fda4af"},
+ {source:"cholesterol",key:"idx_cholesterol",label:"Cholesterol",unit:"mg",color:"#fbbf24"},
+ {source:"vitaminA",key:"idx_vitaminA",label:"Vitamin A",unit:"% DV",color:"#c084fc"},
+ {source:"vitaminC",key:"idx_vitaminC",label:"Vitamin C",unit:"% DV",color:"#fb7185"},
+ {source:"calcium",key:"idx_calcium",label:"Calcium",unit:"% DV",color:"#a3e635"},
+ {source:"iron",key:"idx_iron",label:"Iron",unit:"% DV",color:"#f97316"}
 ];
 const ANALYTICS_COMPARE_PRESETS={
  weightCalories:["idx_weight","idx_calories"],
  caloriesOverTime:["idx_calories"],
  macronutrients:["idx_carbs","idx_fat","idx_protein"],
  otherNutrients:["idx_fiber","idx_sugar","idx_satFat","idx_polyFat","idx_monoFat","idx_transFat","idx_addedSugar","idx_salt"],
- minerals:["idx_sodium","idx_potassium","idx_cholesterol"]
+ minerals:["idx_sodium","idx_potassium","idx_cholesterol"],
+ vitamins:["idx_vitaminA","idx_vitaminC","idx_calcium","idx_iron"]
 };
 
 // Encrypted cloud backup state. The passphrase is never stored; only a non-extractable
@@ -5834,7 +5841,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.37";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.38";
 const appVersionFooter=document.getElementById("appVersionFooter");if(appVersionFooter)appVersionFooter.textContent=`v${APP_VERSION}`;
 // Device-local by design: profile switching and shared-workspace snapshots never replace this value.
 const APPEARANCE_KEY="macrotrack_appearance_mode_v1";
@@ -6212,7 +6219,7 @@ function saveWeightEntry(){
 function editWeightEntry(id){const e=weightEntries.find(x=>x.id===id);if(!e)return;editingWeightId=e.id;document.getElementById("weightDate").value=e.date;const unit=e.unitAtEntry||"lb";document.getElementById("weightEntryUnit").value=unit;document.getElementById("weightChartUnit").value=unit;document.getElementById("weightValue").value=e.valueAtEntry??kgToWeight(e.kg,unit).toFixed(1);document.getElementById("weightNote").value=e.note||"";document.getElementById("weightFormTitle").textContent="Edit weight";document.getElementById("saveWeightButton").textContent="Save changes";document.getElementById("weightValue").focus();renderWeightChart()}
 function deleteWeightEntry(id){if(!confirm("Delete this weight entry?"))return;weightEntries=weightEntries.filter(x=>x.id!==id);persist();renderWeightScreen();showToast("Weight entry deleted.")}
 function renderWeightScreen(){
- const list=[...weightEntries].sort((a,b)=>a.date.localeCompare(b.date));
+ const profileData=analyticsCurrentProfileData(),list=[...profileData.weightEntries].sort((a,b)=>a.date.localeCompare(b.date));
  const stats=document.getElementById("weightStats"),unit=document.getElementById("weightChartUnit").value;
  if(!list.length){stats.innerHTML='<div class="tracking-stat"><div class="label">Entries</div><div class="value">0</div></div><div class="tracking-stat"><div class="label">Latest</div><div class="value">—</div></div><div class="tracking-stat"><div class="label">Change</div><div class="value">—</div></div>'}
  else{const first=list[0],last=list[list.length-1],change=kgToWeight(last.kg-first.kg,unit),sign=change>0?"+":"";stats.innerHTML=`<div class="tracking-stat"><div class="label">Entries</div><div class="value">${list.length}</div></div><div class="tracking-stat"><div class="label">Latest</div><div class="value">${fmt(kgToWeight(last.kg,unit))} ${weightUnitLabel(unit)}</div></div><div class="tracking-stat"><div class="label">Change</div><div class="value">${sign}${fmt(change)} ${weightUnitLabel(unit)}</div></div>`}
@@ -6224,12 +6231,12 @@ function renderWeightChart(){renderWeightCycleAnalysis()}
 function setWeightCycleView(view){if(!["timeline","cycleDay","phase"].includes(view))return;weightCycleView=view;renderWeightCycleAnalysis()}
 function refreshCycleEstimates(){const model=getCycleEstimateModel();try{localStorage.setItem("macrotrack_cycle_estimate_refreshed_at_v1",new Date().toISOString())}catch{}renderWeightCycleAnalysis();showToast(model.completedCycles?"Cycle estimates refreshed on this device.":"Log at least two period starts to estimate cycle stages.")}
 function medianValue(values){if(!values.length)return null;const a=[...values].sort((x,y)=>x-y),m=Math.floor(a.length/2);return a.length%2?a[m]:(a[m-1]+a[m])/2}
-function getCycleEstimateModel(){
- const starts=cycleStarts().filter(e=>e.date<=today()),intervals=starts.slice(1).map((e,i)=>({start:starts[i].date,end:e.date,days:dayDifference(starts[i].date,e.date)})).filter(x=>x.days>=15&&x.days<=60),recent=intervals.slice(-6),lengths=recent.map(x=>x.days),typical=medianValue(lengths),mean=lengths.length?lengths.reduce((a,b)=>a+b,0)/lengths.length:null,sd=lengths.length>1?Math.sqrt(lengths.reduce((a,b)=>a+(b-mean)**2,0)/(lengths.length-1)):null;
+function getCycleEstimateModel(profileData=analyticsCurrentProfileData()){
+ const entries=Array.isArray(profileData?.cycleEntries)?profileData.cycleEntries:[],starts=cycleStarts(profileData).filter(e=>e.date<=today()),intervals=starts.slice(1).map((e,i)=>({start:starts[i].date,end:e.date,days:dayDifference(starts[i].date,e.date)})).filter(x=>x.days>=15&&x.days<=60),recent=intervals.slice(-6),lengths=recent.map(x=>x.days),typical=medianValue(lengths),mean=lengths.length?lengths.reduce((a,b)=>a+b,0)/lengths.length:null,sd=lengths.length>1?Math.sqrt(lengths.reduce((a,b)=>a+(b-mean)**2,0)/(lengths.length-1)):null;
  let confidence="Not enough history",detail="Log at least two period-start dates to begin estimating phases.";
  if(lengths.length===1){confidence="Preliminary";detail="Based on one completed cycle. Estimates are very uncertain."}
  else if(lengths.length>=2){confidence=lengths.length>=4&&sd<=3?"More consistent history":(sd!==null&&sd>6?"Variable cycle history":"Building estimate");detail=`Based on ${lengths.length} recent completed cycles; median ${fmt(typical)} days${sd!==null?`, variation ${fmt(sd)} days SD`:""}.`}
- return {starts,intervals,recent,typicalCycleLength:typical,completedCycles:lengths.length,meanCycleLength:mean,sd,confidence,detail};
+ return {starts,entries,intervals,recent,typicalCycleLength:typical,completedCycles:lengths.length,meanCycleLength:mean,sd,confidence,detail};
 }
 function cycleEstimateSummary(model){
  if(!model.typicalCycleLength)return "No phase estimate yet · log at least two period-start dates. Refresh recalculates from local history.";
@@ -6241,7 +6248,7 @@ function formatShortDate(iso){return new Date(iso+"T12:00:00").toLocaleDateStrin
 function getCycleEstimateForDate(date,model=getCycleEstimateModel()){
  const starts=model.starts;let idx=-1;for(let i=0;i<starts.length;i++){if(starts[i].date<=date)idx=i;else break}if(idx<0)return null;
  const start=starts[idx],next=starts[idx+1],rawLength=next?dayDifference(start.date,next.date):model.typicalCycleLength,cycleLength=(rawLength>=15&&rawLength<=60)?rawLength:model.typicalCycleLength;if(!cycleLength)return null;
- const cycleDay=dayDifference(start.date,date)+1,log=cycleEntries.find(e=>e.date===date),hasLoggedBleeding=!!(log&&log.flow&&log.flow!=="none");if(cycleDay<1||(cycleDay>cycleLength&&!hasLoggedBleeding))return null;
+ const cycleDay=dayDifference(start.date,date)+1,profileEntries=Array.isArray(model.entries)?model.entries:analyticsCurrentProfileData().cycleEntries,log=profileEntries.find(e=>e.date===date),hasLoggedBleeding=!!(log&&log.flow&&log.flow!=="none");if(cycleDay<1||(cycleDay>cycleLength&&!hasLoggedBleeding))return null;
  const ovulationDay=Math.max(7,Math.min(cycleLength-7,Math.round(cycleLength-14))),ovulationStart=Math.max(1,ovulationDay-2),ovulationEnd=Math.min(cycleLength,ovulationDay+2);
  let phase,source="estimated";if(hasLoggedBleeding){phase="Menstrual";source="logged bleeding"}else if(cycleDay<=5){phase="Menstrual"}else if(cycleDay>=ovulationStart&&cycleDay<=ovulationEnd){phase="Ovulatory window"}else if(cycleDay<ovulationStart){phase="Follicular"}else{phase="Luteal"}
  return {date,cycleStart:start.date,cycleIndex:idx+1,cycleDay,cycleLength,phase,source,ovulationDate:addIsoDays(start.date,ovulationDay-1),isProjected:!next,confidence:model.confidence};
@@ -6249,7 +6256,7 @@ function getCycleEstimateForDate(date,model=getCycleEstimateModel()){
 const CYCLE_PHASES=[{name:"Menstrual",color:"#d95783"},{name:"Follicular",color:"#21b981"},{name:"Ovulatory window",color:"#3b82f6"},{name:"Luteal",color:"#d6a32b"}];
 function trackingYScale(values,unit){const min=Math.min(...values),max=Math.max(...values),pad=Math.max((max-min)*.18,unit==="lb"?1:.5),lo=Math.floor((min-pad)*2)/2,hi=Math.ceil((max+pad)*2)/2||lo+1;return {lo,hi}}
 function renderWeightCycleAnalysis(){
- const host=document.getElementById("weightChart");if(!host)return;const entries=[...weightEntries].sort((a,b)=>a.date.localeCompare(b.date)),unit=document.getElementById("weightChartUnit").value,model=getCycleEstimateModel();
+ const host=document.getElementById("weightChart");if(!host)return;const profileData=analyticsCurrentProfileData(),entries=[...profileData.weightEntries].sort((a,b)=>a.date.localeCompare(b.date)),unit=document.getElementById("weightChartUnit").value,model=getCycleEstimateModel(profileData);
  const ids={timeline:"weightViewTimeline",cycleDay:"weightViewCycleDay",phase:"weightViewPhase"};document.querySelectorAll(".tracking-view-tab").forEach(btn=>{const active=btn.id===ids[weightCycleView];btn.classList.toggle("active",active);btn.setAttribute("aria-selected",active?"true":"false")});
  document.getElementById("cycleEstimateMeta").textContent=cycleEstimateSummary(model);const legend=document.getElementById("weightCycleLegend");if(legend)legend.innerHTML="";
  if(weightCycleView==="timeline")renderWeightCycleTimeline(host,entries,unit,model,legend);else if(weightCycleView==="cycleDay")renderWeightByCycleDay(host,entries,unit,model,legend);else renderWeightByPhase(host,entries,unit,model,legend);
@@ -6341,7 +6348,8 @@ function renderAnalyticsCompareControls(){
   ["caloriesOverTime","Calories over time"],
   ["macronutrients","Macronutrients"],
   ["otherNutrients","Other nutrients"],
-  ["minerals","Minerals and other values"]
+  ["minerals","Minerals & cholesterol"],
+  ["vitamins","Vitamins (% DV)"]
  ];
  select.innerHTML=presetOptions.map(([value,label])=>`<option value="${value}">${label}</option>`).join("")+
   (custom.length?`<optgroup label="Custom filters">${custom.map(filter=>`<option value="custom:${escapeHTML(filter.id)}">${escapeHTML(filter.name)}</option>`).join("")}</optgroup>`:"");
@@ -6375,7 +6383,14 @@ function deleteSelectedAnalyticsCustomFilter(){
  if(!saveAnalyticsCustomFilters(loadAnalyticsCustomFilters().filter(item=>item.id!==id)))return;
  setAnalyticsComparePreset("weightCalories",false);renderAnalyticsScreen();showToast("Custom filter deleted.");
 }
-function analyticsAllDates(){return [...new Set([...foods,...weightEntries,...cycleEntries].map(e=>e.date).filter(validIsoDate))].sort()}
+function analyticsCurrentProfileData(){
+ const profile=typeof activeSharedProfile==="function"?activeSharedProfile():null;
+ return {profileId:String(profile?.id||"local"),profileName:String(profile?.name||"This device"),foods:Array.isArray(foods)?foods:[],weightEntries:Array.isArray(weightEntries)?weightEntries:[],cycleEntries:Array.isArray(cycleEntries)?cycleEntries:[]};
+}
+function analyticsAllDates(profileData=analyticsCurrentProfileData()){
+ const profileFoods=Array.isArray(profileData?.foods)?profileData.foods:[],profileWeights=Array.isArray(profileData?.weightEntries)?profileData.weightEntries:[],profileCycles=Array.isArray(profileData?.cycleEntries)?profileData.cycleEntries:[];
+ return [...new Set([...profileFoods,...profileWeights,...profileCycles].map(e=>e.date).filter(validIsoDate))].sort();
+}
 function subtractIsoMonths(iso,months){
  const date=new Date(String(iso)+"T12:00:00"),day=date.getDate();
  if(!Number.isFinite(date.getTime()))return iso;
@@ -6400,7 +6415,7 @@ function analyticsRangeForPreset(preset,dates,weights,referenceDate=today()){
 }
 function renderAnalyticsRangePresetAvailability(){
  const select=document.getElementById("analyticsRangePreset");if(!select)return;
- const hasWeight=weightEntries.some(entry=>validIsoDate(entry.date));
+ const profileData=analyticsCurrentProfileData(),hasWeight=profileData.weightEntries.some(entry=>validIsoDate(entry.date));
  const option=select.querySelector('option[value="sinceStartingWeight"]');if(option)option.disabled=!hasWeight;
 }
 function setAnalyticsRangePresetVisibility(){
@@ -6414,10 +6429,10 @@ function applyAnalyticsRangePreset(preset){
  if(preset==="custom"){
   select.value="custom";setAnalyticsRangePresetVisibility();renderAnalyticsScreen();return true;
  }
- const range=analyticsRangeForPreset(preset,analyticsAllDates(),weightEntries,today());
+ const profileData=analyticsCurrentProfileData(),range=analyticsRangeForPreset(preset,analyticsAllDates(profileData),profileData.weightEntries,today());
  if(!range){
   select.value="all";setAnalyticsRangePresetVisibility();
-  const all=analyticsRangeForPreset("all",analyticsAllDates(),weightEntries,today());start.value=all.start;end.value=all.end;
+  const profileData=analyticsCurrentProfileData(),all=analyticsRangeForPreset("all",analyticsAllDates(profileData),profileData.weightEntries,today());start.value=all.start;end.value=all.end;
   showToast("Log a starting weight to use this date range.");renderAnalyticsScreen();return false;
  }
  select.value=preset;start.value=range.start;end.value=range.end;setAnalyticsRangePresetVisibility();renderAnalyticsScreen();return true;
@@ -6425,7 +6440,7 @@ function applyAnalyticsRangePreset(preset){
 function handleAnalyticsRangePresetChange(){applyAnalyticsRangePreset(document.getElementById("analyticsRangePreset")?.value||"all")}
 function handleAnalyticsCustomDateChange(){const select=document.getElementById("analyticsRangePreset");if(select)select.value="custom";setAnalyticsRangePresetVisibility();renderAnalyticsScreen()}
 function openAnalyticsScreen(){
- const dates=analyticsAllDates(),start=document.getElementById("analyticsStartDate"),end=document.getElementById("analyticsEndDate");
+ const profileData=analyticsCurrentProfileData(),dates=analyticsAllDates(profileData),start=document.getElementById("analyticsStartDate"),end=document.getElementById("analyticsEndDate");
  start.value=dates[0]||today();end.value=dates[dates.length-1]||today();
  const rangePreset=document.getElementById("analyticsRangePreset");if(rangePreset)rangePreset.value="all";
  renderAnalyticsRangePresetAvailability();setAnalyticsRangePresetVisibility();
@@ -6443,36 +6458,51 @@ function toggleAnalyticsSeries(chartKey,seriesKey){
  renderAnalyticsScreen();
 }
 function analyticsSeriesOn(chartKey,key){return !analyticsVisibility[chartKey]||analyticsVisibility[chartKey][key]!==false}
-function analyticsDailyRows(start,end){
- const dates=analyticsAllDates().filter(d=>(!start||d>=start)&&(!end||d<=end));
+function analyticsDailyRows(start,end,profileData=analyticsCurrentProfileData()){
+ const profileFoods=Array.isArray(profileData?.foods)?profileData.foods:[],profileWeights=Array.isArray(profileData?.weightEntries)?profileData.weightEntries:[],profileCycles=Array.isArray(profileData?.cycleEntries)?profileData.cycleEntries:[];
+ const dates=analyticsAllDates(profileData).filter(d=>(!start||d>=start)&&(!end||d<=end));
  return dates.map(date=>{
-  const dayFoods=foods.filter(f=>f.date===date),hasFood=dayFoods.length>0;
+  const dayFoods=profileFoods.filter(f=>f.date===date),hasFood=dayFoods.length>0;
   const sum=key=>hasFood?dayFoods.reduce((n,f)=>n+(Number(f[key])||0),0):null;
   const sodium=hasFood?dayFoods.reduce((n,f)=>n+(f.sodium!=null?(Number(f.sodium)||0):(Number(f.salt)||0)*400),0):null;
   const salt=hasFood?dayFoods.reduce((n,f)=>n+(f.salt!=null?(Number(f.salt)||0):(Number(f.sodium)||0)/400),0):null;
-  const w=weightEntries.find(x=>x.date===date),c=cycleEntries.find(x=>x.date===date);
+  const w=profileWeights.find(x=>x.date===date),c=profileCycles.find(x=>x.date===date);
   return {date,hasFood,calories:sum("calories"),carbs:sum("carbs"),fat:sum("fat"),protein:sum("protein"),fiber:sum("fiber"),sugar:sum("sugar"),satFat:sum("satFat"),addedSugar:sum("addedSugar"),polyFat:sum("polyFat"),monoFat:sum("monoFat"),transFat:sum("transFat"),vitaminA:sum("vitaminA"),vitaminC:sum("vitaminC"),calcium:sum("calcium"),iron:sum("iron"),salt,sodium,cholesterol:sum("cholesterol"),potassium:sum("potassium"),weightKg:w?Number(w.kg):null,cycle:c||null};
  });
 }
+function analyticsCompareUnit(series,visibleKeys=null){
+ const active=series.filter(s=>visibleKeys?visibleKeys.has(s.key):analyticsSeriesOn("compare",s.key)),chosen=active.length?active:series,units=[...new Set(chosen.map(s=>s.unit||"index"))];
+ return units.length===1?units[0]:"index";
+}
+function analyticsBuildCompareRows(rows,series,unit){
+ const bases={};series.forEach(d=>{bases[d.key]=rows.find(r=>Number.isFinite(r[d.source])&&r[d.source]>0)?.[d.source]??null});
+ return rows.map(r=>{const o={date:r.date};series.forEach(d=>{const value=r[d.source];o[d.key]=!Number.isFinite(value)?null:unit==="index"?(bases[d.key]&&value/bases[d.key]*100):value});return o});
+}
+function analyticsCompareDescription(unit){
+ return unit==="index"?"Mixed units are normalized to a relative index. Each line starts at 100 on its first day with a positive recorded value.":`Daily totals are shown in ${unit}; these are actual values, not percentages of a baseline.`;
+}
 function renderAnalyticsScreen(){
- const start=document.getElementById("analyticsStartDate")?.value||"",end=document.getElementById("analyticsEndDate")?.value||"";
- const rangeInvalid=start&&end&&start>end,rows=rangeInvalid?[]:analyticsDailyRows(start,end);
- const summary=document.getElementById("analyticsRangeSummary");if(summary)summary.textContent=rangeInvalid?"Choose a start date before the end date.":`${rows.length} date${rows.length===1?"":"s"} with recorded activity in this range.`;
+ const profileData=analyticsCurrentProfileData(),start=document.getElementById("analyticsStartDate")?.value||"",end=document.getElementById("analyticsEndDate")?.value||"";
+ const rangeInvalid=start&&end&&start>end,rows=rangeInvalid?[]:analyticsDailyRows(start,end,profileData);
+ const summary=document.getElementById("analyticsRangeSummary");if(summary)summary.textContent=rangeInvalid?"Choose a start date before the end date.":`${rows.length} date${rows.length===1?"":"s"} with recorded activity in this profile's range.`;
+ const profileContext=document.getElementById("analyticsProfileContext");if(profileContext)profileContext.textContent=`Showing ${profileData.profileName}'s data`;
  const compareDefs=ANALYTICS_COMPARE_SERIES;
- const compareBases={};compareDefs.forEach(d=>{compareBases[d.key]=rows.find(r=>Number.isFinite(r[d.source])&&r[d.source]>0)?.[d.source]||null});
- const compareRows=rows.map(r=>{const o={date:r.date};compareDefs.forEach(d=>{const base=compareBases[d.key],v=r[d.source];o[d.key]=base&&Number.isFinite(v)?v/base*100:null});return o});
  renderAnalyticsCompareControls();
- renderAnalyticsSeriesChart("analyticsCompareChart","analyticsCompareLegend",compareRows,"compare",compareDefs,"index");
+ const compareUnit=analyticsCompareUnit(compareDefs),unitLabel=document.getElementById("analyticsCompareUnitLabel"),description=document.getElementById("analyticsCompareDescription");
+ if(unitLabel)unitLabel.textContent=compareUnit==="index"?"Indexed":compareUnit;
+ if(description)description.textContent=analyticsCompareDescription(compareUnit);
+ const compareRows=analyticsBuildCompareRows(rows,compareDefs,compareUnit);
+ renderAnalyticsSeriesChart("analyticsCompareChart","analyticsCompareLegend",compareRows,"compare",compareDefs,compareUnit);
  const unit=document.getElementById("analyticsWeightUnit").value||"lb";
  const tabs={timeline:"analyticsWeightTimelineTab",cycleDay:"analyticsWeightCycleDayTab",phase:"analyticsWeightPhaseTab"};
  Object.entries(tabs).forEach(([view,id])=>{const el=document.getElementById(id),active=view===analyticsWeightView;el.classList.toggle("active",active);el.setAttribute("aria-selected",active?"true":"false")});
- const model=getCycleEstimateModel(),meta=document.getElementById("analyticsCycleEstimateMeta");meta.textContent=cycleEstimateSummary(model);
- const rangedWeights=[...weightEntries].filter(w=>(!start||w.date>=start)&&(!end||w.date<=end)).sort((a,b)=>a.date.localeCompare(b.date));
+ const model=getCycleEstimateModel(profileData),meta=document.getElementById("analyticsCycleEstimateMeta");meta.textContent=cycleEstimateSummary(model);
+ const rangedWeights=[...profileData.weightEntries].filter(w=>(!start||w.date>=start)&&(!end||w.date<=end)).sort((a,b)=>a.date.localeCompare(b.date));
  const weightHost=document.getElementById("analyticsWeightChart"),weightLegend=document.getElementById("analyticsWeightLegend");
  if(analyticsWeightView==="timeline")renderAnalyticsWeightTimeline(weightHost,weightLegend,rows,rangedWeights,unit,model,start,end);
  else if(analyticsWeightView==="cycleDay")renderWeightByCycleDay(weightHost,rangedWeights,unit,model,weightLegend,"analyticsCycleDay");
  else renderWeightByPhase(weightHost,rangedWeights,unit,model,weightLegend,"analyticsCyclePhase");
- renderAnalyticsCycleLength(rows,start,end);
+ renderAnalyticsCycleLength(rows,start,end,profileData);
  renderAnalyticsBleeding(rows);
  renderAnalyticsSymptoms(rows);
 }
@@ -6511,8 +6541,8 @@ function renderAnalyticsWeightTimeline(host,legend,rows,entries,unit,model,start
  host.innerHTML=`<svg class="tracking-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Weight with estimated cycle-stage overlays">${bands}${grid}${line}${dots}${ticks}<text x="${W-R}" y="12" text-anchor="end">${unit}</text></svg>`;
  legend.innerHTML=series.map(s=>analyticsLegendButton("weightCycle",s)).join("");
 }
-function renderAnalyticsCycleLength(rows,start,end){
- const starts=cycleStarts(),vals=[];for(let i=1;i<starts.length;i++){const days=dayDifference(starts[i-1].date,starts[i].date);if(days>=15&&days<=60&&(!start||starts[i].date>=start)&&(!end||starts[i].date<=end))vals.push({date:starts[i].date,cycleLength:days})}
+function renderAnalyticsCycleLength(rows,start,end,profileData=analyticsCurrentProfileData()){
+ const starts=cycleStarts(profileData),vals=[];for(let i=1;i<starts.length;i++){const days=dayDifference(starts[i-1].date,starts[i].date);if(days>=15&&days<=60&&(!start||starts[i].date>=start)&&(!end||starts[i].date<=end))vals.push({date:starts[i].date,cycleLength:days})}
  renderAnalyticsSeriesChart("analyticsCycleLengthChart","analyticsCycleLengthLegend",vals,"cycleLength",[{key:"cycleLength",label:"Cycle length",color:"#a78bfa"}],"days");
 }
 function renderAnalyticsBleeding(rows){
@@ -6529,7 +6559,10 @@ function renderAnalyticsSymptoms(rows){
  legend.innerHTML=items.map(item=>analyticsLegendButton("symptoms",item)).join("");
 }
 
-function cycleStarts(){return cycleEntries.filter(e=>e.periodStart).sort((a,b)=>a.date.localeCompare(b.date))}
+function cycleStarts(profileData=analyticsCurrentProfileData()){
+ const entries=Array.isArray(profileData?.cycleEntries)?profileData.cycleEntries:[];
+ return entries.filter(e=>e.periodStart).sort((a,b)=>a.date.localeCompare(b.date));
+}
 function openCycleScreen(){resetCycleForm();document.getElementById("cycleScreen").classList.remove("hidden");renderCycleScreen()}
 function closeCycleScreen(){document.getElementById("cycleScreen").classList.add("hidden")}
 function resetCycleForm(){editingCycleId=null;document.getElementById("cycleDate").value=selectedDate;document.getElementById("cycleFlow").value="none";document.getElementById("cyclePeriodStart").checked=false;document.querySelectorAll('#cycleSymptoms input[type="checkbox"]').forEach(x=>x.checked=false);document.getElementById("cycleNote").value="";document.getElementById("cycleFormTitle").textContent="Log a cycle day";document.getElementById("saveCycleButton").textContent="Save day"}
@@ -7833,13 +7866,25 @@ function loadActiveProfileFromState(){
   const profile=activeSharedProfile();if(!profile)return;
   setProfileStorageSnapshot(profile.storage||{});
   localStorage.setItem(SHARED_ACTIVE_PROFILE_KEY,profile.id);
-  renderSharedProfilePicker();render();
+  renderSharedProfilePicker();render();refreshAnalyticsForActiveProfile();
+}
+function resetAnalyticsProfileViewState(){
+  Object.keys(analyticsVisibility).forEach(key=>delete analyticsVisibility[key]);
+  analyticsWeightView="timeline";weightCycleView="timeline";analyticsComparePreset="weightCalories";
+}
+function refreshAnalyticsForActiveProfile(){
+  const screen=document.getElementById("analyticsScreen");if(!screen||screen.classList.contains("hidden"))return;
+  const profileData=analyticsCurrentProfileData(),dates=analyticsAllDates(profileData),range=analyticsRangeForPreset("all",dates,profileData.weightEntries,today());
+  const start=document.getElementById("analyticsStartDate"),end=document.getElementById("analyticsEndDate"),preset=document.getElementById("analyticsRangePreset");
+  if(start)start.value=range.start;if(end)end.value=range.end;if(preset)preset.value="all";
+  renderAnalyticsRangePresetAvailability();setAnalyticsRangePresetVisibility();renderAnalyticsScreen();
 }
 function switchActiveProfile(id){
   if(!sharedWorkspaceState)return;
   const target=sharedProfileById(id);if(!target)return;
   const current=activeSharedProfile();if(current?.id===target.id)return;
   document.body.classList.add("profile-theme-switching");
+  resetAnalyticsProfileViewState();
   persist();
   localStorage.setItem(SHARED_ACTIVE_PROFILE_KEY,target.id);
   document.body.dataset.profileTheme=target.theme==="pink"?"pink":"blue";
