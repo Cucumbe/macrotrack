@@ -593,8 +593,23 @@ function normalizeTavilyCitations(payload) {
   }).filter(Boolean).slice(0, 5);
 }
 
-function tavilyErrorResponse(status, payload = {}, response = null) {
+function tavilyValidationSummary(payload = {}) {
+  const detail = payload?.detail;
+  if (Array.isArray(detail)) {
+    return detail.slice(0, 4).map(item => {
+      const location = Array.isArray(item?.loc) ? item.loc.filter(part => part !== "body").map(String).join(".") : "";
+      const message = cleanFoodSearchText(item?.msg || item?.message || "", 140);
+      return message ? `${location || "request"}: ${message}` : "";
+    }).filter(Boolean).join("; ").slice(0, 360);
+  }
+  const message = typeof detail?.error === "string" ? detail.error : (typeof payload?.error === "string" ? payload.error : "");
+  return cleanFoodSearchText(message, 240);
+}
+
+function tavilyErrorResponse(status, payload = {}, response = null, options = {}) {
   const requestId = String(payload?.request_id || response?.headers?.get?.("x-request-id") || "").trim().slice(0, 100);
+  const validation = [400, 422].includes(status) ? tavilyValidationSummary(payload) : "";
+  const retryNote = options.compatibilityRetry ? " Tavily also rejected the simplified compatibility request." : "";
   const details = {
     401: { error: "Tavily rejected its API key. Check the TAVILY_API_KEY Worker secret in Cloudflare.", status: 502 },
     403: { error: "Tavily denied this API key or project. Check the key and project status in Tavily.", status: 502 },
@@ -602,8 +617,8 @@ function tavilyErrorResponse(status, payload = {}, response = null) {
     432: { error: "Tavily's plan usage limit has been reached. Check the Tavily dashboard for the account's monthly allowance or configured limit.", status: 402 },
     433: { error: "Tavily's pay-as-you-go spending limit has been reached. Check the billing limit in the Tavily dashboard.", status: 402 },
     434: { error: "Tavily's live-search capacity is temporarily unavailable. Try again shortly.", status: 503 },
-    400: { error: "Tavily rejected the search request (HTTP 400). The request format may need updating.", status: 502 },
-    422: { error: "Tavily could not validate the search request (HTTP 422). The request format may need updating.", status: 502 }
+    400: { error: `Tavily rejected the search request (HTTP 400).${retryNote}${validation ? ` Provider detail: ${validation}` : " The provider did not return a usable validation detail."}`, status: 502 },
+    422: { error: `Tavily could not validate the search request (HTTP 422).${retryNote}${validation ? ` Provider detail: ${validation}` : " The provider did not return a usable validation detail."}`, status: 502 }
   };
   const selected = details[status] || (status >= 500
     ? { error: `Tavily returned a temporary server error (HTTP ${status}). Try again shortly.`, status: 503 }
@@ -735,27 +750,46 @@ export default {
       // Tavily retrieves web source material. The retrieved page text is untrusted
       // evidence and is passed only to Workers AI for this explicit user-initiated lookup.
       let searchResponse;
+      let searchPayload = {};
+      let compatibilityRetry = false;
+      const tavilyHeaders = {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${String(env.TAVILY_API_KEY).trim()}`
+      };
       try {
+        // Fast Search is the normal one-credit path. Keep its useful evidence
+        // chunks and country boost; image/full-page retrieval remain disabled.
         searchResponse = await fetch("https://api.tavily.com/search", {
           method: "POST",
-          headers: { "Content-Type": "application/json", Authorization: `Bearer ${String(env.TAVILY_API_KEY).trim()}` },
+          headers: tavilyHeaders,
           body: JSON.stringify({
             query: webQuery,
             search_depth: "fast",
             chunks_per_source: 2,
             max_results: 5,
             topic: "general",
-            include_answer: false,
-            include_raw_content: false,
-            include_images: false,
             ...(tavilyCountry ? { country: tavilyCountry } : {})
           })
         });
+        searchPayload = await searchResponse.json().catch(() => ({}));
+
+        // If Tavily's API/account rejects an optional Fast-search parameter,
+        // retry once using the documented minimal request. This only happens
+        // after a validation response; successful searches remain one request.
+        if ([400, 422].includes(searchResponse.status)) {
+          compatibilityRetry = true;
+          const fallbackQuery = tavilyCountry ? `${webQuery} ${marketName} nutrition information` : webQuery;
+          searchResponse = await fetch("https://api.tavily.com/search", {
+            method: "POST",
+            headers: tavilyHeaders,
+            body: JSON.stringify({ query: fallbackQuery, max_results: 5 })
+          });
+          searchPayload = await searchResponse.json().catch(() => ({}));
+        }
       } catch {
         return json({ ok: false, error: "Could not reach the food research search service. Try again when online." }, 502);
       }
-      const searchPayload = await searchResponse.json().catch(() => ({}));
-      if (!searchResponse.ok) return tavilyErrorResponse(searchResponse.status, searchPayload, searchResponse);
+      if (!searchResponse.ok) return tavilyErrorResponse(searchResponse.status, searchPayload, searchResponse, { compatibilityRetry });
       const sources = normalizeTavilyCitations(searchPayload);
       if (!sources.length) {
         return json({ ok: true, query, market: marketName, marketCode: market.code, marketSource: market.source, results: [], noMatchReason: "No usable nutrition sources were found for this search.", citations: [] }, 200);
