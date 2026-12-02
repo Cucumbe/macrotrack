@@ -450,7 +450,6 @@
     .main-food-search-results-scroll::-webkit-scrollbar-thumb{background:#64748b66;border-radius:99px}
     .food-library-online-button{white-space:nowrap;flex:0 0 auto}
     .gemini-food-result{display:flex;align-items:flex-start;gap:11px;padding:12px;border:1px solid #34445c;border-radius:14px;background:#172235;margin-bottom:9px;min-width:0}
-    .gemini-food-thumb{display:grid;place-items:center;flex:0 0 54px;width:54px;height:54px;border-radius:12px;background:#26364b;overflow:hidden}.gemini-food-thumb img{display:block;width:100%;height:100%;object-fit:contain;background:#fff;border-radius:10px}
     .gemini-food-main{flex:1;min-width:0}
     .gemini-food-sub{font-size:11px;color:#94a3b8;margin-top:3px}
     .gemini-food-macros{font-size:11px;color:#aab8ca;margin-top:6px;display:flex;flex-wrap:wrap;gap:8px}
@@ -461,17 +460,14 @@
     .gemini-grounding-sources{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:7px}
     .gemini-grounding-sources a{font-size:10px;text-decoration:underline;color:#93c5fd;overflow-wrap:anywhere}
     body[data-profile-theme="pink"] .gemini-food-result{background:#2a1b27;border-color:#5a3b52}
-    body[data-profile-theme="pink"] .gemini-food-thumb{background:#422b3d}
     body[data-profile-theme="pink"] .gemini-grounding-footer{background:#211722;border-color:#5a3b52}
     body[data-profile-theme="pink"] .gemini-grounding-sources a{color:#f0a8c9}
     body[data-color-mode="light"] .gemini-food-result{background:#fff;border-color:#d8e0ec}
-    body[data-color-mode="light"] .gemini-food-thumb{background:#eef2f8}
     body[data-color-mode="light"] .gemini-food-sub,body[data-color-mode="light"] .gemini-food-macros,body[data-color-mode="light"] .gemini-food-meta{color:#64748b}
     body[data-color-mode="light"] .gemini-confidence{background:#e8eef6;color:#475569}
     body[data-color-mode="light"] .gemini-grounding-footer{background:#f8fafc;border-color:#d8e0ec}
     body[data-color-mode="light"] .gemini-grounding-sources a{color:#2563eb}
     body[data-color-mode="light"][data-profile-theme="pink"] .gemini-food-result{background:#fffdfd;border-color:#f0d8e3}
-    body[data-color-mode="light"][data-profile-theme="pink"] .gemini-food-thumb{background:#fbeaf2}
     body[data-color-mode="light"][data-profile-theme="pink"] .gemini-grounding-footer{background:#fff8fc;border-color:#f0d8e3}
     body[data-color-mode="light"][data-profile-theme="pink"] .gemini-grounding-sources a{color:#a65b7c}
     #mealIngredientPickerResults{flex:1 1 0;min-height:0;max-height:none;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
@@ -3977,7 +3973,6 @@ function normalizeGeminiFoodResult(item,market){
   polyFat:geminiFoodNumber(item.polyunsaturated_fat_g),monoFat:geminiFoodNumber(item.monounsaturated_fat_g),transFat:geminiFoodNumber(item.trans_fat_g),
   vitaminA:geminiFoodNumber(item.vitamin_a_percent_dv),vitaminC:geminiFoodNumber(item.vitamin_c_percent_dv),calcium:geminiFoodNumber(item.calcium_percent_dv),iron:geminiFoodNumber(item.iron_percent_dv),
   source:"AI web research",sourceLabel:`Cloudflare AI · ${market||"web lookup"}`,
-  _geminiImageUrl:(()=>{try{const u=new URL(String(item.image_url||""));return u.protocol==="https:"&&!u.username&&!u.password?u.href:""}catch{return ""}})(),
   _geminiConfidence:confidence,_geminiConfidenceNote:String(item.confidence_note||"").trim().slice(0,240),
   _geminiSourceSummary:String(item.source_summary||"").trim().slice(0,240),
   _geminiBasis:basis
@@ -4019,8 +4014,7 @@ function geminiFoodCardMarkup(food,index,scope){
  const summary=food._geminiSourceSummary?`<div class="gemini-food-sub">${escapeHTML(food._geminiSourceSummary)}</div>`:"";
  const confidenceNote=food._geminiConfidenceNote?`<div class="gemini-food-meta">${escapeHTML(food._geminiConfidenceNote)}</div>`:"";
  const action=scope==="meal"?`selectMealGeminiIngredient(${index})`:`selectFoodSearchResult('${scope==="library"?"browse-online":"online"}',${index})`;
- const image=food._geminiImageUrl?`<div class="gemini-food-thumb"><img src="${escapeHTML(food._geminiImageUrl)}" alt="${escapeHTML(food.name||"Food")}" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.parentElement.remove()"></div>`:"";
- return `<article class="gemini-food-result">${image}<div class="gemini-food-main"><div class="font-semibold text-sm break-words">${escapeHTML(food.name||"Food")}${brand}</div><div class="gemini-food-sub">${escapeHTML(basis)} · ${calories} kcal</div><div class="gemini-food-macros">${macros}</div>${summary}<div class="gemini-food-meta"><span class="gemini-confidence">${confidenceLabel}</span></div>${confidenceNote}</div><button type="button" class="primary gemini-food-action" onclick="${action}">Use</button></article>`;
+ return `<article class="gemini-food-result"><div class="gemini-food-main"><div class="font-semibold text-sm break-words">${escapeHTML(food.name||"Food")}${brand}</div><div class="gemini-food-sub">${escapeHTML(basis)} · ${calories} kcal</div><div class="gemini-food-macros">${macros}</div>${summary}<div class="gemini-food-meta"><span class="gemini-confidence">${confidenceLabel}</span></div>${confidenceNote}</div><button type="button" class="primary gemini-food-action" onclick="${action}">Use</button></article>`;
 }
 function renderGeminiFoodResults(targetId,context,results,meta,noMatchText=""){
  const root=document.getElementById(targetId);if(!root)return;
@@ -4084,7 +4078,7 @@ async function searchGeminiFoods(context="main"){
   else updateStatus(String(payload.noMatchReason||"No reliable nutrition match was found."));
   recordDiagnostic("gemini_food_search_finished",{context,resultCount:normalized.length,marketCode:meta.marketCode,sourceCount:meta.citations.length});
  }catch(error){
-  if(requestToken===onlineSearchRequestToken){root.innerHTML="";updateStatus(error?.message||"AI search failed. Check your connection and try again.");recordDiagnostic("gemini_food_search_failed",{context});console.error("AI food search failed",error)}
+  if(requestToken===onlineSearchRequestToken){root.innerHTML="";updateStatus(error?.message||"AI search failed. Check your connection and try again.");recordDiagnostic("gemini_food_search_failed",{context,status:Number(error?.status||0),providerStatus:Number(error?.providerStatus||0),providerRequestId:String(error?.providerRequestId||"").slice(0,100)});console.error("AI food search failed",error)}
  }finally{
   onlineSearchBusy=false;button.disabled=false;button.innerHTML=originalText;
  }
@@ -4125,7 +4119,7 @@ function renderGeminiScanCount(){
 }
 const GEMINI_CONNECTION_TEST_KEY="macrotrack_gemini_connection_test_v1";
 // Bump this when a Worker update changes the connection checks used by cloud AI features.
-const GEMINI_CONNECTION_CHECK_REVISION="2.17.24";
+const GEMINI_CONNECTION_CHECK_REVISION="2.17.25";
 function normalizeGeminiWorkerUrl(value){return String(value||"").trim().replace(/\/+$/,"")}
 function readGeminiConnectionTest(){
  try{
@@ -5477,7 +5471,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.24";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.25";
 const appVersionFooter=document.getElementById("appVersionFooter");if(appVersionFooter)appVersionFooter.textContent=`v${APP_VERSION}`;
 // Device-local by design: profile switching and shared-workspace snapshots never replace this value.
 const APPEARANCE_KEY="macrotrack_appearance_mode_v1";
@@ -6573,7 +6567,7 @@ async function cloudWorkerRequest(path,options={}){
   if(masterToken.length>=16&&masterToken!==cfg.appToken){const retryHeaders=new Headers(options.headers||{});retryHeaders.set("Authorization","Bearer "+masterToken);response=await fetch(cfg.workerUrl+path,{...options,headers:retryHeaders,cache:"no-store"})}
  }
  const contentType=response.headers.get("content-type")||"";
- if(!response.ok){let message="Cloud backup request failed (HTTP "+response.status+").";if(contentType.includes("json")){try{const body=await response.json();if(body?.error)message=body.error}catch{}}throw new Error(message)}
+ if(!response.ok){let message="Cloud backup request failed (HTTP "+response.status+").",body={};if(contentType.includes("json")){try{body=await response.json();if(body?.error)message=body.error}catch{}}const error=new Error(message);error.status=response.status;error.providerStatus=Number(body?.providerStatus||0)||0;error.providerRequestId=String(body?.providerRequestId||"").slice(0,100);throw error}
  return response;
 }
 function openCloudKeyDatabase(){
