@@ -251,11 +251,13 @@
     /* The date/profile row is the only sticky Home element. The week itself scrolls away.
        Its background is opaque and tied to the exact page/safe-area surface. */
     .home-top-header{position:sticky;top:0;z-index:55;display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 -16px 0;padding:calc(env(safe-area-inset-top,0px) + 8px) 16px 9px;background:var(--app-surface,#090e18);border-bottom:1px solid transparent;isolation:isolate;}
-    #homeScreen.macrotrack-pull-shift{transform:translate3d(0,var(--pull-refresh-content-offset,0px),0);transition:none!important;will-change:transform}
-    #homeScreen.macrotrack-pull-settling{transition:transform .28s cubic-bezier(.2,.8,.2,1)}
-    /* The pull status lives in the temporary space above the shifted Home header, not over the week strip. */
-    .macrotrack-pull-indicator{position:fixed;z-index:62;top:calc(env(safe-area-inset-top,0px) + 18px);left:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;width:max-content;max-width:calc(100vw - 36px);padding:0;border:0;border-radius:0;background:transparent;color:#94a3b8;box-shadow:none;font-size:12px;font-weight:550;letter-spacing:.01em;line-height:1.2;text-align:center;white-space:nowrap;opacity:0;pointer-events:none;transform:translate3d(-50%,-7px,0);transition:opacity .16s ease,transform .18s cubic-bezier(.2,.8,.2,1);will-change:transform,opacity}
-    .macrotrack-pull-indicator.is-visible{opacity:1;transform:translate3d(-50%,0,0)}
+    /* Pulling expands only the strip between the frozen date/profile header and the week view. */
+    .home-pull-refresh-handle{position:relative;z-index:3;height:16px;margin:0 -16px;overflow:visible;touch-action:pan-x;user-select:none;-webkit-user-select:none;transition:height .28s cubic-bezier(.2,.8,.2,1);}
+    .home-pull-refresh-handle.is-tracking{transition:none!important;will-change:height}
+    .home-pull-refresh-handle.is-holding{transition:height .2s cubic-bezier(.2,.8,.2,1)}
+    .home-post-header-content{position:relative;min-width:0;}
+    .macrotrack-pull-indicator{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;width:100%;max-width:100%;padding:0;border:0;border-radius:0;background:transparent;color:#94a3b8;box-shadow:none;font-size:12px;font-weight:550;letter-spacing:.01em;line-height:1.2;text-align:center;white-space:nowrap;opacity:0;pointer-events:none;transform:none;transition:opacity .16s ease;will-change:opacity}
+    .macrotrack-pull-indicator.is-visible{opacity:1}
     .macrotrack-pull-spinner{position:relative;display:block;width:19px;height:19px;flex:0 0 19px;border:0;border-radius:50%;transform:rotate(var(--pull-refresh-rotation,0deg))}
     .macrotrack-pull-spinner i{position:absolute;top:50%;left:50%;width:3.5px;height:3.5px;border-radius:50%;background:#60a5fa;opacity:calc(.18 + var(--dot-index)*.095);transform:translate(-50%,-50%) rotate(calc(var(--dot-index)*45deg)) translateY(-7px)}
     .macrotrack-pull-indicator.is-refreshing .macrotrack-pull-spinner{animation:macrotrack-pull-dots-spin .9s linear infinite}
@@ -1215,21 +1217,14 @@
   </style>
 </head>
 <body>
-<div id="macroTrackPullRefreshIndicator" class="macrotrack-pull-indicator" aria-hidden="true" role="status" aria-live="polite">
-  <span id="macroTrackPullRefreshLabel">Pull to refresh</span>
-  <span class="macrotrack-pull-spinner" aria-hidden="true">
-    <i style="--dot-index:0"></i><i style="--dot-index:1"></i><i style="--dot-index:2"></i><i style="--dot-index:3"></i>
-    <i style="--dot-index:4"></i><i style="--dot-index:5"></i><i style="--dot-index:6"></i><i style="--dot-index:7"></i>
-  </span>
-</div>
 <div id="macroTrackUpdateBanner" class="macrotrack-update-banner hidden" role="status" aria-live="polite">
   <div class="macrotrack-update-copy">
     <strong>MacroTrack update available</strong>
-    <span id="macroTrackUpdateBannerText">A verified update is ready.</span>
+    <span id="macroTrackUpdateBannerText">A verified update is ready. Tap Update now to synchronize your changes, install it and reopen MacroTrack.</span>
   </div>
   <div class="macrotrack-update-actions">
-    <button type="button" class="secondary" onclick="dismissMacroTrackUpdateBanner()">Later</button>
-    <button type="button" class="primary" onclick="installMacroTrackUpdateFromPrompt()">Update now</button>
+    <button type="button" id="macroTrackUpdateLaterButton" class="secondary" onclick="dismissMacroTrackUpdateBanner()">Later</button>
+    <button type="button" id="macroTrackUpdateNowButton" class="primary" onclick="installMacroTrackUpdateFromPrompt()">Update now</button>
   </div>
 </div>
 <div id="homeScreen" class="max-w-xl mx-auto px-4">
@@ -1245,9 +1240,15 @@
       <button id="homeSettingsButton" type="button" onclick="openSettings()" class="secondary home-settings-button" aria-label="Settings">⚙</button>
     </div>
   </header>
-  <section id="homeWeekView" class="home-week-view" aria-label="Weekly date navigation">
-    <section id="homeWeekStrip" class="home-week-strip" role="group" aria-label="Choose a day from the displayed week" data-horizontal-scroll="true"></section>
-  </section>
+  <div id="homePullRefreshHandle" class="home-pull-refresh-handle" aria-label="Pull down to synchronize and check for app updates">
+    <div id="macroTrackPullRefreshIndicator" class="macrotrack-pull-indicator" aria-hidden="true" role="status" aria-live="polite">
+      <span id="macroTrackPullRefreshLabel">Pull to refresh</span>
+      <span class="macrotrack-pull-spinner" aria-hidden="true">
+        <i style="--dot-index:0"></i><i style="--dot-index:1"></i><i style="--dot-index:2"></i><i style="--dot-index:3"></i>
+        <i style="--dot-index:4"></i><i style="--dot-index:5"></i><i style="--dot-index:6"></i><i style="--dot-index:7"></i>
+      </span>
+    </div>
+  </div>
   <div id="homeMonthCalendar" class="home-month-calendar hidden" role="dialog" aria-label="Choose a date" aria-hidden="true">
     <div class="home-month-calendar-header">
       <div class="home-month-calendar-title" id="homeMonthCalendarTitle">December 2026</div>
@@ -1261,6 +1262,10 @@
     <div id="homeMonthCalendarGrid" class="home-month-calendar-grid"></div>
   </div>
 
+  <div id="homePostHeaderContent" class="home-post-header-content">
+  <section id="homeWeekView" class="home-week-view" aria-label="Weekly date navigation">
+    <section id="homeWeekStrip" class="home-week-strip" role="group" aria-label="Choose a day from the displayed week" data-horizontal-scroll="true"></section>
+  </section>
   <!-- Kept outside homeSwipeContent so Home day swipes never drag the weekly selector. -->
   <div id="homeSwipeContent" class="home-swipe-content">
   <section class="panel p-5 mb-4 cursor-pointer" role="button" tabindex="0" aria-label="Open detailed nutrition summary" onclick="openNutritionDetails()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openNutritionDetails()}">
@@ -1371,6 +1376,7 @@
   <footer class="text-center text-xs muted pb-1">MacroTrack · Private profile data with encrypted shared food collections</footer>
   <div id="appVersionFooter" class="text-center muted pb-6" style="font-size:10px;line-height:1.2"></div>
   </div><!-- /homeSwipeContent -->
+  </div><!-- /homePostHeaderContent -->
 </div>
 
 <div id="homeActionDock" class="home-action-dock" aria-label="Home quick actions">
@@ -5888,7 +5894,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.47";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.48";
 const appVersionFooter=document.getElementById("appVersionFooter");if(appVersionFooter)appVersionFooter.textContent=`v${APP_VERSION}`;
 // Device-local by design: profile switching and shared-workspace snapshots never replace this value.
 const APPEARANCE_KEY="macrotrack_appearance_mode_v1";
@@ -8554,12 +8560,12 @@ let macroTrackUpdateCheckBusy=false;
 let macroTrackUpdateCheckPromise=null;
 let macroTrackUpdateInspectBusy=false;
 let macroTrackUpdateApplyBusy=false;
+let macroTrackUpdatePromptBusy=false;
 let macroTrackUpdateReloading=false;
 let macroTrackRemoteVersion="";
 let macroTrackStagedUpdate=null;
 let macroTrackPullRefreshBusy=false;
 let macroTrackPullRefreshHideTimer=0;
-let macroTrackPullContentSettleTimer=0;
 let macroTrackPullRefreshGesture={tracking:false,startX:0,startY:0,distance:0,armed:false};
 
 function compareMacroTrackVersions(a,b){
@@ -8596,26 +8602,32 @@ function appUpdateHasUnsavedInlineEntry(){
   }
   return false;
 }
-function canSafelyApplyMacroTrackUpdate(){
-  if(document.hidden||navigator.onLine===false||macroTrackPullRefreshBusy||!macroTrackStagedUpdate||!macroTrackServiceWorkerRegistration?.waiting)return false;
-  if(macroTrackStagedUpdate.version!==macroTrackRemoteVersion||compareMacroTrackVersions(macroTrackStagedUpdate.version,APP_VERSION)<=0)return false;
+function macroTrackUpdateBlockReason({ignoreSharedSync=false,ignoreBackupBusy=false}={}){
+  if(document.hidden)return "Keep MacroTrack open in the foreground while the update installs.";
+  if(navigator.onLine===false)return "Reconnect to the internet, then tap Update now again.";
+  if(macroTrackPullRefreshBusy)return "The refresh is still finishing. Try Update now again in a moment.";
+  if(!macroTrackStagedUpdate)return "The verified update is no longer staged. Check for updates again.";
+  if(macroTrackStagedUpdate.version!==macroTrackRemoteVersion||compareMacroTrackVersions(macroTrackStagedUpdate.version,APP_VERSION)<=0)return "The staged release no longer matches the latest release check. Check for updates again.";
+  if(!macroTrackServiceWorkerRegistration?.waiting||macroTrackServiceWorkerRegistration.waiting!==macroTrackStagedUpdate.worker)return "The staged update worker is no longer waiting. Check for updates again.";
   const hasAuthorizedSharedDevice=Boolean(sharedDeviceToken&&sharedWorkspaceKeyRaw);
-  if(hasAuthorizedSharedDevice){
-    if(typeof sharedSyncHasPriority==="function"&&sharedSyncHasPriority())return false;
-    if(sharedSyncBusy||sharedSyncPending||sharedSyncTimer||sharedRevisionCheckBusy)return false;
-    try{if(localStorage.getItem(SHARED_SYNC_DIRTY_KEY)==="1")return false;}catch{return false;}
+  if(hasAuthorizedSharedDevice&&!ignoreSharedSync){
+    if(typeof sharedSyncHasPriority==="function"&&sharedSyncHasPriority())return "Shared profile changes are still waiting to synchronize.";
+    if(sharedSyncBusy||sharedSyncPending||sharedSyncTimer||sharedRevisionCheckBusy)return "Shared profile synchronization is still running.";
+    try{if(localStorage.getItem(SHARED_SYNC_DIRTY_KEY)==="1")return "Some shared profile changes have not synchronized yet.";}catch{return "MacroTrack cannot confirm the shared synchronization state yet.";}
   }
-  // Active/manual uploads must finish. A deferred automatic backup remains marked dirty.
-  if(cloudBackupBusy||cloudBackupManualPending)return false;
-  if(onlineSearchBusy)return false;
+  if(!ignoreBackupBusy&&(cloudBackupBusy||cloudBackupManualPending))return "A backup is still running. It will finish before the update can install.";
+  if(onlineSearchBusy)return "A food search is still running. Let it finish, then tap Update now again.";
   const scanStatus=document.getElementById("scanStatus");
-  if(scanStatus&&!scanStatus.classList.contains("hidden"))return false;
+  if(scanStatus&&!scanStatus.classList.contains("hidden"))return "Finish or close the nutrition-label scan before installing the update.";
   const mealEditor=document.getElementById("mealEditorScreen");
-  if(mealEditor&&!mealEditor.classList.contains("hidden"))return false;
-  if(mealDraft&&JSON.stringify(mealDraft)!==mealDraftOriginal)return false;
-  if(appUpdateHasVisibleModal()||appUpdateHasFocusedEditor()||appUpdateHasUnsavedInlineEntry())return false;
-  return true;
+  if(mealEditor&&!mealEditor.classList.contains("hidden"))return "Save or close the meal editor before installing the update.";
+  if(mealDraft&&JSON.stringify(mealDraft)!==mealDraftOriginal)return "Save or close the unsaved meal before installing the update.";
+  if(appUpdateHasVisibleModal())return "Finish or close the open editor before installing the update.";
+  if(appUpdateHasFocusedEditor())return "Finish editing the focused field, then tap Update now again.";
+  if(appUpdateHasUnsavedInlineEntry())return "Save or discard the unfinished entry before installing the update.";
+  return "";
 }
+function canSafelyApplyMacroTrackUpdate(){return !macroTrackUpdateBlockReason();}
 function sendMacroTrackWorkerMessage(worker,type,version,timeoutMs=6000){
   return new Promise((resolve,reject)=>{
     if(!worker||typeof MessageChannel==="undefined"){reject(new Error("The staged app worker is unavailable."));return;}
@@ -8777,21 +8789,88 @@ if("serviceWorker" in navigator&&location.protocol==="https:"){
 }
 
 function showMacroTrackUpdateBanner(version){
-  const banner=document.getElementById("macroTrackUpdateBanner"),copy=document.getElementById("macroTrackUpdateBannerText");
+  const banner=document.getElementById("macroTrackUpdateBanner"),copy=document.getElementById("macroTrackUpdateBannerText"),button=document.getElementById("macroTrackUpdateNowButton"),later=document.getElementById("macroTrackUpdateLaterButton");
   if(!banner)return;
-  if(copy)copy.textContent=`Version ${String(version||macroTrackStagedUpdate?.version||"new")} is downloaded and verified. It will install automatically when syncing and editing are safe.`;
+  if(copy)copy.textContent=`Version ${String(version||macroTrackStagedUpdate?.version||"new")} is downloaded and verified. Tap Update now to synchronize any pending changes, install the update and reopen MacroTrack.`;
+  if(!macroTrackUpdatePromptBusy){if(button){button.disabled=false;button.textContent="Update now";}if(later)later.disabled=false;}
   banner.classList.remove("hidden");
 }
-function dismissMacroTrackUpdateBanner(){document.getElementById("macroTrackUpdateBanner")?.classList.add("hidden");}
-async function installMacroTrackUpdateFromPrompt(){
-  if(!macroTrackStagedUpdate){dismissMacroTrackUpdateBanner();await checkMacroTrackBuildVersion();return;}
-  if(!canSafelyApplyMacroTrackUpdate()){
-    showToast("The update is ready. Finish the current edit and synchronization first; MacroTrack will install it automatically when safe.");
-    return;
+function dismissMacroTrackUpdateBanner(){if(macroTrackUpdatePromptBusy)return;document.getElementById("macroTrackUpdateBanner")?.classList.add("hidden");}
+function setMacroTrackUpdatePromptState(message,busy=false){
+  const copy=document.getElementById("macroTrackUpdateBannerText"),button=document.getElementById("macroTrackUpdateNowButton"),later=document.getElementById("macroTrackUpdateLaterButton");
+  if(copy&&message)copy.textContent=message;
+  if(button){button.disabled=busy;button.textContent=busy?"Preparing…":"Update now";}
+  if(later)later.disabled=busy;
+}
+async function waitForMacroTrackBackupIdleForUpdate(timeoutMs=30000){
+  const start=Date.now();
+  while(cloudBackupBusy||cloudBackupManualPending){
+    if(Date.now()-start>=timeoutMs)return false;
+    await new Promise(resolve=>setTimeout(resolve,120));
   }
-  dismissMacroTrackUpdateBanner();
-  const applied=await applyReadyMacroTrackUpdate();
-  if(!applied&&macroTrackStagedUpdate)showMacroTrackUpdateBanner(macroTrackStagedUpdate.version);
+  return true;
+}
+async function flushSharedWorkspaceBeforeMacroTrackUpdate(timeoutMs=30000){
+  const connected=Boolean(sharedWorkspaceState&&sharedDeviceToken&&sharedWorkspaceKeyRaw);
+  if(!connected)return true;
+  const started=Date.now();
+  for(let attempt=0;attempt<4;attempt++){
+    const remaining=timeoutMs-(Date.now()-started);
+    if(remaining<=0)return false;
+    const idle=await waitForMacroTrackSyncIdle(Math.min(remaining,12000));
+    if(!idle)return false;
+    // Replace any debounce/pending follow-up with one deliberate latest-state sync.
+    if(sharedSyncTimer){clearTimeout(sharedSyncTimer);sharedSyncTimer=null;sharedSyncNeedsPriority=true;}
+    if(sharedSyncPending){sharedSyncPending=false;sharedSyncNeedsPriority=true;}
+    let dirty=false;
+    try{dirty=localStorage.getItem(SHARED_SYNC_DIRTY_KEY)==="1";}catch{return false;}
+    const needsSync=sharedSyncNeedsPriority||dirty||sharedSyncBusy||sharedSyncPending||sharedSyncTimer||sharedRevisionCheckBusy;
+    if(!needsSync)return true;
+    const synced=await syncSharedWorkspaceNow(false);
+    if(!synced)return false;
+    try{dirty=localStorage.getItem(SHARED_SYNC_DIRTY_KEY)==="1";}catch{return false;}
+    if(!sharedSyncNeedsPriority&&!sharedSyncBusy&&!sharedSyncPending&&!sharedSyncTimer&&!sharedRevisionCheckBusy&&!dirty)return true;
+  }
+  return false;
+}
+async function installMacroTrackUpdateFromPrompt(){
+  if(macroTrackUpdatePromptBusy||macroTrackUpdateReloading)return;
+  macroTrackUpdatePromptBusy=true;
+  const banner=document.getElementById("macroTrackUpdateBanner");
+  banner?.classList.remove("hidden");
+  setMacroTrackUpdatePromptState("Preparing the verified update…",true);
+  try{
+    if(!macroTrackStagedUpdate){
+      setMacroTrackUpdatePromptState("Checking for the latest verified release…",true);
+      await checkMacroTrackBuildVersion();
+    }
+    if(!macroTrackStagedUpdate){
+      setMacroTrackUpdatePromptState("The new release has not finished downloading yet. Keep MacroTrack open and tap Update now again shortly.",false);
+      return;
+    }
+    const nonSyncBlocker=macroTrackUpdateBlockReason({ignoreSharedSync:true,ignoreBackupBusy:true});
+    if(nonSyncBlocker){setMacroTrackUpdatePromptState(nonSyncBlocker,false);return;}
+    setMacroTrackUpdatePromptState("Synchronizing your latest shared-profile changes…",true);
+    const synced=await flushSharedWorkspaceBeforeMacroTrackUpdate();
+    if(!synced){setMacroTrackUpdatePromptState("MacroTrack could not finish synchronizing your shared changes. Check the connection and tap Update now to retry. Your local data is unchanged.",false);return;}
+    setMacroTrackUpdatePromptState("Waiting for any active backup to finish…",true);
+    const backupIdle=await waitForMacroTrackBackupIdleForUpdate();
+    if(!backupIdle){setMacroTrackUpdatePromptState("A backup is taking longer than expected. Let it finish, then tap Update now again.",false);return;}
+    const blocker=macroTrackUpdateBlockReason();
+    if(blocker){setMacroTrackUpdatePromptState(`${blocker} The verified update is still waiting.`,false);return;}
+    setMacroTrackUpdatePromptState(`Installing version ${macroTrackStagedUpdate.version} and reopening MacroTrack…`,true);
+    const applied=await applyReadyMacroTrackUpdate();
+    if(!applied&&!macroTrackUpdateReloading){
+      const reason=macroTrackUpdateBlockReason();
+      setMacroTrackUpdatePromptState(reason?`${reason} The verified update is still waiting.`:"The update could not be activated yet. Keep MacroTrack open and tap Update now to retry.",false);
+    }
+  }catch(error){
+    recordDiagnostic("app_update_prompt_failed",{message:error?.message||String(error)});
+    setMacroTrackUpdatePromptState(`${error?.message||"The update could not be installed."} Your data is unchanged; tap Update now to retry.`,false);
+  }finally{
+    macroTrackUpdatePromptBusy=false;
+    if(!macroTrackUpdateReloading){const button=document.getElementById("macroTrackUpdateNowButton"),later=document.getElementById("macroTrackUpdateLaterButton");if(button){button.disabled=false;if(button.textContent==="Preparing…")button.textContent="Update now";}if(later)later.disabled=false;}
+  }
 }
 function macroTrackPullRefreshScrollY(){
   const root=document.scrollingElement||document.documentElement;
@@ -8799,53 +8878,41 @@ function macroTrackPullRefreshScrollY(){
   return Math.max(0,...values);
 }
 const MACROTRACK_PULL_REFRESH_BLOCKED_SELECTOR='button,a,input,select,textarea,label,[role="dialog"],[contenteditable="true"],.home-action-dock,.modal,.detail-screen,.detail-body,.settings-modal-body,.food-modal-body,.info-tip,.info-tip-popover';
-const MACROTRACK_PULL_REFRESH_NESTED_SCROLL_SELECTOR='.home-week-view,[data-horizontal-scroll="true"],.food-diary-preview-scroll,.meal-preview-scroll,.saved-food-home-scroll,.main-food-search-results-scroll,.food-library-combined-results,#mealIngredientPickerResults';
 function macroTrackPullRefreshTargetBlocked(target){
   const element=target?.nodeType===1?target:target?.parentElement;
   if(!element)return true;
-  if(element.closest?.(MACROTRACK_PULL_REFRESH_BLOCKED_SELECTOR))return true;
-  // Allow a downward gesture to begin at the top of an inner list (including
-  // the week strip and Home result lists). If that list is already scrolled,
-  // leave the gesture to its own scrolling behavior instead.
-  const nestedScroller=element.closest?.(MACROTRACK_PULL_REFRESH_NESTED_SCROLL_SELECTOR);
-  if(nestedScroller&&Number(nestedScroller.scrollTop||0)>2)return true;
-  return false;
+  if(!element.closest?.("#homePullRefreshHandle"))return true;
+  return !!element.closest?.(MACROTRACK_PULL_REFRESH_BLOCKED_SELECTOR);
 }
 function macroTrackPullRefreshCanStart(target){
-  const home=document.getElementById("homeScreen");
-  return !!home&&!home.classList.contains("hidden")&&!document.hidden&&navigator.onLine!==false&&macroTrackPullRefreshScrollY()<=4&&!macroTrackPullRefreshTargetBlocked(target)&&!document.querySelector(".modal:not(.hidden),.detail-screen:not(.hidden)");
+  const home=document.getElementById("homeScreen"),handle=document.getElementById("homePullRefreshHandle");
+  return !!home&&!!handle&&!home.classList.contains("hidden")&&!document.hidden&&navigator.onLine!==false&&macroTrackPullRefreshScrollY()<=4&&!macroTrackPullRefreshTargetBlocked(target)&&!document.querySelector(".modal:not(.hidden),.detail-screen:not(.hidden)");
 }
 function releaseMacroTrackPullContent(){
-  const home=document.getElementById("homeScreen");if(!home)return;
-  clearTimeout(macroTrackPullContentSettleTimer);
-  home.classList.remove("macrotrack-pull-shift");
-  home.classList.add("macrotrack-pull-settling");
-  home.style.removeProperty("--pull-refresh-content-offset");
-  macroTrackPullContentSettleTimer=setTimeout(()=>home.classList.remove("macrotrack-pull-settling"),300);
+  const handle=document.getElementById("homePullRefreshHandle");if(!handle)return;
+  handle.classList.remove("is-tracking","is-holding");
+  handle.style.removeProperty("height");
 }
-function holdMacroTrackPullContent(){
-  const home=document.getElementById("homeScreen");if(!home)return;
-  clearTimeout(macroTrackPullContentSettleTimer);
-  home.classList.remove("macrotrack-pull-settling");
-  home.classList.add("macrotrack-pull-shift");
-  home.style.setProperty("--pull-refresh-content-offset","66px");
+function holdMacroTrackPullContent(offset=42){
+  const handle=document.getElementById("homePullRefreshHandle");if(!handle)return;
+  handle.classList.remove("is-tracking");
+  handle.classList.add("is-holding");
+  handle.style.height=`${16+macroTrackPullRefreshVisualOffset(Math.max(0,offset+30))}px`;
 }
 function macroTrackPullRefreshVisualOffset(rawOffset){
   const distance=Math.max(0,Number(rawOffset)||0);
   // Keep the initial movement responsive, then add gentle continuous resistance.
-  // There is deliberately no maximum: longer pulls always move the page farther.
+  // There is deliberately no maximum: longer pulls always expand the strip farther.
   return distance<=76?distance*.92:69.92+(distance-76)*.34;
 }
 function renderMacroTrackPullRefreshIndicator(state,label,offset=0,rotation=0){
-  const indicator=document.getElementById("macroTrackPullRefreshIndicator"),text=document.getElementById("macroTrackPullRefreshLabel");
-  if(!indicator)return;
-  const home=document.getElementById("homeScreen");
+  const indicator=document.getElementById("macroTrackPullRefreshIndicator"),text=document.getElementById("macroTrackPullRefreshLabel"),handle=document.getElementById("homePullRefreshHandle");
+  if(!indicator||!handle)return;
   if(state==="pulling"||state==="armed"){
-    clearTimeout(macroTrackPullContentSettleTimer);
-    home?.classList.remove("macrotrack-pull-settling");
-    home?.classList.add("macrotrack-pull-shift");
-    home?.style.setProperty("--pull-refresh-content-offset",`${macroTrackPullRefreshVisualOffset(offset+30)}px`);
-  }else if(state==="refreshing"||state==="done"||state==="error")holdMacroTrackPullContent();
+    handle.classList.add("is-tracking");
+    handle.classList.remove("is-holding");
+    handle.style.height=`${16+macroTrackPullRefreshVisualOffset(offset+30)}px`;
+  }else if(state==="refreshing"||state==="done"||state==="error")holdMacroTrackPullContent(offset);
   else releaseMacroTrackPullContent();
   indicator.classList.toggle("is-visible",state!=="hidden");
   indicator.classList.toggle("is-refreshing",state==="refreshing");
@@ -8871,11 +8938,11 @@ function waitForMacroTrackSyncIdle(timeoutMs=22000){
     poll();
   });
 }
-async function runMacroTrackPullRefresh(){
+async function runMacroTrackPullRefresh(initialDistance=66){
   if(macroTrackPullRefreshBusy)return {sync:false,update:{status:"busy"}};
   macroTrackPullRefreshBusy=true;
   clearTimeout(macroTrackPullRefreshHideTimer);
-  renderMacroTrackPullRefreshIndicator("refreshing","Syncing and checking for updates…",42,0);
+  renderMacroTrackPullRefreshIndicator("refreshing","Syncing and checking for updates…",Math.max(42,initialDistance-24),0);
   let syncResult=null,updateResult={status:"skipped",version:APP_VERSION};
   const connected=Boolean(sharedWorkspaceState&&sharedDeviceToken&&sharedWorkspaceKeyRaw);
   const updatePromise=checkMacroTrackBuildVersion();
@@ -8927,7 +8994,6 @@ async function runMacroTrackPullRefresh(){
 }
 function resetMacroTrackPullRefreshGesture(){
   macroTrackPullRefreshGesture={tracking:false,startX:0,startY:0,distance:0,armed:false};
-  document.body.classList.remove("macrotrack-pull-tracking");
 }
 window.addEventListener("touchstart",event=>{
   if(event.touches?.length!==1||macroTrackPullRefreshBusy||!macroTrackPullRefreshCanStart(event.target)){resetMacroTrackPullRefreshGesture();return;}
@@ -8951,7 +9017,7 @@ window.addEventListener("touchend",()=>{
   if(!gesture.tracking)return;
   resetMacroTrackPullRefreshGesture();
   const indicator=document.getElementById("macroTrackPullRefreshIndicator");indicator?.classList.remove("is-armed");
-  if(gesture.armed)runMacroTrackPullRefresh();
+  if(gesture.armed)runMacroTrackPullRefresh(gesture.distance);
   else hideMacroTrackPullRefreshIndicator();
 },{capture:true,passive:true});
 window.addEventListener("touchcancel",()=>{resetMacroTrackPullRefreshGesture();hideMacroTrackPullRefreshIndicator();},{capture:true,passive:true});
