@@ -1093,8 +1093,9 @@
     .settings-confirm-modal{z-index:95;align-items:center}
     /* Keep swipe-delete confirmation centered in the viewport and make the full-screen
        backdrop the only surface that can receive input while it is open. */
-    .food-swipe-confirm-modal{position:fixed;inset:0;z-index:2100;align-items:center;justify-content:center;padding:12px;overscroll-behavior:contain;touch-action:none}
-    .food-swipe-confirm-content{width:100%;max-width:380px;max-height:calc(100dvh - 24px);margin:auto;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y}
+    .food-swipe-confirm-modal{position:fixed;inset:0;z-index:2100;align-items:center;justify-content:center;padding:12px 12px calc(12px + env(safe-area-inset-top,0px));overscroll-behavior:contain;touch-action:none}
+    .food-swipe-confirm-content{width:100%;max-width:380px;max-height:calc(100dvh - 24px - env(safe-area-inset-top,0px));margin:auto;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;text-align:center}
+    .food-swipe-confirm-product{margin:9px 0 0;font-size:16px;font-weight:650;line-height:1.35;overflow-wrap:anywhere;color:inherit}
     html.food-swipe-delete-modal-open,body.food-swipe-delete-modal-open{overscroll-behavior:none!important;touch-action:none!important}
     body.food-swipe-delete-modal-open{overflow:hidden!important}
     .settings-confirm-content{width:100%;max-width:390px;height:auto;max-height:none;min-height:0;overflow:visible;padding:22px;background:#131c2b;border-color:#34445c}
@@ -2345,9 +2346,10 @@
   </div>
 </div>
 
-<div id="foodSwipeDeleteConfirmModal" class="modal settings-confirm-modal food-swipe-confirm-modal hidden" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="foodSwipeDeleteConfirmTitle" aria-describedby="foodSwipeDeleteConfirmMessage" onclick="if(event.target===this)cancelFoodSwipeDelete()">
+<div id="foodSwipeDeleteConfirmModal" class="modal settings-confirm-modal food-swipe-confirm-modal hidden" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="foodSwipeDeleteConfirmTitle" aria-describedby="foodSwipeDeleteConfirmProduct foodSwipeDeleteConfirmMessage" onclick="if(event.target===this)cancelFoodSwipeDelete()">
   <div class="modal-content settings-confirm-content food-swipe-confirm-content">
     <h2 id="foodSwipeDeleteConfirmTitle" class="text-lg font-bold">Remove this item?</h2>
+    <p id="foodSwipeDeleteConfirmProduct" class="food-swipe-confirm-product" hidden></p>
     <p id="foodSwipeDeleteConfirmMessage" class="text-sm muted mt-2">This removes the item from this list.</p>
     <div class="settings-confirm-actions">
       <button type="button" class="secondary" onclick="cancelFoodSwipeDelete()">Cancel</button>
@@ -5915,7 +5917,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.53";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.54";
 const appVersionFooter=document.getElementById("appVersionFooter");if(appVersionFooter)appVersionFooter.textContent=`v${APP_VERSION}`;
 // Device-local by design: profile switching and shared-workspace snapshots never replace this value.
 const APPEARANCE_KEY="macrotrack_appearance_mode_v1";
@@ -9539,8 +9541,10 @@ function confirmFoodSwipeDelete(row){
  pendingFoodSwipeDelete={row,kind,id,identity,rowName:name,returnFocus:row.querySelector('button[data-food-swipe-delete]')||document.activeElement};
  const modal=document.getElementById("foodSwipeDeleteConfirmModal");
  const title=document.getElementById("foodSwipeDeleteConfirmTitle");
+ const product=document.getElementById("foodSwipeDeleteConfirmProduct");
  const detail=document.getElementById("foodSwipeDeleteConfirmMessage");
  if(title)title.textContent="Remove this item?";
+ if(product){product.textContent=String(rowName||"").trim();product.hidden=!String(rowName||"").trim();}
  if(detail)detail.textContent=message;
  if(!modal){pendingFoodSwipeDelete=null;closeFoodSwipeRow(row);showToast("The delete confirmation could not be opened.");return false;}
  modal.classList.remove("hidden");modal.setAttribute("aria-hidden","false");
