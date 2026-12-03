@@ -1095,7 +1095,7 @@
        backdrop the only surface that can receive input while it is open. */
     .food-swipe-confirm-modal{position:fixed;inset:0;z-index:2100;align-items:center;justify-content:center;padding:12px 12px calc(12px + env(safe-area-inset-top,0px));overscroll-behavior:contain;touch-action:none}
     .food-swipe-confirm-content{width:100%;max-width:380px;max-height:calc(100dvh - 24px - env(safe-area-inset-top,0px));margin:auto;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;text-align:center}
-    .food-swipe-confirm-product{margin:9px 0 0;font-size:16px;font-weight:650;line-height:1.35;overflow-wrap:anywhere;color:inherit}
+    .food-swipe-confirm-title{margin:0;font-size:var(--food-swipe-title-size,30px)!important;font-weight:750;line-height:1.16;letter-spacing:-.02em;overflow-wrap:anywhere;hyphens:auto}
     html.food-swipe-delete-modal-open,body.food-swipe-delete-modal-open{overscroll-behavior:none!important;touch-action:none!important}
     body.food-swipe-delete-modal-open{overflow:hidden!important}
     .settings-confirm-content{width:100%;max-width:390px;height:auto;max-height:none;min-height:0;overflow:visible;padding:22px;background:#131c2b;border-color:#34445c}
@@ -2346,10 +2346,9 @@
   </div>
 </div>
 
-<div id="foodSwipeDeleteConfirmModal" class="modal settings-confirm-modal food-swipe-confirm-modal hidden" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="foodSwipeDeleteConfirmTitle" aria-describedby="foodSwipeDeleteConfirmProduct foodSwipeDeleteConfirmMessage" onclick="if(event.target===this)cancelFoodSwipeDelete()">
+<div id="foodSwipeDeleteConfirmModal" class="modal settings-confirm-modal food-swipe-confirm-modal hidden" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="foodSwipeDeleteConfirmTitle" aria-describedby="foodSwipeDeleteConfirmMessage" onclick="if(event.target===this)cancelFoodSwipeDelete()">
   <div class="modal-content settings-confirm-content food-swipe-confirm-content">
-    <h2 id="foodSwipeDeleteConfirmTitle" class="text-lg font-bold">Remove this item?</h2>
-    <p id="foodSwipeDeleteConfirmProduct" class="food-swipe-confirm-product" hidden></p>
+    <h2 id="foodSwipeDeleteConfirmTitle" class="text-lg font-bold food-swipe-confirm-title">Remove item?</h2>
     <p id="foodSwipeDeleteConfirmMessage" class="text-sm muted mt-2">This removes the item from this list.</p>
     <div class="settings-confirm-actions">
       <button type="button" class="secondary" onclick="cancelFoodSwipeDelete()">Cancel</button>
@@ -5917,7 +5916,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.54";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.55";
 const appVersionFooter=document.getElementById("appVersionFooter");if(appVersionFooter)appVersionFooter.textContent=`v${APP_VERSION}`;
 // Device-local by design: profile switching and shared-workspace snapshots never replace this value.
 const APPEARANCE_KEY="macrotrack_appearance_mode_v1";
@@ -9504,6 +9503,24 @@ function setFoodSwipeDeletePageLocked(locked,modal=null){
  try{window.scrollTo(lock.scrollX,lock.scrollY)}catch{}
 }
 let pendingFoodSwipeDelete=null;
+function fitFoodSwipeDeleteTitle(title){
+ if(!title)return;
+ const text=String(title.textContent||"").trim(),maxSize=30,minSize=18;
+ let fontSize=Math.max(minSize,maxSize-Math.max(0,Array.from(text).length-20)*.45);
+ try{
+  const available=Number(title.clientWidth)||0,canvas=document.createElement("canvas"),context=canvas?.getContext?.("2d");
+  if(context&&available>0){
+   const style=window.getComputedStyle?.(title);
+   context.font=`${style?.fontWeight||750} ${maxSize}px ${style?.fontFamily||"sans-serif"}`;
+   const measured=context.measureText(text).width;
+   if(Number.isFinite(measured)&&measured>0)fontSize=Math.max(minSize,Math.min(maxSize,(available-10)/measured*maxSize));
+  }
+ }catch{}
+ title.style?.setProperty?.("--food-swipe-title-size",`${Math.round(fontSize*10)/10}px`);
+}
+window.addEventListener?.("resize",()=>{
+ if(pendingFoodSwipeDelete)fitFoodSwipeDeleteTitle(document.getElementById("foodSwipeDeleteConfirmTitle"));
+},{passive:true});
 function dismissFoodSwipeDeleteConfirm(restoreRow=true){
  const pending=pendingFoodSwipeDelete;pendingFoodSwipeDelete=null;
  const modal=document.getElementById("foodSwipeDeleteConfirmModal");
@@ -9541,13 +9558,12 @@ function confirmFoodSwipeDelete(row){
  pendingFoodSwipeDelete={row,kind,id,identity,rowName:name,returnFocus:row.querySelector('button[data-food-swipe-delete]')||document.activeElement};
  const modal=document.getElementById("foodSwipeDeleteConfirmModal");
  const title=document.getElementById("foodSwipeDeleteConfirmTitle");
- const product=document.getElementById("foodSwipeDeleteConfirmProduct");
  const detail=document.getElementById("foodSwipeDeleteConfirmMessage");
- if(title)title.textContent="Remove this item?";
- if(product){product.textContent=String(rowName||"").trim();product.hidden=!String(rowName||"").trim();}
+ if(title)title.textContent=`Remove ${String(rowName||"").trim()||"item"}?`;
  if(detail)detail.textContent=message;
  if(!modal){pendingFoodSwipeDelete=null;closeFoodSwipeRow(row);showToast("The delete confirmation could not be opened.");return false;}
  modal.classList.remove("hidden");modal.setAttribute("aria-hidden","false");
+ if(title)fitFoodSwipeDeleteTitle(title);
  setFoodSwipeDeletePageLocked(true,modal);
  const cancel=modal.querySelector('button[onclick="cancelFoodSwipeDelete()"]');
  try{cancel?.focus({preventScroll:true});}catch{cancel?.focus?.();}
