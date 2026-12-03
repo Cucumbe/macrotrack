@@ -27,7 +27,7 @@
 const ALLOWED_ORIGIN = "https://cucumbe.github.io";
 const MODEL = "gemini-3.5-flash-lite"; // Nutrition-label photo extraction only.
 const FOOD_SEARCH_MODEL = "@cf/google/gemma-4-26b-a4b-it";
-const WORKER_BUILD_VERSION = "1.0.8";
+const WORKER_BUILD_VERSION = "1.0.9";
 const MAX_IMAGE_BASE64_CHARS = 2_100_000;
 const MAX_TOTAL_IMAGE_BASE64_CHARS = 4_400_000;
 const MAX_EXTRACT_REQUEST_BYTES = 4_700_000;
@@ -435,14 +435,15 @@ function getClientIp(request) {
   return request.headers.get("CF-Connecting-IP") || "unknown";
 }
 
-function rateLimited(ip) {
+function rateLimited(ip, bucket = "default") {
   const now = Date.now();
-  let entry = requestBuckets.get(ip);
+  const bucketKey = `${String(bucket || "default").slice(0, 40)}:${ip}`;
+  let entry = requestBuckets.get(bucketKey);
   if (!entry || now - entry.startedAt > REQUEST_WINDOW_MS) {
     entry = { startedAt: now, count: 0 };
   }
   entry.count += 1;
-  requestBuckets.set(ip, entry);
+  requestBuckets.set(bucketKey, entry);
   if (requestBuckets.size > 1000) {
     for (const [key, value] of requestBuckets) {
       if (now - value.startedAt > REQUEST_WINDOW_MS) requestBuckets.delete(key);
@@ -1632,6 +1633,32 @@ export function mapFdcFoodPortions(foodPortions, sourceUrl = "https://fdc.nal.us
   return output;
 }
 
+
+/**
+ * Mark one USDA household measure as the default only when it is a uniquely
+ * identifiable, source-defined single item that matches the food. Generic
+ * volume/mass measures and ambiguous multiple item sizes remain selectable
+ * without silently replacing the 100 g baseline.
+ */
+export function selectDefaultFdcFoodPortion(options, query = "", candidateName = "") {
+  const normalized = (Array.isArray(options) ? options : []).map(option => ({ ...option, default_selected: false }));
+  const candidateTokens = new Set(normalizeFoodSearchText(`${query} ${candidateName}`)
+    .split(/\s+/).filter(token => token.length >= 3 && !/^(?:whole|large|medium|small|fresh|raw|cooked|grade|without|shell|food|item|piece|pieces|serving|servings)$/.test(token)));
+  for (const token of [...candidateTokens]) {
+    if (token.endsWith("ies") && token.length > 4) candidateTokens.add(`${token.slice(0, -3)}y`);
+    else if (token.endsWith("s") && token.length > 3) candidateTokens.add(token.slice(0, -1));
+  }
+  const excludedLeadingUnits = /^(?:cup|cups|tablespoon|tablespoons|tbsp|teaspoon|teaspoons|tsp|ounce|ounces|oz|pound|pounds|lb|lbs|gram|grams|g|milliliter|milliliters|ml|liter|liters|l)\b/i;
+  const eligible = normalized.filter(option => {
+    const description = String(option?.description || "").trim();
+    if (!/^1(?:[.,]0+)?\s+/.test(description) || excludedLeadingUnits.test(description.replace(/^1\s+/, ""))) return false;
+    const tokens = normalizeFoodSearchText(description).split(/\s+/);
+    return tokens.some(token => token.length >= 3 && candidateTokens.has(token));
+  });
+  if (eligible.length === 1) eligible[0].default_selected = true;
+  return normalized;
+}
+
 export function shouldFetchFdcHouseholdPortions(query = "", candidateName = "") {
   // Use both the submitted query and the exact database candidate name. A
   // person may search only a distinctive product name (e.g. "Extravaganzza")
@@ -1694,7 +1721,8 @@ export function mapFdcFoodCandidate(food, query = "", marketCode = "US") {
   const sourceId = String(food.fdcId || "");
   const sourceUrl = sourceId ? `https://fdc.nal.usda.gov/food-details/${encodeURIComponent(sourceId)}/nutrients` : "https://fdc.nal.usda.gov/";
   const servingDescription = volumeLabelServing ? `${servingSize} ml` : "100 g";
-  const sourceServingOptions = mapFdcFoodPortions(food.foodPortions, sourceUrl);
+  const mappedFdcPortions = mapFdcFoodPortions(food.foodPortions, sourceUrl);
+  const sourceServingOptions = branded ? mappedFdcPortions : selectDefaultFdcFoodPortion(mappedFdcPortions, query, description);
   if (branded && servingUnit === "g" && servingSize > 0) {
     const householdText = String(food.householdServingFullText || "").trim().replace(/\s+/g, " ");
     const hasWeight = /\b\d+(?:[.,]\d+)?\s*g\b/i.test(householdText);
@@ -1859,66 +1887,18 @@ async function searchUSDAProvider(query, env, marketCode = "US", includeBranded 
     includeBranded || String(food?.dataType || "").toLowerCase() !== "branded"
   );
   const results = sortProviderCandidates(foods.map(food => mapFdcFoodCandidate(food, providerQuery, marketCode)).filter(Boolean));
-  // Household measures are optional metadata. Keep ordinary ingredients on
-  // the single fast search request. For discrete foods (eggs, pizza, etc.),
-  // fetch details for each displayed candidate that lacks usable portions in
-  // ONE USDA /foods request. The old single-best-record lookup could enrich a
-  // different egg result than the one the user selected, and the per-food GET
-  // frequently timed out before returning foodPortions. A single batched call
-  // covers the visible candidates without adding serial network round trips.
-  let portionLookupMs = 0;
-  let portionLookupStatus = "skipped";
-  let portionOptionCount = 0;
-  const detailCandidates = results.filter(item => item._fdcId &&
-    shouldFetchFdcHouseholdPortions(query, item.food_name) &&
-    !item._hasFoodPortionMetadata && !item.source_serving_options?.length).slice(0, 3);
-  if (detailCandidates.length) {
-    const detailStarted = Date.now();
-    const controller = new AbortController();
-    let timeoutId;
-    // USDA's details endpoint is optional enrichment for discrete foods only.
-    // The prior 1.2 s cutoff regularly expired before FDC returned the actual
-    // foodPortions records on mobile/edge requests, leaving eggs and pizza with
-    // only 100 g / g / oz choices. Keep generic searches fast, but give this one
-    // batched request enough time to return the measured household units.
-    const portionTimeoutMs = 3500;
-    const detailTask = (async () => {
-      const detailResponse = await fetch(`https://api.nal.usda.gov/fdc/v1/foods?api_key=${encodeURIComponent(String(env.USDA_FDC_API_KEY).trim())}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "Accept": "application/json" },
-        body: JSON.stringify({ fdcIds: detailCandidates.map(item => Number(item._fdcId)).filter(Number.isSafeInteger), format: "full" }),
-        signal: controller.signal
-      });
-      portionLookupStatus = String(detailResponse.status);
-      if (!detailResponse.ok) return;
-      const details = await detailResponse.json().catch(() => null);
-      if (!Array.isArray(details)) { portionLookupStatus = "invalid_json"; return; }
-      const detailById = new Map(details.map(detail => [String(detail?.fdcId || ""), detail]));
-      for (const candidate of detailCandidates) {
-        const detail = detailById.get(String(candidate._fdcId));
-        const options = mapFdcFoodPortions(detail?.foodPortions, candidate.source_url);
-        if (options.length) {
-          candidate.source_serving_options = options;
-          portionOptionCount += options.length;
-        }
-      }
-    })();
-    try {
-      await Promise.race([
-        detailTask,
-        new Promise(resolve => { timeoutId = setTimeout(() => { portionLookupStatus = "timeout"; controller.abort(); resolve(); }, portionTimeoutMs); })
-      ]);
-    } catch { portionLookupStatus = "error"; /* Portion metadata is optional; preserve the base results. */ }
-    finally {
-      clearTimeout(timeoutId);
-      portionLookupMs = Math.min(portionTimeoutMs, Date.now() - detailStarted);
-      detailTask.catch(() => {});
-    }
-  }
+  // Keep the search route to one provider request. Full household portions are
+  // fetched for the exact selected USDA record through POST /food-portions,
+  // after the editor opens. This prevents optional detail latency from slowing
+  // or timing out otherwise successful generic-food searches.
+  const portionLookupMs = 0;
+  const portionLookupStatus = "skipped";
+  const portionOptionCount = results.reduce((total, item) => total + (Array.isArray(item.source_serving_options) ? item.source_serving_options.length : 0), 0);
+  const portionCandidateCount = 0;
   return {
     configured: true, results, status: response.status, durationMs: Date.now() - started,
     searchDurationMs, portionLookupMs, portionLookupStatus,
-    portionCandidateCount: detailCandidates.length, portionOptionCount
+    portionCandidateCount, portionOptionCount
   };
 }
 
@@ -2306,6 +2286,65 @@ export default {
     }
 
     if (origin !== ALLOWED_ORIGIN) return json({ ok: false, error: "Origin not allowed." }, 403);
+
+    if (url.pathname === "/food-portions" && request.method === "POST") {
+      const suppliedToken = bearerToken(request);
+      let authorized = Boolean(env.APP_TOKEN && safeEqual(suppliedToken, env.APP_TOKEN));
+      if (!authorized && env.USAGE_DB && /^[a-f0-9]{64}$/i.test(suppliedToken)) {
+        try { authorized = Boolean(await getSharedDevice(request, env.USAGE_DB)); }
+        catch { authorized = false; }
+      }
+      if (!authorized) return json({ ok: false, error: "Access code not accepted." }, 401);
+      const ip = getClientIp(request);
+      if (rateLimited(ip, "food-portions")) return json({ ok: false, error: "Temporary food-serving lookup limit reached. Try again shortly." }, 429);
+      const contentLength = Number(request.headers.get("Content-Length") || 0);
+      if (contentLength > 1200) return json({ ok: false, error: "Food-serving request is too large." }, 413);
+      let body;
+      try { body = await request.json(); } catch { return json({ ok: false, error: "Request body must be valid JSON." }, 400); }
+      const fdcIdText = String(body?.fdcId || "").trim();
+      const fdcId = Number(fdcIdText);
+      const query = String(body?.query || "").trim().slice(0, 160);
+      if (!/^\d{1,12}$/.test(fdcIdText) || !Number.isSafeInteger(fdcId) || fdcId <= 0) {
+        return json({ ok: false, error: "A valid USDA food record is required." }, 400);
+      }
+      if (!String(env.USDA_FDC_API_KEY || "").trim()) {
+        return json({ ok: false, error: "USDA FoodData Central is not configured." }, 503);
+      }
+      const started = Date.now();
+      const controller = new AbortController();
+      let timeoutId;
+      try {
+        const detailTask = fetch(`https://api.nal.usda.gov/fdc/v1/foods?api_key=${encodeURIComponent(String(env.USDA_FDC_API_KEY).trim())}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "Accept": "application/json" },
+          body: JSON.stringify({ fdcIds: [fdcId], format: "full" }),
+          signal: controller.signal
+        });
+        const timeoutTask = new Promise((_, reject) => {
+          timeoutId = setTimeout(() => { controller.abort(); reject(new Error("USDA_PORTION_TIMEOUT")); }, 8000);
+        });
+        const detailResponse = await Promise.race([detailTask, timeoutTask]);
+        if (!detailResponse.ok) {
+          return json({ ok: false, error: "USDA serving details are temporarily unavailable.", status: detailResponse.status, durationMs: Date.now() - started }, detailResponse.status === 429 ? 429 : 502);
+        }
+        const payload = await detailResponse.json().catch(() => null);
+        const details = Array.isArray(payload) ? payload : (payload && typeof payload === "object" ? [payload] : []);
+        const detail = details.find(item => Number(item?.fdcId) === fdcId);
+        if (!detail) return json({ ok: true, fdcId, options: [], status: "not_found", durationMs: Date.now() - started });
+        const sourceUrl = `https://fdc.nal.usda.gov/food-details/${encodeURIComponent(String(fdcId))}/nutrients`;
+        const mapped = mapFdcFoodPortions(detail.foodPortions, sourceUrl);
+        const options = String(detail.dataType || "").toLowerCase() === "branded"
+          ? mapped
+          : selectDefaultFdcFoodPortion(mapped, query, String(detail.description || ""));
+        return json({ ok: true, fdcId, options, status: options.length ? "200" : "empty", durationMs: Date.now() - started });
+      } catch (error) {
+        const timedOut = String(error?.message || "").includes("USDA_PORTION_TIMEOUT") || error?.name === "AbortError";
+        if (timedOut) return json({ ok: true, fdcId, options: [], status: "timeout", durationMs: Date.now() - started });
+        return json({ ok: false, error: "USDA serving details could not be retrieved.", status: "error", durationMs: Date.now() - started }, 502);
+      } finally {
+        clearTimeout(timeoutId);
+      }
+    }
 
     if (url.pathname === "/food-search" && request.method === "POST") {
       const foodSearchStartedAt = Date.now();
