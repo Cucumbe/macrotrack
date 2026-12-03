@@ -27,7 +27,7 @@
 const ALLOWED_ORIGIN = "https://cucumbe.github.io";
 const MODEL = "gemini-3.5-flash-lite"; // Nutrition-label photo extraction only.
 const FOOD_SEARCH_MODEL = "@cf/google/gemma-4-26b-a4b-it";
-const WORKER_BUILD_VERSION = "1.0.1";
+const WORKER_BUILD_VERSION = "1.0.2";
 const MAX_IMAGE_BASE64_CHARS = 2_100_000;
 const MAX_TOTAL_IMAGE_BASE64_CHARS = 4_400_000;
 const MAX_EXTRACT_REQUEST_BYTES = 4_700_000;
@@ -616,7 +616,11 @@ function foodTableHeaderField(header) {
   // "Cal.", "Carb." and "Chol.". Do not mistake "Cal. From Fat" for energy.
   if (/\bcal(?:ories?)?\s+from\s+fat\b/.test(value)) return "";
   if (/\bnet\s+carbs?\b/.test(value)) return "";
-  if (/\b(?:serving size|portion size|serving|portion)\b/.test(value)) return "__serving_size__";
+  // Keep the human-readable portion and its measured mass in separate
+  // columns. Sources may use a `Serving Size` description plus a separate
+  // `Weight (g)` column, or put both `1/8 pizza (142 g)` in one cell.
+  if (/^(?:serving|portion)(?: description)?$/.test(value) || /^(?:serving size|portion size)$/.test(value)) return "__serving_description__";
+  if (/^(?:(?:serving|portion)\s+)?(?:weight|gram weight|weight in grams)(?:\s*\(?g\)?)?$/.test(value) || /^(?:serving|portion) size\s*\(?g\)?$/.test(value)) return "__serving_size__";
   if (/^(?:cal|calories?|kcal|energy)$/.test(value) || /\b(?:calories?|kcal|energy)\b/.test(value)) return "calories_kcal";
   if (/^(?:carb|carbs|carbohydrate|carbohydrates)$/.test(value) || /\b(?:carbohydrates?|carbs?)\b/.test(value)) return "carbohydrates_g";
   if (/\bprotein\b/.test(value)) return "protein_g";
@@ -665,6 +669,7 @@ function parseFoodNutritionTableRows(sourceText) {
     const fieldMap = headers.map(foodTableHeaderField);
     const distinctFields = new Set(fieldMap.filter(field => nutrientFields.has(field)));
     const servingSizeIndex = fieldMap.indexOf("__serving_size__");
+    const servingDescriptionIndex = fieldMap.indexOf("__serving_description__");
     if (distinctFields.size < 3) continue;
     const rows = [];
     for (let rowIndex = headerIndex + 1; rowIndex < Math.min(lines.length, headerIndex + 16); rowIndex++) {
@@ -681,12 +686,24 @@ function parseFoodNutritionTableRows(sourceText) {
         const amount = foodTableCellNumber(cells[cellIndex], field, headers[cellIndex]);
         if (amount !== null) nutrients[field] = amount;
       }
-      const servingSize = servingSizeIndex >= 0
-        ? foodTableCellNumber(cells[servingSizeIndex], "serving_size_g", headers[servingSizeIndex])
-        : null;
+      const servingTextIndex = servingDescriptionIndex >= 0 ? servingDescriptionIndex : servingSizeIndex;
+      const servingText = servingTextIndex >= 0 ? String(cells[servingTextIndex] || "").trim() : "";
+      const explicitGramMatch = servingText.match(/(?:^|[\s(])([0-9]+(?:[.,][0-9]+)?)\s*g\b/i);
+      const servingSize = explicitGramMatch
+        ? Number(String(explicitGramMatch[1]).replace(/,/g, "."))
+        : servingSizeIndex >= 0
+          ? foodTableCellNumber(cells[servingSizeIndex], "serving_size_g", headers[servingSizeIndex])
+          : null;
+      const descriptionSource = servingDescriptionIndex >= 0
+        ? String(cells[servingDescriptionIndex] || "").trim()
+        : servingText;
+      const servingDescription = descriptionSource
+        .replace(/\s*\(\s*[0-9]+(?:[.,][0-9]+)?\s*g\s*\)\s*/ig, " ")
+        .replace(/\s+[0-9]+(?:[.,][0-9]+)?\s*g\s*$/i, "")
+        .replace(/\s+/g, " ").trim();
       if (Object.keys(nutrients).length >= 2) {
         const contextStart = Math.max(0, headerIndex - 3, rowIndex - 3);
-        rows.push({ name: cells[0], context: lines.slice(contextStart, rowIndex + 1).join(" "), servingSize, nutrients, lineIndex: rowIndex });
+        rows.push({ name: cells[0], context: lines.slice(contextStart, rowIndex + 1).join(" "), servingSize: Number.isFinite(servingSize) && servingSize > 0 ? servingSize : null, servingText, servingDescription, nutrients, lineIndex: rowIndex });
       }
     }
     if (rows.length) tables.push({ headers, rows, headerIndex });
@@ -739,10 +756,16 @@ export function extractFoodNutritionTableMatch(sourceText, targetNames = [], ser
   if (Number.isFinite(expectedWeight) && expectedWeight > 0) {
     const weighted = matched.filter(row => Number.isFinite(row.servingSize) && row.servingSize > 0 && Math.abs(row.servingSize - expectedWeight) <= Math.max(2, expectedWeight * 0.015));
     if (weighted.length) matched = weighted;
+    else if (matched.some(row => Number.isFinite(row.servingSize) && row.servingSize > 0)) {
+      // Do not validate per-100-g model values against a table row whose
+      // numbers are per slice/portion (or vice versa). That row may still be
+      // exposed separately as a source-defined serving option.
+      return { hasTable: true, matched: false, ambiguous: false, basisMismatch: true, servingSize: matched.find(row => Number.isFinite(row.servingSize) && row.servingSize > 0)?.servingSize ?? null, servingDescription: matched.find(row => row.servingDescription)?.servingDescription || "", servingText: matched.find(row => row.servingText)?.servingText || "", values: {} };
+    }
   }
   const signatures = new Set(matched.map(row => JSON.stringify({ servingSize: row.servingSize, nutrients: row.nutrients })));
   if (matched.length > 1 && signatures.size > 1) return { hasTable: true, matched: false, ambiguous: true, values: {} };
-  return { hasTable: true, matched: true, ambiguous: false, values: matched[0].nutrients, servingSize: matched[0].servingSize };
+  return { hasTable: true, matched: true, ambiguous: false, values: matched[0].nutrients, servingSize: matched[0].servingSize, servingDescription: matched[0].servingDescription || "", servingText: matched[0].servingText || "" };
 }
 
 function foodTableServingVariant(row) {
@@ -755,6 +778,10 @@ function foodTableServingVariant(row) {
   const context = normalizeFoodSearchText(row?.context || "");
   if (/\bfoot ?long\b|\b12 ?inch\b|\b12in\b/.test(context)) return "Footlong sandwich";
   if (/\b6 ?inch\b|\b6in\b|\bsix inch\b/.test(context)) return "6-inch sandwich";
+  const explicitPortion = String(row?.servingDescription || "").trim();
+  if (explicitPortion && !/^\d+(?:[.,]\d+)?(?:\s*(?:g|grams?|ml|milliliters?))?$/i.test(explicitPortion)) return explicitPortion.slice(0, 100);
+  const rowPortion = String(row?.name || "").match(/\bserving\s+size\s+(?:is\s+)?(?:of\s+)?(1\s*\/\s*\d+\s+(?:of\s+)?[a-z][a-z -]{0,40}|\d+(?:[.,]\d+)?\s+[a-z][a-z -]{0,40})/i);
+  if (rowPortion?.[1]) return rowPortion[1].replace(/\s+/g, " ").trim().slice(0, 100);
   return "";
 }
 function explicitFoodServingVariant(value) {
@@ -872,7 +899,12 @@ export function extractFoodNutritionTableCandidates(sourceText, targetNames = []
   const seen = new Set();
   for (const table of tables) for (const row of table.rows) {
     const rowTokens = new Set(foodTableTokens(row.name));
-    const match = phrases.find(tokens => tokens.every(token => rowTokens.has(token)));
+    const contextTokens = new Set(foodTableTokens(`${sourceTitle} ${row.context || ""}`));
+    const match = phrases.find(tokens => {
+      const allInContext = tokens.every(token => contextTokens.has(token));
+      const rowHits = tokens.filter(token => rowTokens.has(token)).length;
+      return allInContext && rowHits >= Math.min(2, tokens.length);
+    });
     if (!match) continue;
     const servingDescription = foodTableServingVariant(row);
     if (requestedSize && !servingDescription.toLowerCase().startsWith(requestedSize.toLowerCase())) continue;
@@ -1004,7 +1036,7 @@ export function getFoodSearchQueryHints(query) {
       querySuffix: 'official Subway United States nutrition information menu nutrition facts PDF; resolve shortened customer names to the official product title; include exact product rows and 6 inch or footlong serving variants when available',
       searchAliases: [...new Set(searchAliases)],
       includeDomains: ['subway.com'], searchMarket: 'United States', maxExcerptLength: 4200, maxCompletionTokens: 1800,
-      includeRawContent: 'markdown', supportsStructuredTables: true
+      includeRawContent: 'markdown', supportsStructuredTables: true, maxResults: 5
     };
   }
   if (/\b(pop ?tarts|kelloggs?)\b/.test(q)) {
@@ -1013,26 +1045,26 @@ export function getFoodSearchQueryHints(query) {
       includeDomains: ['smartlabel.kelloggs.com', 'poptarts.com', 'kelloggs.com'], searchMarket: 'United States'
     };
   }
-  if (/\b(wendys)\b/.test(q)) return { querySuffix: 'official Wendys United States menu nutrition facts serving size', includeDomains: ['wendys.com'], searchMarket: 'United States' };
+  if (/\b(wendys)\b/.test(q)) return { querySuffix: 'official Wendys United States menu nutrition facts serving size complete nutrition table protein carbohydrates total fat and serving weight', includeDomains: ['wendys.com'], searchMarket: 'United States', maxResults: 5, maxExcerptLength: 3200 };
   if (/\b(chipotle)\b/.test(q)) return {
     querySuffix: 'official Chipotle United States nutrition calculator and ingredient nutrition facts; identify each ingredient portion and its calories protein carbohydrates total fat saturated fat sodium and fiber',
-    includeDomains: ['chipotle.com'], searchMarket: 'United States', maxExcerptLength: 1500, supportsCustomization: true
+    includeDomains: ['chipotle.com'], searchMarket: 'United States', maxExcerptLength: 3200, maxResults: 5, supportsCustomization: true
   };
   if (/\b(mcdonalds)\b/.test(q)) return {
     querySuffix: 'official McDonalds United States nutrition calculator for the exact menu item and serving; extract the complete nutrition table including protein carbohydrates total fat saturated fat sodium fiber and sugars; include a matching secondary source for fields omitted from the official product-page snippet, without mixing serving sizes or regional formulations',
-    includeDomains: ['mcdonalds.com'], searchMarket: 'United States', maxExcerptLength: 1500
+    includeDomains: ['mcdonalds.com'], searchMarket: 'United States', maxExcerptLength: 3200, maxResults: 5
   };
   if (/\b(dominos)\b/.test(q)) return {
     querySuffix: 'official Domino’s US nutrition guide and Cal-O-Meter; exact pizza size crust serving basis and toppings; provide component-level nutrition only when official source states per-serving contribution for each selectable component',
-    includeDomains: ['dominos.com'], searchMarket: 'United States', maxExcerptLength: 1500, supportsCustomization: true
+    includeDomains: ['dominos.com'], searchMarket: 'United States', maxExcerptLength: 3600, maxResults: 5, supportsCustomization: true
   };
   if (/\b(papa johns)\b/.test(q)) return {
     querySuffix: 'official Papa Johns US nutrition guide; exact pizza size crust slice serving basis and topping nutrition; provide component-level nutrition only when the official table states the portion and per-serving nutrient contribution',
-    includeDomains: ['papajohns.com'], searchMarket: 'United States', maxExcerptLength: 1500, supportsCustomization: true
+    includeDomains: ['papajohns.com'], searchMarket: 'United States', maxExcerptLength: 3600, maxResults: 5, supportsCustomization: true
   };
   if (/\b(jimmy johns)\b/.test(q)) return {
     querySuffix: 'official Jimmy Johns US nutrition guide; exact sandwich name bread size and serving basis; include ingredient or add-on nutrition only when the official source provides per-serving values',
-    includeDomains: ['jimmyjohns.com'], searchMarket: 'United States', maxExcerptLength: 1500, supportsCustomization: true
+    includeDomains: ['jimmyjohns.com'], searchMarket: 'United States', maxExcerptLength: 3200, maxResults: 5, supportsCustomization: true
   };
   return { querySuffix: '', includeDomains: [] };
 }
@@ -1305,6 +1337,45 @@ export function normalizeFdcServingUnit(value) {
   return "";
 }
 
+/**
+ * Convert USDA FoodData Central foodPortions into source-defined household
+ * measures. A choice is emitted only when USDA supplies both a readable
+ * portion description and its edible gram weight; no common-weight defaults
+ * are inferred by MacroTrack.
+ */
+export function mapFdcFoodPortions(foodPortions, sourceUrl = "https://fdc.nal.usda.gov/") {
+  if (!Array.isArray(foodPortions)) return [];
+  const output = [];
+  const seen = new Set();
+  for (const [index, portion] of foodPortions.entries()) {
+    const weight = providerNumber(portion?.gramWeight);
+    if (!(weight > 0 && weight <= 5000)) continue;
+    const unitName = String(portion?.measureUnit?.name || portion?.measureUnit?.abbreviation || "").trim();
+    const modifier = String(portion?.modifier || "").trim();
+    let description = String(portion?.portionDescription || "").trim();
+    const amount = providerNumber(portion?.amount);
+    if (!description || /^\d+(?:[.,]\d+)?$/.test(description)) {
+      description = [amount !== null ? String(amount) : "", modifier, unitName].filter(Boolean).join(" ");
+    } else if (unitName && !new RegExp(`\\b${unitName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(description)) {
+      description = `${description} ${unitName}`.trim();
+    }
+    if (!description) continue;
+    description = description.replace(/\s+/g, " ").trim().slice(0, 100);
+    if (/^(?:\d+(?:[.,]\d+)?\s*)?(?:g|gram|grams|kg|ml|milliliters?|millilitres?|oz|ounces?)$/i.test(description)) continue;
+    if (/^(?:\d+(?:[.,]\d+)?\s*)?(?:serving|servings)$/i.test(description)) continue;
+    const key = `${description.toLowerCase()}|${Math.round(weight * 100) / 100}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    output.push({
+      id: `fdc-${String(portion?.id || index + 1).replace(/[^a-z0-9_-]/gi, "").slice(0, 40)}`,
+      description, weight_g: Math.round(weight * 1000) / 1000,
+      source: "USDA FoodData Central", source_url: sourceUrl, source_ids: ["D1"]
+    });
+    if (output.length >= 8) break;
+  }
+  return output;
+}
+
 export function mapFdcFoodCandidate(food, query = "", marketCode = "US") {
   if (!food || typeof food !== "object") return null;
   const description = String(food.description || food.lowercaseDescription || "").trim();
@@ -1365,7 +1436,8 @@ export function mapFdcFoodCandidate(food, query = "", marketCode = "US") {
       : "Structured USDA FoodData Central food-composition values on a per-100-gram basis.",
     source_summary: `USDA FoodData Central · ${dataType || "food composition"}`, source_ids: ["D1"],
     source: "USDA FoodData Central", source_label: `USDA FoodData Central · ${dataType || "food data"}`,
-    source_url: sourceUrl, _matchScore: score, _provider: "usda", _dataType: dataType
+    source_url: sourceUrl, source_serving_options: mapFdcFoodPortions(food.foodPortions, sourceUrl),
+    _fdcId: sourceId, _hasFoodPortionMetadata: Array.isArray(food.foodPortions), _matchScore: score, _provider: "usda", _dataType: dataType
   };
   candidate.confidence = providerConfidence(candidate, score, "usda");
   // A US branded record is useful while travelling, but cannot establish that
@@ -1395,6 +1467,22 @@ function offAmount(nutriments, name, expectedUnit) {
   }
   if (expectedUnit === "kcal") return raw;
   return null;
+}
+
+function mapOpenFoodFactsServingOptions(product, sourceUrl) {
+  const descriptionRaw = String(product?.serving_size || "").trim();
+  const suppliedQuantity = providerNumber(product?.serving_quantity);
+  const explicitGram = descriptionRaw.match(/(?:^|[\s(])([0-9]+(?:[.,][0-9]+)?)\s*g\b/i);
+  const weight = suppliedQuantity > 0 && suppliedQuantity <= 5000 ? suppliedQuantity
+    : explicitGram ? Number(String(explicitGram[1]).replace(/,/g, ".")) : null;
+  if (!(Number.isFinite(weight) && weight > 0 && weight <= 5000)) return [];
+  const description = descriptionRaw
+    .replace(/\s*\(\s*[0-9]+(?:[.,][0-9]+)?\s*g\s*\)\s*/ig, " ")
+    .replace(/\s+[0-9]+(?:[.,][0-9]+)?\s*g\s*$/i, "")
+    .replace(/\s+/g, " ").trim();
+  if (!description || !/[a-z]/i.test(description) || /^(?:100\s*)?(?:g|grams?|ml|milliliters?|ounces?)$/i.test(description)) return [];
+  return [{ id: "off-serving-1", description: description.slice(0, 100), weight_g: Math.round(weight * 1000) / 1000,
+    source: "Open Food Facts", source_url: sourceUrl, source_ids: ["D2"] }];
 }
 
 export function mapOpenFoodFactsCandidate(product, query = "", marketCode = "") {
@@ -1435,7 +1523,7 @@ export function mapOpenFoodFactsCandidate(product, query = "", marketCode = "") 
     confidence: "medium", confidence_note: "Open Food Facts is community-contributed product data; check the package label when available.",
     source_summary: `Open Food Facts product record${countryMatch ? ` · ${marketCode} market` : ""}`,
     source_ids: ["D2"], source: "Open Food Facts", source_label: "Open Food Facts · community product data",
-    source_url: sourceUrl, completeness, unique_scans: Number(product.unique_scans_n) || 0,
+    source_url: sourceUrl, source_serving_options: mapOpenFoodFactsServingOptions(product, sourceUrl), completeness, unique_scans: Number(product.unique_scans_n) || 0,
     updated_at: product.last_modified_t ? new Date(Number(product.last_modified_t) * 1000).toISOString() : "",
     _matchScore: score + (countryMatch ? 0.15 : 0), _provider: "off", _countryMatch: countryMatch
   };
@@ -1458,8 +1546,24 @@ async function searchUSDAProvider(query, env, marketCode = "US", includeBranded 
   const foods = (Array.isArray(payload.foods) ? payload.foods : []).filter(food =>
     includeBranded || String(food?.dataType || "").toLowerCase() !== "branded"
   );
-  const results = foods.map(food => mapFdcFoodCandidate(food, query, marketCode)).filter(Boolean);
-  return { configured: true, results: sortProviderCandidates(results), status: response.status, durationMs: Date.now() - started };
+  const results = sortProviderCandidates(foods.map(food => mapFdcFoodCandidate(food, query, marketCode)).filter(Boolean));
+  // The USDA search endpoint may omit household measures. The Food Details
+  // endpoint supplies foodPortions (description + gramWeight); enrich only the
+  // strongest three candidates, and keep a valid base result if a detail call
+  // is unavailable or rate-limited.
+  const detailCandidates = results.filter(item => item._fdcId && !item._hasFoodPortionMetadata && !item.source_serving_options?.length).slice(0, 3);
+  await Promise.all(detailCandidates.map(async candidate => {
+    try {
+      const detailResponse = await fetch(`https://api.nal.usda.gov/fdc/v1/food/${encodeURIComponent(candidate._fdcId)}?api_key=${encodeURIComponent(String(env.USDA_FDC_API_KEY).trim())}`, {
+        headers: { "Accept": "application/json" }
+      });
+      if (!detailResponse.ok) return;
+      const detail = await detailResponse.json().catch(() => null);
+      const options = mapFdcFoodPortions(detail?.foodPortions, candidate.source_url);
+      if (options.length) candidate.source_serving_options = options;
+    } catch { /* Portion metadata is optional; do not fail the base nutrition result. */ }
+  }));
+  return { configured: true, results, status: response.status, durationMs: Date.now() - started };
 }
 
 export function normalizeOpenFoodFactsSearchTerms(query) {
@@ -1684,11 +1788,11 @@ function foodEvidenceContext(sourceText, targetNames = []) {
   return '';
 }
 
-function normalizeTavilyCitations(payload, maxExcerptLength = 750, matchPhrases = []) {
+function normalizeTavilyCitations(payload, maxExcerptLength = 750, matchPhrases = [], maxSources = 3) {
   const seen = new Set();
   const sources = [];
   for (const item of (Array.isArray(payload?.results) ? payload.results : [])) {
-    if (sources.length >= 3) break;
+    if (sources.length >= Math.max(1, Math.min(5, Number(maxSources) || 3))) break;
     let url = "";
     try {
       const parsed = new URL(String(item?.url || ""));
@@ -1933,7 +2037,16 @@ export default {
       const marketName = market.name === "unspecified country" ? "unspecified market" : market.name;
       providerMode = FOOD_SEARCH_PROVIDERS.has(String(body?.providerMode || "").toLowerCase()) ? String(body.providerMode).toLowerCase() : "auto";
       const routeClass = classifyFoodSearchQuery(query);
-      const attachDatabaseIds = (items) => items.map((item, index) => ({ ...item, source_ids: [`D${index + 1}`] }));
+      const attachDatabaseIds = (items) => items.map((item, index) => {
+        const sourceId = `D${index + 1}`;
+        return {
+          ...item,
+          source_ids: [sourceId],
+          ...(Array.isArray(item?.source_serving_options) ? {
+            source_serving_options: item.source_serving_options.map(option => ({ ...option, source_ids: [sourceId] }))
+          } : {})
+        };
+      });
       const directResponse = (items, citations, path, status = 200, noMatchReason = "") => {
         const normalized = sortProviderCandidates(items).slice(0, 3);
         sourceCount = citations.length;
@@ -2068,7 +2181,7 @@ export default {
           headers: tavilyHeaders,
           body: JSON.stringify({
             query: webQuery,
-            max_results: 3,
+            max_results: Math.max(1, Math.min(5, Number(webHints.maxResults) || 3)),
             ...(webHints.includeRawContent ? { include_raw_content: webHints.includeRawContent } : {}),
             ...(webHints.includeDomains.length ? { include_domains: webHints.includeDomains, include_domains_mode: "prefer" } : {})
           })
@@ -2090,7 +2203,7 @@ export default {
         return tavilyErrorResponse(searchResponse.status, searchPayload, searchResponse, { compatibilityRetry, diagnostics: makeFoodSearchDiagnostics() });
       }
       diagnosticStage = "source_normalization";
-      const sources = normalizeTavilyCitations(searchPayload, Number(webHints.maxExcerptLength || 750), [query, ...searchAliases, ...searchRephrasings]);
+      const sources = normalizeTavilyCitations(searchPayload, Number(webHints.maxExcerptLength || 750), [query, ...searchAliases, ...searchRephrasings], Number(webHints.maxResults || 3));
       sourceCount = sources.length;
       if (!sources.length) {
         diagnosticErrorCode = "no_usable_sources";
@@ -2107,6 +2220,7 @@ export default {
         "Interpret the user's intended food, not just literal word overlap. Brand, protein, flavour, fat percentage, preparation, and serving-size terms explicitly included in the query remain constraints. Users may omit non-distinguishing modifiers from the official product title; do not reject a clear identity match solely because the official menu adds wording such as 'Sweet Onion'. For broader searches, return the most common standard form first and at most one materially different or source-listed serving-size variant. Do not fill the list with near-duplicate products.",
         "Return one primary candidate and at most one materially different alternative (maximum two). A product match may be returned when its identity is well supported even if the source only provides some nutrition fields: preserve the matching product and serving information, return every nutrient actually supported by its cited sources, and set all unverified nutrient fields to null. Do not reject an otherwise reliable product just because protein or another field is absent. Each candidate must identify its exact nutrition basis: per_100g, per_100ml, per_serving, or per_package. All nutrient amounts must correspond to that same basis. For per_100g and per_100ml use serving_description '100 g' or '100 ml'. For per_serving or per_package provide the source's actual serving description and serving weight/volume only when the source provides it. If two rows describe distinct serving sizes, return them separately with their exact source-listed sizes and weights.",
         "Do not invent missing values, serving sizes, package weights, brands, or zeroes. If a value is not supported by the supplied sources, use null. If the source offers only an approximate estimate, either omit the affected values or clearly mark confidence low and identify the estimated fields in confidence_note. Keep the requested units: kcal, g, mg, and percent Daily Value for vitamins/minerals. Keep sodium separate from salt; do not convert salt to sodium or vice versa unless the source explicitly gives the needed value.",
+        "When the supplied source explicitly lists additional household portions for the exact same product (for example 1 large egg or 1/8 of a pizza) AND gives the gram weight for that same portion, include them in serving_options as {description, weight_g, source_ids}. Include only directly stated source portions and weights. Never estimate an egg size, pizza slice weight, or convert an ingredient/component weight into a complete-product portion. Keep serving_options empty when the source gives no matched household measure and measured gram weight.",
         "If an official menu source labels an item regional, limited-time, or dates the nutrition sheet, state that qualification in confidence_note; do not imply that a historic or regional item is currently sold everywhere. Confidence: high only for a clear matching product/food and a credible source with matching nutrition data; medium for a credible but less exact or partial source; low for estimates, weak matches, or conflicting data. Keep low-confidence guesses out of numeric fields. Source IDs must refer only to the supplied source list. Use a short source_summary naming the source(s) that directly support the candidate.",
         "Output ONLY one valid JSON object, with no markdown fences and no prose before or after it, matching this exact shape:",
         JSON.stringify({
@@ -2114,7 +2228,7 @@ export default {
             food_name: "", brand: "", nutrition_basis: "unknown", serving_description: "", serving_weight_g: null, package_weight_g: null, package_piece_count: null,
             calories_kcal: null, protein_g: null, carbohydrates_g: null, total_fat_g: null, saturated_fat_g: null, cholesterol_mg: null, sodium_mg: null, salt_g: null,
             dietary_fiber_g: null, total_sugars_g: null, added_sugars_g: null, potassium_mg: null, polyunsaturated_fat_g: null, monounsaturated_fat_g: null, trans_fat_g: null,
-            vitamin_a_percent_dv: null, vitamin_c_percent_dv: null, calcium_percent_dv: null, iron_percent_dv: null, confidence: "low", confidence_note: "", source_summary: "", match_reason: "", source_ids: ["S1"], customization: null
+            vitamin_a_percent_dv: null, vitamin_c_percent_dv: null, calcium_percent_dv: null, iron_percent_dv: null, confidence: "low", confidence_note: "", source_summary: "", match_reason: "", source_ids: ["S1"], serving_options: [], customization: null
           }], no_match_reason: ""
         }),
         "The example is illustrative only; never copy its values unless a supplied source independently supports them. Numeric fields should be null when unsupported, not zero."
@@ -2200,6 +2314,11 @@ export default {
         diagnosticErrorCode = "model_invalid_json";
       }
 
+      const allowedNutrients = [
+        "calories_kcal", "protein_g", "carbohydrates_g", "total_fat_g", "saturated_fat_g", "cholesterol_mg", "sodium_mg", "salt_g",
+        "dietary_fiber_g", "total_sugars_g", "added_sugars_g", "potassium_mg", "polyunsaturated_fat_g", "monounsaturated_fat_g", "trans_fat_g",
+        "vitamin_a_percent_dv", "vitamin_c_percent_dv", "calcium_percent_dv", "iron_percent_dv"
+      ];
       const modelCandidates = Array.isArray(extraction?.results) ? extraction.results : [];
       let candidateItems = modelCandidates;
       // Exact structured nutrition rows are a provider-independent recovery
@@ -2279,6 +2398,117 @@ export default {
           }
         }
       }
+      if (tableFallbacks.length && candidateItems.length) {
+        // Reconcile source rows for all searches, including queries without
+        // predefined brand aliases. Separate product identity matching from
+        // serving-basis matching: a row for 1/8 pizza can add a source-defined
+        // portion option to a per-100-g candidate, but must never overwrite
+        // per-100-g nutrients with per-slice values.
+        const coreFields = ["calories_kcal", "protein_g", "carbohydrates_g", "total_fat_g"];
+        const sameTableIdentity = (candidate, tableRow) => {
+          const candidateTokens = new Set(foodTableTokens(candidate?.food_name || ""));
+          const rowTokens = new Set(foodTableTokens(tableRow?.food_name || ""));
+          if (!candidateTokens.size || !rowTokens.size) return false;
+          const shared = [...candidateTokens].filter(token => rowTokens.has(token)).length;
+          const minimumShared = Math.min(2, Math.min(candidateTokens.size, rowTokens.size));
+          if (shared < minimumShared) return false;
+          // Accept exact matches or a source row that is a clearly named
+          // shorter/longer form of the same product, not a generic shared word.
+          if (shared !== candidateTokens.size && shared !== rowTokens.size) return false;
+          const candidateVariant = explicitFoodServingVariant(`${candidate?.food_name || ""} ${candidate?.serving_description || ""}`);
+          const rowVariant = explicitFoodServingVariant(`${tableRow?.food_name || ""} ${tableRow?.serving_description || ""}`);
+          if (candidateVariant && rowVariant && candidateVariant !== rowVariant) return false;
+          return true;
+        };
+        const sameNutritionBasis = (candidate, tableRow) => {
+          const candidateBasis = String(candidate?.nutrition_basis || "unknown");
+          const rowBasis = String(tableRow?.nutrition_basis || "unknown");
+          if (["per_100g", "per_100ml"].includes(candidateBasis) && rowBasis === "per_serving") return false;
+          const candidateWeight = Number(candidate?.serving_weight_g);
+          const rowWeight = Number(tableRow?.serving_weight_g);
+          if (candidateBasis === "per_serving" && candidateWeight > 0 && rowWeight > 0 &&
+              Math.abs(candidateWeight - rowWeight) > Math.max(2, Math.max(candidateWeight, rowWeight) * 0.02)) return false;
+          return true;
+        };
+        const sourcePortionOption = row => {
+          const description = String(row?.serving_description || "").trim();
+          const weight = Number(row?.serving_weight_g);
+          if (!description || /^(?:source-listed serving|serving|1 serving|100 g|100 ml)$/i.test(description)) return null;
+          if (!(Number.isFinite(weight) && weight > 0 && weight <= 5000)) return null;
+          return {
+            id: `table-${normalizeFoodSearchText(description).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40)}-${Math.round(weight)}`,
+            description: description.slice(0, 100), weight_g: Math.round(weight * 1000) / 1000,
+            source: String(row?.source_summary || "Nutrition source").slice(0, 140),
+            source_ids: Array.isArray(row?.source_ids) ? [...new Set(row.source_ids)] : []
+          };
+        };
+        let reconciledCandidates = 0;
+        candidateItems = candidateItems.map(candidate => {
+          const identityRows = tableFallbacks.filter(row => sameTableIdentity(candidate, row));
+          if (!identityRows.length) return candidate;
+          const merged = { ...candidate };
+          let candidateReconciled = false;
+          const existingOptions = Array.isArray(candidate?.serving_options) ? candidate.serving_options : [];
+          const optionMap = new Map();
+          for (const option of existingOptions) {
+            const key = `${String(option?.description || "").toLowerCase()}|${Number(option?.weight_g) || 0}`;
+            if (option?.description && Number(option?.weight_g) > 0) optionMap.set(key, option);
+          }
+          for (const row of identityRows) {
+            const option = sourcePortionOption(row);
+            if (!option) continue;
+            const currentBasis = String(candidate?.nutrition_basis || "unknown");
+            const currentWeight = Number(candidate?.serving_weight_g);
+            const sameAsCurrentServing = currentBasis === "per_serving" && currentWeight > 0 &&
+              Math.abs(currentWeight - option.weight_g) <= Math.max(2, currentWeight * 0.02) &&
+              normalizeFoodSearchText(candidate?.serving_description || "") === normalizeFoodSearchText(option.description);
+            if (sameAsCurrentServing) continue;
+            const key = `${option.description.toLowerCase()}|${option.weight_g}`;
+            const existing = optionMap.get(key);
+            if (existing) existing.source_ids = [...new Set([...(existing.source_ids || []), ...option.source_ids])].slice(0, 5);
+            else optionMap.set(key, option);
+          }
+          if (optionMap.size) merged.serving_options = [...optionMap.values()].slice(0, 8);
+
+          const nutrientRows = identityRows.filter(row => sameNutritionBasis(candidate, row));
+          if (nutrientRows.length) {
+            const variantMatches = nutrientRows.filter(row => {
+              const candidateVariant = explicitFoodServingVariant(`${candidate?.food_name || ""} ${candidate?.serving_description || ""}`);
+              const rowVariant = explicitFoodServingVariant(`${row?.food_name || ""} ${row?.serving_description || ""}`);
+              return !candidateVariant || !rowVariant || candidateVariant === rowVariant;
+            });
+            const distinctRows = new Set(variantMatches.map(row => JSON.stringify({
+              serving: row.serving_description, weight: row.serving_weight_g,
+              nutrients: Object.fromEntries(coreFields.map(field => [field, row[field]]))
+            })));
+            if (variantMatches.length && distinctRows.size === 1) {
+              const bestRow = variantMatches.slice().sort((a, b) => Number(b._sourceQuality || 0) - Number(a._sourceQuality || 0))[0];
+              for (const field of allowedNutrients) {
+                if (bestRow[field] !== null && bestRow[field] !== undefined) merged[field] = bestRow[field];
+              }
+              merged.source_ids = [...new Set([
+                ...(Array.isArray(candidate?.source_ids) ? candidate.source_ids : []),
+                ...(Array.isArray(bestRow?.source_ids) ? bestRow.source_ids : [])
+              ])].slice(0, 5);
+              if (!merged.serving_description && bestRow.serving_description) merged.serving_description = bestRow.serving_description;
+              if (!(Number(merged.serving_weight_g) > 0) && Number(bestRow.serving_weight_g) > 0) merged.serving_weight_g = bestRow.serving_weight_g;
+              if (!merged.nutrition_basis || merged.nutrition_basis === "unknown") merged.nutrition_basis = bestRow.nutrition_basis;
+              if (coreFields.every(field => bestRow[field] !== null && bestRow[field] !== undefined)) {
+                merged.confidence = merged.confidence === "high" ? "high" : (bestRow.confidence || merged.confidence || "medium");
+              }
+              merged.confidence_note = `${String(merged.confidence_note || "").trim()} Exact nutrient fields were reconciled against a matching structured nutrition row.`.trim().slice(0, 240);
+              reconciledCandidates++;
+              candidateReconciled = true;
+            }
+          }
+          if (optionMap.size || candidateReconciled) {
+            merged.source_ids = [...new Set([...(Array.isArray(merged.source_ids) ? merged.source_ids : []), ...identityRows.flatMap(row => row.source_ids || [])])].slice(0, 5);
+            sourceTableFallback = true;
+          }
+          return merged;
+        });
+      }
+
       if (tableFallbacks.length && (searchAliases.length || !candidateItems.length)) {
         // Keep the best source-backed record for each explicit size variant.
         // This path is used when aliases already requested structured row
@@ -2378,11 +2608,6 @@ export default {
         }
       }
 
-      const allowedNutrients = [
-        "calories_kcal", "protein_g", "carbohydrates_g", "total_fat_g", "saturated_fat_g", "cholesterol_mg", "sodium_mg", "salt_g",
-        "dietary_fiber_g", "total_sugars_g", "added_sugars_g", "potassium_mg", "polyunsaturated_fat_g", "monounsaturated_fat_g", "trans_fat_g",
-        "vitamin_a_percent_dv", "vitamin_c_percent_dv", "calcium_percent_dv", "iron_percent_dv"
-      ];
       const cleanNumber = value => {
         if (value === null || value === undefined || value === "") return null;
         const number = Number(String(value).replace(/,/g, "."));
@@ -2579,7 +2804,7 @@ export default {
             const optionName = String(rawOption?.name || "").trim().slice(0, 64);
             const portion = String(rawOption?.portion || "").trim().slice(0, 48);
             const optionSourceIds = [...new Set((Array.isArray(rawOption?.source_ids) ? rawOption.source_ids : candidateSourceIds)
-              .map(id => String(id).trim()).filter(id => validCandidateIds.has(id) && /^S[1-3]$/.test(id)))];
+              .map(id => String(id).trim()).filter(id => validCandidateIds.has(id) && /^S[1-5]$/.test(id)))];
             if (!optionId || !optionName || !portion || !optionSourceIds.length) continue;
             const optionSources = optionSourceIds.map(id => sources.find(source => source.id === id)).filter(Boolean);
             const coreFields = ["calories_kcal", "protein_g", "carbohydrates_g", "total_fat_g"];
@@ -2634,7 +2859,7 @@ export default {
       };
       const results = candidateItems.slice(0, 2).map(item => {
         const sourceIds = Array.isArray(item?.source_ids)
-          ? [...new Set(item.source_ids.map(x => String(x).trim()).filter(x => /^S[1-3]$/.test(x)))].slice(0, 5)
+          ? [...new Set(item.source_ids.map(x => String(x).trim()).filter(x => /^S[1-5]$/.test(x)))].slice(0, 5)
           : [];
         const supportingSources = sourceIds.map(id => sources.find(source => source.id === id)).filter(Boolean);
         if (!supportingSources.length) return null;
@@ -2669,9 +2894,61 @@ export default {
         const evidenceNames = [result.food_name, query, ...searchAliases];
         const sourceEvidence = supportingSources.map(source => {
           const table = extractFoodNutritionTableMatch(source.content, evidenceNames, result.serving_description, result.serving_weight_g, source.title);
-          const scoped = table.matched || table.ambiguous ? "" : foodEvidenceContext(source.content, evidenceNames);
+          const scoped = table.matched || table.ambiguous || table.basisMismatch ? "" : foodEvidenceContext(source.content, evidenceNames);
           return { source, table, text: scoped || (table.hasTable ? "" : source.content) };
         });
+        const validatedServingOptions = [];
+        const rawServingOptions = Array.isArray(item?.serving_options) ? item.serving_options.slice(0, 8) : [];
+        for (const rawOption of rawServingOptions) {
+          const description = String(rawOption?.description || "").trim().slice(0, 100);
+          const weight = cleanNumber(rawOption?.weight_g);
+          if (!description || !(weight > 0 && weight <= 5000)) continue;
+          const rawIds = Array.isArray(rawOption?.source_ids)
+            ? [...new Set(rawOption.source_ids.map(String).filter(id => sourceIds.includes(id)))]
+            : [];
+          for (const evidence of sourceEvidence) {
+            if (rawIds.length && !rawIds.includes(evidence.source.id)) continue;
+            const table = evidence.table;
+            const tableDescription = String(table.servingDescription || "").trim();
+            const tableWeight = Number(table.servingSize);
+            const exactDescription = tableDescription && normalizeFoodSearchText(tableDescription) === normalizeFoodSearchText(description);
+            const exactWeight = Number.isFinite(tableWeight) && tableWeight > 0 && Math.abs(tableWeight - weight) <= Math.max(2, weight * 0.015);
+            if (!(table.matched || table.basisMismatch) || !exactDescription || !exactWeight) continue;
+            validatedServingOptions.push({
+              id: String(rawOption.id || `${evidence.source.id}-${validatedServingOptions.length + 1}`).replace(/[^a-z0-9_-]/gi, "").slice(0, 60),
+              description, weight_g: weight,
+              source: evidence.source.title,
+              source_ids: [evidence.source.id]
+            });
+          }
+        }
+        // Structured tables are also parsed independently of model output. Add
+        // only an exact row that matches this candidate and whose source gives
+        // both the household description and its gram weight.
+        for (const evidence of sourceEvidence) {
+          const table = evidence.table;
+          const description = String(table.servingDescription || "").trim();
+          const weight = Number(table.servingSize);
+          if (!(table.matched || table.basisMismatch) || !description || !(Number.isFinite(weight) && weight > 0 && weight <= 5000)) continue;
+          if (/^(?:source-listed serving|serving|1 serving|100 g|100 ml)$/i.test(description)) continue;
+          const sameAsCurrentServing = result.nutrition_basis === "per_serving" && Number(result.serving_weight_g) > 0 &&
+            Math.abs(Number(result.serving_weight_g) - weight) <= Math.max(2, weight * 0.015) &&
+            normalizeFoodSearchText(result.serving_description) === normalizeFoodSearchText(description);
+          if (sameAsCurrentServing) continue;
+          validatedServingOptions.push({
+            id: `${evidence.source.id}-${normalizeFoodSearchText(description).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 32)}-${Math.round(weight)}`,
+            description: description.slice(0, 100), weight_g: weight,
+            source: evidence.source.title, source_ids: [evidence.source.id]
+          });
+        }
+        const servingOptionMap = new Map();
+        for (const option of validatedServingOptions) {
+          const key = `${normalizeFoodSearchText(option.description)}|${Math.round(option.weight_g * 100)}`;
+          const existing = servingOptionMap.get(key);
+          if (existing) existing.source_ids = [...new Set([...existing.source_ids, ...option.source_ids])].slice(0, 5);
+          else servingOptionMap.set(key, option);
+        }
+        if (servingOptionMap.size) result.serving_options = [...servingOptionMap.values()].slice(0, 8);
         const explicitValuesFor = (evidence, field) => {
           if (evidence.table.matched) {
             const numeric = evidence.table.values[field];
