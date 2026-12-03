@@ -27,7 +27,7 @@
 const ALLOWED_ORIGIN = "https://cucumbe.github.io";
 const MODEL = "gemini-3.5-flash-lite"; // Nutrition-label photo extraction only.
 const FOOD_SEARCH_MODEL = "@cf/google/gemma-4-26b-a4b-it";
-const WORKER_BUILD_VERSION = "1.1.1";
+const WORKER_BUILD_VERSION = "1.1.3";
 const MAX_IMAGE_BASE64_CHARS = 2_100_000;
 const MAX_TOTAL_IMAGE_BASE64_CHARS = 4_400_000;
 const MAX_EXTRACT_REQUEST_BYTES = 4_700_000;
@@ -185,7 +185,7 @@ function json(data, status = 200, origin = ALLOWED_ORIGIN) {
       "Cache-Control": "no-store",
       "Access-Control-Allow-Origin": origin,
       "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type, Authorization, X-MacroTrack-Credential-Id, X-MacroTrack-Package-IV, X-MacroTrack-Search-ID, X-MacroTrack-Session-ID",
+      "Access-Control-Allow-Headers": "Content-Type, Authorization, X-MacroTrack-Credential-Id, X-MacroTrack-Package-IV, X-MacroTrack-Search-ID, X-MacroTrack-Session-ID, X-MacroTrack-Diagnostics",
       "Access-Control-Expose-Headers": "X-MacroTrack-Recovery-Meta",
       "Access-Control-Max-Age": "86400",
       "Vary": "Origin"
@@ -1625,15 +1625,16 @@ export function shouldFetchFdcHouseholdPortions(query = "", candidateName = "") 
   return /\b(?:egg|eggs|apple|apples|banana|bananas|orange|oranges|potato|potatoes|bread|tortilla|pancake|pancakes|waffle|waffles|pizza|pizzas|slice|slices|piece|pieces|whole fruit)\b/.test(value);
 }
 
-export function mapFdcFoodCandidate(food, query = "", marketCode = "US") {
-  if (!food || typeof food !== "object") return null;
+export function mapFdcFoodCandidate(food, query = "", marketCode = "US", diagnostic = null) {
+  const reject = (reason, extra = {}) => { if (diagnostic && typeof diagnostic === "object") Object.assign(diagnostic, { accepted: false, rejectionReason: reason, ...extra }); return null; };
+  if (!food || typeof food !== "object") return reject("invalid_provider_record");
   const description = String(food.description || food.lowercaseDescription || "").trim();
-  if (!description) return null;
+  if (!description) return reject("missing_product_description");
   const brandName = String(food.brandName || food.brandOwner || "").trim();
   const foodCategory = String(food.foodCategory?.description || food.foodCategory || "").trim();
   const score = providerMatchScore(query, `${description} ${brandName}`);
-  if (score < 0.45) return null;
-  if (!providerProductFormMatches(query, description, foodCategory)) return null;
+  if (score < 0.45) return reject("match_score_below_threshold", { matchScore: score, threshold: 0.45, foodName: description, brand: brandName, foodCategory });
+  if (!providerProductFormMatches(query, description, foodCategory)) return reject("product_form_mismatch", { matchScore: score, foodName: description, brand: brandName, foodCategory });
   const rows = Array.isArray(food.foodNutrients) ? food.foodNutrients : [];
   const byId = new Map(rows.map(row => [Number(row.nutrientId || row.nutrient?.id || 0), providerNumber(row.value ?? row.amount)]));
   const byName = name => {
@@ -1652,7 +1653,7 @@ export function mapFdcFoodCandidate(food, query = "", marketCode = "US") {
   // handle grams and the label serving from one consistent baseline. The
   // current editor has no ml input, so liquid branded records retain their
   // familiar label-serving display rather than introducing an unsupported unit.
-  if (branded && (servingSize === null || !servingUnit)) return null;
+  if (branded && (servingSize === null || !servingUnit)) return reject("branded_serving_metadata_missing", { matchScore: score, foodName: description, brand: brandName, servingSize, servingUnit, dataType });
   const volumeLabelServing = branded && servingUnit === "ml" && servingSize > 0;
   const basis = volumeLabelServing ? "per_serving" : "per_100g";
   const scaleNutrient = (id, name) => {
@@ -1672,8 +1673,9 @@ export function mapFdcFoodCandidate(food, query = "", marketCode = "US") {
     calcium_percent_dv: (() => { const n = scaleNutrient(1087, "^calcium"); return n === null ? null : Math.round(n / 1300 * 1000) / 10; })(),
     iron_percent_dv: (() => { const n = scaleNutrient(1089, "^iron"); return n === null ? null : Math.round(n / 18 * 1000) / 10; })()
   };
-  if (Object.values(results).filter(value => value !== null).length < 4) return null;
-  if (!providerNutritionPlausible(query, { food_name: description, ...results })) return null;
+  const nutrientCoverage = Object.values(results).filter(value => value !== null).length;
+  if (nutrientCoverage < 4) return reject("insufficient_nutrient_coverage", { matchScore: score, foodName: description, brand: brandName, nutrientCoverage, missingCoreNutrients: ["calories_kcal", "protein_g", "carbohydrates_g", "total_fat_g"].filter(key => results[key] === null) });
+  if (!providerNutritionPlausible(query, { food_name: description, ...results })) return reject("nutrition_values_implausible", { matchScore: score, foodName: description, brand: brandName, nutrientCoverage, nutrients: results });
   const sourceId = String(food.fdcId || "");
   const sourceUrl = sourceId ? `https://fdc.nal.usda.gov/food-details/${encodeURIComponent(sourceId)}/nutrients` : "https://fdc.nal.usda.gov/";
   const servingDescription = volumeLabelServing ? `${servingSize} ml` : "100 g";
@@ -1735,6 +1737,11 @@ export function mapFdcFoodCandidate(food, query = "", marketCode = "US") {
     if (candidate.confidence === "high") candidate.confidence = "medium";
     candidate.confidence_note += " This is a US-market record; confirm the local-market formulation.";
   }
+  if (diagnostic && typeof diagnostic === "object") Object.assign(diagnostic, {
+    accepted: true, rejectionReason: "", foodName: description, brand: brandName, dataType, matchScore: score,
+    nutrientCoverage, nutrition: results, servingDescription, servingSize, servingUnit,
+    servingOptions: sourceServingOptions.slice(0, 8).map(option => ({ description: option.description, weight_g: option.weight_g }))
+  });
   return candidate;
 }
 
@@ -1773,10 +1780,11 @@ function mapOpenFoodFactsServingOptions(product, sourceUrl) {
     source: "Open Food Facts", source_url: sourceUrl, source_ids: ["D2"], default_selected: true }];
 }
 
-export function mapOpenFoodFactsCandidate(product, query = "", marketCode = "") {
-  if (!product || typeof product !== "object") return null;
+export function mapOpenFoodFactsCandidate(product, query = "", marketCode = "", diagnostic = null) {
+  const reject = (reason, extra = {}) => { if (diagnostic && typeof diagnostic === "object") Object.assign(diagnostic, { accepted: false, rejectionReason: reason, ...extra }); return null; };
+  if (!product || typeof product !== "object") return reject("invalid_provider_record");
   const name = String(product.product_name || product.product_name_en || "").trim();
-  if (!name) return null;
+  if (!name) return reject("missing_product_name");
   const brand = String(product.brands || "").trim();
   const category = [product.categories || "", ...(Array.isArray(product.categories_tags) ? product.categories_tags : [])].join(" ");
   // For explicit product-form searches, category tags are useful identity evidence
@@ -1785,7 +1793,8 @@ export function mapOpenFoodFactsCandidate(product, query = "", marketCode = "") 
   // categories cannot inflate unrelated candidate matches.
   const scoreText = /\b(?:hazelnut )?spread\b/i.test(query) ? `${name} ${brand} ${category}` : `${name} ${brand}`;
   const score = providerMatchScore(query, scoreText);
-  if (score < 0.40 || !providerProductFormMatches(query, name, category)) return null;
+  if (score < 0.40) return reject("match_score_below_threshold", { foodName: name, brand, matchScore: score, threshold: 0.40, category });
+  if (!providerProductFormMatches(query, name, category)) return reject("product_form_mismatch", { foodName: name, brand, matchScore: score, category });
   const n = product.nutriments || {};
   const candidates = {
     calories_kcal: offAmount(n, "energy-kcal", "kcal") ?? offAmount(n, "energy-kcal_value", "kcal"),
@@ -1803,8 +1812,8 @@ export function mapOpenFoodFactsCandidate(product, query = "", marketCode = "") 
   candidates.vitamin_c_percent_dv = vitaminCMg === null ? null : Math.round(vitaminCMg / 90 * 1000) / 10;
   const coverage = Object.values(candidates).filter(value => value !== null).length;
   const core = ["calories_kcal", "protein_g", "carbohydrates_g", "total_fat_g"].filter(key => candidates[key] !== null).length;
-  if (coverage < 4 || core !== 4) return null;
-  if (!providerNutritionPlausible(query, { food_name: name, ...candidates })) return null;
+  if (coverage < 4 || core !== 4) return reject("insufficient_nutrient_coverage", { foodName: name, brand, matchScore: score, nutrientCoverage: coverage, coreNutrientsPresent: core, missingCoreNutrients: ["calories_kcal", "protein_g", "carbohydrates_g", "total_fat_g"].filter(key => candidates[key] === null), nutrients: candidates });
+  if (!providerNutritionPlausible(query, { food_name: name, ...candidates })) return reject("nutrition_values_implausible", { foodName: name, brand, matchScore: score, nutrientCoverage: coverage, nutrients: candidates });
   const completeness = Math.max(0, Math.min(1, Number(product.completeness) > 1 ? Number(product.completeness) / 100 : Number(product.completeness) || 0));
   const code = String(product.code || "").trim();
   const countries = Array.isArray(product.countries_tags) ? product.countries_tags : [];
@@ -1822,47 +1831,67 @@ export function mapOpenFoodFactsCandidate(product, query = "", marketCode = "") 
     _matchScore: score + (countryMatch ? 0.15 : 0), _provider: "off", _countryMatch: countryMatch
   };
   candidate.confidence = providerConfidence(candidate, score + (countryMatch ? 0.15 : 0), "off");
+  if (diagnostic && typeof diagnostic === "object") Object.assign(diagnostic, {
+    accepted: true, rejectionReason: "", foodName: name, brand, matchScore: score,
+    countryMatch, completeness, nutrientCoverage: coverage, coreNutrientsPresent: core,
+    nutrition: candidates, productCode: code, servingOptions: candidate.source_serving_options.slice(0, 8)
+  });
   return candidate;
 }
 
 async function searchUSDAProvider(query, env, marketCode = "US", includeBranded = classifyFoodSearchQuery(query) === "off", brandedOnly = false) {
-  if (!String(env.USDA_FDC_API_KEY || "").trim()) return { configured: false, results: [], status: 0 };
+  if (!String(env.USDA_FDC_API_KEY || "").trim()) return { configured: false, results: [], status: 0, diagnostics: { provider: "usda", skipped: true, reason: "api_key_missing" } };
   const started = Date.now();
   const providerQuery = canonicalFoodDatabaseSearchQuery(query);
-  // Branded-only searches get their own full result page. Mixing four data
-  // types into a single 25-row page can crowd manufacturer records out before
-  // MacroTrack's own brand/product/variant ranking has a chance to evaluate
-  // them. Generic searches keep the established 25-row data-type mix.
   const dataTypes = brandedOnly
     ? ["Branded"]
     : includeBranded
       ? ["Foundation", "SR Legacy", "Survey (FNDDS)", "Branded"]
       : ["Foundation", "SR Legacy", "Survey (FNDDS)"];
-  const response = await fetch(`https://api.nal.usda.gov/fdc/v1/foods/search?api_key=${encodeURIComponent(String(env.USDA_FDC_API_KEY).trim())}`, {
-    method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ query: providerQuery, pageSize: brandedOnly ? 50 : 25, pageNumber: 1, dataType: dataTypes })
+  const pageSize = brandedOnly ? 50 : 25;
+  const endpoint = "https://api.nal.usda.gov/fdc/v1/foods/search";
+  const response = await fetch(`${endpoint}?api_key=${encodeURIComponent(String(env.USDA_FDC_API_KEY).trim())}`, {
+    method: "POST", headers: { "Content-Type": "application/json", "Accept": "application/json" },
+    body: JSON.stringify({ query: providerQuery, pageSize, pageNumber: 1, dataType: dataTypes })
   });
-  const payload = await response.json().catch(() => ({}));
-  if (!response.ok) return { configured: true, results: [], status: response.status, durationMs: Date.now() - started, searchDurationMs: Date.now() - started, portionLookupMs: 0 };
+  const responseText = await response.text().catch(() => "");
+  let payload = {}, parseError = "";
+  try { payload = responseText ? JSON.parse(responseText) : {}; }
+  catch (error) { parseError = String(error?.message || error || "invalid_json").slice(0, 400); }
   const searchDurationMs = Date.now() - started;
-  const foods = (Array.isArray(payload.foods) ? payload.foods : []).filter(food =>
-    brandedOnly
-      ? String(food?.dataType || "").toLowerCase() === "branded"
-      : includeBranded || String(food?.dataType || "").toLowerCase() !== "branded"
-  );
-  const results = sortProviderCandidates(foods.map(food => mapFdcFoodCandidate(food, providerQuery, marketCode)).filter(Boolean));
-  // Keep the search route to one provider request. Full household portions are
-  // fetched for the exact selected USDA record through POST /food-portions,
-  // after the editor opens. This prevents optional detail latency from slowing
-  // or timing out otherwise successful generic-food searches.
-  const portionLookupMs = 0;
-  const portionLookupStatus = "skipped";
-  const portionOptionCount = results.reduce((total, item) => total + (Array.isArray(item.source_serving_options) ? item.source_serving_options.length : 0), 0);
-  const portionCandidateCount = 0;
+  if (!response.ok || parseError) return { configured: true, results: [], status: response.status, durationMs: searchDurationMs, searchDurationMs, portionLookupMs: 0,
+    diagnostics: { provider: "usda", endpoint, method: "POST", request: { query: providerQuery, pageSize, pageNumber: 1, dataTypes }, response: { status: response.status, rawCandidateCount: 0, contentType: response.headers?.get?.("content-type") || "", parseError: parseError || undefined, bodyPreview: responseText.slice(0, 3600) }, candidates: [] } };
+  const rawFoods = Array.isArray(payload.foods) ? payload.foods : [];
+  const foods = rawFoods.filter(food => brandedOnly
+    ? String(food?.dataType || "").toLowerCase() === "branded"
+    : includeBranded || String(food?.dataType || "").toLowerCase() !== "branded");
+  const candidateDiagnostics = [];
+  const results = [];
+  for (const food of foods) {
+    const outcome = {
+      fdcId: String(food?.fdcId || ""), foodName: String(food?.description || food?.lowercaseDescription || "").slice(0, 180),
+      brand: String(food?.brandName || food?.brandOwner || "").slice(0, 120), dataType: String(food?.dataType || ""),
+      servingSize: providerNumber(food?.servingSize), servingUnit: normalizeFdcServingUnit(food?.servingSizeUnit),
+      rawNutrientRows: Array.isArray(food?.foodNutrients) ? food.foodNutrients.length : 0,
+      foodCategory: String(food?.foodCategory?.description || food?.foodCategory || "").slice(0, 160),
+      rawNutrients: (Array.isArray(food?.foodNutrients) ? food.foodNutrients : []).slice(0, 28).map(row => ({ nutrientId: row?.nutrientId ?? row?.nutrient?.id ?? null, nutrientName: String(row?.nutrientName || row?.nutrient?.name || "").slice(0, 100), value: providerNumber(row?.value ?? row?.amount), unitName: String(row?.unitName || row?.nutrient?.unitName || "").slice(0, 20) }))
+    };
+    const candidate = mapFdcFoodCandidate(food, providerQuery, marketCode, outcome);
+    if (candidate) results.push(candidate);
+    candidateDiagnostics.push(outcome);
+  }
+  const ranked = sortProviderCandidates(results);
+  const portionOptionCount = ranked.reduce((total, item) => total + (Array.isArray(item.source_serving_options) ? item.source_serving_options.length : 0), 0);
   return {
-    configured: true, results, status: response.status, durationMs: Date.now() - started,
-    searchDurationMs, portionLookupMs, portionLookupStatus,
-    portionCandidateCount, portionOptionCount
+    configured: true, results: ranked, status: response.status, durationMs: Date.now() - started,
+    searchDurationMs, portionLookupMs: 0, portionLookupStatus: "skipped", portionCandidateCount: 0, portionOptionCount,
+    diagnostics: {
+      provider: "usda", endpoint, method: "POST",
+      request: { query: providerQuery, pageSize, pageNumber: 1, dataTypes, marketCode },
+      response: { status: response.status, contentType: response.headers?.get?.("content-type") || "", rawCandidateCount: rawFoods.length, filteredCandidateCount: foods.length, mappedCandidateCount: results.length, returnedCandidateCount: ranked.length, elapsedMs: searchDurationMs },
+      candidates: candidateDiagnostics.slice(0, 35),
+      acceptedCandidates: ranked.slice(0, 12).map(item => ({ foodName: item.food_name, brand: item.brand, confidence: item.confidence, matchScore: item._matchScore, dataType: item._dataType, serving: item.serving_description, servingWeightG: item.serving_weight_g, nutrition: Object.fromEntries(["calories_kcal","protein_g","carbohydrates_g","total_fat_g","saturated_fat_g","dietary_fiber_g","total_sugars_g","sodium_mg"].map(key => [key, item[key] ?? null])) }))
+    }
   };
 }
 
@@ -1874,19 +1903,50 @@ export function normalizeOpenFoodFactsSearchTerms(query) {
 async function searchOpenFoodFactsProvider(query, marketCode = "") {
   const providerQuery = canonicalFoodDatabaseSearchQuery(query);
   const searchTerms = normalizeOpenFoodFactsSearchTerms(providerQuery);
-  if (!searchTerms) return { configured: true, results: [], status: 200, durationMs: 0 };
+  if (!searchTerms) return { configured: true, results: [], status: 200, durationMs: 0, diagnostics: { provider: "open_food_facts", skipped: true, reason: "empty_search_terms" } };
   const params = new URLSearchParams({
     search_terms: searchTerms, search_simple: "1", action: "process", json: "1", page_size: "10", sort_by: "popularity_key",
     fields: "code,product_name,product_name_en,brands,brands_tags,categories,categories_tags,stores,stores_tags,quantity,serving_size,serving_quantity,nutriments,completeness,unique_scans_n,last_modified_t,countries_tags"
   });
+  const endpoint = "https://world.openfoodfacts.org/cgi/search.pl";
   const started = Date.now();
-  const response = await fetch(`https://world.openfoodfacts.org/cgi/search.pl?${params.toString()}`, {
+  const response = await fetch(`${endpoint}?${params.toString()}`, {
     headers: { "Accept": "application/json", "User-Agent": `MacroTrack/${WORKER_BUILD_VERSION} (+https://cucumbe.github.io/macrotrack/)` }
   });
-  const payload = await response.json().catch(() => ({}));
-  if (!response.ok) return { configured: true, results: [], status: response.status, durationMs: Date.now() - started };
-  const results = (Array.isArray(payload.products) ? payload.products : []).map(product => mapOpenFoodFactsCandidate(product, providerQuery, marketCode)).filter(Boolean);
-  return { configured: true, results: sortProviderCandidates(results), status: response.status, durationMs: Date.now() - started };
+  const responseText = await response.text().catch(() => "");
+  let payload = {}, parseError = "";
+  try { payload = responseText ? JSON.parse(responseText) : {}; }
+  catch (error) { parseError = String(error?.message || error || "invalid_json").slice(0, 400); }
+  const durationMs = Date.now() - started;
+  if (!response.ok || parseError) return { configured: true, results: [], status: response.status, durationMs,
+    diagnostics: { provider: "open_food_facts", endpoint, method: "GET", request: { searchTerms, pageSize: 10, sortBy: "popularity_key", marketCode }, response: { status: response.status, contentType: response.headers?.get?.("content-type") || "", rawCandidateCount: 0, elapsedMs: durationMs, parseError: parseError || undefined, bodyPreview: responseText.slice(0, 3600) }, candidates: [] } };
+  const products = Array.isArray(payload.products) ? payload.products : [];
+  const candidateDiagnostics = [];
+  const results = [];
+  for (const product of products) {
+    const outcome = {
+      productCode: String(product?.code || ""), foodName: String(product?.product_name || product?.product_name_en || "").slice(0, 180),
+      brand: String(product?.brands || "").slice(0, 120), category: String(product?.categories || "").slice(0, 180),
+      completeness: providerNumber(product?.completeness), countries: Array.isArray(product?.countries_tags) ? product.countries_tags.slice(0, 10) : [],
+      categories: String(product?.categories || "").slice(0, 240), stores: String(product?.stores || "").slice(0, 180), quantity: String(product?.quantity || "").slice(0, 100),
+      servingSize: String(product?.serving_size || "").slice(0, 100), servingQuantity: providerNumber(product?.serving_quantity),
+      rawNutriments: Object.fromEntries(["energy-kcal_100g","energy_100g","proteins_100g","carbohydrates_100g","fat_100g","saturated-fat_100g","fiber_100g","sugars_100g","sodium_100g","energy-kcal_unit","energy_unit","proteins_unit","carbohydrates_unit","fat_unit","sodium_unit"].filter(key => product?.nutriments?.[key] !== undefined).map(key => [key, product.nutriments[key]])),
+      lastModified: product?.last_modified_t ? new Date(Number(product.last_modified_t) * 1000).toISOString() : ""
+    };
+    const candidate = mapOpenFoodFactsCandidate(product, providerQuery, marketCode, outcome);
+    if (candidate) results.push(candidate);
+    candidateDiagnostics.push(outcome);
+  }
+  const ranked = sortProviderCandidates(results);
+  return { configured: true, results: ranked, status: response.status, durationMs,
+    diagnostics: {
+      provider: "open_food_facts", endpoint, method: "GET",
+      request: { searchTerms, pageSize: 10, sortBy: "popularity_key", marketCode },
+      response: { status: response.status, contentType: response.headers?.get?.("content-type") || "", rawCandidateCount: products.length, mappedCandidateCount: results.length, returnedCandidateCount: ranked.length, elapsedMs: durationMs },
+      candidates: candidateDiagnostics.slice(0, 20),
+      acceptedCandidates: ranked.slice(0, 10).map(item => ({ foodName: item.food_name, brand: item.brand, confidence: item.confidence, matchScore: item._matchScore, countryMatch: item._countryMatch, completeness: item.completeness, nutrition: Object.fromEntries(["calories_kcal","protein_g","carbohydrates_g","total_fat_g","saturated_fat_g","dietary_fiber_g","total_sugars_g","sodium_mg"].map(key => [key, item[key] ?? null])) }))
+    }
+  };
 }
 
 function isProviderResultGood(results) {
@@ -2282,11 +2342,13 @@ function schemaOrgNutritionTableText(markup) {
 export async function fetchOfficialRestaurantSource(source, brandHint, matchPhrases = [], maxExcerptLength = 6200) {
   const started = Date.now();
   let parsed;
-  try { parsed = new URL(String(source?.url || "")); } catch { return { fetched: false, status: 0, durationMs: 0 }; }
+  try { parsed = new URL(String(source?.url || "")); } catch { return { fetched: false, status: 0, durationMs: 0, error: "invalid_url", diagnostics: { failureReason: "invalid_url" } }; }
+  const requestedHost = parsed.hostname;
+  const requestedPath = parsed.pathname;
   if (parsed.protocol !== "https:" || parsed.username || parsed.password || parsed.port ||
       /\.(?:pdf|zip|jpg|jpeg|png|webp|gif|mp4)(?:$|[?#])/i.test(parsed.href) ||
       !foodBrandDomainMatch(parsed.hostname, brandHint)) {
-    return { fetched: false, status: 0, durationMs: 0 };
+    return { fetched: false, status: 0, durationMs: 0, error: "source_url_rejected", diagnostics: { requestedHost, requestedPath, failureReason: "source_url_rejected", protocol: parsed.protocol } };
   }
   const controller = new AbortController();
   let timeoutId;
@@ -2321,21 +2383,23 @@ export async function fetchOfficialRestaurantSource(source, brandHint, matchPhra
     });
     const fetchResult = await Promise.race([fetchTask, timeoutTask]);
     const response = fetchResult?.response;
-    if (!response) return { fetched: false, status: 0, durationMs: Date.now() - started, error: fetchResult?.rejectedRedirect ? "redirect_rejected" : "fetch_error" };
+    if (!response) return { fetched: false, status: 0, durationMs: Date.now() - started, error: fetchResult?.rejectedRedirect ? "redirect_rejected" : "fetch_error", diagnostics: { requestedHost, requestedPath, failureReason: fetchResult?.rejectedRedirect ? "redirect_rejected" : "fetch_error", rejectedRedirectHost: fetchResult?.finalUrl?.hostname || "" } };
     const status = Number(response.status || 0);
-    if (!response.ok) return { fetched: false, status, durationMs: Date.now() - started };
+    if (!response.ok) return { fetched: false, status, durationMs: Date.now() - started, diagnostics: { requestedHost, requestedPath, status, contentType: response.headers?.get?.("content-type") || "", failureReason: "http_not_ok" } };
     const finalUrl = fetchResult.finalUrl;
     if (!finalUrl || finalUrl.protocol !== "https:" || !foodBrandDomainMatch(finalUrl.hostname, brandHint)) {
-      return { fetched: false, status: 0, durationMs: Date.now() - started };
+      return { fetched: false, status: 0, durationMs: Date.now() - started, diagnostics: { requestedHost, requestedPath, finalHost: finalUrl?.hostname || "", failureReason: "final_url_rejected" } };
     }
     const contentType = String(response.headers?.get?.("content-type") || "").toLowerCase();
     if (contentType && !/(?:text\/html|application\/xhtml\+xml|application\/json|application\/ld\+json|text\/plain)/.test(contentType)) {
-      return { fetched: false, status, durationMs: Date.now() - started };
+      return { fetched: false, status, durationMs: Date.now() - started, diagnostics: { requestedHost, requestedPath, finalHost: finalUrl.hostname, status, contentType, failureReason: "unsupported_content_type" } };
     }
     const markup = await readResponseTextLimited(response, 900000);
-    if (!markup) return { fetched: false, status, durationMs: Date.now() - started };
-    const directText = `${schemaOrgNutritionTableText(markup)}\n\n${normalizeFoodSourceMarkup(markup)}`.trim();
-    if (!directText) return { fetched: false, status, durationMs: Date.now() - started };
+    if (!markup) return { fetched: false, status, durationMs: Date.now() - started, diagnostics: { requestedHost, requestedPath, finalHost: finalUrl.hostname, status, contentType, declaredContentLength: Number(response.headers?.get?.("content-length") || 0), failureReason: "empty_or_oversized_response" } };
+    const schemaText = schemaOrgNutritionTableText(markup);
+    const normalizedMarkupText = normalizeFoodSourceMarkup(markup);
+    const directText = `${schemaText}\n\n${normalizedMarkupText}`.trim();
+    if (!directText) return { fetched: false, status, durationMs: Date.now() - started, diagnostics: { requestedHost, requestedPath, finalHost: finalUrl.hostname, status, contentType, markupCharacters: markup.length, schemaCharacters: schemaText.length, normalizedCharacters: normalizedMarkupText.length, failureReason: "no_extractable_text" } };
     const fetchedExcerpt = compactNutritionExcerpt(directText, maxExcerptLength, matchPhrases);
     const originalContent = String(source?.rawContent || source?.content || "");
     const combined = [originalContent, directText].filter(Boolean).join("\n\n");
@@ -2343,6 +2407,7 @@ export async function fetchOfficialRestaurantSource(source, brandHint, matchPhra
     const title = cleanFoodSearchText(markup.match(/<title\b[^>]*>([\s\S]*?)<\/title\s*>/i)?.[1] || "", 140);
     return {
       fetched: true, status, durationMs: Date.now() - started,
+      diagnostics: { requestedHost, requestedPath, finalHost: finalUrl.hostname, finalPath: finalUrl.pathname, status, contentType, markupCharacters: markup.length, schemaCharacters: schemaText.length, normalizedCharacters: normalizedMarkupText.length, extractedCharacters: directText.length, excerptCharacters: (content || fetchedExcerpt || "").length, parserPaths: [schemaText ? "schema_org_json_ld" : "", normalizedMarkupText ? "normalized_html_text" : ""].filter(Boolean), pageTitle: title, responseContentLength: Number(response.headers?.get?.("content-length") || 0) || null },
       source: {
         ...source,
         ...(title ? { pageTitle: title } : {}),
@@ -2353,7 +2418,7 @@ export async function fetchOfficialRestaurantSource(source, brandHint, matchPhra
     };
   } catch (error) {
     const timedOut = String(error?.message || "").includes("OFFICIAL_SOURCE_TIMEOUT") || error?.name === "AbortError";
-    return { fetched: false, status: timedOut ? 0 : Number(error?.status || 0), durationMs: Date.now() - started, error: timedOut ? "timeout" : "fetch_error" };
+    return { fetched: false, status: timedOut ? 0 : Number(error?.status || 0), durationMs: Date.now() - started, error: timedOut ? "timeout" : "fetch_error", diagnostics: { requestedHost, requestedPath, failureReason: timedOut ? "timeout" : "fetch_error", errorMessage: String(error?.message || "").slice(0, 400) } };
   } finally {
     clearTimeout(timeoutId);
   }
@@ -2408,7 +2473,7 @@ async function refreshOfficialRestaurantSources(sources, query, matchPhrases = [
   const candidate = candidates[0];
   if (!candidate) return { sources, fetchedCount: 0, durationMs: 0, officialBrand: "" };
   const refreshed = await fetchOfficialRestaurantSource(candidate.source, candidate.brand, matchPhrases, maxExcerptLength);
-  if (!refreshed.fetched || !refreshed.source?.content) return { sources, fetchedCount: 0, durationMs: refreshed.durationMs || 0, status: refreshed.status || 0, officialBrand: candidate.brand };
+  if (!refreshed.fetched || !refreshed.source?.content) return { sources, fetchedCount: 0, durationMs: refreshed.durationMs || 0, status: refreshed.status || 0, officialBrand: candidate.brand, fetchDiagnostics: refreshed.diagnostics || { failureReason: refreshed.error || "no_content" } };
   const officialSource = { ...refreshed.source, isOfficial: true, officialBrand: candidate.brand };
   return {
     sources: sources.map(source => source.id === candidate.source.id ? officialSource : source),
@@ -2416,7 +2481,8 @@ async function refreshOfficialRestaurantSources(sources, query, matchPhrases = [
     durationMs: refreshed.durationMs || 0,
     status: refreshed.status || 200,
     officialBrand: candidate.brand,
-    officialSource
+    officialSource,
+    fetchDiagnostics: refreshed.diagnostics || {}
   };
 }
 
@@ -2481,7 +2547,7 @@ export default {
         headers: {
           "Access-Control-Allow-Origin": ALLOWED_ORIGIN,
           "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
-          "Access-Control-Allow-Headers": "Content-Type, Authorization, X-MacroTrack-Credential-Id, X-MacroTrack-Package-IV, X-MacroTrack-Search-ID, X-MacroTrack-Session-ID",
+          "Access-Control-Allow-Headers": "Content-Type, Authorization, X-MacroTrack-Credential-Id, X-MacroTrack-Package-IV, X-MacroTrack-Search-ID, X-MacroTrack-Session-ID, X-MacroTrack-Diagnostics",
           "Access-Control-Expose-Headers": "X-MacroTrack-Recovery-Meta",
           "Access-Control-Max-Age": "86400",
           "Vary": "Origin"
@@ -2560,32 +2626,71 @@ export default {
     if (origin !== ALLOWED_ORIGIN) return json({ ok: false, error: "Origin not allowed." }, 403);
 
     if (url.pathname === "/food-portions" && request.method === "POST") {
+      const portionStartedAt = Date.now();
+      const detailedPortionDiagnosticsRequested = request.headers.get("X-MacroTrack-Diagnostics") === "full";
+      const requestedPortionDiagnosticId = String(request.headers.get("X-MacroTrack-Search-ID") || "").trim().slice(0, 80);
+      const portionDiagnosticId = /^[a-zA-Z0-9._:-]{8,80}$/.test(requestedPortionDiagnosticId) ? requestedPortionDiagnosticId : "";
+      const portionTrace = [];
+      const addPortionTrace = (stage, details = {}) => {
+        if (!detailedPortionDiagnosticsRequested || portionTrace.length >= 16) return;
+        const clean = { atMs: Math.max(0, Date.now() - portionStartedAt), stage };
+        for (const [key, value] of Object.entries(details)) {
+          if (/(?:authorization|api.?key|access.?token|password|secret|cookie|headers?|device.?token)/i.test(key)) continue;
+          if (typeof value === "string") {
+            clean[key] = value.replace(/\bBearer\s+[A-Za-z0-9._~+\/-]{12,}\b/gi, "Bearer [REDACTED]")
+              .replace(/\b(api[_ -]?key|access[_ -]?token|password|secret)\s*[:=]\s*[^,;\s]+/gi, "$1=[REDACTED]")
+              .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, " ").slice(0, 5000);
+          } else if (value && typeof value === "object") {
+            try { clean[key] = JSON.parse(JSON.stringify(value)); } catch { clean[key] = "[omitted]"; }
+          } else clean[key] = value;
+        }
+        portionTrace.push(clean);
+      };
+      const portionJson = (payload, status = 200) => json({
+        ...payload,
+        ...(detailedPortionDiagnosticsRequested ? { diagnostics: { traceSchemaVersion: 3, ...(portionDiagnosticId ? { clientRequestId: portionDiagnosticId } : {}), totalMs: Math.max(0, Date.now() - portionStartedAt), trace: portionTrace } } : {})
+      }, status);
+      let requestedFdcId = "";
+      let requestedQuery = "";
+      addPortionTrace("request_received", { method: request.method, contentType: request.headers.get("Content-Type") || "", requestedDiagnosticId: portionDiagnosticId });
       const suppliedToken = bearerToken(request);
       let authorized = Boolean(env.APP_TOKEN && safeEqual(suppliedToken, env.APP_TOKEN));
       if (!authorized && env.USAGE_DB && /^[a-f0-9]{64}$/i.test(suppliedToken)) {
         try { authorized = Boolean(await getSharedDevice(request, env.USAGE_DB)); }
         catch { authorized = false; }
       }
-      if (!authorized) return json({ ok: false, error: "Access code not accepted." }, 401);
+      addPortionTrace("authorization", { accepted: authorized });
+      if (!authorized) return portionJson({ ok: false, error: "Access code not accepted." }, 401);
       const ip = getClientIp(request);
-      if (rateLimited(ip, "food-portions")) return json({ ok: false, error: "Temporary food-serving lookup limit reached. Try again shortly." }, 429);
+      if (rateLimited(ip, "food-portions")) {
+        addPortionTrace("rate_limit", { limited: true });
+        return portionJson({ ok: false, error: "Temporary food-serving lookup limit reached. Try again shortly." }, 429);
+      }
       const contentLength = Number(request.headers.get("Content-Length") || 0);
-      if (contentLength > 1200) return json({ ok: false, error: "Food-serving request is too large." }, 413);
+      if (contentLength > 1200) return portionJson({ ok: false, error: "Food-serving request is too large." }, 413);
       let body;
-      try { body = await request.json(); } catch { return json({ ok: false, error: "Request body must be valid JSON." }, 400); }
+      try { body = await request.json(); } catch {
+        addPortionTrace("request_parse", { parsed: false, reason: "invalid_json" });
+        return portionJson({ ok: false, error: "Food-serving request must be valid JSON." }, 400);
+      }
       const fdcIdText = String(body?.fdcId || "").trim();
       const fdcId = Number(fdcIdText);
-      const query = String(body?.query || "").trim().slice(0, 160);
+      requestedFdcId = fdcIdText;
+      requestedQuery = String(body?.query || "").trim().slice(0, 160);
+      addPortionTrace("request_validated", { fdcId: requestedFdcId, query: requestedQuery, bodyCharacters: JSON.stringify(body || {}).length });
       if (!/^\d{1,12}$/.test(fdcIdText) || !Number.isSafeInteger(fdcId) || fdcId <= 0) {
-        return json({ ok: false, error: "A valid USDA food record is required." }, 400);
+        addPortionTrace("request_validation", { accepted: false, reason: "invalid_fdc_id" });
+        return portionJson({ ok: false, error: "A valid USDA food record is required." }, 400);
       }
       if (!String(env.USDA_FDC_API_KEY || "").trim()) {
-        return json({ ok: false, error: "USDA FoodData Central is not configured." }, 503);
+        addPortionTrace("provider_configuration", { provider: "usda", configured: false });
+        return portionJson({ ok: false, error: "USDA FoodData Central is not configured." }, 503);
       }
       const started = Date.now();
       const controller = new AbortController();
       let timeoutId;
       try {
+        addPortionTrace("provider_request", { provider: "usda", endpoint: "https://api.nal.usda.gov/fdc/v1/foods", method: "POST", request: { fdcIds: [fdcId], format: "full" } });
         const detailTask = fetch(`https://api.nal.usda.gov/fdc/v1/foods?api_key=${encodeURIComponent(String(env.USDA_FDC_API_KEY).trim())}`, {
           method: "POST",
           headers: { "Content-Type": "application/json", "Accept": "application/json" },
@@ -2597,22 +2702,37 @@ export default {
         });
         const detailResponse = await Promise.race([detailTask, timeoutTask]);
         if (!detailResponse.ok) {
-          return json({ ok: false, error: "USDA serving details are temporarily unavailable.", status: detailResponse.status, durationMs: Date.now() - started }, detailResponse.status === 429 ? 429 : 502);
+          const errorBody = await detailResponse.text().catch(() => "");
+          addPortionTrace("provider_response", { provider: "usda", status: detailResponse.status, contentType: detailResponse.headers?.get?.("content-type") || "", responseCharacters: errorBody.length, bodyPreview: errorBody.slice(0, 3600), elapsedMs: Date.now() - started, error: "http_not_ok" });
+          return portionJson({ ok: false, error: "USDA serving details are temporarily unavailable.", status: detailResponse.status, durationMs: Date.now() - started }, detailResponse.status === 429 ? 429 : 502);
         }
-        const payload = await detailResponse.json().catch(() => null);
+        const responseText = await detailResponse.text().catch(() => "");
+        let payload = null, parseError = "";
+        try { payload = responseText ? JSON.parse(responseText) : null; }
+        catch (error) { parseError = String(error?.message || error || "invalid_json").slice(0, 400); }
+        if (parseError) {
+          addPortionTrace("provider_response", { provider: "usda", status: detailResponse.status, contentType: detailResponse.headers?.get?.("content-type") || "", responseCharacters: responseText.length, parseError, bodyPreview: responseText.slice(0, 3600), elapsedMs: Date.now() - started });
+          return portionJson({ ok: false, error: "USDA returned an unreadable serving-detail response.", status: "invalid_json", durationMs: Date.now() - started }, 502);
+        }
         const details = Array.isArray(payload) ? payload : (payload && typeof payload === "object" ? [payload] : []);
         const detail = details.find(item => Number(item?.fdcId) === fdcId);
-        if (!detail) return json({ ok: true, fdcId, options: [], status: "not_found", durationMs: Date.now() - started });
+        addPortionTrace("provider_response", { provider: "usda", status: detailResponse.status, contentType: detailResponse.headers?.get?.("content-type") || "", responseCharacters: responseText.length, returnedFoodCount: details.length, matchingFoodFound: Boolean(detail), dataType: String(detail?.dataType || ""), foodName: String(detail?.description || ""), rawPortionCount: Array.isArray(detail?.foodPortions) ? detail.foodPortions.length : 0, elapsedMs: Date.now() - started });
+        if (!detail) {
+          addPortionTrace("portion_mapping", { candidateCount: 0, acceptedCount: 0, reason: "fdc_record_not_returned" });
+          return portionJson({ ok: true, fdcId, options: [], status: "not_found", durationMs: Date.now() - started });
+        }
         const sourceUrl = `https://fdc.nal.usda.gov/food-details/${encodeURIComponent(String(fdcId))}/nutrients`;
         const mapped = mapFdcFoodPortions(detail.foodPortions, sourceUrl);
         const options = String(detail.dataType || "").toLowerCase() === "branded"
           ? mapped
-          : selectDefaultFdcFoodPortion(mapped, query, String(detail.description || ""));
-        return json({ ok: true, fdcId, options, status: options.length ? "200" : "empty", durationMs: Date.now() - started });
+          : selectDefaultFdcFoodPortion(mapped, requestedQuery, String(detail.description || ""));
+        addPortionTrace("portion_mapping", { dataType: String(detail.dataType || ""), candidateCount: mapped.length, selectedOptionCount: options.length, candidates: mapped.slice(0, 30).map(option => ({ id: option.id, description: option.description, weight_g: option.weight_g, sourceUrl: option.source_url, defaultSelected: Boolean(option.defaultSelected) })), selectedOptions: options.slice(0, 30).map(option => ({ id: option.id, description: option.description, weight_g: option.weight_g, sourceUrl: option.source_url, defaultSelected: Boolean(option.defaultSelected) })) });
+        return portionJson({ ok: true, fdcId, options, status: options.length ? "200" : "empty", durationMs: Date.now() - started });
       } catch (error) {
         const timedOut = String(error?.message || "").includes("USDA_PORTION_TIMEOUT") || error?.name === "AbortError";
-        if (timedOut) return json({ ok: true, fdcId, options: [], status: "timeout", durationMs: Date.now() - started });
-        return json({ ok: false, error: "USDA serving details could not be retrieved.", status: "error", durationMs: Date.now() - started }, 502);
+        addPortionTrace("provider_exception", { provider: "usda", errorType: String(error?.name || "Error"), errorMessage: String(error?.message || error || "unknown").slice(0, 500), timedOut, elapsedMs: Date.now() - started });
+        if (timedOut) return portionJson({ ok: true, fdcId, options: [], status: "timeout", durationMs: Date.now() - started });
+        return portionJson({ ok: false, error: "USDA serving details could not be retrieved.", status: "error", durationMs: Date.now() - started }, 502);
       } finally {
         clearTimeout(timeoutId);
       }
@@ -2622,6 +2742,60 @@ export default {
       const foodSearchStartedAt = Date.now();
       const requestedDiagnosticId = String(request.headers.get("X-MacroTrack-Search-ID") || "").trim().slice(0, 80);
       const clientRequestId = /^[a-zA-Z0-9._:-]{8,80}$/.test(requestedDiagnosticId) ? requestedDiagnosticId : "";
+      const detailedDiagnosticsRequested = request.headers.get("X-MacroTrack-Diagnostics") === "full";
+      const diagnosticTrace = [];
+      let diagnosticTraceBytes = 0;
+      const safeDiagnosticUrl = value => {
+        try {
+          const parsed = new URL(String(value || ""));
+          if (!/^https?:$/.test(parsed.protocol) || parsed.username || parsed.password) return "";
+          for (const key of [...parsed.searchParams.keys()]) if (/(?:api.?key|(?:access|refresh|app|client|device)?[_-]?token|secret|password|auth|signature|credential|session.?id)/i.test(key)) parsed.searchParams.delete(key);
+          parsed.hash = "";
+          return parsed.href.slice(0, 600);
+        } catch { return ""; }
+      };
+      const safeDiagnosticString = (value, max = 6000) => String(value ?? "")
+        .replace(/\bBearer\s+[A-Za-z0-9._~+\/-]{12,}\b/gi, "Bearer [REDACTED]")
+        .replace(/(["']?(?:authorization|(?:x-)?api[_ -]?key|(?:access|refresh|app|client|device)?[_ -]?token|client[_ -]?secret|secret|password|cookie)["']?\s*[:=]\s*["']?)[^"',;\s}\]]+/gi, "[REDACTED CREDENTIAL]")
+        .replace(/\b(?:sk|ghp|gho|glpat|xox[baprs]|tvly|hf)_[A-Za-z0-9_-]{16,}\b/g, "[REDACTED]")
+        .replace(/\b(?:sk|ghp|gho|glpat|xox[baprs])-[A-Za-z0-9_-]{16,}\b/g, "[REDACTED]")
+        .replace(/\bAIza[0-9A-Za-z_-]{30,}\b/g, "[REDACTED]")
+        .replace(/\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g, "[REDACTED JWT]")
+        .replace(/https?:\/\/[^/\s:@]+:[^/\s@]+@/gi, "[URL with credentials omitted] ")
+        .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, " ")
+        .slice(0, max);
+      const sanitizeDiagnosticValue = (value, key = "", depth = 0) => {
+        if (/(?:authorization|api.?key|(?:access|refresh|app|client|device)?.?token|password|secret|cookie|prf|headers?)/i.test(key)) return undefined;
+        if (value === null || value === undefined || typeof value === "boolean" || typeof value === "number") return value;
+        if (typeof value === "string") return /url$/i.test(key) || /uri$/i.test(key) || key === "endpoint" ? safeDiagnosticUrl(value) || safeDiagnosticString(value, 600) : safeDiagnosticString(value, /(?:raw|excerpt|preview|content|prompt|output)/i.test(key) ? 9000 : 1600);
+        if (depth >= 6) return "[depth limit]";
+        if (Array.isArray(value)) return value.slice(0, 40).map(item => sanitizeDiagnosticValue(item, key, depth + 1)).filter(item => item !== undefined);
+        if (typeof value === "object") {
+          const out = {};
+          for (const [childKey, childValue] of Object.entries(value).slice(0, 60)) {
+            const cleaned = sanitizeDiagnosticValue(childValue, childKey, depth + 1);
+            if (cleaned !== undefined) out[childKey] = cleaned;
+          }
+          return out;
+        }
+        return safeDiagnosticString(value, 500);
+      };
+      const addDiagnosticTrace = (stage, details = {}) => {
+        if (!detailedDiagnosticsRequested || diagnosticTrace.length >= 80) return;
+        const entry = sanitizeDiagnosticValue({ atMs: Math.max(0, Date.now() - foodSearchStartedAt), stage, ...details });
+        let encoded = "";
+        try { encoded = JSON.stringify(entry); } catch { return; }
+        const remaining = 70000 - diagnosticTraceBytes;
+        if (encoded.length > remaining) {
+          if (remaining > 120) {
+            diagnosticTrace.push({ atMs: Math.max(0, Date.now() - foodSearchStartedAt), stage: "trace_truncated", reason: "diagnostic_size_limit", omittedCharactersAtLeast: encoded.length - remaining });
+          }
+          diagnosticTraceBytes = 70000;
+          return;
+        }
+        diagnosticTrace.push(entry);
+        diagnosticTraceBytes += encoded.length;
+      };
       let diagnosticStage = "configuration";
       let diagnosticErrorCode = "";
       let tavilyMs = 0;
@@ -2693,25 +2867,58 @@ export default {
         model: modelUsed ? FOOD_SEARCH_MODEL : "none",
         workerVersion: WORKER_BUILD_VERSION,
         ...(marketCode ? { marketCode } : {}),
-        ...(marketSource ? { marketSource } : {})
+        ...(marketSource ? { marketSource } : {}),
+        ...(detailedDiagnosticsRequested ? { traceSchemaVersion: 3, trace: diagnosticTrace } : {})
       });
       const foodSearchJson = (payload, status = 200) => json({ ...payload, diagnostics: makeFoodSearchDiagnostics() }, status);
 
+      const requestContentLength = Number(request.headers.get("Content-Length") || 0);
+      let requestOriginHost = "";
+      try { requestOriginHost = new URL(request.headers.get("Origin") || "").host.slice(0, 180); } catch {}
+      addDiagnosticTrace("request_received", {
+        method: request.method,
+        contentType: request.headers.get("Content-Type") || "",
+        contentLength: Number.isFinite(requestContentLength) ? requestContentLength : 0,
+        originHost: requestOriginHost,
+        diagnosticsRequested: detailedDiagnosticsRequested,
+        clientRequestId
+      });
       const suppliedToken = bearerToken(request);
       let authorized = Boolean(env.APP_TOKEN && safeEqual(suppliedToken, env.APP_TOKEN));
+      let authenticationMethod = authorized ? "app_token" : "none";
       if (!authorized && env.USAGE_DB && /^[a-f0-9]{64}$/i.test(suppliedToken)) {
-        try { authorized = Boolean(await getSharedDevice(request, env.USAGE_DB)); }
-        catch { authorized = false; }
+        try {
+          authorized = Boolean(await getSharedDevice(request, env.USAGE_DB));
+          if (authorized) authenticationMethod = "shared_device";
+        } catch { authorized = false; }
       }
+      addDiagnosticTrace("auth_check", { accepted: authorized, method: authenticationMethod });
       if (!authorized) { diagnosticStage = "authorization"; diagnosticErrorCode = "unauthorized"; return foodSearchJson({ ok: false, error: "Access code not accepted. Join the shared space or enter the private app access code." }, 401); }
       const ip = getClientIp(request);
-      if (rateLimited(ip)) { diagnosticStage = "rate_limit"; diagnosticErrorCode = "worker_rate_limited"; return foodSearchJson({ ok: false, error: "Temporary AI food-search limit reached. Wait a few minutes and try again." }, 429); }
-      const contentLength = Number(request.headers.get("Content-Length") || 0);
-      if (contentLength > 6000) { diagnosticStage = "request_validation"; diagnosticErrorCode = "request_too_large"; return foodSearchJson({ ok: false, error: "Food search request is too large." }, 413); }
+      const isRateLimited = rateLimited(ip);
+      addDiagnosticTrace("rate_limit_check", { limited: isRateLimited, scope: "food-search" });
+      if (isRateLimited) { diagnosticStage = "rate_limit"; diagnosticErrorCode = "worker_rate_limited"; return foodSearchJson({ ok: false, error: "Temporary AI food-search limit reached. Wait a few minutes and try again." }, 429); }
+      const contentLength = requestContentLength;
+      if (contentLength > 6000) {
+        diagnosticStage = "request_validation"; diagnosticErrorCode = "request_too_large";
+        addDiagnosticTrace("request_validation", { accepted: false, reason: "request_too_large", contentLength, maxBytes: 6000 });
+        return foodSearchJson({ ok: false, error: "Food search request is too large." }, 413);
+      }
       let body;
-      try { body = await request.json(); } catch { diagnosticStage = "request_validation"; diagnosticErrorCode = "invalid_json"; return foodSearchJson({ ok: false, error: "Request body must be valid JSON." }, 400); }
+      try { body = await request.json(); }
+      catch {
+        diagnosticStage = "request_validation"; diagnosticErrorCode = "invalid_json";
+        addDiagnosticTrace("request_body_parse", { parsed: false, reason: "invalid_json" });
+        return foodSearchJson({ ok: false, error: "Request body must be valid JSON." }, 400);
+      }
+      addDiagnosticTrace("request_body_parse", { parsed: true, bodyKeys: Object.keys(body && typeof body === "object" ? body : {}).slice(0, 20) });
       const query = String(body?.query || "").trim().slice(0, 160);
-      if (query.length < 2) { diagnosticStage = "request_validation"; diagnosticErrorCode = "query_too_short"; return foodSearchJson({ ok: false, error: "Enter at least two characters to search." }, 400); }
+      if (query.length < 2) {
+        diagnosticStage = "request_validation"; diagnosticErrorCode = "query_too_short";
+        addDiagnosticTrace("request_validation", { accepted: false, reason: "query_too_short", queryCharacters: query.length });
+        return foodSearchJson({ ok: false, error: "Enter at least two characters to search." }, 400);
+      }
+      addDiagnosticTrace("request_validation", { accepted: true, queryCharacters: query.length, providerModeRequested: String(body?.providerMode || "auto").slice(0, 30), marketOverrideRequested: String(body?.marketOverride || "").slice(0, 8) });
       const market = getFoodSearchMarket(request, body?.marketOverride);
       marketCode = String(market.code || "").slice(0, 2).toUpperCase();
       marketSource = market.source === "device override" ? "device_override" : "network_location";
@@ -2725,6 +2932,11 @@ export default {
       let researchQuery = query;
       let inferredRestaurantBrandHint = getRestaurantBrandHint(query);
       let inferredRestaurantDatabaseFallback = [];
+      addDiagnosticTrace("request_classification", {
+        query, normalizedQuery: normalizeFoodSearchText(query), market: { code: marketCode, source: marketSource, name: marketName },
+        providerMode, routeClass, inferredRestaurantBrandHint, requestContentType: request.headers.get("Content-Type") || "",
+        userAgent: request.headers.get("User-Agent") || ""
+      });
       const attachDatabaseIds = (items) => items.map((item, index) => {
         const sourceId = `D${index + 1}`;
         return {
@@ -2751,6 +2963,7 @@ export default {
         providerPath = path;
         diagnosticStage = "complete";
         diagnosticErrorCode = normalized.length ? "success" : "no_match";
+        addDiagnosticTrace("direct_provider_final", { path, candidateCount: (items || []).length, returnedCount: normalized.length, candidates: normalized.map(item => ({ foodName: item.food_name, brand: item.brand, confidence: item.confidence, matchScore: item._matchScore, source: item.source, sourceUrl: item.source_url, serving: item.serving_description, servingWeightG: item.serving_weight_g, nutrition: Object.fromEntries(["calories_kcal","protein_g","carbohydrates_g","total_fat_g","saturated_fat_g","dietary_fiber_g","total_sugars_g","sodium_mg"].map(key => [key, item[key] ?? null])) })) });
         return foodSearchJson({ ok: true, query, market: marketName, marketCode: market.code, marketSource: market.source, results: normalized, citations, noMatchReason: normalized.length ? "" : (noMatchReason || "No reliable matching nutrition record was found. Try another provider or AI web search."), providerPath: path }, status);
       };
       const directSearch = async (provider, includeBranded = routeClass === "off", brandedOnly = false) => {
@@ -2758,6 +2971,7 @@ export default {
           diagnosticStage = "usda_search";
           try {
             const found = await searchUSDAProvider(query, env, market.code, includeBranded, brandedOnly);
+            addDiagnosticTrace("provider_lookup", found.diagnostics || { provider: "usda", status: found.status || 0, durationMs: found.durationMs || 0, resultCount: (found.results || []).length });
             usdaMs = Number(found.durationMs || 0);
             usdaSearchMs = Number(found.searchDurationMs || 0);
             usdaPortionLookupMs = Number(found.portionLookupMs || 0);
@@ -2766,18 +2980,23 @@ export default {
             usdaPortionOptionCount = Number(found.portionOptionCount || 0);
             usdaStatus = Number(found.status || 0);
             return found;
-          } catch {
+          } catch (error) {
             usdaPortionLookupStatus = "error";
+            addDiagnosticTrace("provider_exception", { provider: "usda", message: String(error?.message || error || "unknown").slice(0, 500), status: Number(error?.status || error?.statusCode || 0) });
             return { configured: Boolean(env.USDA_FDC_API_KEY), results: [], status: 0 };
           }
         }
         diagnosticStage = "open_food_facts_search";
         try {
           const found = await searchOpenFoodFactsProvider(query, market.code);
+          addDiagnosticTrace("provider_lookup", found.diagnostics || { provider: "open_food_facts", status: found.status || 0, durationMs: found.durationMs || 0, resultCount: (found.results || []).length });
           openFoodFactsMs = Number(found.durationMs || 0);
           openFoodFactsStatus = Number(found.status || 0);
           return found;
-        } catch { return { configured: true, results: [], status: 0 }; }
+        } catch (error) {
+          addDiagnosticTrace("provider_exception", { provider: "open_food_facts", message: String(error?.message || error || "unknown").slice(0, 500), status: Number(error?.status || error?.statusCode || 0) });
+          return { configured: true, results: [], status: 0 };
+        }
       };
 
       // Explicit provider modes are useful for diagnostics and user control.
@@ -2852,12 +3071,15 @@ export default {
       ])];
       const officialSourceMatchPhrases = [researchQuery, query, ...searchAliases, ...searchRephrasings];
       const requestsCustomization = /\b(?:customi[sz](?:e|ed|ation)|build your own|toppings?|add\s+(?:cheese|sauce|protein|toppings?)|remove\s+(?:cheese|sauce|protein)|without\s+(?:cheese|sauce|meat)|no\s+(?:cheese|sauce|meat))\b/i.test(`${query} ${researchQuery}`);
+      addDiagnosticTrace("search_interpretation", { researchQuery, inferredRestaurantBrandHint, queryHints: webHints, searchAliases, searchRephrasings, requestsCustomization, officialSourceMatchPhrases });
       let cachedOfficialSource = null;
       let cachedOfficialSourceUsed = false;
       if (["auto", "web"].includes(providerMode) && webHints.supportsStructuredTables && inferredRestaurantBrandHint) {
         const cachedEntry = await loadCachedOfficialRestaurantSource(request, researchQuery, market.code);
+        addDiagnosticTrace("official_source_cache", { outcome: cachedEntry ? "hit" : "miss", brand: cachedEntry?.brand || inferredRestaurantBrandHint, sourceTitle: cachedEntry?.title || "", sourceUrl: cachedEntry?.url || "", marketCode: market.code });
         if (cachedEntry) {
           const fetched = await fetchOfficialRestaurantSource({ id: "S1", title: cachedEntry.title, url: cachedEntry.url, content: "", rawContent: "" }, cachedEntry.brand, officialSourceMatchPhrases, Number(webHints.maxExcerptLength || 6200));
+          addDiagnosticTrace("official_source_fetch", { cache: true, brand: cachedEntry.brand, ...((fetched.diagnostics || {})), fetched: fetched.fetched, status: fetched.status || 0, durationMs: fetched.durationMs || 0, error: fetched.error || "" });
           if (fetched.fetched && fetched.source?.content) {
             cachedOfficialSource = { ...fetched.source, isOfficial: true, officialBrand: cachedEntry.brand };
             const directCandidates = !requestsCustomization
@@ -2905,6 +3127,7 @@ export default {
         Authorization: `Bearer ${String(env.TAVILY_API_KEY).trim()}`
       };
       const tavilyStartedAt = Date.now();
+      addDiagnosticTrace("tavily_request", { skipped: cachedSourceOnly, query: webQuery, maxResults: Math.max(1, Math.min(5, Number(webHints.maxResults) || 3)), includeRawContent: webHints.includeRawContent || false, preferredDomains: webHints.includeDomains || [], provider: "Tavily" });
       if (cachedSourceOnly) {
         searchResponse = new Response(JSON.stringify({ results: [] }), { status: 200, headers: { "Content-Type": "application/json" } });
         tavilyMs = 0;
@@ -2926,9 +3149,13 @@ export default {
           });
           tavilyInitialStatus = Number(searchResponse.status || 0);
           tavilyStatus = tavilyInitialStatus;
-          searchPayload = await searchResponse.json().catch(() => ({}));
+          const tavilyResponseText = await searchResponse.text().catch(() => "");
+          let tavilyParseError = "";
+          try { searchPayload = tavilyResponseText ? JSON.parse(tavilyResponseText) : {}; }
+          catch (error) { searchPayload = {}; tavilyParseError = String(error?.message || error || "invalid_json").slice(0, 400); }
           providerRequestId = String(searchPayload?.request_id || searchResponse.headers?.get?.("x-request-id") || "").trim().slice(0, 100);
           tavilyMs = Date.now() - tavilyStartedAt;
+          addDiagnosticTrace("tavily_response", { status: tavilyStatus, durationMs: tavilyMs, providerRequestId, responseContentType: searchResponse.headers?.get?.("content-type") || "", responseCharacters: tavilyResponseText.length, parseError: tavilyParseError, ...(tavilyParseError || !searchResponse.ok ? { bodyPreview: tavilyResponseText.slice(0, 4500) } : {}), responseKeys: Object.keys(searchPayload || {}).slice(0, 30), resultCount: Array.isArray(searchPayload?.results) ? searchPayload.results.length : 0, results: (Array.isArray(searchPayload?.results) ? searchPayload.results : []).slice(0, 8).map(item => ({ title: item?.title || "", url: item?.url || "", score: item?.score ?? null, contentExcerpt: String(item?.content || item?.raw_content || "").slice(0, 2600) })) });
         } catch {
           tavilyMs = Date.now() - tavilyStartedAt;
           diagnosticStage = "tavily_search";
@@ -2949,6 +3176,7 @@ export default {
         : normalizeTavilyCitations(searchPayload, Number(webHints.maxExcerptLength || 750), officialSourceMatchPhrases, Number(webHints.maxResults || 3));
       if (!cachedSourceOnly && webHints.supportsStructuredTables && sources.length) {
         const officialRefresh = await refreshOfficialRestaurantSources(sources, researchQuery, officialSourceMatchPhrases, Number(webHints.maxExcerptLength || 6200));
+        addDiagnosticTrace("official_source_refresh", { fetchedCount: officialRefresh.fetchedCount || 0, durationMs: officialRefresh.durationMs || 0, status: officialRefresh.status || 0, officialBrand: officialRefresh.officialBrand || "", fetchDiagnostics: officialRefresh.fetchDiagnostics || null, officialSource: officialRefresh.officialSource ? { title: officialRefresh.officialSource.pageTitle || officialRefresh.officialSource.title, url: officialRefresh.officialSource.url, contentLength: String(officialRefresh.officialSource.content || "").length, excerpt: String(officialRefresh.officialSource.content || "").slice(0, 5500) } : null });
         sources = officialRefresh.sources || sources;
         if (officialRefresh.officialSource && officialRefresh.officialBrand) {
           inferredRestaurantBrandHint = officialRefresh.officialBrand;
@@ -2968,6 +3196,7 @@ export default {
       // Official-source selection and freshness checks are brand-agnostic.
 
       sourceCount = sources.length;
+      addDiagnosticTrace("source_normalization", { cachedSourceOnly, sourceCount: sources.length, sources: sources.slice(0, 8).map(source => ({ id: source.id, title: source.pageTitle || source.title, url: source.url, isOfficial: source.isOfficial === true, officialBrand: source.officialBrand || "", tavilyScore: source.tavilyScore ?? null, directFetch: source.directFetch === true, excerpt: String(source.content || "").slice(0, 5000) })) });
       if (!sources.length) {
         diagnosticErrorCode = "no_usable_sources";
         if (inferredRestaurantDatabaseFallback.length) return restaurantDatabaseFallback("No current official menu excerpt was available; showing the matching USDA record instead.");
@@ -3078,6 +3307,7 @@ export default {
         diagnosticStage = "workers_ai_inference";
         const workersAiStartedAt = Date.now();
         modelPasses += 1;
+        addDiagnosticTrace("model_request", { model: FOOD_SEARCH_MODEL, pass: modelPasses, systemPromptCharacters: systemPrompt.length, systemPromptPreview: systemPrompt.slice(0, 7000), userPromptCharacters: userPrompt.length, userPromptPreview: userPrompt.slice(0, 9000), maxCompletionTokens: Number(webHints.maxCompletionTokens) || (webHints.supportsCustomization ? 2000 : 1200), temperature: 0.1, sourceIds: sources.map(source => source.id) });
         try {
           const requestedAffinityId = String(request.headers.get("X-MacroTrack-Session-ID") || "").trim();
           const sessionAffinityId = /^[a-f0-9-]{36}$/i.test(requestedAffinityId) ? requestedAffinityId : "";
@@ -3128,6 +3358,7 @@ export default {
           }, 502);
         }
         const outputText = extractWorkersAIOutputText(modelPayload);
+        addDiagnosticTrace("model_response", { pass: modelPasses, model: FOOD_SEARCH_MODEL, durationMs: workersAiMs, status: workersAiStatus, truncated: modelTruncated, usage: { inputTokens: modelInputTokens, outputTokens: modelOutputTokens, cachedTokens: modelCachedTokens }, finishReason: modelPayload?.choices?.[0]?.finish_reason || "", outputCharacters: outputText.length, rawOutput: outputText.slice(0, 11000) });
         if (!outputText) {
           diagnosticErrorCode = "model_empty_response";
           if (inferredRestaurantDatabaseFallback.length) return restaurantDatabaseFallback("The official menu response was empty; showing the matching USDA record instead.");
@@ -3141,8 +3372,12 @@ export default {
             citations: sources.map(({ id, title, url }) => ({ id, title, url }))
           }, 502);
         }
-        try { extraction = parseFoodSearchJson(outputText); }
-        catch {
+        try {
+          extraction = parseFoodSearchJson(outputText);
+          addDiagnosticTrace("model_parse", { pass: modelPasses, parsed: true, candidateCount: Array.isArray(extraction?.results) ? extraction.results.length : 0, noMatchReason: extraction?.no_match_reason || "" });
+        }
+        catch (parseError) {
+          addDiagnosticTrace("model_parse", { pass: modelPasses, parsed: false, error: String(parseError?.message || parseError || "invalid_json").slice(0, 500), outputCharacters: outputText.length });
           initialParseFailed = true;
           diagnosticStage = "model_parse";
           diagnosticErrorCode = "model_invalid_json";
@@ -3156,11 +3391,13 @@ export default {
       ];
       const modelCandidates = Array.isArray(extraction?.results) ? extraction.results : [];
       let candidateItems = modelCandidates;
+      addDiagnosticTrace("model_candidates", { candidateCount: modelCandidates.length, candidates: modelCandidates.slice(0, 8).map(item => ({ foodName: item?.food_name || "", brand: item?.brand || "", variant: item?.variant_label || "", nutritionBasis: item?.nutrition_basis || "", serving: item?.serving_description || "", servingWeightG: item?.serving_weight_g ?? null, confidence: item?.confidence || "", sourceIds: item?.source_ids || [], matchReason: item?.match_reason || "", nutrients: Object.fromEntries(["calories_kcal","protein_g","carbohydrates_g","total_fat_g","saturated_fat_g","dietary_fiber_g","total_sugars_g","sodium_mg"].map(key => [key, item?.[key] ?? null])) })) });
       // Exact structured nutrition rows are a provider-independent recovery
       // path. Previously this ran only when a brand supplied an alias, leaving
       // ordinary ingredients and menu queries unable to recover from a clean
       // source table when Gemma returned no match or malformed JSON.
       const tableFallbacks = [];
+      const structuredTableDiagnostics = [];
       for (const source of sources) {
         const parsedRows = extractFoodNutritionTableCandidates(
           source.content,
@@ -3168,6 +3405,7 @@ export default {
           researchQuery,
           source.title
         );
+        structuredTableDiagnostics.push({ sourceId: source.id, sourceTitle: source.title, parsedRowCount: parsedRows.length, parsedRows: parsedRows.slice(0, 12).map(row => ({ foodName: row.foodName, variantLabel: row.variantLabel || "", servingDescription: row.servingDescription || "", servingWeightG: row.servingWeightG ?? row.servingSize ?? null, nutritionBasis: row.nutritionBasis || "", nutrients: row.nutrients || {}, matched: row.matched ?? null, ambiguous: row.ambiguous ?? null })) });
         for (const row of parsedRows) {
           const existing = tableFallbacks.find(item =>
             normalizeFoodSearchText(item.food_name) === normalizeFoodSearchText(row.foodName) &&
@@ -3382,6 +3620,7 @@ export default {
         let retryPayload;
         modelPasses += 1;
         diagnosticStage = "workers_ai_json_retry";
+        addDiagnosticTrace("model_retry_request", { model: FOOD_SEARCH_MODEL, pass: modelPasses, reason: "initial_model_output_invalid_json", userPromptCharacters: retryUserPrompt.length, userPromptPreview: retryUserPrompt.slice(0, 9000), maxCompletionTokens: Number(webHints.maxCompletionTokens) || (webHints.supportsCustomization ? 2000 : 1200) });
         try {
           const requestedAffinityId = String(request.headers.get("X-MacroTrack-Session-ID") || "").trim();
           const sessionAffinityId = /^[a-f0-9-]{36}$/i.test(requestedAffinityId) ? requestedAffinityId : "";
@@ -3407,6 +3646,7 @@ export default {
         modelCachedTokens += Math.max(0, Number(retryUsage.prompt_tokens_details?.cached_tokens || retryUsage.input_tokens_details?.cached_tokens || retryUsage.cached_tokens || 0));
         modelTruncated = Boolean(retryPayload?.truncated || retryPayload?.choices?.[0]?.finish_reason === "length");
         const retryOutputText = extractWorkersAIOutputText(retryPayload);
+        addDiagnosticTrace("model_retry_response", { pass: modelPasses, durationMs: Date.now() - retryStartedAt, truncated: modelTruncated, usage: { inputTokens: Number(retryUsage.prompt_tokens || retryUsage.input_tokens || 0), outputTokens: Number(retryUsage.completion_tokens || retryUsage.output_tokens || 0), cachedTokens: Number(retryUsage.prompt_tokens_details?.cached_tokens || retryUsage.input_tokens_details?.cached_tokens || retryUsage.cached_tokens || 0) }, outputCharacters: retryOutputText.length, rawOutput: retryOutputText.slice(0, 11000) });
         if (retryPayload?.success === false || (Array.isArray(retryPayload?.errors) && retryPayload.errors.length)) {
           const detail = Array.isArray(retryPayload?.errors)
             ? retryPayload.errors.map(item => `${item?.code || ""} ${item?.message || ""}`).join(" ")
@@ -3433,9 +3673,11 @@ export default {
         try {
           extraction = parseFoodSearchJson(retryOutputText);
           candidateItems = Array.isArray(extraction?.results) ? extraction.results : [];
+          addDiagnosticTrace("model_retry_parse", { parsed: true, candidateCount: candidateItems.length, noMatchReason: extraction?.no_match_reason || "" });
           jsonRecoveryRetry = true;
           diagnosticErrorCode = "";
-        } catch {
+        } catch (parseError) {
+          addDiagnosticTrace("model_retry_parse", { parsed: false, error: String(parseError?.message || parseError || "invalid_json").slice(0, 500), outputCharacters: retryOutputText.length });
           diagnosticStage = "model_parse";
           diagnosticErrorCode = "model_invalid_json";
           return foodSearchJson({
@@ -3699,12 +3941,14 @@ export default {
           groups
         };
       };
-      const results = candidateItems.slice(0, structuredFastPathCandidates.length ? 4 : 2).map(item => {
+      const verificationCandidateDiagnostics = [];
+      let results = candidateItems.slice(0, structuredFastPathCandidates.length ? 4 : 2).map(item => {
+        const candidateAudit = { foodName: String(item?.food_name || "").slice(0, 140), brand: String(item?.brand || "").slice(0, 100), variant: String(item?.variant_label || "").slice(0, 100), requestedQuery: query, sourceIds: Array.isArray(item?.source_ids) ? item.source_ids.slice(0, 8) : [], candidateConfidence: item?.confidence || "", matchReason: item?.match_reason || "" };
         const sourceIds = Array.isArray(item?.source_ids)
           ? [...new Set(item.source_ids.map(x => String(x).trim()).filter(x => /^S[1-5]$/.test(x)))].slice(0, 5)
           : [];
         const supportingSources = sourceIds.map(id => sources.find(source => source.id === id)).filter(Boolean);
-        if (!supportingSources.length) return null;
+        if (!supportingSources.length) { verificationCandidateDiagnostics.push({ ...candidateAudit, accepted: false, rejectionReason: "no_valid_supporting_source_ids" }); return null; }
         const result = {
           food_name: String(item?.food_name || "").trim().slice(0, 140),
           brand: String(item?.brand || "").trim().slice(0, 100),
@@ -3724,7 +3968,7 @@ export default {
         const requestedServingVariant = explicitFoodServingVariant(query || researchQuery);
         if (requestedServingVariant) {
           const candidateServingVariant = explicitFoodServingVariant(`${result.food_name} ${result.variant_label} ${result.serving_description}`);
-          if (candidateServingVariant !== requestedServingVariant) return null;
+          if (candidateServingVariant !== requestedServingVariant) { verificationCandidateDiagnostics.push({ ...candidateAudit, accepted: false, rejectionReason: "requested_serving_variant_mismatch", requestedServingVariant, candidateServingVariant }); return null; }
         }
         const historicalYears = supportingSources.map(historicalNutritionSourceYear).filter(Boolean);
         if (historicalYears.length) {
@@ -3743,6 +3987,7 @@ export default {
         // that supplements a separately sourced per-100-g record); that source
         // can validate the portion but must not create cross-basis nutrient conflicts.
         const sourceEvidence = supportingSources.map(makeSourceEvidence);
+        const sourceEvidenceAudit = sourceEvidence.map(evidence => ({ sourceId: evidence.source.id, title: evidence.source.pageTitle || evidence.source.title, url: evidence.source.url, directFetch: evidence.source.directFetch === true, official: evidence.source.isOfficial === true, excerptCharacters: String(evidence.source.content || "").length, table: { matched: Boolean(evidence.table.matched), ambiguous: Boolean(evidence.table.ambiguous), basisMismatch: Boolean(evidence.table.basisMismatch), hasTable: Boolean(evidence.table.hasTable), servingDescription: evidence.table.portionDescription || evidence.table.servingDescription || "", servingSize: evidence.table.servingSize ?? null, values: evidence.table.values || {} }, evidenceTextPreview: String(evidence.text || "").slice(0, 1800) }));
         const validatedServingOptions = [];
         const rawServingOptions = Array.isArray(item?.serving_options) ? item.serving_options.slice(0, 8) : [];
         const optionSourceIds = [...new Set(rawServingOptions.flatMap(option => Array.isArray(option?.source_ids) ? option.source_ids.map(String) : []))];
@@ -3819,6 +4064,7 @@ export default {
         };
         let sourceCorrections = 0;
         let sourceConflicts = 0;
+        const nutrientVerificationAudit = {};
         for (const field of allowedNutrients) {
           const value = cleanNumber(item?.[field]);
           const explicitValues = [...new Set(sourceEvidence.flatMap(evidence => explicitValuesFor(evidence, field)))];
@@ -3827,16 +4073,19 @@ export default {
           // model field (e.g. "Fats 25 g" after a separate saturated-fat row).
           if (explicitValues.length === 1) {
             result[field] = explicitValues[0];
+            nutrientVerificationAudit[field] = { modelValue: value, explicitSourceValues: explicitValues, decision: value === null || Math.abs(value - explicitValues[0]) > 0.0001 ? "corrected_to_source" : "verified_against_source", finalValue: result[field] };
             result.nutrient_sources[field] = sourceEvidence.filter(evidence => explicitValuesFor(evidence, field).includes(explicitValues[0])).map(evidence => evidence.source.id);
             if (value === null || Math.abs(value - explicitValues[0]) > 0.0001) sourceCorrections++;
           } else if (explicitValues.length > 1) {
             result[field] = null;
+            nutrientVerificationAudit[field] = { modelValue: value, explicitSourceValues: explicitValues, decision: "conflicting_source_values", finalValue: null };
             result.nutrient_sources[field] = [];
             sourceConflicts++;
           } else {
             const matchingSources = value === null ? [] : sourceEvidence.filter(evidence => supportsValue(evidence, field, value));
             result[field] = matchingSources.length ? value : null;
             result.nutrient_sources[field] = matchingSources.map(evidence => evidence.source.id);
+            nutrientVerificationAudit[field] = { modelValue: value, explicitSourceValues: [], decision: value === null ? "model_omitted" : (matchingSources.length ? "verified_by_text_evidence" : "unverified_and_removed"), supportingSourceIds: result.nutrient_sources[field], finalValue: result[field] };
             if (value !== null && !matchingSources.length) sourceNutrientUnverified++;
           }
         }
@@ -3849,13 +4098,18 @@ export default {
         if (sourceCorrections > 0) result.confidence_note = `${result.confidence_note ? `${result.confidence_note} ` : ""}${sourceCorrections} nutrient value(s) reconciled to explicit cited-source rows.`.trim().slice(0, 240);
         if (sourceConflicts > 0) result.confidence_note = `${result.confidence_note ? `${result.confidence_note} ` : ""}${sourceConflicts} nutrient value(s) omitted because cited sources disagree.`.trim().slice(0, 240);
         if (result.total_fat_g !== null && result.saturated_fat_g !== null && result.saturated_fat_g > result.total_fat_g + 0.05) {
+          nutrientVerificationAudit.total_fat_g = { ...(nutrientVerificationAudit.total_fat_g || {}), decision: "removed_in_fat_consistency_check", priorValue: result.total_fat_g, saturatedFatG: result.saturated_fat_g, finalValue: null };
           result.total_fat_g = null;
           result.confidence = result.confidence === "high" ? "medium" : result.confidence;
           result.confidence_note = `${result.confidence_note ? `${result.confidence_note} ` : ""}Total fat was omitted because it was lower than saturated fat in the extracted record.`.trim().slice(0, 240);
           sourceNutrientConflicts++;
         }
+        const hasAnyVerifiedNutrient = allowedNutrients.some(field => result[field] !== null);
+        verificationCandidateDiagnostics.push({ ...candidateAudit, accepted: hasAnyVerifiedNutrient, rejectionReason: hasAnyVerifiedNutrient ? "" : "all_nutrients_omitted_after_source_verification", confidenceAfterVerification: result.confidence, sourceEvidence: sourceEvidenceAudit, nutrientDecisions: nutrientVerificationAudit, sourceCorrections, sourceConflicts, servingOptionsProposed: rawServingOptions.map(option => ({ description: option?.description || "", weightG: option?.weight_g ?? null, sourceIds: option?.source_ids || [] })), servingOptionsValidated: validatedServingOptions.map(option => ({ description: option.description, weightG: option.weight_g, sourceIds: option.source_ids })), finalNutrition: Object.fromEntries(allowedNutrients.map(field => [field, result[field]])) });
         return result;
-      }).filter(item => item && item.food_name && allowedNutrients.some(field => item[field] !== null));
+      });
+      results = results.filter(item => item && item.food_name && allowedNutrients.some(field => item[field] !== null));
+      addDiagnosticTrace("candidate_source_verification", { inputCandidateCount: candidateItems.length, auditedCandidateCount: verificationCandidateDiagnostics.length, acceptedCandidateCount: results.length, candidates: verificationCandidateDiagnostics.slice(0, 8) });
       // Search relevance comes first: a generic ingredient should outrank a
       // powder, sauce, extract or other different preparation even when that
       // derivative record contains more nutrients. Confidence and sourced
@@ -3871,6 +4125,7 @@ export default {
         }
       }
       sortExtractedResults(results);
+      addDiagnosticTrace("final_ranking", { candidateCountAfterVerification: results.length, results: results.slice(0, 8).map((item, index) => ({ rank: index + 1, foodName: item.food_name, brand: item.brand, variant: item.variant_label, serving: item.serving_description, servingWeightG: item.serving_weight_g, nutritionBasis: item.nutrition_basis, confidence: item.confidence, confidenceNote: item.confidence_note, matchReason: item.match_reason, sourceSummary: item.source_summary, sourceIds: item.source_ids, nutrition: Object.fromEntries(["calories_kcal","protein_g","carbohydrates_g","total_fat_g","saturated_fat_g","dietary_fiber_g","total_sugars_g","sodium_mg"].map(key => [key, item[key] ?? null])) })), noMatchReason: extraction?.no_match_reason || "" });
       if (!results.length && inferredRestaurantDatabaseFallback.length) {
         return restaurantDatabaseFallback("The official menu excerpt did not produce a fully verified result; showing the matching USDA record instead.");
       }
