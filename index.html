@@ -1091,6 +1091,12 @@
 
     /* Custom unsaved-settings confirmation sits above the Settings panel. */
     .settings-confirm-modal{z-index:95;align-items:center}
+    /* Keep swipe-delete confirmation centered in the viewport and make the full-screen
+       backdrop the only surface that can receive input while it is open. */
+    .food-swipe-confirm-modal{position:fixed;inset:0;z-index:2100;align-items:center;justify-content:center;padding:12px;overscroll-behavior:contain;touch-action:none}
+    .food-swipe-confirm-content{width:100%;max-width:380px;max-height:calc(100dvh - 24px);margin:auto;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y}
+    html.food-swipe-delete-modal-open,body.food-swipe-delete-modal-open{overscroll-behavior:none!important;touch-action:none!important}
+    body.food-swipe-delete-modal-open{overflow:hidden!important}
     .settings-confirm-content{width:100%;max-width:390px;height:auto;max-height:none;min-height:0;overflow:visible;padding:22px;background:#131c2b;border-color:#34445c}
     .settings-confirm-actions{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:18px}
     .settings-confirm-actions button{min-height:44px;padding:10px 8px}
@@ -2339,6 +2345,17 @@
   </div>
 </div>
 
+<div id="foodSwipeDeleteConfirmModal" class="modal settings-confirm-modal food-swipe-confirm-modal hidden" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="foodSwipeDeleteConfirmTitle" aria-describedby="foodSwipeDeleteConfirmMessage" onclick="if(event.target===this)cancelFoodSwipeDelete()">
+  <div class="modal-content settings-confirm-content food-swipe-confirm-content">
+    <h2 id="foodSwipeDeleteConfirmTitle" class="text-lg font-bold">Remove this item?</h2>
+    <p id="foodSwipeDeleteConfirmMessage" class="text-sm muted mt-2">This removes the item from this list.</p>
+    <div class="settings-confirm-actions">
+      <button type="button" class="secondary" onclick="cancelFoodSwipeDelete()">Cancel</button>
+      <button type="button" class="primary" onclick="applyFoodSwipeDelete()">Remove</button>
+    </div>
+  </div>
+</div>
+
 <div id="toast" class="hidden" role="status" aria-live="polite"></div>
 
 <script>
@@ -3523,7 +3540,7 @@ function editDiaryFood(id){
  const target=document.getElementById("foodLogTarget");if(target)target.value="active";
  document.getElementById("foodModalTitle").textContent="Edit diary entry";updatePreview();
 }
-function deleteFood(id){if(!confirm("Delete this food entry?"))return;foods=foods.filter(f=>String(f.id)!==String(id));persist();render();showToast("Entry deleted.")}
+function deleteFood(id,confirmed=false){if(!confirmed&&!confirm("Delete this food entry?"))return;foods=foods.filter(f=>String(f.id)!==String(id));persist();render();showToast("Entry deleted.")}
 function resetToday(){if(!confirm("Delete all food entries for this day?"))return;foods=foods.filter(f=>f.date!==selectedDate);persist();render();showToast("Day cleared.")}
 
 // ---------------- FOOD SEARCH ----------------
@@ -5898,7 +5915,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.52";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.53";
 const appVersionFooter=document.getElementById("appVersionFooter");if(appVersionFooter)appVersionFooter.textContent=`v${APP_VERSION}`;
 // Device-local by design: profile switching and shared-workspace snapshots never replace this value.
 const APPEARANCE_KEY="macrotrack_appearance_mode_v1";
@@ -9442,16 +9459,105 @@ function refreshFoodCollectionViews(){
  render();
  const library=document.getElementById("foodLibraryScreen");if(library&&!library.classList.contains("hidden"))renderFoodBrowse();
 }
+let foodSwipeDeletePageLock=null;
+function foodSwipeCaptureInlineStyles(element,properties){
+ if(!element?.style)return [];
+ return properties.map(property=>({property,value:element.style.getPropertyValue(property),priority:element.style.getPropertyPriority(property)}));
+}
+function foodSwipeRestoreInlineStyles(element,snapshot){
+ if(!element?.style)return;
+ for(const item of snapshot||[]){
+  if(item.value)element.style.setProperty(item.property,item.value,item.priority||"");
+  else element.style.removeProperty(item.property);
+ }
+}
+function setFoodSwipeDeletePageLocked(locked,modal=null){
+ const root=document.documentElement,body=document.body;
+ if(locked){
+  if(foodSwipeDeletePageLock||!root||!body)return;
+  const parent=modal?.parentElement||body;
+  const siblings=Array.from(parent?.children||[]).filter(element=>element!==modal);
+  const rootProperties=["overflow","overscroll-behavior","touch-action"];
+  const bodyProperties=["position","top","left","right","width","overflow","overscroll-behavior","touch-action"];
+  foodSwipeDeletePageLock={
+   root,body,scrollX:Number(window.scrollX??window.pageXOffset)||0,scrollY:Number(window.scrollY??window.pageYOffset)||0,
+   rootStyles:foodSwipeCaptureInlineStyles(root,rootProperties),bodyStyles:foodSwipeCaptureInlineStyles(body,bodyProperties),
+   rootHadClass:root.classList.contains("food-swipe-delete-modal-open"),bodyHadClass:body.classList.contains("food-swipe-delete-modal-open"),
+   siblings:siblings.map(element=>({element,hadInert:element.hasAttribute("inert"),inertValue:element.getAttribute("inert")}))
+  };
+  // `position:fixed` plus the saved negative top is the iOS Safari-safe part of
+  // the lock: overflow:hidden alone still allows the document to rubber-band.
+  root.classList.add("food-swipe-delete-modal-open");body.classList.add("food-swipe-delete-modal-open");
+  root.style.setProperty("overflow","hidden");root.style.setProperty("overscroll-behavior","none");root.style.setProperty("touch-action","none");
+  body.style.setProperty("position","fixed");body.style.setProperty("top",`${-foodSwipeDeletePageLock.scrollY}px`);body.style.setProperty("left",`${-foodSwipeDeletePageLock.scrollX}px`);body.style.setProperty("right","0");body.style.setProperty("width","100%");body.style.setProperty("overflow","hidden");body.style.setProperty("overscroll-behavior","none");body.style.setProperty("touch-action","none");
+  for(const item of foodSwipeDeletePageLock.siblings)item.element.setAttribute("inert","");
+  return;
+ }
+ const lock=foodSwipeDeletePageLock;if(!lock)return;
+ foodSwipeRestoreInlineStyles(lock.root,lock.rootStyles);foodSwipeRestoreInlineStyles(lock.body,lock.bodyStyles);
+ if(!lock.rootHadClass)lock.root.classList.remove("food-swipe-delete-modal-open");
+ if(!lock.bodyHadClass)lock.body.classList.remove("food-swipe-delete-modal-open");
+ for(const item of lock.siblings){if(item.hadInert)item.element.setAttribute("inert",item.inertValue??"");else item.element.removeAttribute("inert");}
+ foodSwipeDeletePageLock=null;
+ try{window.scrollTo(lock.scrollX,lock.scrollY)}catch{}
+}
+let pendingFoodSwipeDelete=null;
+function dismissFoodSwipeDeleteConfirm(restoreRow=true){
+ const pending=pendingFoodSwipeDelete;pendingFoodSwipeDelete=null;
+ const modal=document.getElementById("foodSwipeDeleteConfirmModal");
+ if(modal){modal.classList.add("hidden");modal.setAttribute("aria-hidden","true");}
+ setFoodSwipeDeletePageLocked(false);
+ if(restoreRow&&pending?.row)closeFoodSwipeRow(pending.row);
+ const returnFocus=pending?.returnFocus;
+ if(restoreRow&&returnFocus?.isConnected){try{returnFocus.focus({preventScroll:true})}catch{try{returnFocus.focus()}catch{}}}
+}
+function cancelFoodSwipeDelete(){dismissFoodSwipeDeleteConfirm(true);}
 function confirmFoodSwipeDelete(row){
  if(!row)return false;
+ if(pendingFoodSwipeDelete)dismissFoodSwipeDeleteConfirm(true);
  const kind=String(row.dataset.foodKind||"recent");
  const id=decodeFoodSwipeValue(row.dataset.foodId),identity=decodeFoodSwipeValue(row.dataset.foodIdentity);
  const rowName=decodeFoodSwipeValue(row.dataset.foodName);
  const name=String(rowName||"this food");
+ let message="This removes the item from this list.";
  if(kind==="diary"){
   const current=id?foods.find(food=>String(food.id)===id):null;
   if(!current){closeFoodSwipeRow(row);showToast("This diary entry is no longer available.");return false;}
-  return deleteFood(id);
+  message="From your food diary";
+ }else if(kind==="recipe"){
+  const key=identity||foodIdentityKey({name:rowName,brand:""});
+  if(!key||key==="|"){closeFoodSwipeRow(row);showToast("This recipe ingredient could not be identified.");return false;}
+  const matchingMeals=meals.filter(meal=>(Array.isArray(meal.ingredients)?meal.ingredients:[]).some(ingredient=>foodIdentityKey(ingredient)===key));
+  if(!matchingMeals.length){closeFoodSwipeRow(row);showToast("This recipe ingredient is no longer available.");return false;}
+  message=matchingMeals.length===1?"From 1 saved meal":"From saved meals";
+ }else{
+  const saved=kind==="saved",collection=saved?savedFoods:recentFoods;
+  const current=collection.find(food=>(id&&String(food.id)===id)||(identity&&foodIdentityKey(food)===identity));
+  if(saved&&!current){closeFoodSwipeRow(row);showToast("This saved food is no longer available.");return false;}
+  message=saved?"From My saved foods":"From Recently Logged Foods";
+ }
+ pendingFoodSwipeDelete={row,kind,id,identity,rowName:name,returnFocus:row.querySelector('button[data-food-swipe-delete]')||document.activeElement};
+ const modal=document.getElementById("foodSwipeDeleteConfirmModal");
+ const title=document.getElementById("foodSwipeDeleteConfirmTitle");
+ const detail=document.getElementById("foodSwipeDeleteConfirmMessage");
+ if(title)title.textContent="Remove this item?";
+ if(detail)detail.textContent=message;
+ if(!modal){pendingFoodSwipeDelete=null;closeFoodSwipeRow(row);showToast("The delete confirmation could not be opened.");return false;}
+ modal.classList.remove("hidden");modal.setAttribute("aria-hidden","false");
+ setFoodSwipeDeletePageLocked(true,modal);
+ const cancel=modal.querySelector('button[onclick="cancelFoodSwipeDelete()"]');
+ try{cancel?.focus({preventScroll:true});}catch{cancel?.focus?.();}
+ return true;
+}
+function applyFoodSwipeDelete(){
+ const pending=pendingFoodSwipeDelete;if(!pending)return false;
+ dismissFoodSwipeDeleteConfirm(false);
+ const {row,kind,id,identity,rowName}=pending;
+ const name=String(rowName||"this food");
+ if(kind==="diary"){
+  const current=id?foods.find(food=>String(food.id)===id):null;
+  if(!current){closeFoodSwipeRow(row);showToast("This diary entry is no longer available.");return false;}
+  return deleteFood(id,true);
  }
  if(kind==="recipe"){
   const key=identity||foodIdentityKey({name:rowName,brand:""});
@@ -9459,7 +9565,6 @@ function confirmFoodSwipeDelete(row){
   const matchingMeals=meals.filter(meal=>(Array.isArray(meal.ingredients)?meal.ingredients:[]).some(ingredient=>foodIdentityKey(ingredient)===key));
   if(!matchingMeals.length){closeFoodSwipeRow(row);showToast("This recipe ingredient is no longer available.");return false;}
   const mealLabel=matchingMeals.length===1?"1 meal":`${matchingMeals.length} meals`;
-  if(!window.confirm(`Remove “${name}” from ${mealLabel}? This removes the ingredient from every saved meal that currently uses it.`)){closeFoodSwipeRow(row);return false;}
   const now=new Date().toISOString();let removed=0;
   meals=meals.map(meal=>{
    const ingredients=Array.isArray(meal.ingredients)?meal.ingredients:[];
@@ -9474,10 +9579,6 @@ function confirmFoodSwipeDelete(row){
  const current=collection.find(food=>(id&&String(food.id)===id)||(identity&&foodIdentityKey(food)===identity));
  const resolvedName=String(current?.name||name||"this food");
  const recipeMealCount=saved&&current?meals.filter(meal=>(meal.ingredients||[]).some(ingredient=>foodIdentityKey(ingredient)===foodIdentityKey(current))).length:0;
- const question=saved
-  ?recipeMealCount?`Remove “${resolvedName}” from My saved foods? It will still appear in the list while used in ${recipeMealCount} saved meal(s). Swipe the remaining recipe ingredient row to remove it from those meals too.`:`Remove “${resolvedName}” from My saved foods? Its recent-food entry, recipe ingredients, and existing diary entries will remain.`
-  :`Remove “${resolvedName}” from Recently Logged Foods? If it is also saved, it will remain in My saved foods. Existing diary entries will remain.`;
- if(!window.confirm(question)){closeFoodSwipeRow(row);return false;}
  if(saved){
   if(!current){closeFoodSwipeRow(row);showToast("This saved food is no longer available.");return false;}
   const key=foodIdentityKey(current);
@@ -9490,8 +9591,45 @@ function confirmFoodSwipeDelete(row){
  recentFoods=recentFoods.filter(food=>foodIdentityKey(food)!==key);
  persist();refreshFoodCollectionViews();showToast("Removed from Recently Logged Foods. Saved foods and diary entries were kept.");return true;
 }
+document.addEventListener("keydown",event=>{
+ if(!pendingFoodSwipeDelete)return;
+ if(event.key==="Escape"){event.preventDefault();event.stopImmediatePropagation();cancelFoodSwipeDelete();return;}
+ const modal=document.getElementById("foodSwipeDeleteConfirmModal");
+ if(event.key==="Tab"){
+  const focusable=modal?[...modal.querySelectorAll('button:not([disabled]),[href],input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])')]:[];
+  if(!focusable.length){event.preventDefault();return;}
+  const first=focusable[0],last=focusable[focusable.length-1],activeIndex=focusable.indexOf(document.activeElement);
+  if(event.shiftKey&&(activeIndex<=0)){event.preventDefault();last.focus();}
+  else if(!event.shiftKey&&(activeIndex<0||activeIndex===focusable.length-1)){event.preventDefault();first.focus();}
+  return;
+ }
+ if(["ArrowUp","ArrowDown","PageUp","PageDown","Home","End"].includes(event.key)||(event.key===" "&&!event.target?.closest?.("button,[role=button]")))event.preventDefault();
+},true);
+document.addEventListener("focusin",event=>{
+ if(!pendingFoodSwipeDelete)return;
+ const modal=document.getElementById("foodSwipeDeleteConfirmModal");
+ if(modal&&!modal.contains(event.target)){
+  event.stopImmediatePropagation();
+  const cancel=modal.querySelector('button[onclick="cancelFoodSwipeDelete()"]');
+  try{cancel?.focus({preventScroll:true})}catch{cancel?.focus?.()}
+ }
+},true);
+// The overlay receives taps (and cancels only when its own backdrop is tapped),
+// while these non-passive guards stop iOS scroll chaining and desktop wheel scroll.
+document.addEventListener("touchmove",event=>{if(pendingFoodSwipeDelete&&event.cancelable){event.preventDefault();event.stopPropagation()}},{capture:true,passive:false});
+document.addEventListener("wheel",event=>{if(pendingFoodSwipeDelete&&event.cancelable){event.preventDefault();event.stopPropagation()}},{capture:true,passive:false});
 document.addEventListener("pointerdown",event=>{
- if(document.querySelector(".food-swipe-item.is-delete-committing"))return;
+ if(!pendingFoodSwipeDelete)return;
+ const modal=document.getElementById("foodSwipeDeleteConfirmModal");
+ if(modal&&!modal.contains(event.target)){event.preventDefault();event.stopImmediatePropagation()}
+},true);
+document.addEventListener("click",event=>{
+ if(!pendingFoodSwipeDelete)return;
+ const modal=document.getElementById("foodSwipeDeleteConfirmModal");
+ if(modal&&!modal.contains(event.target)){event.preventDefault();event.stopImmediatePropagation()}
+},true);
+document.addEventListener("pointerdown",event=>{
+ if(pendingFoodSwipeDelete||document.querySelector(".food-swipe-item.is-delete-committing"))return;
  const target=event.target instanceof Element?event.target:null;
  const front=target?.closest(".food-swipe-front");
  if(!front){if(!target?.closest(".food-swipe-item"))closeAllFoodSwipeRows();return;}
@@ -9548,8 +9686,14 @@ document.addEventListener("pointercancel",event=>{
  if(offset<=-38)openFoodSwipeRow(state.row);else closeFoodSwipeRow(state.row);
 },true);
 document.addEventListener("click",event=>{
- if(document.querySelector(".food-swipe-item.is-delete-committing")){event.preventDefault();event.stopImmediatePropagation();return;}
- const target=event.target instanceof Element?event.target:null;if(!target)return;
+ const target=event.target instanceof Element?event.target:null;
+ if(pendingFoodSwipeDelete){
+  const modal=document.getElementById("foodSwipeDeleteConfirmModal");
+  if(modal&&!modal.contains(target)){event.preventDefault();event.stopImmediatePropagation();}
+  return;
+ }
+ if(document.querySelector(".food-swipe-item.is-delete-committing")&&!target?.closest("#foodSwipeDeleteConfirmModal")){event.preventDefault();event.stopImmediatePropagation();return;}
+ if(!target)return;
  const row=target.closest(".food-swipe-item");
  const trash=target.closest("button[data-food-swipe-delete]");
  if(trash){event.preventDefault();event.stopImmediatePropagation();confirmFoodSwipeDelete(trash.closest(".food-swipe-item"));return;}
