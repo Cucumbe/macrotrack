@@ -27,7 +27,7 @@
 const ALLOWED_ORIGIN = "https://cucumbe.github.io";
 const MODEL = "gemini-3.5-flash-lite"; // Nutrition-label photo extraction only.
 const FOOD_SEARCH_MODEL = "@cf/google/gemma-4-26b-a4b-it";
-const WORKER_BUILD_VERSION = "1.0.5";
+const WORKER_BUILD_VERSION = "1.0.6";
 const MAX_IMAGE_BASE64_CHARS = 2_100_000;
 const MAX_TOTAL_IMAGE_BASE64_CHARS = 4_400_000;
 const MAX_EXTRACT_REQUEST_BYTES = 4_700_000;
@@ -1571,8 +1571,9 @@ export function mapFdcFoodPortions(foodPortions, sourceUrl = "https://fdc.nal.us
 export function shouldFetchFdcHouseholdPortions(query = "", candidateName = "") {
   // Use both the submitted query and the exact database candidate name. A
   // person may search only a distinctive product name (e.g. "Extravaganzza")
-  // while the matching USDA record makes clear it is a pizza. This remains a
-  // single, optional, 500 ms detail lookup for the best eligible result.
+  // while the matching USDA record makes clear it is a pizza. The caller
+  // batches up to three eligible displayed candidates in one optional detail
+  // request with a 1.2-second hard timeout.
   const value = normalizeFoodSearchText(`${query} ${candidateName}`);
   return /\b(?:egg|eggs|apple|apples|banana|bananas|orange|oranges|potato|potatoes|bread|tortilla|pancake|pancakes|waffle|waffles|pizza|pizzas|slice|slices|piece|pieces|whole fruit)\b/.test(value);
 }
@@ -1755,36 +1756,46 @@ async function searchUSDAProvider(query, env, marketCode = "US", includeBranded 
   );
   const results = sortProviderCandidates(foods.map(food => mapFdcFoodCandidate(food, query, marketCode)).filter(Boolean));
   // Household measures are optional metadata. Keep ordinary ingredients on
-  // the single fast search request; discrete foods such as eggs may receive one
-  // best-match detail lookup. A hard Promise.race bound prevents a slow detail
-  // endpoint from delaying the nutrition result indefinitely, even if abort is
-  // not promptly honored by the upstream service.
+  // the single fast search request. For discrete foods (eggs, pizza, etc.),
+  // fetch details for each displayed candidate that lacks usable portions in
+  // ONE USDA /foods request. The old single-best-record lookup could enrich a
+  // different egg result than the one the user selected, and the per-food GET
+  // frequently timed out before returning foodPortions. A single batched call
+  // covers the visible candidates without adding serial network round trips.
   let portionLookupMs = 0;
-  const detailCandidate = results.find(item => item._fdcId &&
+  const detailCandidates = results.filter(item => item._fdcId &&
     shouldFetchFdcHouseholdPortions(query, item.food_name) &&
-    !item._hasFoodPortionMetadata && !item.source_serving_options?.length);
-  if (detailCandidate) {
+    !item._hasFoodPortionMetadata && !item.source_serving_options?.length).slice(0, 3);
+  if (detailCandidates.length) {
     const detailStarted = Date.now();
     const controller = new AbortController();
     let timeoutId;
     const detailTask = (async () => {
-      const detailResponse = await fetch(`https://api.nal.usda.gov/fdc/v1/food/${encodeURIComponent(detailCandidate._fdcId)}?api_key=${encodeURIComponent(String(env.USDA_FDC_API_KEY).trim())}`, {
-        headers: { "Accept": "application/json" }, signal: controller.signal
+      const detailResponse = await fetch(`https://api.nal.usda.gov/fdc/v1/foods?api_key=${encodeURIComponent(String(env.USDA_FDC_API_KEY).trim())}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Accept": "application/json" },
+        body: JSON.stringify({ fdcIds: detailCandidates.map(item => Number(item._fdcId)).filter(Number.isSafeInteger), format: "full" }),
+        signal: controller.signal
       });
       if (!detailResponse.ok) return;
-      const detail = await detailResponse.json().catch(() => null);
-      const options = mapFdcFoodPortions(detail?.foodPortions, detailCandidate.source_url);
-      if (options.length) detailCandidate.source_serving_options = options;
+      const details = await detailResponse.json().catch(() => null);
+      if (!Array.isArray(details)) return;
+      const detailById = new Map(details.map(detail => [String(detail?.fdcId || ""), detail]));
+      for (const candidate of detailCandidates) {
+        const detail = detailById.get(String(candidate._fdcId));
+        const options = mapFdcFoodPortions(detail?.foodPortions, candidate.source_url);
+        if (options.length) candidate.source_serving_options = options;
+      }
     })();
     try {
       await Promise.race([
         detailTask,
-        new Promise(resolve => { timeoutId = setTimeout(() => { controller.abort(); resolve(); }, 500); })
+        new Promise(resolve => { timeoutId = setTimeout(() => { controller.abort(); resolve(); }, 1200); })
       ]);
-    } catch { /* Portion metadata is optional; preserve the base result. */ }
+    } catch { /* Portion metadata is optional; preserve the base results. */ }
     finally {
       clearTimeout(timeoutId);
-      portionLookupMs = Math.min(500, Date.now() - detailStarted);
+      portionLookupMs = Math.min(1200, Date.now() - detailStarted);
       detailTask.catch(() => {});
     }
   }
