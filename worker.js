@@ -27,7 +27,7 @@
 const ALLOWED_ORIGIN = "https://cucumbe.github.io";
 const MODEL = "gemini-3.5-flash-lite"; // Nutrition-label photo extraction only.
 const FOOD_SEARCH_MODEL = "@cf/google/gemma-4-26b-a4b-it";
-const WORKER_BUILD_VERSION = "1.1.0";
+const WORKER_BUILD_VERSION = "1.1.1";
 const MAX_IMAGE_BASE64_CHARS = 2_100_000;
 const MAX_TOTAL_IMAGE_BASE64_CHARS = 4_400_000;
 const MAX_EXTRACT_REQUEST_BYTES = 4_700_000;
@@ -1126,6 +1126,16 @@ const RESTAURANT_MENU_TERMS = new Set([
   "donut", "donuts", "doughnut", "doughnuts", "croissant", "croissants", "bagel", "bagels", "cookie", "cookies"
 ]);
 
+const PACKAGED_GROCERY_TERMS = new Set([
+  "milk", "cheese", "yogurt", "yoghurt", "butter", "margarine", "cream", "cereal", "granola",
+  "oatmeal", "oats", "flour", "bread", "cracker", "crackers", "pretzel", "pretzels", "crisps",
+  "chips", "spread", "jam", "jelly", "chocolate", "candy", "sweets", "cocoa", "juice", "soda",
+  "beverage", "drink", "drinks", "seeds", "nuts", "beans", "rice", "noodles", "oil", "vinegar",
+  "dressing", "seasoning", "spice", "spices", "sauce", "syrup", "protein", "bar", "bars", "snack",
+  "snacks", "pudding", "custard", "frozen", "canned", "tinned", "pickle", "pickles", "hummus",
+  "tofu", "sausage", "sausages", "bacon", "ham", "deli", "turkey", "hotdog", "hotdogs"
+]);
+
 const BRAND_PREFIX_STOPWORDS = new Set([
   "a", "an", "the", "with", "and", "or", "of", "for", "from", "to", "per", "my",
   "small", "medium", "large", "extra", "regular", "big", "little", "junior", "kids", "child", "family",
@@ -1210,7 +1220,26 @@ export function getRestaurantBrandHint(query = "", hostname = "") {
 export function isRestaurantStyleFoodQuery(query = "") {
   const q = normalizeFoodSearchText(query);
   if (/\b(restaurant|takeaway|fast food|menu item|menu|drive thru|drive through|food truck|restaurant chain)\b/.test(q)) return true;
+  const tokens = normalizedQueryTokens(query);
+  // Ordinary grocery phrases such as "Greek yogurt" and "black chia seeds"
+  // can look like an unknown two/three-word restaurant name to a broad prefix
+  // detector. Keep grocery-category phrases out of the restaurant route unless
+  // they also contain an unambiguous restaurant menu category or brand prefix.
+  const productIndex = tokens.findLastIndex(token => PACKAGED_GROCERY_TERMS.has(token));
+  const hasDistinctiveMenuNameAfterGroceryWord = productIndex >= 0 &&
+    tokens.slice(productIndex + 1).some(token => !BRAND_PREFIX_STOPWORDS.has(token) && !GROCERY_BRAND_MODIFIERS.has(token));
+  if (tokens.some(token => PACKAGED_GROCERY_TERMS.has(token)) &&
+      !tokens.some(token => RESTAURANT_MENU_TERMS.has(token)) &&
+      !hasDistinctiveMenuNameAfterGroceryWord) return false;
   return getPotentialFoodBrandPrefixes(query).length > 0;
+}
+
+function isGenericGroceryFoodQuery(query = "") {
+  const tokens = normalizedQueryTokens(query);
+  return tokens.some(token => PACKAGED_GROCERY_TERMS.has(token)) &&
+    !tokens.some(token => RESTAURANT_MENU_TERMS.has(token)) &&
+    !isLikelyBrandedGroceryQuery(query) &&
+    !isRestaurantStyleFoodQuery(query);
 }
 
 export function classifyFoodSearchQuery(query) {
@@ -1218,25 +1247,66 @@ export function classifyFoodSearchQuery(query) {
   const packagedSignals = /\b(barcode|nutrition label|packaged|brand|flavour|flavor|chocolate chip|strawberry|vanilla|zero sugar|diet|light|original recipe|crisps|chips|cereal|stroopwafel|stroopwafels|biscuits|cookies|protein shake|sauce|spread|ready meal|granola bar|protein bar|pop ?tarts)\b/;
   const genericModifiers = /\b(raw|cooked|boiled|grilled|roasted|fresh|frozen|large|medium|small|boneless|skinless|ground|minced|lean|whole|skim|skimmed|semi skimmed|semi-skimmed|low fat|low-fat|fat free|fat-free|heavy|whipping|whipped|double|single|cooking|light|diced|chopped|sliced|plain|unsweetened)\b/;
   const commonBrands = /\b(daelmans|coca cola|pepsi|oreo|nutella|heinz|danone|alpro|arla|campina|frieslandcampina|jordans|kelloggs|kellogg|nestle|magnum|ben and jerrys|lactalis|quaker|lays|pringles|yoplait|activia|oikos|chobani|hood|good and gather|good gather|freshchoice)\b/;
-  // Packaged-food intents take precedence over the generic brand+food fallback;
-  // otherwise a packaged-product maker such as Daelmans would be mistaken for
-  // a restaurant simply because its name precedes a food product.
-  if (packagedSignals.test(q) || commonBrands.test(q)) return "off";
-  // Restaurant recognition is intent-based and does not depend on a list of
-  // known chains. Unseen restaurant names use the same direct-source pipeline.
+  // Explicit packaged signals, recognized makers, and previously unknown
+  // grocery-brand prefixes take precedence over restaurant prefix inference.
+  // This prevents private-label queries such as "Food Lion reduced fat Mexican
+  // cheese" from being mistaken for an unfamiliar restaurant menu item.
+  if (packagedSignals.test(q) || commonBrands.test(q) || isLikelyBrandedGroceryQuery(query)) return "off";
+  // Named generic grocery foods should use Foundation/SR/FNDDS rather than
+  // being misrouted as an unknown restaurant or as a branded package.
+  if (isGenericGroceryFoodQuery(query)) return "usda";
+  // Restaurant recognition remains brand-agnostic for actual menu-item intent.
   if (isRestaurantStyleFoodQuery(query)) return "web";
   if (q.split(" ").length >= 3 && !genericModifiers.test(q)) return "off";
   return "usda";
 }
 
-// A known US-branded packaged product can be present in FoodData Central even
-// when the phone is temporarily using a non-US network market (for example,
-// an American product searched while travelling in Belgium). Query USDA and
-// Open Food Facts concurrently for these brands; still rank market-specific
-// OFF records above unrelated regional variants.
+const GROCERY_BRAND_MODIFIERS = new Set([
+  "reduced", "fat", "low", "high", "nonfat", "non", "organic", "natural", "light", "lite", "whole",
+  "skim", "skimmed", "semi", "sweetened", "unsweetened", "plain", "original", "classic", "flavored",
+  "heavy", "whipping", "whipped", "double", "single", "cooking",
+  "flavoured", "flavor", "flavour", "strawberry", "blueberry", "raspberry", "vanilla", "chocolate",
+  "cheddar", "mozzarella", "swiss", "parmesan", "american", "mexican", "monterey", "jack", "greek",
+  "cottage", "feta", "ricotta", "gouda", "colby", "shredded", "sliced", "grated", "block", "string", "sour",
+  "cream", "mac", "protein", "granola", "oat", "wholegrain", "wheat", "white", "multigrain", "seeded",
+  "sharp", "mild", "smoked", "roasted", "rolled", "instant", "quick", "steel", "cut", "grain", "basmati",
+  "jasmine", "wild", "kidney", "almond", "soy", "2", "percent", "2percent", "fatfree", "skimplus"
+]);
+
+function isLikelyBrandedGroceryQuery(query = "") {
+  const tokens = normalizedQueryTokens(query);
+  if (tokens.length < 2) return false;
+  const productIndex = tokens.findLastIndex(token => PACKAGED_GROCERY_TERMS.has(token));
+  if (productIndex <= 0) return false;
+  const trailingTokens = tokens.slice(productIndex + 1);
+  // A named menu item can contain a grocery word (e.g. "Jimmy John's Turkey
+  // Tom"). Do not treat it as a packaged product when distinctive item-name
+  // words follow the grocery category; only known size/form descriptors may
+  // trail the category.
+  if (trailingTokens.some(token => !BRAND_PREFIX_STOPWORDS.has(token) && !GROCERY_BRAND_MODIFIERS.has(token))) return false;
+  const prefix = tokens.slice(0, productIndex);
+  while (prefix.length) {
+    const last = prefix[prefix.length - 1];
+    if (!BRAND_PREFIX_STOPWORDS.has(last) && !GROCERY_BRAND_MODIFIERS.has(last)) break;
+    prefix.pop();
+  }
+  if (!prefix.length) return false;
+  // At least one leading token must survive the generic preparation/product
+  // descriptor cleanup. This supports unfamiliar one-word brands in either
+  // capitalization (e.g. "Horizon whole milk") while keeping generic phrases
+  // such as "Cheddar cheese", "rolled oats" and "Black chia seeds" out.
+  return prefix.length > 0;
+}
+
+// Do not maintain a brand allowlist here. FoodData Central's Branded Foods
+// index is itself the brand directory. Packaged signals and an inferred
+// grocery-brand prefix qualify the lookup, including brands MacroTrack has
+// never seen. Generic ingredient phrases and restaurant/menu intents do not.
 export function shouldSearchUSDAForBrandedFood(query) {
   const q = normalizeFoodSearchText(query);
-  return /\b(kelloggs?|pop ?tarts|quaker|oreo|nutella|heinz|coca cola|pepsi|pringles|lays|doritos|fritos|cheetos|hostess|betty crocker|general mills|nabisco|kraft|hood|good and gather|good gather|freshchoice)\b/.test(q);
+  const packagedSignals = /\b(barcode|nutrition label|packaged|brand|flavour|flavor|chocolate chip|strawberry|vanilla|zero sugar|diet|light|original recipe|crisps|chips|cereal|stroopwafel|stroopwafels|biscuits|cookies|protein shake|sauce|spread|ready meal|granola bar|protein bar|pop ?tarts)\b/;
+  const existingNamedBrands = /\b(daelmans|coca cola|pepsi|oreo|nutella|heinz|danone|alpro|arla|campina|frieslandcampina|jordans|kelloggs|kellogg|nestle|magnum|ben and jerrys|lactalis|quaker|lays|pringles|yoplait|activia|oikos|chobani|hood|good and gather|good gather|freshchoice)\b/;
+  return packagedSignals.test(q) || isLikelyBrandedGroceryQuery(query) || existingNamedBrands.test(q);
 }
 
 // Prefer primary brand/restaurant nutrition sources in the same Tavily request.
@@ -1755,22 +1825,30 @@ export function mapOpenFoodFactsCandidate(product, query = "", marketCode = "") 
   return candidate;
 }
 
-async function searchUSDAProvider(query, env, marketCode = "US", includeBranded = classifyFoodSearchQuery(query) === "off") {
+async function searchUSDAProvider(query, env, marketCode = "US", includeBranded = classifyFoodSearchQuery(query) === "off", brandedOnly = false) {
   if (!String(env.USDA_FDC_API_KEY || "").trim()) return { configured: false, results: [], status: 0 };
   const started = Date.now();
   const providerQuery = canonicalFoodDatabaseSearchQuery(query);
-  const dataTypes = includeBranded
-    ? ["Foundation", "SR Legacy", "Survey (FNDDS)", "Branded"]
-    : ["Foundation", "SR Legacy", "Survey (FNDDS)"];
+  // Branded-only searches get their own full result page. Mixing four data
+  // types into a single 25-row page can crowd manufacturer records out before
+  // MacroTrack's own brand/product/variant ranking has a chance to evaluate
+  // them. Generic searches keep the established 25-row data-type mix.
+  const dataTypes = brandedOnly
+    ? ["Branded"]
+    : includeBranded
+      ? ["Foundation", "SR Legacy", "Survey (FNDDS)", "Branded"]
+      : ["Foundation", "SR Legacy", "Survey (FNDDS)"];
   const response = await fetch(`https://api.nal.usda.gov/fdc/v1/foods/search?api_key=${encodeURIComponent(String(env.USDA_FDC_API_KEY).trim())}`, {
     method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ query: providerQuery, pageSize: 25, pageNumber: 1, dataType: dataTypes })
+    body: JSON.stringify({ query: providerQuery, pageSize: brandedOnly ? 50 : 25, pageNumber: 1, dataType: dataTypes })
   });
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) return { configured: true, results: [], status: response.status, durationMs: Date.now() - started, searchDurationMs: Date.now() - started, portionLookupMs: 0 };
   const searchDurationMs = Date.now() - started;
   const foods = (Array.isArray(payload.foods) ? payload.foods : []).filter(food =>
-    includeBranded || String(food?.dataType || "").toLowerCase() !== "branded"
+    brandedOnly
+      ? String(food?.dataType || "").toLowerCase() === "branded"
+      : includeBranded || String(food?.dataType || "").toLowerCase() !== "branded"
   );
   const results = sortProviderCandidates(foods.map(food => mapFdcFoodCandidate(food, providerQuery, marketCode)).filter(Boolean));
   // Keep the search route to one provider request. Full household portions are
@@ -2675,11 +2753,11 @@ export default {
         diagnosticErrorCode = normalized.length ? "success" : "no_match";
         return foodSearchJson({ ok: true, query, market: marketName, marketCode: market.code, marketSource: market.source, results: normalized, citations, noMatchReason: normalized.length ? "" : (noMatchReason || "No reliable matching nutrition record was found. Try another provider or AI web search."), providerPath: path }, status);
       };
-      const directSearch = async (provider, includeBranded = routeClass === "off") => {
+      const directSearch = async (provider, includeBranded = routeClass === "off", brandedOnly = false) => {
         if (provider === "usda") {
           diagnosticStage = "usda_search";
           try {
-            const found = await searchUSDAProvider(query, env, market.code, includeBranded);
+            const found = await searchUSDAProvider(query, env, market.code, includeBranded, brandedOnly);
             usdaMs = Number(found.durationMs || 0);
             usdaSearchMs = Number(found.searchDurationMs || 0);
             usdaPortionLookupMs = Number(found.portionLookupMs || 0);
@@ -2744,10 +2822,15 @@ export default {
           providerPath = "automatic_usda_no_strong_match_web_fallback";
         }
       } else if (providerMode === "auto" && routeClass === "off") {
-        const queryHasUSBrand = shouldSearchUSDAForBrandedFood(query);
-        const shouldUseUSDA = Boolean(env.USDA_FDC_API_KEY) && (market.code === "US" || queryHasUSBrand);
+        // Search the entire USDA Branded Foods index for every packaged or
+        // otherwise product-style query, not only a fixed list of familiar
+        // brands. This supports arbitrary grocery/private-label brands while
+        // users travel. Keep generic datasets out of this request so they do
+        // not crowd the Branded page; OFF remains a concurrent corroborating
+        // source and market-specific results retain their ranking advantage.
+        const shouldUseUSDA = Boolean(env.USDA_FDC_API_KEY) && shouldSearchUSDAForBrandedFood(query);
         const searches = shouldUseUSDA
-          ? await Promise.allSettled([directSearch("off"), directSearch("usda")])
+          ? await Promise.allSettled([directSearch("off"), directSearch("usda", true, true)])
           : [await directSearch("off")];
         const combined = searches.flatMap(result => result && typeof result.status === "string"
           ? (result.status === "fulfilled" ? (result.value?.results || []) : [])
