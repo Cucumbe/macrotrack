@@ -1385,7 +1385,7 @@
   </section>
   <section class="flex gap-3 mb-8"><button onclick="openAnalyticsScreen()" class="secondary flex-1 py-3 text-sm font-semibold">▥ View graphs</button><button onclick="resetToday()" class="secondary flex-1 py-3 text-sm font-semibold">Clear Day</button></section>
   <footer class="text-center text-xs muted pb-1">MacroTrack · Private profile data with encrypted shared food collections</footer>
-  <div id="appVersionFooter" class="text-center muted pb-6" style="font-size:10px;line-height:1.2"></div>
+  <div id="appVersionFooter" class="text-center muted pb-6" style="font-size:10px;line-height:1.2" aria-live="polite"></div>
   </div><!-- /homeSwipeContent -->
   </div><!-- /homePostHeaderContent -->
 </div>
@@ -6013,8 +6013,37 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.60";
-const appVersionFooter=document.getElementById("appVersionFooter");if(appVersionFooter)appVersionFooter.textContent=`v${APP_VERSION}`;
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.61";
+const appVersionFooter=document.getElementById("appVersionFooter");
+function renderMacroTrackVersionFooter(workerVersion=""){
+ if(!appVersionFooter)return;
+ const workerLabel=workerVersion==="checking…"?"checking…":(workerVersion?`v${workerVersion}`:"version unavailable");
+ appVersionFooter.textContent=`v${APP_VERSION} · Worker ${workerLabel}`;
+}
+renderMacroTrackVersionFooter("checking…");
+async function refreshMacroTrackWorkerVersionFooter(workerUrlOverride=""){
+ if(!appVersionFooter||navigator.onLine===false){renderMacroTrackVersionFooter();return false;}
+ const baseUrl=normalizeGeminiWorkerUrl(workerUrlOverride||sharedWorkerBaseUrl()||loadGeminiSettings().workerUrl||PASSKEY_DEFAULT_WORKER_URL);
+ let parsed;
+ try{
+  parsed=new URL(baseUrl);
+  if(parsed.protocol!=="https:"||(parsed.pathname!=="/"&&parsed.pathname!=="")||parsed.search||parsed.hash)throw new Error("Invalid Worker URL");
+ }catch{renderMacroTrackVersionFooter();return false;}
+ const controller=typeof AbortController==="function"?new AbortController():null;
+ const timeout=setTimeout(()=>controller?.abort(),6000);
+ try{
+  const response=await fetch(`${baseUrl}/version`,{method:"GET",cache:"no-store",...(controller?{signal:controller.signal}:{})});
+  const payload=await response.json();
+  const workerVersion=String(payload?.workerBuildVersion||"");
+  if(!response.ok||payload?.ok!==true||!/^\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(workerVersion))throw new Error("Worker version unavailable");
+  renderMacroTrackVersionFooter(workerVersion);
+  return true;
+ }catch{
+  renderMacroTrackVersionFooter();
+  return false;
+ }finally{clearTimeout(timeout);}
+}
+window.addEventListener("load",()=>refreshMacroTrackWorkerVersionFooter(),{once:true});
 // Device-local by design: profile switching and shared-workspace snapshots never replace this value.
 const APPEARANCE_KEY="macrotrack_appearance_mode_v1";
 const HOME_PROFILE_SWIPE_KEY="macrotrack_home_profile_swipe_enabled_v1";
@@ -8417,7 +8446,6 @@ async function syncSharedWorkspaceNow(manual=false){
     else if(syncSucceeded&&!sharedSyncNeedsPriority)resumeDeferredCloudBackupAfterSync();
   }
   if(syncSucceeded)schedulePasskeyRecoveryPackageUpload(5000);
-  if(syncSucceeded&&typeof applyReadyMacroTrackUpdate==="function")window.setTimeout(applyReadyMacroTrackUpdate,500);
   return syncSucceeded;
 }
 async function initSharedWorkspace(){
@@ -8672,9 +8700,9 @@ renderSharedProfileStartup();
 initSharedWorkspace().catch(error=>{recordDiagnostic("shared_workspace_init_failed",{message:error?.message||String(error)});setSharedWorkspaceMessage(error.message||"Shared workspace initialization failed.",true)});
 
 
-// Verified automatic app updates. A release is staged and cryptographically
-// verified by the waiting service worker, then activated automatically as soon as
-// data sync, backups, editing, and foreground/readiness checks are clear.
+// Verified manual app updates. A release is checked, downloaded and cryptographically
+// verified in the background, but it remains waiting until the user taps Update now.
+// Activation still runs the existing synchronization, backup, editing and safety checks.
 let macroTrackServiceWorkerRegistration=null;
 let macroTrackUpdateCheckBusy=false;
 let macroTrackUpdateCheckPromise=null;
@@ -8684,6 +8712,7 @@ let macroTrackUpdatePromptBusy=false;
 let macroTrackUpdateReloading=false;
 let macroTrackRemoteVersion="";
 let macroTrackStagedUpdate=null;
+let macroTrackUpdatePromptDismissedVersion="";
 let macroTrackPullRefreshBusy=false;
 let macroTrackPullRefreshHideTimer=0;
 let macroTrackPullRefreshGesture={tracking:false,startX:0,startY:0,distance:0,armed:false};
@@ -8793,7 +8822,7 @@ async function applyReadyMacroTrackUpdate(){
     const info=await sendMacroTrackWorkerMessage(worker,"MACROTRACK_GET_STAGED_RELEASE_INFO","");
     if(!info?.ok||info.version!==macroTrackStagedUpdate.version||!canSafelyApplyMacroTrackUpdate())return false;
     macroTrackUpdateReloading=true;
-    recordDiagnostic("app_update_auto_applying",{version:info.version,workerState:worker.state});
+    recordDiagnostic("app_update_user_confirmed_applying",{version:info.version,workerState:worker.state});
     const alreadyActive=registration?.active===worker&&worker.state==="activated";
     if(!alreadyActive){
       const controllerChanged=new Promise(resolve=>{
@@ -8809,7 +8838,7 @@ async function applyReadyMacroTrackUpdate(){
       if(!changed&&registration?.active!==worker)throw new Error("The new app worker did not become active.");
     }
     if(registration?.active!==worker||worker.state!=="activated")throw new Error("The verified app worker is not active yet.");
-    recordDiagnostic("app_update_auto_activated",{version:info.version,alreadyActive});
+    recordDiagnostic("app_update_user_confirmed_activated",{version:info.version,alreadyActive});
     window.location.reload();
     return true;
   }catch(error){
@@ -8838,8 +8867,7 @@ async function inspectMacroTrackWaitingWorker(){
     if(compareMacroTrackVersions(stagedVersion,APP_VERSION)<=0||stagedVersion!==macroTrackRemoteVersion)return false;
     macroTrackStagedUpdate={version:stagedVersion,worker:waiting,verifiedAt:Date.now(),assets:info.assets||[]};
     recordDiagnostic("app_update_staged",{version:stagedVersion});
-    const applied=await applyReadyMacroTrackUpdate();
-    if(!applied&&!macroTrackPullRefreshBusy&&!macroTrackUpdateReloading)showMacroTrackUpdateBanner(stagedVersion);
+    if(!macroTrackPullRefreshBusy&&!macroTrackUpdateReloading)showMacroTrackUpdateBanner(stagedVersion);
     return true;
   }catch(error){
     recordDiagnostic("app_update_staging_check_failed",{message:error?.message||String(error)});
@@ -8876,7 +8904,6 @@ async function checkMacroTrackBuildVersion(){
         await waitForMacroTrackServiceWorkerInstall(macroTrackServiceWorkerRegistration);
       }
       await inspectMacroTrackWaitingWorker();
-      await applyReadyMacroTrackUpdate();
       if(macroTrackUpdateReloading)return {status:"applying",version:remoteVersion};
       if(macroTrackStagedUpdate)return {status:"ready",version:macroTrackStagedUpdate.version};
       if(compareMacroTrackVersions(remoteVersion,APP_VERSION)>0){
@@ -8908,7 +8935,6 @@ if("serviceWorker" in navigator&&location.protocol==="https:"){
       await macroTrackServiceWorkerRegistration.update().catch(()=>{});
       await checkMacroTrackBuildVersion();
       await inspectMacroTrackWaitingWorker();
-      await applyReadyMacroTrackUpdate();
     }catch(error){recordDiagnostic("offline_worker_registration_failed",{message:error?.message||String(error)});}
   });
   const refreshInstalledApp=()=>{
@@ -8916,16 +8942,16 @@ if("serviceWorker" in navigator&&location.protocol==="https:"){
     if(macroTrackServiceWorkerRegistration)macroTrackServiceWorkerRegistration.update().catch(()=>{});
     checkMacroTrackBuildVersion();
     inspectMacroTrackWaitingWorker();
-    applyReadyMacroTrackUpdate();
+    refreshMacroTrackWorkerVersionFooter();
   };
   window.addEventListener("focus",refreshInstalledApp);
   window.addEventListener("online",refreshInstalledApp);
   document.addEventListener("visibilitychange",()=>{if(!document.hidden)refreshInstalledApp()});
-  // The verified release is applied automatically once readiness checks pass.
-  // Polling only retries deferred updates; no confirmation UI is shown.
+  // Poll only for staged releases so the prompt stays current. Activation is
+  // exclusively user-confirmed from the bottom Update now button.
   window.setInterval(()=>{
     if(document.hidden||navigator.onLine===false)return;
-    if(macroTrackStagedUpdate)applyReadyMacroTrackUpdate();
+    if(macroTrackStagedUpdate)showMacroTrackUpdateBanner(macroTrackStagedUpdate.version);
     else if(macroTrackServiceWorkerRegistration?.waiting)inspectMacroTrackWaitingWorker();
   },2000);
   window.setInterval(()=>{
@@ -8936,11 +8962,18 @@ if("serviceWorker" in navigator&&location.protocol==="https:"){
 function showMacroTrackUpdateBanner(version){
   const banner=document.getElementById("macroTrackUpdateBanner"),copy=document.getElementById("macroTrackUpdateBannerText"),button=document.getElementById("macroTrackUpdateNowButton"),later=document.getElementById("macroTrackUpdateLaterButton");
   if(!banner)return;
-  if(copy)copy.textContent=`Version ${String(version||macroTrackStagedUpdate?.version||"new")} is downloaded and verified. Tap Update now to synchronize any pending changes, install the update and reopen MacroTrack.`;
+  const stagedVersion=String(version||macroTrackStagedUpdate?.version||"new");
+  if(macroTrackUpdatePromptDismissedVersion===stagedVersion){banner.classList.add("hidden");return;}
+  if(macroTrackUpdatePromptDismissedVersion&&macroTrackUpdatePromptDismissedVersion!==stagedVersion)macroTrackUpdatePromptDismissedVersion="";
+  if(copy)copy.textContent=`Version ${stagedVersion} is downloaded and verified. Tap Update now to synchronize any pending changes, install the update and reopen MacroTrack.`;
   if(!macroTrackUpdatePromptBusy){if(button){button.disabled=false;button.textContent="Update now";}if(later)later.disabled=false;}
   banner.classList.remove("hidden");
 }
-function dismissMacroTrackUpdateBanner(){if(macroTrackUpdatePromptBusy)return;document.getElementById("macroTrackUpdateBanner")?.classList.add("hidden");}
+function dismissMacroTrackUpdateBanner(){
+  if(macroTrackUpdatePromptBusy)return;
+  macroTrackUpdatePromptDismissedVersion=String(macroTrackStagedUpdate?.version||macroTrackRemoteVersion||"");
+  document.getElementById("macroTrackUpdateBanner")?.classList.add("hidden");
+}
 function setMacroTrackUpdatePromptState(message,busy=false){
   const copy=document.getElementById("macroTrackUpdateBannerText"),button=document.getElementById("macroTrackUpdateNowButton"),later=document.getElementById("macroTrackUpdateLaterButton");
   if(copy&&message)copy.textContent=message;
@@ -9117,10 +9150,7 @@ async function runMacroTrackPullRefresh(initialDistance=66){
     }
     updateResult=await updatePromise;
     macroTrackPullRefreshBusy=false;
-    if(macroTrackStagedUpdate){
-      const applied=await applyReadyMacroTrackUpdate();
-      if(!applied&&!macroTrackUpdateReloading)showMacroTrackUpdateBanner(macroTrackStagedUpdate.version);
-    }
+    if(macroTrackStagedUpdate)showMacroTrackUpdateBanner(macroTrackStagedUpdate.version);
     let label="Checked for updates";
     let state="done";
     if(updateResult.status==="ready"||macroTrackStagedUpdate){label="Update ready";}
@@ -9143,7 +9173,7 @@ async function runMacroTrackPullRefresh(initialDistance=66){
     return {sync:false,update:updateResult,error:error?.message||String(error)};
   }finally{
     macroTrackPullRefreshBusy=false;
-    if(macroTrackStagedUpdate&&!macroTrackUpdateReloading)applyReadyMacroTrackUpdate();
+    if(macroTrackStagedUpdate&&!macroTrackUpdateReloading)showMacroTrackUpdateBanner(macroTrackStagedUpdate.version);
   }
 }
 function resetMacroTrackPullRefreshGesture(){
