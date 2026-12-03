@@ -6013,7 +6013,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.62";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.63";
 const appVersionFooter=document.getElementById("appVersionFooter");
 function renderMacroTrackVersionFooter(workerVersion=""){
  if(!appVersionFooter)return;
@@ -6137,13 +6137,14 @@ function recordFoodSearchDiagnostic(event,details={}){
   requestId:[/^[a-zA-Z0-9._:-]{8,80}$/,80],context:[/^(main|library|meal)$/,12],stage:[/^[a-z_]{1,40}$/,40],
   errorCode:[/^[a-z0-9_]{1,60}$/,60],marketCode:[/^[A-Z]{2}$/,2],marketSource:[/^(device_override|network_location)$/,24],
   providerRequestId:[/^[a-zA-Z0-9._:-]{1,100}$/,100],model:[/^(?:@cf\/google\/gemma-4-26b-a4b-it|none)$/,64],workerVersion:[/^\d{1,3}\.\d{1,3}\.\d{1,3}$/,16],
-  providerMode:[/^(auto|usda|off|web|compare)$/,12],providerPath:[/^[a-z0-9_]{1,64}$/,64]
+  providerMode:[/^(auto|usda|off|web|compare)$/,12],providerPath:[/^[a-z0-9_]{1,64}$/,64],
+  usdaPortionLookupStatus:[/^(?:skipped|timeout|invalid_json|error|[1-5]\d{2})$/,16]
  };
  for(const [key,[pattern,max]] of Object.entries(textFields)){
   const value=String(details[key]??"").trim().slice(0,max);
   if(value&&pattern.test(value))entry[key]=value;
  }
- for(const key of ["durationMs","serverMs","tavilyMs","workersAiMs","usdaMs","usdaSearchMs","usdaPortionLookupMs","openFoodFactsMs","usdaStatus","openFoodFactsStatus","modelPasses","modelInputTokens","modelOutputTokens","modelCachedTokens","sourceNutrientCorrections","sourceNutrientConflicts","sourceNutrientUnverified","httpStatus","tavilyInitialStatus","tavilyStatus","workersAiStatus","sourceCount","resultCount"]){
+ for(const key of ["durationMs","serverMs","tavilyMs","workersAiMs","usdaMs","usdaSearchMs","usdaPortionLookupMs","usdaPortionCandidateCount","usdaPortionOptionCount","openFoodFactsMs","usdaStatus","openFoodFactsStatus","modelPasses","modelInputTokens","modelOutputTokens","modelCachedTokens","sourceNutrientCorrections","sourceNutrientConflicts","sourceNutrientUnverified","httpStatus","tavilyInitialStatus","tavilyStatus","workersAiStatus","sourceCount","resultCount"]){
   const value=Number(details[key]);if(Number.isFinite(value)&&value>=0)entry[key]=Math.min(value,key.toLowerCase().includes("ms")?600000:1000000);
  }
  for(const key of ["fallbackUsed","online","modelTruncated"]){if(typeof details[key]==="boolean")entry[key]=details[key]}
@@ -8728,7 +8729,17 @@ function appUpdateHasVisibleModal(){
 }
 function appUpdateHasFocusedEditor(){
   const active=document.activeElement;
-  return !!(active&&active!==document.body&&active.matches?.('input:not([type="button"]):not([type="submit"]),textarea,select,[contenteditable="true"]'));
+  if(!active||active===document.body||!active.matches?.('input:not([type="button"]):not([type="submit"]),textarea,select,[contenteditable="true"]'))return false;
+  // Closing a food editor can leave focus on one of its now-hidden inputs in
+  // iOS Safari. That stale focus is not an unfinished edit and must not consume
+  // the user's first Update now tap. Visible modal/edit blockers are checked
+  // separately by appUpdateHasVisibleModal().
+  if(active.closest?.('.hidden,[hidden],[aria-hidden="true"]'))return false;
+  if(typeof active.getClientRects==="function"&&!active.getClientRects().length)return false;
+  // Home/Browse search terms are retrieval text, not unsaved food or profile
+  // edits. A focused search box must not make update installation a two-tap flow.
+  if(active.matches?.('input[type="search"],#foodSearchInput,#foodLibrarySearch,#mealIngredientSearch'))return false;
+  return true;
 }
 function appUpdateHasUnsavedInlineEntry(){
   const weightScreen=document.getElementById("weightScreen");
@@ -8811,6 +8822,31 @@ function sendMacroTrackWorkerMessage(worker,type,version,timeoutMs=6000){
     catch(error){finish(reject,error);}
   });
 }
+async function waitForMacroTrackWorkerActivation(registration,worker,timeoutMs=20000){
+  const started=Date.now();
+  return new Promise(resolve=>{
+    let settled=false,pollTimer=0,timeoutTimer=0;
+    const finish=value=>{
+      if(settled)return;settled=true;clearTimeout(pollTimer);clearTimeout(timeoutTimer);
+      navigator.serviceWorker.removeEventListener("controllerchange",check);
+      worker.removeEventListener?.("statechange",check);
+      resolve(value);
+    };
+    const check=()=>{
+      const active=registration?.active===worker&&worker.state==="activated";
+      const controller=navigator.serviceWorker.controller;
+      // A controlled page must be claimed by the new worker too; wait for that
+      // transition rather than assuming skipWaiting's message reply is enough.
+      if(active&&(!controller||controller===worker)){finish(true);return;}
+      if(worker.state==="redundant"){finish(false);return;}
+      pollTimer=setTimeout(check,100);
+    };
+    navigator.serviceWorker.addEventListener("controllerchange",check);
+    worker.addEventListener?.("statechange",check);
+    timeoutTimer=setTimeout(()=>finish(false),timeoutMs);
+    check();
+  });
+}
 async function applyReadyMacroTrackUpdate(){
   if(macroTrackUpdateReloading||macroTrackUpdateApplyBusy||!macroTrackStagedUpdate)return false;
   macroTrackUpdateApplyBusy=true;
@@ -8825,17 +8861,11 @@ async function applyReadyMacroTrackUpdate(){
     recordDiagnostic("app_update_user_confirmed_applying",{version:info.version,workerState:worker.state});
     const alreadyActive=registration?.active===worker&&worker.state==="activated";
     if(!alreadyActive){
-      const controllerChanged=new Promise(resolve=>{
-        let settled=false;
-        const finish=value=>{if(settled)return;settled=true;clearTimeout(timer);navigator.serviceWorker.removeEventListener("controllerchange",onChange);resolve(value)};
-        const onChange=()=>finish(true);
-        navigator.serviceWorker.addEventListener("controllerchange",onChange);
-        const timer=setTimeout(()=>finish(false),12000);
-      });
+      recordDiagnostic("app_update_activation_wait_started",{status:info.version});
       const activation=await sendMacroTrackWorkerMessage(worker,"MACROTRACK_ACTIVATE_STAGED_RELEASE",info.version,10000);
       if(!activation?.ok)throw new Error(activation?.error||"The verified update could not be activated.");
-      const changed=await controllerChanged;
-      if(!changed&&registration?.active!==worker)throw new Error("The new app worker did not become active.");
+      const activated=await waitForMacroTrackWorkerActivation(registration,worker,20000);
+      if(!activated)throw new Error("The verified worker did not finish activating and taking control of this page. The update remains staged; try Update now again.");
     }
     if(registration?.active!==worker||worker.state!=="activated")throw new Error("The verified app worker is not active yet.");
     recordDiagnostic("app_update_user_confirmed_activated",{version:info.version,alreadyActive});
@@ -9005,7 +9035,14 @@ async function flushSharedWorkspaceBeforeMacroTrackUpdate(timeoutMs=30000){
     const needsSync=sharedSyncNeedsPriority||dirty||sharedSyncBusy||sharedSyncPending||sharedSyncTimer||sharedRevisionCheckBusy;
     if(!needsSync)return true;
     const synced=await syncSharedWorkspaceNow(false);
-    if(!synced)return false;
+    if(!synced){
+      if(sharedSyncBusy||sharedSyncPending){
+        recordDiagnostic("app_update_sync_lock_retry",{status:String(attempt+1)});
+        continue;
+      }
+      recordDiagnostic("app_update_sync_failed_before_install",{status:String(attempt+1)});
+      return false;
+    }
     try{dirty=localStorage.getItem(SHARED_SYNC_DIRTY_KEY)==="1";}catch{return false;}
     if(!sharedSyncNeedsPriority&&!sharedSyncBusy&&!sharedSyncPending&&!sharedSyncTimer&&!sharedRevisionCheckBusy&&!dirty)return true;
   }
@@ -9028,7 +9065,7 @@ async function installMacroTrackUpdateFromPrompt(){
     }
     await resolveMacroTrackStagedWorker();
     const nonSyncBlocker=macroTrackUpdateBlockReason({ignoreSharedSync:true,ignoreBackupBusy:true});
-    if(nonSyncBlocker){setMacroTrackUpdatePromptState(nonSyncBlocker,false);return;}
+    if(nonSyncBlocker){recordDiagnostic("app_update_install_blocked",{message:nonSyncBlocker});setMacroTrackUpdatePromptState(nonSyncBlocker,false);return;}
     setMacroTrackUpdatePromptState("Synchronizing your latest shared-profile changes…",true);
     const synced=await flushSharedWorkspaceBeforeMacroTrackUpdate();
     if(!synced){setMacroTrackUpdatePromptState("MacroTrack could not finish synchronizing your shared changes. Check the connection and tap Update now to retry. Your local data is unchanged.",false);return;}
@@ -9037,7 +9074,7 @@ async function installMacroTrackUpdateFromPrompt(){
     if(!backupIdle){setMacroTrackUpdatePromptState("A backup is taking longer than expected. Let it finish, then tap Update now again.",false);return;}
     await resolveMacroTrackStagedWorker();
     const blocker=macroTrackUpdateBlockReason();
-    if(blocker){setMacroTrackUpdatePromptState(`${blocker} Tap Update now again to recheck the staged release.`,false);return;}
+    if(blocker){recordDiagnostic("app_update_install_blocked",{message:blocker});setMacroTrackUpdatePromptState(`${blocker} Tap Update now again to recheck the staged release.`,false);return;}
     setMacroTrackUpdatePromptState(`Installing version ${macroTrackStagedUpdate.version} and reopening MacroTrack…`,true);
     const applied=await applyReadyMacroTrackUpdate();
     if(!applied&&!macroTrackUpdateReloading){
