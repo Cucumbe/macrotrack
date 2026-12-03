@@ -27,7 +27,7 @@
 const ALLOWED_ORIGIN = "https://cucumbe.github.io";
 const MODEL = "gemini-3.5-flash-lite"; // Nutrition-label photo extraction only.
 const FOOD_SEARCH_MODEL = "@cf/google/gemma-4-26b-a4b-it";
-const WORKER_BUILD_VERSION = "1.0.7";
+const WORKER_BUILD_VERSION = "1.0.8";
 const MAX_IMAGE_BASE64_CHARS = 2_100_000;
 const MAX_TOTAL_IMAGE_BASE64_CHARS = 4_400_000;
 const MAX_EXTRACT_REQUEST_BYTES = 4_700_000;
@@ -1219,6 +1219,10 @@ export function getFoodSearchQueryHints(query) {
       includeRawContent: 'markdown', supportsStructuredTables: true, maxResults: 5
     };
   }
+  if (/\bnutella\b/.test(q)) return {
+    querySuffix: 'exact Nutella hazelnut cocoa spread product sold in a jar; prefer the official Nutella or Ferrero product nutrition label; extract the actual spread product, its stated label serving (such as tablespoons and grams), and all available nutrition values; do not substitute biscuits, cookies, wafers, cakes, or other products containing Nutella',
+    includeDomains: ['nutella.com', 'ferrero.com'], maxResults: 5, maxExcerptLength: 3000
+  };
   if (/\b(pop ?tarts|kelloggs?)\b/.test(q)) {
     return {
       querySuffix: 'Kelloggs Pop Tarts United States official product nutrition facts SmartLabel; exact Strawberry or Frosted Strawberry variant, serving size, total fat, calories and macros',
@@ -1425,6 +1429,66 @@ function providerNumber(value) {
 const PROVIDER_MATCH_STOPWORDS = new Set(["per", "the", "and", "with", "for", "food", "of"]);
 const PROVIDER_NEUTRAL_DESCRIPTORS = new Set(["raw", "ripe", "red", "green", "yellow", "fresh", "whole", "fluid", "large", "medium", "small", "plain", "with", "added", "vitamin", "d"]);
 const PROVIDER_FORM_MODIFIERS = new Set(["powder", "powdered", "dried", "dehydrated", "juice", "paste", "puree", "pureed", "sauce", "concentrate", "extract", "flakes", "flake", "chips", "chip", "oil", "syrup", "canned", "pickled", "roasted", "smoked", "breaded", "frozen"]);
+
+/**
+ * Nutella is a brand whose unqualified product search should resolve to its
+ * defining product (hazelnut spread), not any branded biscuit or snack that
+ * happens to contain the word Nutella. This is a product-identity alias only;
+ * it does not supply nutrition values or override a user-requested variant.
+ */
+export function canonicalFoodDatabaseSearchQuery(query = "") {
+  const normalized = normalizeFoodSearchText(query);
+  if (/^nutella(?: spread)?$/.test(normalized)) return "Nutella hazelnut spread";
+  return String(query || "").trim();
+}
+
+/** Reject an obvious product-form conflict instead of treating a brand or
+ * ingredient mention as proof that the returned product is the requested one.
+ * The check is intentionally narrow: it protects explicit spread searches
+ * from biscuits/cookies that contain a spread as an ingredient.
+ */
+export function providerProductFormMatches(query = "", candidateName = "", candidateCategory = "") {
+  const requested = normalizeFoodSearchText(query);
+  const name = normalizeFoodSearchText(candidateName);
+  const category = normalizeFoodSearchText(candidateCategory);
+  if (!requested || !name) return true;
+  if (/\b(?:hazelnut )?spread\b/.test(requested)) {
+    const incompatible = /\b(?:cookie|cookies|biscuit|biscuits|wafer|wafers|cracker|crackers|cereal|cake|cakes|bar|bars|ice cream|chocolate snack)\b/;
+    // Searching for a spread means the spread itself, not another food that
+    // merely lists it as a filling or ingredient. Product form is a hard
+    // identity constraint, not just a ranking penalty.
+    if (incompatible.test(name) || incompatible.test(category)) return false;
+    if (!/\bspreads?\b/.test(name) && !/\bspreads?\b/.test(category)) return false;
+  }
+  return true;
+}
+
+/**
+ * When a short product name finds a database record that explicitly identifies
+ * a restaurant brand, use that identity to request the corresponding official
+ * menu source. This avoids requiring users to repeat a brand already present
+ * in the matched source record (e.g. "Extravaganzza" -> Domino's guide).
+ */
+export function inferRestaurantBrandFromCandidates(items = [], query = "") {
+  const queryText = normalizeFoodSearchText(query);
+  const brands = [
+    { pattern: /\bdomino'?s\b/i, label: "Dominos", queryPattern: /\bdominos?\b/ },
+    { pattern: /\bsubway\b/i, label: "Subway", queryPattern: /\bsubway\b/ },
+    { pattern: /\bmcdonald'?s\b/i, label: "McDonalds", queryPattern: /\bmcdonalds\b/ },
+    { pattern: /\bwendy'?s\b/i, label: "Wendys", queryPattern: /\bwendys\b/ },
+    { pattern: /\bchipotle\b/i, label: "Chipotle", queryPattern: /\bchipotle\b/ },
+    { pattern: /\bpapa john'?s\b/i, label: "Papa Johns", queryPattern: /\bpapa johns\b/ },
+    { pattern: /\bjimmy john'?s\b/i, label: "Jimmy Johns", queryPattern: /\bjimmy johns\b/ }
+  ];
+  for (const item of Array.isArray(items) ? items : []) {
+    const identity = `${String(item?.food_name || item?.name || "")} ${String(item?.brand || "")}`;
+    for (const brand of brands) {
+      if (brand.pattern.test(identity) && !brand.queryPattern.test(queryText)) return brand.label;
+    }
+  }
+  return "";
+}
+
 function providerTextTokens(value) {
   return String(value || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
     .replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim().split(" ")
@@ -1573,7 +1637,7 @@ export function shouldFetchFdcHouseholdPortions(query = "", candidateName = "") 
   // person may search only a distinctive product name (e.g. "Extravaganzza")
   // while the matching USDA record makes clear it is a pizza. The caller
   // batches up to three eligible displayed candidates in one optional detail
-  // request with a 1.2-second hard timeout.
+  // request with a 3.5-second hard timeout.
   const value = normalizeFoodSearchText(`${query} ${candidateName}`);
   return /\b(?:egg|eggs|apple|apples|banana|bananas|orange|oranges|potato|potatoes|bread|tortilla|pancake|pancakes|waffle|waffles|pizza|pizzas|slice|slices|piece|pieces|whole fruit)\b/.test(value);
 }
@@ -1583,8 +1647,10 @@ export function mapFdcFoodCandidate(food, query = "", marketCode = "US") {
   const description = String(food.description || food.lowercaseDescription || "").trim();
   if (!description) return null;
   const brandName = String(food.brandName || food.brandOwner || "").trim();
+  const foodCategory = String(food.foodCategory?.description || food.foodCategory || "").trim();
   const score = providerMatchScore(query, `${description} ${brandName}`);
   if (score < 0.45) return null;
+  if (!providerProductFormMatches(query, description, foodCategory)) return null;
   const rows = Array.isArray(food.foodNutrients) ? food.foodNutrients : [];
   const byId = new Map(rows.map(row => [Number(row.nutrientId || row.nutrient?.id || 0), providerNumber(row.value ?? row.amount)]));
   const byName = name => {
@@ -1597,17 +1663,18 @@ export function mapFdcFoodCandidate(food, query = "", marketCode = "US") {
   const servingSize = providerNumber(food.servingSize);
   const servingUnit = normalizeFdcServingUnit(food.servingSizeUnit);
 
-  // USDA's Global Branded Food Products Database standardizes reported label
-  // values to a 100 g or 100 ml basis. Convert those values back to the record's
-  // label serving before exposing the candidate, rather than labelling 100 ml
-  // values as though they belonged to (for example) a 15 ml tablespoon.
+  // USDA standardizes Branded Food nutrient values to a 100 g or 100 ml
+  // basis. For solids, retain per 100 g and expose the label's exact household
+  // serving as a separately selectable measured portion. The app can then
+  // handle grams and the label serving from one consistent baseline. The
+  // current editor has no ml input, so liquid branded records retain their
+  // familiar label-serving display rather than introducing an unsupported unit.
   if (branded && (servingSize === null || !servingUnit)) return null;
-  const perServing = branded && servingSize !== null && Boolean(servingUnit);
-  const scale = perServing ? servingSize / 100 : 1;
-  const basis = perServing ? "per_serving" : branded && servingUnit === "ml" ? "per_100ml" : "per_100g";
+  const volumeLabelServing = branded && servingUnit === "ml" && servingSize > 0;
+  const basis = volumeLabelServing ? "per_serving" : "per_100g";
   const scaleNutrient = (id, name) => {
-    const amount = nutrientRaw(id, name);
-    return amount === null ? null : amount * scale;
+    const value = nutrientRaw(id, name);
+    return volumeLabelServing && value !== null ? Math.round(value * servingSize / 100 * 10000) / 10000 : value;
   };
   const results = {
     calories_kcal: scaleNutrient(1008, "energy.*kcal|energy"), protein_g: scaleNutrient(1003, "^protein$"),
@@ -1626,16 +1693,46 @@ export function mapFdcFoodCandidate(food, query = "", marketCode = "US") {
   if (!providerNutritionPlausible(query, { food_name: description, ...results })) return null;
   const sourceId = String(food.fdcId || "");
   const sourceUrl = sourceId ? `https://fdc.nal.usda.gov/food-details/${encodeURIComponent(sourceId)}/nutrients` : "https://fdc.nal.usda.gov/";
-  const servingDescription = perServing ? `${servingSize} ${servingUnit}` : basis === "per_100ml" ? "100 ml" : "100 g";
+  const servingDescription = volumeLabelServing ? `${servingSize} ml` : "100 g";
   const sourceServingOptions = mapFdcFoodPortions(food.foodPortions, sourceUrl);
+  if (branded && servingUnit === "g" && servingSize > 0) {
+    const householdText = String(food.householdServingFullText || "").trim().replace(/\s+/g, " ");
+    const hasWeight = /\b\d+(?:[.,]\d+)?\s*g\b/i.test(householdText);
+    const descriptionText = householdText
+      ? (hasWeight ? householdText : `${householdText} (${servingSize} g)`)
+      : `1 serving (${servingSize} g)`;
+    const option = {
+      id: "fdc-label-serving",
+      description: descriptionText.slice(0, 100),
+      weight_g: Math.round(servingSize * 1000) / 1000,
+      source: "USDA FoodData Central · branded label serving",
+      source_url: sourceUrl,
+      source_ids: ["D1"],
+      default_selected: true
+    };
+    const duplicate = sourceServingOptions.some(existing =>
+      Math.abs(Number(existing.weight_g) - servingSize) <= 0.01 &&
+      normalizeFoodSearchText(existing.description) === normalizeFoodSearchText(option.description)
+    );
+    if (!duplicate) sourceServingOptions.unshift(option);
+    else {
+      const existing = sourceServingOptions.find(item =>
+        Math.abs(Number(item.weight_g) - servingSize) <= 0.01 &&
+        normalizeFoodSearchText(item.description) === normalizeFoodSearchText(option.description)
+      );
+      if (existing) existing.default_selected = true;
+    }
+  }
   const candidate = {
     food_name: description, brand: brandName, nutrition_basis: basis,
     serving_description: servingDescription,
-    serving_weight_g: perServing && servingUnit === "g" ? servingSize : (basis === "per_100g" ? 100 : null),
+    serving_weight_g: basis === "per_100g" ? 100 : null,
     package_weight_g: null, package_piece_count: null, ...results,
     confidence: "medium",
     confidence_note: branded
-      ? `USDA branded-label values converted from their standardized per-100-${servingUnit} basis to the listed ${servingDescription} serving.`
+      ? (volumeLabelServing
+        ? `USDA branded-label values converted from their standardized per-100-ml basis to the exact ${servingSize} ml label serving; volumetric unit entry is not available in the current editor.`
+        : `USDA branded-label values retained on their standardized per-100-g basis. The exact label serving is available as a measured, selectable portion.`)
       : "Structured USDA FoodData Central food-composition values on a per-100-gram basis.",
     source_summary: `USDA FoodData Central · ${dataType || "food composition"}`, source_ids: ["D1"],
     source: "USDA FoodData Central", source_label: `USDA FoodData Central · ${dataType || "food data"}`,
@@ -1689,7 +1786,7 @@ function mapOpenFoodFactsServingOptions(product, sourceUrl) {
     .replace(/\s+/g, " ").trim();
   if (!description || !/[a-z]/i.test(description) || /^(?:100\s*)?(?:g|grams?|ml|milliliters?|ounces?)$/i.test(description)) return [];
   return [{ id: "off-serving-1", description: description.slice(0, 100), weight_g: Math.round(weight * 1000) / 1000,
-    source: "Open Food Facts", source_url: sourceUrl, source_ids: ["D2"] }];
+    source: "Open Food Facts", source_url: sourceUrl, source_ids: ["D2"], default_selected: true }];
 }
 
 export function mapOpenFoodFactsCandidate(product, query = "", marketCode = "") {
@@ -1697,8 +1794,14 @@ export function mapOpenFoodFactsCandidate(product, query = "", marketCode = "") 
   const name = String(product.product_name || product.product_name_en || "").trim();
   if (!name) return null;
   const brand = String(product.brands || "").trim();
-  const score = providerMatchScore(query, `${name} ${brand}`);
-  if (score < 0.40) return null;
+  const category = [product.categories || "", ...(Array.isArray(product.categories_tags) ? product.categories_tags : [])].join(" ");
+  // For explicit product-form searches, category tags are useful identity evidence
+  // (OFF often names the jar simply "Nutella" but classifies it as a chocolate
+  // spread). Keep category text out of ordinary relevance scores so broad food
+  // categories cannot inflate unrelated candidate matches.
+  const scoreText = /\b(?:hazelnut )?spread\b/i.test(query) ? `${name} ${brand} ${category}` : `${name} ${brand}`;
+  const score = providerMatchScore(query, scoreText);
+  if (score < 0.40 || !providerProductFormMatches(query, name, category)) return null;
   const n = product.nutriments || {};
   const candidates = {
     calories_kcal: offAmount(n, "energy-kcal", "kcal") ?? offAmount(n, "energy-kcal_value", "kcal"),
@@ -1741,12 +1844,13 @@ export function mapOpenFoodFactsCandidate(product, query = "", marketCode = "") 
 async function searchUSDAProvider(query, env, marketCode = "US", includeBranded = classifyFoodSearchQuery(query) === "off") {
   if (!String(env.USDA_FDC_API_KEY || "").trim()) return { configured: false, results: [], status: 0 };
   const started = Date.now();
+  const providerQuery = canonicalFoodDatabaseSearchQuery(query);
   const dataTypes = includeBranded
     ? ["Foundation", "SR Legacy", "Survey (FNDDS)", "Branded"]
     : ["Foundation", "SR Legacy", "Survey (FNDDS)"];
   const response = await fetch(`https://api.nal.usda.gov/fdc/v1/foods/search?api_key=${encodeURIComponent(String(env.USDA_FDC_API_KEY).trim())}`, {
     method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ query, pageSize: 25, pageNumber: 1, dataType: dataTypes })
+    body: JSON.stringify({ query: providerQuery, pageSize: 25, pageNumber: 1, dataType: dataTypes })
   });
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) return { configured: true, results: [], status: response.status, durationMs: Date.now() - started, searchDurationMs: Date.now() - started, portionLookupMs: 0 };
@@ -1754,7 +1858,7 @@ async function searchUSDAProvider(query, env, marketCode = "US", includeBranded 
   const foods = (Array.isArray(payload.foods) ? payload.foods : []).filter(food =>
     includeBranded || String(food?.dataType || "").toLowerCase() !== "branded"
   );
-  const results = sortProviderCandidates(foods.map(food => mapFdcFoodCandidate(food, query, marketCode)).filter(Boolean));
+  const results = sortProviderCandidates(foods.map(food => mapFdcFoodCandidate(food, providerQuery, marketCode)).filter(Boolean));
   // Household measures are optional metadata. Keep ordinary ingredients on
   // the single fast search request. For discrete foods (eggs, pizza, etc.),
   // fetch details for each displayed candidate that lacks usable portions in
@@ -1824,11 +1928,12 @@ export function normalizeOpenFoodFactsSearchTerms(query) {
 }
 
 async function searchOpenFoodFactsProvider(query, marketCode = "") {
-  const searchTerms = normalizeOpenFoodFactsSearchTerms(query);
+  const providerQuery = canonicalFoodDatabaseSearchQuery(query);
+  const searchTerms = normalizeOpenFoodFactsSearchTerms(providerQuery);
   if (!searchTerms) return { configured: true, results: [], status: 200, durationMs: 0 };
   const params = new URLSearchParams({
     search_terms: searchTerms, search_simple: "1", action: "process", json: "1", page_size: "10", sort_by: "popularity_key",
-    fields: "code,product_name,product_name_en,brands,brands_tags,stores,stores_tags,quantity,serving_size,serving_quantity,nutriments,completeness,unique_scans_n,last_modified_t,countries_tags"
+    fields: "code,product_name,product_name_en,brands,brands_tags,categories,categories_tags,stores,stores_tags,quantity,serving_size,serving_quantity,nutriments,completeness,unique_scans_n,last_modified_t,countries_tags"
   });
   const started = Date.now();
   const response = await fetch(`https://world.openfoodfacts.org/cgi/search.pl?${params.toString()}`, {
@@ -1836,7 +1941,7 @@ async function searchOpenFoodFactsProvider(query, marketCode = "") {
   });
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) return { configured: true, results: [], status: response.status, durationMs: Date.now() - started };
-  const results = (Array.isArray(payload.products) ? payload.products : []).map(product => mapOpenFoodFactsCandidate(product, query, marketCode)).filter(Boolean);
+  const results = (Array.isArray(payload.products) ? payload.products : []).map(product => mapOpenFoodFactsCandidate(product, providerQuery, marketCode)).filter(Boolean);
   return { configured: true, results: sortProviderCandidates(results), status: response.status, durationMs: Date.now() - started };
 }
 
@@ -2302,6 +2407,12 @@ export default {
       const marketName = market.name === "unspecified country" ? "unspecified market" : market.name;
       providerMode = FOOD_SEARCH_PROVIDERS.has(String(body?.providerMode || "").toLowerCase()) ? String(body.providerMode).toLowerCase() : "auto";
       const routeClass = classifyFoodSearchQuery(query);
+      // A food database result may itself identify a restaurant brand even
+      // when the user searched only the distinctive menu name. In that case,
+      // keep the exact database result as a safe fallback and use the inferred
+      // brand to retrieve the restaurant's current official nutrition table.
+      let researchQuery = query;
+      let inferredRestaurantDatabaseFallback = [];
       const attachDatabaseIds = (items) => items.map((item, index) => {
         const sourceId = `D${index + 1}`;
         return {
@@ -2312,6 +2423,15 @@ export default {
           } : {})
         };
       });
+      const restaurantDatabaseFallback = (reason = "The official menu source could not be verified; showing the matching USDA FoodData Central record instead.") => {
+        if (!inferredRestaurantDatabaseFallback.length) return null;
+        const fallbackItems = inferredRestaurantDatabaseFallback.map(item => ({
+          ...item,
+          confidence: item.confidence === "high" ? "medium" : item.confidence,
+          confidence_note: `${String(item.confidence_note || "").trim()} ${reason}`.trim().slice(0, 240)
+        }));
+        return directResponse(fallbackItems, providerResultCitations(fallbackItems), "automatic_usda_restaurant_database_fallback");
+      };
       const directResponse = (items, citations, path, status = 200, noMatchReason = "") => {
         const normalized = sortProviderCandidates(items).slice(0, 3);
         sourceCount = citations.length;
@@ -2396,9 +2516,17 @@ export default {
         const found = await directSearch("usda");
         if (isProviderResultGood(found.results || [])) {
           const items = attachDatabaseIds(found.results);
-          return directResponse(items, providerResultCitations(items), "automatic_usda");
+          const inferredBrand = inferRestaurantBrandFromCandidates(items, query);
+          if (inferredBrand) {
+            inferredRestaurantDatabaseFallback = items;
+            researchQuery = `${inferredBrand} ${query}`.trim();
+            providerPath = "automatic_usda_restaurant_source_confirmation";
+          } else {
+            return directResponse(items, providerResultCitations(items), "automatic_usda");
+          }
+        } else {
+          providerPath = "automatic_usda_no_strong_match_web_fallback";
         }
-        providerPath = "automatic_usda_no_strong_match_web_fallback";
       } else if (providerMode === "auto" && routeClass === "off") {
         const queryHasUSBrand = shouldSearchUSDAForBrandedFood(query);
         const shouldUseUSDA = Boolean(env.USDA_FDC_API_KEY) && (market.code === "US" || queryHasUSBrand);
@@ -2423,6 +2551,7 @@ export default {
           const items = attachDatabaseIds(sortProviderCandidates(combined));
           if (items.length) return directResponse(items, providerResultCitations(items), "compare_databases_only");
         }
+        if (inferredRestaurantDatabaseFallback.length) return restaurantDatabaseFallback("The official menu source could not be checked because web research is not configured; showing the matching USDA record instead.");
         diagnosticErrorCode = "configuration_missing";
         return foodSearchJson({ ok: false, error: "AI web search is not configured. Check the Workers AI binding and TAVILY_API_KEY Worker secret. USDA and Open Food Facts database modes can operate independently." }, 503);
       }
@@ -2430,13 +2559,16 @@ export default {
       // consistently rejected for this account (HTTP 400), forcing a second call.
       // Tavily's default Basic depth is the already-observed successful path; the
       // market name stays in the query without optional country/filter parameters.
-      const webHints = getFoodSearchQueryHints(query);
+      const webHints = getFoodSearchQueryHints(researchQuery);
       const webMarketName = webHints.searchMarket || marketName;
       const searchAliases = Array.isArray(webHints.searchAliases) ? webHints.searchAliases : [];
-      const searchRephrasings = getFoodSearchQueryRephrasings(query);
-      const aliasQuery = searchAliases.map(alias => `"${alias}"`).join(" ");
+      const searchRephrasings = [...new Set([
+        ...getFoodSearchQueryRephrasings(researchQuery),
+        ...(researchQuery !== query ? getFoodSearchQueryRephrasings(query) : [])
+      ])];
+      const aliasQuery = [...new Set([...searchAliases, ...(researchQuery !== query ? [query] : [])])].map(alias => `"${alias}"`).join(" ");
       const rephrasedQuery = searchRephrasings.join(" ");
-      const webQuery = `${query} ${aliasQuery} ${rephrasedQuery} ${webHints.querySuffix || ""} nutrition facts calories protein carbohydrates total fat saturated fat fiber sugar sodium potassium calcium iron ${webMarketName}`.replace(/\s+/g, " ").trim();
+      const webQuery = `${researchQuery} ${aliasQuery} ${rephrasedQuery} ${webHints.querySuffix || ""} nutrition facts calories protein carbohydrates total fat saturated fat fiber sugar sodium potassium calcium iron ${webMarketName}`.replace(/\s+/g, " ").trim();
 
       // Tavily retrieves a compact evidence shortlist. No image, raw-page, or
       // generated-answer retrieval is requested.
@@ -2468,19 +2600,21 @@ export default {
         tavilyMs = Date.now() - tavilyStartedAt;
         diagnosticStage = "tavily_search";
         diagnosticErrorCode = "tavily_network_error";
+        if (inferredRestaurantDatabaseFallback.length) return restaurantDatabaseFallback("The official menu source could not be retrieved; showing the matching USDA record instead.");
         return foodSearchJson({ ok: false, error: "Could not reach the food research search service. Try again when online." }, 502);
       }
       if (!searchResponse.ok) {
         diagnosticStage = "tavily_search";
         diagnosticErrorCode = `tavily_http_${tavilyStatus || "unknown"}`;
+        if (inferredRestaurantDatabaseFallback.length) return restaurantDatabaseFallback(`The official menu lookup returned HTTP ${tavilyStatus}; showing the matching USDA record instead.`);
         return tavilyErrorResponse(searchResponse.status, searchPayload, searchResponse, { compatibilityRetry, diagnostics: makeFoodSearchDiagnostics() });
       }
       diagnosticStage = "source_normalization";
-      let sources = normalizeTavilyCitations(searchPayload, Number(webHints.maxExcerptLength || 750), [query, ...searchAliases, ...searchRephrasings], Number(webHints.maxResults || 3));
+      let sources = normalizeTavilyCitations(searchPayload, Number(webHints.maxExcerptLength || 750), [researchQuery, query, ...searchAliases, ...searchRephrasings], Number(webHints.maxResults || 3));
       // A current Domino's menu lookup must not silently fall back to a dated
       // 2020 nutrition guide when the requested current guide is absent. Other
       // chains and explicitly historic searches retain their normal source set.
-      if (/\bdominos?\b/i.test(query) && !/\b(?:19|20)\d{2}\b/.test(query)) {
+      if (/\bdominos?\b/i.test(researchQuery) && !/\b(?:19|20)\d{2}\b/.test(researchQuery)) {
         sources = sources.filter(source => {
           const datedYear = historicalNutritionSourceYear(source);
           return datedYear === null || datedYear > 2022;
@@ -2489,13 +2623,14 @@ export default {
       sourceCount = sources.length;
       if (!sources.length) {
         diagnosticErrorCode = "no_usable_sources";
+        if (inferredRestaurantDatabaseFallback.length) return restaurantDatabaseFallback("No current official menu excerpt was available; showing the matching USDA record instead.");
         return foodSearchJson({ ok: true, query, market: marketName, marketCode: market.code, marketSource: market.source, results: [], noMatchReason: "No usable nutrition sources were found for this search.", citations: [] }, 200);
       }
       // A complete, exact row from the preferred, current official restaurant
       // table does not need a second interpretation pass through Gemma. This
       // preserves the AI path for customization, ambiguous rows and incomplete
       // evidence while making standard menu lookups both faster and repeatable.
-      const requestsCustomization = /\b(?:customi[sz](?:e|ed|ation)|build your own|toppings?|add\s+(?:cheese|sauce|protein|toppings?)|remove\s+(?:cheese|sauce|protein)|without\s+(?:cheese|sauce|meat)|no\s+(?:cheese|sauce|meat))\b/i.test(query);
+      const requestsCustomization = /\b(?:customi[sz](?:e|ed|ation)|build your own|toppings?|add\s+(?:cheese|sauce|protein|toppings?)|remove\s+(?:cheese|sauce|protein)|without\s+(?:cheese|sauce|meat)|no\s+(?:cheese|sauce|meat))\b/i.test(`${query} ${researchQuery}`);
       const structuredFastPathCandidates = [];
       if (webHints.supportsStructuredTables && !requestsCustomization && !/\bchipotle\b/i.test(query)) {
         const coreTableFields = ["calories_kcal", "protein_g", "carbohydrates_g", "total_fat_g"];
@@ -2510,7 +2645,7 @@ export default {
           try { host = new URL(source.url).hostname.toLowerCase().replace(/^www\./, ""); } catch {}
           const preferredOfficial = preferredDomains.some(domain => host === domain || host.endsWith(`.${domain}`));
           if (!preferredOfficial || historicalNutritionSourceYear(source) !== null) continue;
-          const rows = extractFoodNutritionTableCandidates(source.content, [query, ...searchAliases, ...searchRephrasings], query, source.title)
+          const rows = extractFoodNutritionTableCandidates(source.content, [researchQuery, query, ...searchAliases, ...searchRephrasings], researchQuery, source.title)
             .filter(row => coreTableFields.every(field => Number.isFinite(Number(row.nutrients?.[field]))));
           const groups = new Map();
           for (const row of rows) {
@@ -2521,7 +2656,7 @@ export default {
           }
           for (const groupRows of groups.values()) {
             const bestName = groupRows[0]?.foodName || "";
-            const relevance = Math.max(0, ...[query, ...searchAliases, ...searchRephrasings].map(name => productPhraseMatchScore(`${source.title || ""} ${bestName}`, [name])));
+            const relevance = Math.max(0, ...[researchQuery, query, ...searchAliases, ...searchRephrasings].map(name => productPhraseMatchScore(`${source.title || ""} ${bestName}`, [name])));
             if (!relevance) continue;
             const bestByVariant = new Map();
             for (const row of groupRows) {
@@ -2533,7 +2668,7 @@ export default {
             if (!variants.length || variants.length > 4) continue;
             // Domino's S/M/L/XL rows are accepted as distinct diameters only
             // when the October 2026 guide itself establishes 10/12/14/16 in.
-            if (/\bdominos?\b/i.test(query) && variants.some(row => !/\b(?:10|12|14|16)\s*"/.test(String(row.variantLabel || "")))) continue;
+            if (/\bdominos?\b/i.test(researchQuery) && variants.some(row => !/\b(?:10|12|14|16)\s*"/.test(String(row.variantLabel || "")))) continue;
             const quality = variants.length * 100 + relevance;
             if (!bestFastPath || quality > bestFastPath.quality) bestFastPath = { source, host, brand: brandByDomain[host] || "", rows: variants, quality };
           }
@@ -2553,7 +2688,7 @@ export default {
             source_summary: bestFastPath.source.title,
             match_reason: `Matched "${query}" to the official ${row.variantLabel || row.servingDescription || "standard serving"} row.`,
             source_ids: [bestFastPath.source.id],
-            serving_options: (Array.isArray(row.servingOptions) ? row.servingOptions : []).map(option => ({ ...option, source_ids: [bestFastPath.source.id] })),
+            serving_options: (Array.isArray(row.servingOptions) ? row.servingOptions : []).map(option => ({ ...option, default_selected: true, source_ids: [bestFastPath.source.id] })),
             customization: null
           })));
         }
@@ -2569,6 +2704,7 @@ export default {
         "Interpret the user's intended food, not just literal word overlap. Brand, protein, flavour, fat percentage, preparation, and serving-size terms explicitly included in the query remain constraints. Users may omit non-distinguishing modifiers from the official product title; do not reject a clear identity match solely because the official menu adds wording such as 'Sweet Onion'. For broader searches, return the most common standard form first and at most one materially different or source-listed serving-size variant. Do not fill the list with near-duplicate products.",
         "Return one primary candidate and at most one materially different alternative (maximum two). A product match may be returned when its identity is well supported even if the source only provides some nutrition fields: preserve the matching product and serving information, return every nutrient actually supported by its cited sources, and set all unverified nutrient fields to null. Do not reject an otherwise reliable product just because protein or another field is absent. Each candidate must identify its exact nutrition basis: per_100g, per_100ml, per_serving, or per_package. All nutrient amounts must correspond to that same basis. For per_100g and per_100ml use serving_description '100 g' or '100 ml'. For per_serving or per_package provide the source's actual serving description and serving weight/volume only when the source provides it. If two rows describe distinct serving sizes, return them separately with their exact source-listed sizes and weights.",
         "Do not invent missing values, serving sizes, package weights, brands, or zeroes. If a value is not supported by the supplied sources, use null. If the source offers only an approximate estimate, either omit the affected values or clearly mark confidence low and identify the estimated fields in confidence_note. Keep the requested units: kcal, g, mg, and percent Daily Value for vitamins/minerals. Keep sodium separate from salt; do not convert salt to sodium or vice versa unless the source explicitly gives the needed value.",
+        "Prefer the exact product's own default label serving whenever the source provides it (for example '2 pastries (56 g)' or '1/8 pizza (153 g)'). Keep the source's measured household description and gram weight together in serving_options as {description, weight_g, source_ids}, and mark the actual package/menu default with default_selected: true. For nutrition, retain a per_100g baseline when the source reports standardized per-100-g values. If an official table gives nutrients for a measured serving and its gram weight, normalize each nutrient to per 100 g using nutrient_per_serving * 100 / serving_weight_g, set nutrition_basis to per_100g and serving_description to '100 g', and include the exact original serving as a default-selected serving_options entry. This must use the same exact product row and same market/size variant. Never normalize from an ambiguous row, missing weight, volume-only amount, or a component serving that is not the complete product. Keep the original source serving values internally represented through the measured portion so selecting it recovers the source values within rounding tolerance. Preserve grams as a selectable unit; do not replace the per-100-g baseline with per-serving values when the source supplies a reliable gram weight.",
         "When the supplied source explicitly lists additional household portions for the exact same product (for example 1 large egg or 1/8 of a pizza) AND gives the gram weight for that same portion, include them in serving_options as {description, weight_g, source_ids}. Include only directly stated source portions and weights. Never estimate an egg size, pizza slice weight, or convert an ingredient/component weight into a complete-product portion. Keep serving_options empty when the source gives no matched household measure and measured gram weight.",
         "If an official menu source labels an item regional, limited-time, or dates the nutrition sheet, state that qualification in confidence_note; do not imply that a historic or regional item is currently sold everywhere. Confidence: high only for a clear matching product/food and a credible source with matching nutrition data; medium for a credible but less exact or partial source; low for estimates, weak matches, or conflicting data. Keep low-confidence guesses out of numeric fields. Source IDs must refer only to the supplied source list. Use a short source_summary naming the source(s) that directly support the candidate.",
         "Output ONLY one valid JSON object, with no markdown fences and no prose before or after it, matching this exact shape:",
@@ -2621,6 +2757,7 @@ export default {
           workersAiStatus = Number(error?.status || error?.statusCode || error?.cause?.status || 0);
           diagnosticStage = "workers_ai_inference";
           diagnosticErrorCode = "workers_ai_exception";
+          if (inferredRestaurantDatabaseFallback.length) return restaurantDatabaseFallback("The official menu interpretation failed; showing the matching USDA record instead.");
           return workersAIErrorResponse(detail, workersAiStatus, makeFoodSearchDiagnostics());
         }
         workersAiMs = Date.now() - workersAiStartedAt;
@@ -2634,11 +2771,13 @@ export default {
             : String(modelPayload?.error || modelPayload?.message || "Workers AI inference failed");
           workersAiStatus = Number(modelPayload?.status || modelPayload?.statusCode || 0);
           diagnosticErrorCode = "workers_ai_provider_error";
+          if (inferredRestaurantDatabaseFallback.length) return restaurantDatabaseFallback("The AI source interpretation failed; showing the matching USDA record instead.");
           return workersAIErrorResponse(detail, workersAiStatus, makeFoodSearchDiagnostics());
         }
         diagnosticStage = "model_output";
         if (modelTruncated) {
           diagnosticErrorCode = "model_truncated";
+          if (inferredRestaurantDatabaseFallback.length) return restaurantDatabaseFallback("The official menu response could not be fully interpreted; showing the matching USDA record instead.");
           return foodSearchJson({
             ok: false,
             error: "Gemma could not finish the nutrition response. The source search completed, but the result was incomplete; please retry.",
@@ -2652,6 +2791,7 @@ export default {
         const outputText = extractWorkersAIOutputText(modelPayload);
         if (!outputText) {
           diagnosticErrorCode = "model_empty_response";
+          if (inferredRestaurantDatabaseFallback.length) return restaurantDatabaseFallback("The official menu response was empty; showing the matching USDA record instead.");
           return foodSearchJson({
             ok: false,
             error: "Gemma returned an empty answer. The source search completed; try again shortly.",
@@ -2685,8 +2825,8 @@ export default {
       for (const source of sources) {
         const parsedRows = extractFoodNutritionTableCandidates(
           source.content,
-          [query, ...searchAliases, ...searchRephrasings],
-          query,
+          [researchQuery, query, ...searchAliases, ...searchRephrasings],
+          researchQuery,
           source.title
         );
         for (const row of parsedRows) {
@@ -3250,12 +3390,12 @@ export default {
           source_ids: sourceIds,
           nutrient_sources: {}
         };
-        const requestedServingVariant = explicitFoodServingVariant(query);
+        const requestedServingVariant = explicitFoodServingVariant(query || researchQuery);
         if (requestedServingVariant) {
           const candidateServingVariant = explicitFoodServingVariant(`${result.food_name} ${result.variant_label} ${result.serving_description}`);
           if (candidateServingVariant !== requestedServingVariant) return null;
         }
-        if (/\bsubway\b/i.test(query)) {
+        if (/\bsubway\b/i.test(researchQuery)) {
           const historicalYears = supportingSources.map(historicalNutritionSourceYear).filter(Boolean);
           if (historicalYears.length) {
             const historicalYear = Math.min(...historicalYears);
@@ -3263,7 +3403,7 @@ export default {
             result.confidence_note = `Historical nutrition source dated ${historicalYear}; values may not represent the current menu, recipe, or market. Verify against a current Subway source.`;
           }
         }
-        const evidenceNames = [result.food_name, query, ...searchAliases];
+        const evidenceNames = [result.food_name, researchQuery, query, ...searchAliases];
         const makeSourceEvidence = source => {
           const table = extractFoodNutritionTableMatch(source.content, evidenceNames, result.serving_description, result.serving_weight_g, source.title, result.nutrition_basis, result.variant_label);
           const scoped = table.matched || table.ambiguous || table.basisMismatch ? "" : foodEvidenceContext(source.content, evidenceNames);
@@ -3319,15 +3459,18 @@ export default {
           validatedServingOptions.push({
             id: `${evidence.source.id}-${normalizeFoodSearchText(description).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 32)}-${Math.round(weight)}`,
             description: description.slice(0, 100), weight_g: weight,
-            source: evidence.source.title, source_ids: [evidence.source.id]
+            source: evidence.source.title, source_ids: [evidence.source.id],
+            default_selected: result.nutrition_basis === "per_100g"
           });
         }
         const servingOptionMap = new Map();
         for (const option of validatedServingOptions) {
           const key = `${normalizeFoodSearchText(option.description)}|${Math.round(option.weight_g * 100)}`;
           const existing = servingOptionMap.get(key);
-          if (existing) existing.source_ids = [...new Set([...existing.source_ids, ...option.source_ids])].slice(0, 5);
-          else servingOptionMap.set(key, option);
+          if (existing) {
+            existing.source_ids = [...new Set([...existing.source_ids, ...option.source_ids])].slice(0, 5);
+            existing.default_selected = existing.default_selected || option.default_selected;
+          } else servingOptionMap.set(key, option);
         }
         if (servingOptionMap.size) result.serving_options = [...servingOptionMap.values()].slice(0, 8);
         const explicitValuesFor = (evidence, field) => {
@@ -3399,6 +3542,9 @@ export default {
         }
       }
       sortExtractedResults(results);
+      if (!results.length && inferredRestaurantDatabaseFallback.length) {
+        return restaurantDatabaseFallback("The official menu excerpt did not produce a fully verified result; showing the matching USDA record instead.");
+      }
       diagnosticStage = "complete";
       resultCount = results.length;
       diagnosticErrorCode = results.length ? "success" : "no_match";
