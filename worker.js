@@ -27,7 +27,7 @@
 const ALLOWED_ORIGIN = "https://cucumbe.github.io";
 const MODEL = "gemini-3.5-flash-lite"; // Nutrition-label photo extraction only.
 const FOOD_SEARCH_MODEL = "@cf/google/gemma-4-26b-a4b-it";
-const WORKER_BUILD_VERSION = "1.0.3";
+const WORKER_BUILD_VERSION = "1.0.4";
 const MAX_IMAGE_BASE64_CHARS = 2_100_000;
 const MAX_TOTAL_IMAGE_BASE64_CHARS = 4_400_000;
 const MAX_EXTRACT_REQUEST_BYTES = 4_700_000;
@@ -1568,9 +1568,13 @@ export function mapFdcFoodPortions(foodPortions, sourceUrl = "https://fdc.nal.us
   return output;
 }
 
-export function shouldFetchFdcHouseholdPortions(query = "") {
-  const value = normalizeFoodSearchText(query);
-  return /\b(?:egg|eggs|apple|apples|banana|bananas|orange|oranges|potato|potatoes|bread|tortilla|pancake|pancakes|waffle|waffles|slice|slices|piece|pieces|whole fruit)\b/.test(value);
+export function shouldFetchFdcHouseholdPortions(query = "", candidateName = "") {
+  // Use both the submitted query and the exact database candidate name. A
+  // person may search only a distinctive product name (e.g. "Extravaganzza")
+  // while the matching USDA record makes clear it is a pizza. This remains a
+  // single, optional, 500 ms detail lookup for the best eligible result.
+  const value = normalizeFoodSearchText(`${query} ${candidateName}`);
+  return /\b(?:egg|eggs|apple|apples|banana|bananas|orange|oranges|potato|potatoes|bread|tortilla|pancake|pancakes|waffle|waffles|pizza|pizzas|slice|slices|piece|pieces|whole fruit)\b/.test(value);
 }
 
 export function mapFdcFoodCandidate(food, query = "", marketCode = "US") {
@@ -1622,6 +1626,7 @@ export function mapFdcFoodCandidate(food, query = "", marketCode = "US") {
   const sourceId = String(food.fdcId || "");
   const sourceUrl = sourceId ? `https://fdc.nal.usda.gov/food-details/${encodeURIComponent(sourceId)}/nutrients` : "https://fdc.nal.usda.gov/";
   const servingDescription = perServing ? `${servingSize} ${servingUnit}` : basis === "per_100ml" ? "100 ml" : "100 g";
+  const sourceServingOptions = mapFdcFoodPortions(food.foodPortions, sourceUrl);
   const candidate = {
     food_name: description, brand: brandName, nutrition_basis: basis,
     serving_description: servingDescription,
@@ -1633,8 +1638,12 @@ export function mapFdcFoodCandidate(food, query = "", marketCode = "US") {
       : "Structured USDA FoodData Central food-composition values on a per-100-gram basis.",
     source_summary: `USDA FoodData Central · ${dataType || "food composition"}`, source_ids: ["D1"],
     source: "USDA FoodData Central", source_label: `USDA FoodData Central · ${dataType || "food data"}`,
-    source_url: sourceUrl, source_serving_options: mapFdcFoodPortions(food.foodPortions, sourceUrl),
-    _fdcId: sourceId, _hasFoodPortionMetadata: Array.isArray(food.foodPortions), _matchScore: score, _provider: "usda", _dataType: dataType
+    source_url: sourceUrl, source_serving_options: sourceServingOptions,
+    // Search summaries may include foodPortions: [] or only unusable RACC/
+    // undetermined rows. Treat the metadata as present only when at least one
+    // measured, meaningful household option survives validation; otherwise a
+    // discrete-food best match may receive the existing bounded detail lookup.
+    _fdcId: sourceId, _hasFoodPortionMetadata: sourceServingOptions.length > 0, _matchScore: score, _provider: "usda", _dataType: dataType
   };
   candidate.confidence = providerConfidence(candidate, score, "usda");
   // A US branded record is useful while travelling, but cannot establish that
@@ -1751,9 +1760,9 @@ async function searchUSDAProvider(query, env, marketCode = "US", includeBranded 
   // endpoint from delaying the nutrition result indefinitely, even if abort is
   // not promptly honored by the upstream service.
   let portionLookupMs = 0;
-  const detailCandidate = shouldFetchFdcHouseholdPortions(query)
-    ? results.find(item => item._fdcId && !item._hasFoodPortionMetadata && !item.source_serving_options?.length)
-    : null;
+  const detailCandidate = results.find(item => item._fdcId &&
+    shouldFetchFdcHouseholdPortions(query, item.food_name) &&
+    !item._hasFoodPortionMetadata && !item.source_serving_options?.length);
   if (detailCandidate) {
     const detailStarted = Date.now();
     const controller = new AbortController();

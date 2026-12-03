@@ -3165,6 +3165,22 @@ function getActiveSourcePortionOption(unitValue=document.getElementById("portion
  const match=String(unitValue).match(/^sourcePortion:(.+)$/);
  return match?activeSourcePortionOptions.find(option=>option.id===match[1])||null:null;
 }
+function sourcePortionDisplayDescription(portion){
+ const description=String(portion?.description||"").trim();
+ // The Domino's guide explicitly defines specialty-pizza servings as a
+ // fraction of the named pizza (e.g. the 14-inch large Extravaganzza is 1/8
+ // pizza). Present that source fact in familiar slice language without
+ // changing the stored source description or measured gram weight.
+ const pizzaFraction=description.match(/^(\d+\s*\/\s*\d+)\s+(?:of\s+)?pizza$/i);
+ if(pizzaFraction){
+  const foodName=document.getElementById("foodName")?.value||"";
+  const diameter=foodName.match(/\b(10|12|14|16)\s*["″]/);
+  const fraction=pizzaFraction[1].replace(/\s+/g,"");
+  return `1 slice (${fraction} of ${diameter?`${diameter[1]}\" `:""}pizza)`;
+ }
+ if(/^1 whole without shell egg$/i.test(description))return "1 egg";
+ return description;
+}
 function openFoodModal(manual,data=null){
  editingId=null;editingSavedFoodId=null;const saveBtn=document.querySelector('#foodModal button[onclick="saveFoodTemplate()"]');if(saveBtn)saveBtn.textContent="☆ Save to My Foods";
  activeSourcePortionOptions=normalizeSourceServingOptions(data?.sourceServingOptions||data?.source_serving_options||[]);
@@ -3304,7 +3320,7 @@ function refreshPortionUnits(preferredValue){
    if(!(Number(portion.weight_g)>0))continue;
    const sameAsServing=Math.abs(Number(portion.weight_g)-grams)<=0.01&&foodSearchNorm(portion.description)===foodSearchNorm(servingText);
    if(sameAsServing)continue;
-   options.push({value:`sourcePortion:${portion.id}`,label:`${portion.description} (${fmt(portion.weight_g)} g)`});
+   options.push({value:`sourcePortion:${portion.id}`,label:`${sourcePortionDisplayDescription(portion)} (${fmt(portion.weight_g)} g)`});
   }
   options.push({value:"gram",label:"1 g"});options.push({value:"ounce",label:"1 oz"});
  }
@@ -3377,8 +3393,9 @@ function getPortionLabel(){
   const portion=getActiveSourcePortionOption(unit);
   if(!portion)return "Source-defined portion";
   const totalGrams=amount*Number(portion.weight_g);
-  const singleUnit=String(portion.description).match(/^1\s+(.+)$/);
-  const description=amount===1?portion.description:(singleUnit?`${fmt(amount)} ${pluralizeUnit(singleUnit[1],amount)}`:`${fmt(amount)} × ${portion.description}`);
+  const sourceDescription=sourcePortionDisplayDescription(portion);
+  const singleUnit=sourceDescription.match(/^1\s+([^()]+?)(\s*\([^)]*\))?$/);
+  const description=amount===1?sourceDescription:(singleUnit?`${fmt(amount)} ${pluralizeUnit(singleUnit[1].trim(),amount)}${singleUnit[2]||""}`:`${fmt(amount)} × ${sourceDescription}`);
   return `${description} (${fmt(totalGrams)} g)`;
  }
  if(unit==="gram")return `${fmt(amount)} g`;
@@ -5996,7 +6013,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.59";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.60";
 const appVersionFooter=document.getElementById("appVersionFooter");if(appVersionFooter)appVersionFooter.textContent=`v${APP_VERSION}`;
 // Device-local by design: profile switching and shared-workspace snapshots never replace this value.
 const APPEARANCE_KEY="macrotrack_appearance_mode_v1";
