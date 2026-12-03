@@ -27,7 +27,7 @@
 const ALLOWED_ORIGIN = "https://cucumbe.github.io";
 const MODEL = "gemini-3.5-flash-lite"; // Nutrition-label photo extraction only.
 const FOOD_SEARCH_MODEL = "@cf/google/gemma-4-26b-a4b-it";
-const WORKER_BUILD_VERSION = "2.17.43";
+const WORKER_BUILD_VERSION = "2.17.44";
 const MAX_IMAGE_BASE64_CHARS = 2_100_000;
 const MAX_TOTAL_IMAGE_BASE64_CHARS = 4_400_000;
 const MAX_EXTRACT_REQUEST_BYTES = 4_700_000;
@@ -1426,7 +1426,7 @@ async function searchOpenFoodFactsProvider(query, marketCode = "") {
   });
   const started = Date.now();
   const response = await fetch(`https://world.openfoodfacts.org/cgi/search.pl?${params.toString()}`, {
-    headers: { "Accept": "application/json", "User-Agent": "MacroTrack/2.17.43 (+https://cucumbe.github.io/macrotrack/)" }
+    headers: { "Accept": "application/json", "User-Agent": "MacroTrack/2.17.44 (+https://cucumbe.github.io/macrotrack/)" }
   });
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) return { configured: true, results: [], status: response.status, durationMs: Date.now() - started };
