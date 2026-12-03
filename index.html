@@ -1755,11 +1755,11 @@
         <div class="grid grid-cols-2 gap-2 items-end">
           <div class="min-w-0">
             <label class="compact-label" for="portionAmount">Amount</label>
-            <input id="portionAmount" type="number" min="0" step="any" inputmode="decimal" class="field food-amount-value" value="1" oninput="updatePreview()">
+            <input id="portionAmount" type="number" min="0" step="any" inputmode="decimal" class="field food-amount-value" value="1" onfocus="markFoodPortionControlsTouched()" oninput="handleFoodPortionAmountInput()">
           </div>
           <div class="min-w-0">
             <label class="compact-label" for="portionUnit">Unit</label>
-            <select id="portionUnit" class="field food-amount-unit" onchange="updatePreview()"></select>
+            <select id="portionUnit" class="field food-amount-unit" onfocus="markFoodPortionControlsTouched()" onchange="handleFoodPortionUnitChange()"></select>
           </div>
         </div>
         <p class="hidden" id="portionHint">Choose the unit that matches what you ate.</p>
@@ -3139,6 +3139,11 @@ function scheduleFoodModalVerticalAlignment(){
  window.visualViewport?.addEventListener("resize",scheduleFoodModalVerticalAlignment,{passive:true});
 })();
 let activeSourcePortionOptions=[];
+let activeUSDAFoodPortionAbortController=null;
+let foodModalPortionSession=0;
+let foodPortionControlsTouched=false;
+const USDA_PORTION_SESSION_CACHE_KEY="macrotrack_usda_portions_session_v1";
+const USDA_PORTION_SESSION_TTL_MS=12*60*60*1000;
 function singularSourcePortionUnit(value){
  const text=String(value||"").trim();
  // Keep compound count nouns readable (for example, "pieces of candy").
@@ -3243,7 +3248,113 @@ function sourcePortionAmountDescription(portion,amount){
  if(parenthetical){unitText=parenthetical[1].trim();suffix=` ${parenthetical[2]}`;}
  return `${fmt(totalCount)} ${pluralSourcePortionUnit(unitText,totalCount)}${suffix}`;
 }
+
+function markFoodPortionControlsTouched(){foodPortionControlsTouched=true}
+function handleFoodPortionAmountInput(){markFoodPortionControlsTouched();updatePreview()}
+function handleFoodPortionUnitChange(){markFoodPortionControlsTouched();updatePreview()}
+function setFoodPortionHint(message,visible=true){
+ const hint=document.getElementById("portionHint");
+ if(!hint)return;
+ hint.textContent=String(message||"");
+ hint.classList.toggle("hidden",!visible||!message);
+}
+function readUSDAPortionSessionCache(fdcId){
+ try{
+  const parsed=JSON.parse(sessionStorage.getItem(USDA_PORTION_SESSION_CACHE_KEY)||"{}");
+  const entry=parsed&&typeof parsed==="object"?parsed[String(fdcId)]:null;
+  if(!entry||!Number.isFinite(Number(entry.savedAt))||Date.now()-Number(entry.savedAt)>USDA_PORTION_SESSION_TTL_MS||!Array.isArray(entry.options))return null;
+  return entry.options;
+ }catch{return null}
+}
+function writeUSDAPortionSessionCache(fdcId,options){
+ if(!Array.isArray(options))return;
+ try{
+  const parsed=JSON.parse(sessionStorage.getItem(USDA_PORTION_SESSION_CACHE_KEY)||"{}");
+  const cache=parsed&&typeof parsed==="object"&&!Array.isArray(parsed)?parsed:{};
+  const now=Date.now();
+  for(const [key,value] of Object.entries(cache))if(!value||!Number.isFinite(Number(value.savedAt))||now-Number(value.savedAt)>USDA_PORTION_SESSION_TTL_MS)delete cache[key];
+  cache[String(fdcId)]={savedAt:now,options:options.slice(0,16)};
+  const entries=Object.entries(cache).sort((a,b)=>Number(b[1]?.savedAt||0)-Number(a[1]?.savedAt||0)).slice(0,40);
+  sessionStorage.setItem(USDA_PORTION_SESSION_CACHE_KEY,JSON.stringify(Object.fromEntries(entries)));
+ }catch{}
+}
+function applyUSDAPortionOptions(data,rawOptions,sessionToken){
+ if(sessionToken!==foodModalPortionSession||document.getElementById("foodModal")?.classList.contains("hidden"))return 0;
+ const citationId=String(data?._usdaCitationId||"D1");
+ const citationUrl=String(data?._usdaSourceUrl||"");
+ const citedOptions=(Array.isArray(rawOptions)?rawOptions:[]).map(option=>({
+  ...option,
+  source:"USDA FoodData Central",
+  source_url:citationUrl||option?.source_url||"https://fdc.nal.usda.gov/",
+  source_ids:[citationId]
+ }));
+ const incoming=normalizeSourceServingOptions(citedOptions);
+ if(!incoming.length)return 0;
+ const previousUnit=document.getElementById("portionUnit")?.value||"serving";
+ const previousAmount=document.getElementById("portionAmount")?.value||"1";
+ activeSourcePortionOptions=normalizeSourceServingOptions([...activeSourcePortionOptions,...incoming]);
+ refreshPortionUnits(previousUnit);
+ if(!foodPortionControlsTouched){
+  const recentApplied=applyMostRecentLoggedPortionDefaults(data);
+  if(!recentApplied){
+   const defaultPortion=activeSourcePortionOptions.find(option=>option.defaultSelected);
+   if(defaultPortion){
+    document.getElementById("portionUnit").value=`sourcePortion:${defaultPortion.id}`;
+    document.getElementById("portionAmount").value="1";
+   }else{
+    document.getElementById("portionUnit").value=previousUnit;
+    document.getElementById("portionAmount").value=previousAmount;
+   }
+  }
+ }else{
+  document.getElementById("portionUnit").value=previousUnit;
+  document.getElementById("portionAmount").value=previousAmount;
+ }
+ updatePreview();
+ setFoodPortionHint("",false);
+ return incoming.length;
+}
+async function loadUSDAHouseholdPortionsForSelectedFood(data,sessionToken){
+ const fdcId=String(data?._usdaFdcId||"").trim();
+ if(!/^\d{1,12}$/.test(fdcId)||!String(data?._usdaSourceUrl||""))return;
+ if(activeSourcePortionOptions.some(option=>option.defaultSelected))return;
+ let options=readUSDAPortionSessionCache(fdcId),status="cached",durationMs=0;
+ if(!options){
+  const controller=new AbortController();
+  activeUSDAFoodPortionAbortController=controller;
+  const started=performance.now();
+  const abortTimer=setTimeout(()=>controller.abort(),9500);
+  try{
+   setFoodPortionHint("Loading USDA household servings…",true);
+   const response=await cloudWorkerRequest("/food-portions",{
+    method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({fdcId,query:String(data?._usdaQuery||data?.name||"").slice(0,160)}),signal:controller.signal
+   });
+   const payload=await response.json();
+   if(!payload?.ok||!Array.isArray(payload.options))throw new Error("USDA serving details were unavailable.");
+   options=payload.options;
+   status=String(payload.status||"200");
+   if(status!=="timeout")writeUSDAPortionSessionCache(fdcId,options);
+  }catch(error){
+   if(sessionToken===foodModalPortionSession&&error?.name!=="AbortError")setFoodPortionHint("Additional USDA household servings could not be loaded. Gram-based logging remains available.",true);
+   durationMs=Math.max(0,Math.round(performance.now()-started));
+   recordFoodSearchDiagnostic("portion_lookup",{context:"main",searchQuery:data?._usdaQuery||data?.name||"",stage:"portion_lookup",usdaPortionLookupStatus:error?.name==="AbortError"?"timeout":"error",usdaPortionLookupMs:durationMs,usdaPortionOptionCount:0,online:navigator.onLine});
+   return;
+  }finally{
+   clearTimeout(abortTimer);
+   if(activeUSDAFoodPortionAbortController===controller)activeUSDAFoodPortionAbortController=null;
+  }
+  durationMs=Math.max(0,Math.round(performance.now()-started));
+ }
+ if(sessionToken!==foodModalPortionSession||document.getElementById("foodModal")?.classList.contains("hidden"))return;
+ const added=applyUSDAPortionOptions(data,options,sessionToken);
+ if(!added)setFoodPortionHint(status==="timeout"?"USDA household measures took too long to load. You can still log grams or ounces.":"USDA did not provide additional measured household servings for this food. You can still log grams or ounces.",true);
+ recordFoodSearchDiagnostic("portion_lookup",{context:"main",searchQuery:data?._usdaQuery||data?.name||"",stage:"portion_lookup",usdaPortionLookupStatus:status,usdaPortionLookupMs:durationMs,usdaPortionOptionCount:added,online:navigator.onLine});
+}
 function openFoodModal(manual,data=null){
+ foodModalPortionSession++;
+ if(activeUSDAFoodPortionAbortController){try{activeUSDAFoodPortionAbortController.abort()}catch{}activeUSDAFoodPortionAbortController=null}
+ foodPortionControlsTouched=false;setFoodPortionHint("",false);
  editingId=null;editingSavedFoodId=null;const saveBtn=document.querySelector('#foodModal button[onclick="saveFoodTemplate()"]');if(saveBtn)saveBtn.textContent="☆ Save to My Foods";
  activeSourcePortionOptions=normalizeSourceServingOptions(data?.sourceServingOptions||data?.source_serving_options||[]);
  const servingMeta=parseServingMeta(data?.serving||"");
@@ -3278,6 +3389,8 @@ function openFoodModal(manual,data=null){
  updatePreview();
  const modal=document.getElementById("foodModal");
  modal.classList.remove("hidden");
+ const portionSession=foodModalPortionSession;
+ if(data?._usdaFdcId&&!activeSourcePortionOptions.some(option=>option.defaultSelected))void loadUSDAHouseholdPortionsForSelectedFood(data,portionSession);
  const modalBody=modal.querySelector(".food-modal-body");
  if(modalBody) modalBody.scrollTop=0;
  updateFoodModalVerticalAlignment();
@@ -3405,7 +3518,7 @@ function resetScannedNutritionValues(){
  updatePreview();
  showToast("Nutrition values restored to the scanned label.");
 }
-function closeFoodModal(){document.getElementById("foodModal").classList.add("hidden");scannedNutritionBaseline=null;document.getElementById("resetScannedNutritionButton")?.classList.add("hidden");clearPendingLabelPhoto()}
+function closeFoodModal(){foodModalPortionSession++;if(activeUSDAFoodPortionAbortController){try{activeUSDAFoodPortionAbortController.abort()}catch{}activeUSDAFoodPortionAbortController=null}document.getElementById("foodModal").classList.add("hidden");scannedNutritionBaseline=null;document.getElementById("resetScannedNutritionButton")?.classList.add("hidden");clearPendingLabelPhoto()}
 function toggleManual(){}
 function getMultiplier(){
  const amount=number("portionAmount");
@@ -4260,7 +4373,7 @@ function normalizeGeminiCustomization(raw){
  if(!groups.length||(mode==="replace"&&groups.filter(group=>group.required).length<2))return null;
  return {mode,title:String(raw.title||"Customize ingredients").trim().slice(0,48)||"Customize ingredients",description:String(raw.description||"Nutrition totals update from the selected components.").trim().slice(0,180),sourceDate:String(raw.source_date||"").trim().slice(0,32),sourceMarket:String(raw.source_market||"").trim().slice(0,32),nameTemplate:String(raw.name_template||"").trim().slice(0,100),groups};
 }
-function normalizeGeminiFoodResult(item,market,citations=[]){
+function normalizeGeminiFoodResult(item,market,citations=[],submittedQuery=""){
  if(!item||typeof item!=="object")return null;
  const baseName=String(item.food_name||"").trim().slice(0,120);if(!baseName)return null;
  const variantLabel=String(item.variant_label||"").trim().replace(/\s+/g," ").slice(0,48);
@@ -4292,6 +4405,11 @@ function normalizeGeminiFoodResult(item,market,citations=[]){
   _geminiSourceSummary:String(item.source_summary||"").trim().slice(0,240),_geminiMatchNote:String(item.match_reason||"").trim().slice(0,180),_geminiBasis:basis
  };
  const citationById=new Map((Array.isArray(citations)?citations:[]).map(citation=>[String(citation?.id||""),{title:String(citation?.title||"Nutrition source").trim().slice(0,140),url:String(citation?.url||"")} ]));
+ const fdcId=String(item?._fdcId||"").trim();
+ const usdaCitation=citationById.get("D1");
+ if(/^\d{1,12}$/.test(fdcId)&&/USDA FoodData Central/i.test(food.source)&&/^https:\/\/fdc\.nal\.usda\.gov\//i.test(String(usdaCitation?.url||""))){
+  food._usdaFdcId=fdcId;food._usdaCitationId="D1";food._usdaSourceUrl=String(usdaCitation.url);food._usdaQuery=String(submittedQuery||"").trim().slice(0,160);
+ }
  // Household portion choices must be supplied by a cited source, not guessed
  // from a generic food rule. USDA FoodData Central details and exact product
  // nutrition tables are both normalized into this same list.
@@ -4627,7 +4745,7 @@ async function searchGeminiFoods(context="main"){
   if(requestToken!==onlineSearchRequestToken)return;
   const market=String(payload.market||"your region");
   const citations=Array.isArray(payload.citations)?payload.citations:[];
-  const normalized=(Array.isArray(payload.results)?payload.results:[]).map(item=>normalizeGeminiFoodResult(item,market,citations)).filter(Boolean).slice(0,4);
+  const normalized=(Array.isArray(payload.results)?payload.results:[]).map(item=>normalizeGeminiFoodResult(item,market,citations,query)).filter(Boolean).slice(0,4);
   const meta={market,marketCode:String(payload.marketCode||""),citations,query};
   if(context==="meal"){
    mealGeminiFoodSearchMatches=normalized;mealGeminiFoodSearchMeta=meta;
@@ -6075,7 +6193,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.65";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.66";
 const appVersionFooter=document.getElementById("appVersionFooter");
 function renderMacroTrackVersionFooter(workerVersion=""){
  if(!appVersionFooter)return;
@@ -6183,7 +6301,7 @@ function createFoodSearchDiagnosticId(){
  try{const bytes=new Uint8Array(16);window.crypto.getRandomValues(bytes);return [...bytes].map(value=>value.toString(16).padStart(2,"0")).join("")}catch{return `mt${Date.now().toString(36)}${Math.random().toString(36).slice(2,12)}`}
 }
 function recordFoodSearchDiagnostic(event,details={}){
- const events=new Set(["started","succeeded","no_match","failed","cancelled","resumed","interrupted","downloaded"]);
+ const events=new Set(["started","succeeded","no_match","failed","cancelled","resumed","interrupted","downloaded","portion_lookup"]);
  if(!events.has(event))return;
  const entry={time:new Date().toISOString(),event};
  const rawSearchQuery=String(details.searchQuery??"").replace(/[\u0000-\u001f\u007f]/g," ").replace(/\s+/g," ").trim();
@@ -6200,7 +6318,7 @@ function recordFoodSearchDiagnostic(event,details={}){
   errorCode:[/^[a-z0-9_]{1,60}$/,60],marketCode:[/^[A-Z]{2}$/,2],marketSource:[/^(device_override|network_location)$/,24],
   providerRequestId:[/^[a-zA-Z0-9._:-]{1,100}$/,100],model:[/^(?:@cf\/google\/gemma-4-26b-a4b-it|none)$/,64],workerVersion:[/^\d{1,3}\.\d{1,3}\.\d{1,3}$/,16],
   providerMode:[/^(auto|usda|off|web|compare)$/,12],providerPath:[/^[a-z0-9_]{1,64}$/,64],
-  usdaPortionLookupStatus:[/^(?:skipped|timeout|invalid_json|error|[1-5]\d{2})$/,16]
+  usdaPortionLookupStatus:[/^(?:skipped|cached|empty|not_found|timeout|invalid_json|error|[1-5]\d{2})$/,16]
  };
  for(const [key,[pattern,max]] of Object.entries(textFields)){
   const value=String(details[key]??"").trim().slice(0,max);
