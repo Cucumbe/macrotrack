@@ -1166,7 +1166,7 @@
     body[data-color-mode="dark"][data-profile-theme="pink"] .panel{--food-swipe-surface:#2a1b27}
     .food-swipe-item{position:relative;overflow:hidden;border-radius:13px;background:var(--food-swipe-surface,#131c2b);margin:0 0 8px;min-width:0;touch-action:pan-y;overscroll-behavior:contain;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
     .food-swipe-delete{position:absolute;z-index:1;right:0;top:0;bottom:0;width:var(--food-swipe-action-width,76px);display:none;align-items:center;justify-content:center;background:transparent;color:#fff;border:0;outline:none;box-shadow:none;padding:0;touch-action:manipulation;-webkit-tap-highlight-color:transparent;cursor:pointer}
-    .food-swipe-delete::before{content:"";position:absolute;left:50%;top:50%;width:100%;height:var(--food-swipe-action-height,42px);transform:translate(-50%,-50%);border-radius:999px;background:#dc2626;transition:background-color .12s ease,width .08s linear,height .08s linear}
+    .food-swipe-delete::before{content:"";position:absolute;left:50%;top:50%;width:var(--food-swipe-action-shape-width,var(--food-swipe-action-width,76px));height:var(--food-swipe-action-height,42px);transform:translate(-50%,-50%);border-radius:999px;background:#dc2626;transition:background-color .12s ease,width .14s cubic-bezier(.22,.75,.25,1),height .14s cubic-bezier(.22,.75,.25,1)}
     .food-swipe-delete:active::before{background:#b91c1c}
     .food-swipe-delete:focus{outline:none;box-shadow:none}
     .food-swipe-delete:focus-visible::before{box-shadow:0 0 0 3px #fff,0 0 0 5px #dc2626}
@@ -1174,7 +1174,10 @@
     .food-swipe-item.is-dragging .food-swipe-delete::before,.food-swipe-item.is-dragging .food-swipe-delete svg{transition:none}
     .food-swipe-front{position:relative;z-index:2;min-width:0;transform:translateX(var(--food-swipe-x,0px));transition:transform .18s cubic-bezier(.2,.75,.25,1);touch-action:pan-y;background:inherit;-webkit-tap-highlight-color:transparent;-webkit-backface-visibility:hidden;backface-visibility:hidden}
     .food-swipe-item.is-dragging .food-swipe-front{transition:none}
-    .food-swipe-item.is-open .food-swipe-delete,.food-swipe-item.is-dragging .food-swipe-delete{display:flex}
+    .food-swipe-item.is-open .food-swipe-delete,.food-swipe-item.is-dragging .food-swipe-delete,.food-swipe-item.is-delete-committing .food-swipe-delete{display:flex}
+    .food-swipe-item.is-delete-committing .food-swipe-delete{transition:width .28s cubic-bezier(.22,.75,.25,1)}
+    .food-swipe-item.is-delete-committing .food-swipe-delete::before{transition:width .28s cubic-bezier(.22,.75,.25,1),height .28s cubic-bezier(.22,.75,.25,1),background-color .12s ease}
+    .food-swipe-item.is-delete-committing .food-swipe-front{transition:transform .28s cubic-bezier(.22,.75,.25,1)}
     .food-swipe-item .food-search-local-row{margin:0}
     /* Internal right padding mirrors the 11px inset inside Recently Logged cards.
        Because the swipe front inherits the panel surface, this blank area masks the
@@ -1192,7 +1195,7 @@
     .food-swipe-item--diary .food-swipe-front{padding-right:11px}
     .food-swipe-item--diary:not(:last-child) .food-row{border-bottom:1px solid #273449}
     body[data-color-mode="light"] .food-swipe-item--diary:not(:last-child) .food-row{border-color:#e2e8f0}
-    @media(prefers-reduced-motion:reduce){.food-swipe-front,.food-swipe-delete::before,.food-swipe-delete svg{transition:none}}
+    @media(prefers-reduced-motion:reduce){.food-swipe-front,.food-swipe-delete,.food-swipe-delete::before,.food-swipe-delete svg{transition:none}}
 
   
     /* 2.16.89: macro joins stay square; one color-matched cap rounds only the full ring's leading edge. */
@@ -5894,7 +5897,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.48";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.49";
 const appVersionFooter=document.getElementById("appVersionFooter");if(appVersionFooter)appVersionFooter.textContent=`v${APP_VERSION}`;
 // Device-local by design: profile switching and shared-workspace snapshots never replace this value.
 const APPEARANCE_KEY="macrotrack_appearance_mode_v1";
@@ -9359,22 +9362,43 @@ closeFoodModal=function(){editingRecentFoodId=null;editingRecentFoodOriginal=nul
 let activeFoodSwipePointer=null;
 let suppressFoodSwipeClick={row:null,until:0};
 function decodeFoodSwipeValue(value){try{return decodeURIComponent(String(value||""))}catch{return String(value||"")}}
-function setFoodSwipeReveal(row,reveal){
+function setFoodSwipeReveal(row,reveal,restingCircle=false){
  if(!row)return;
- const width=Math.max(0,Number(reveal)||0),height=Math.min(42,width),iconSize=Math.min(21,width*.5);
+ const width=Math.max(0,Number(reveal)||0),shapeWidth=restingCircle?Math.min(42,width):width,height=Math.min(42,shapeWidth),iconSize=Math.min(21,shapeWidth*.5);
  row.style.setProperty("--food-swipe-action-width",`${width}px`);
+ row.style.setProperty("--food-swipe-action-shape-width",`${shapeWidth}px`);
  row.style.setProperty("--food-swipe-action-height",`${height}px`);
  row.style.setProperty("--food-swipe-icon-size",`${iconSize}px`);
 }
 function closeFoodSwipeRow(row){
- if(!row)return;row.classList.remove("is-open","is-dragging");row.style.removeProperty("--food-swipe-x");
- row.style.removeProperty("--food-swipe-action-width");row.style.removeProperty("--food-swipe-action-height");row.style.removeProperty("--food-swipe-icon-size");
+ if(!row)return;row.classList.remove("is-open","is-dragging","is-delete-committing");row.style.removeProperty("--food-swipe-x");
+ row.style.removeProperty("--food-swipe-action-width");row.style.removeProperty("--food-swipe-action-shape-width");row.style.removeProperty("--food-swipe-action-height");row.style.removeProperty("--food-swipe-icon-size");
  const button=row.querySelector("button[data-food-swipe-delete]");if(button)button.tabIndex=-1;
 }
 function closeAllFoodSwipeRows(except=null){document.querySelectorAll(".food-swipe-item.is-open,.food-swipe-item.is-dragging").forEach(row=>{if(row!==except)closeFoodSwipeRow(row)})}
 function openFoodSwipeRow(row){
- if(!row)return;closeAllFoodSwipeRows(row);row.classList.remove("is-dragging");row.classList.add("is-open");row.style.setProperty("--food-swipe-x","-76px");setFoodSwipeReveal(row,76);
+ if(!row)return;closeAllFoodSwipeRows(row);row.classList.remove("is-dragging","is-delete-committing");row.classList.add("is-open");row.style.setProperty("--food-swipe-x","-76px");setFoodSwipeReveal(row,76,true);
  const button=row.querySelector("button[data-food-swipe-delete]");if(button)button.tabIndex=0;
+}
+function triggerFoodSwipeDeleteHaptic(){
+ try{if(typeof navigator!=="undefined"&&typeof navigator.vibrate==="function")navigator.vibrate(14)}catch{}
+}
+function animateFoodSwipeDeleteCommit(row,offset){
+ const front=row?.querySelector(".food-swipe-front");if(!row||!front)return Promise.resolve();
+ const width=Math.max(1,Number(row.clientWidth)||Number(front.offsetWidth)||0),startOffset=Math.max(-width,Math.min(-76,Number(offset)||-76));
+ row.classList.remove("is-open","is-dragging");row.classList.add("is-delete-committing");
+ row.style.setProperty("--food-swipe-x",`${startOffset}px`);setFoodSwipeReveal(row,Math.abs(startOffset));
+ const reducedMotion=!!window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+ void front.offsetWidth;
+ row.style.setProperty("--food-swipe-x",`${-width}px`);setFoodSwipeReveal(row,width);
+ if(reducedMotion)return Promise.resolve();
+ return new Promise(resolve=>{
+  let settled=false,timer=null;
+  const finish=()=>{if(settled)return;settled=true;front.removeEventListener("transitionend",onEnd);if(timer!==null)clearTimeout(timer);resolve()};
+  const onEnd=event=>{if(event.target===front&&event.propertyName==="transform")finish()};
+  front.addEventListener("transitionend",onEnd);
+  timer=setTimeout(finish,360);
+ });
 }
 function refreshFoodCollectionViews(){
  render();
@@ -9429,6 +9453,7 @@ function confirmFoodSwipeDelete(row){
  persist();refreshFoodCollectionViews();showToast("Removed from Recently Logged Foods. Saved foods and diary entries were kept.");return true;
 }
 document.addEventListener("pointerdown",event=>{
+ if(document.querySelector(".food-swipe-item.is-delete-committing"))return;
  const target=event.target instanceof Element?event.target:null;
  const front=target?.closest(".food-swipe-front");
  if(!front){if(!target?.closest(".food-swipe-item"))closeAllFoodSwipeRows();return;}
@@ -9455,7 +9480,7 @@ document.addEventListener("pointerup",event=>{
  row.classList.remove("is-dragging");
  suppressFoodSwipeClick={row,until:Date.now()+120};
  const longSwipeThreshold=Math.max(126,Math.min(190,row.clientWidth*.42));
- if(offset<=-longSwipeThreshold){const deleteOffset=Math.min(offset,-76);row.style.setProperty("--food-swipe-x",`${deleteOffset}px`);setFoodSwipeReveal(row,Math.abs(deleteOffset));confirmFoodSwipeDelete(row);}
+ if(offset<=-longSwipeThreshold){triggerFoodSwipeDeleteHaptic();animateFoodSwipeDeleteCommit(row,offset).then(()=>confirmFoodSwipeDelete(row));}
  else if(offset<=-38)openFoodSwipeRow(row);
  else closeFoodSwipeRow(row);
 },true);
@@ -9465,6 +9490,7 @@ document.addEventListener("pointercancel",event=>{
  if(state.horizontal&&offset<=-38)openFoodSwipeRow(state.row);else closeFoodSwipeRow(state.row);
 },true);
 document.addEventListener("click",event=>{
+ if(document.querySelector(".food-swipe-item.is-delete-committing")){event.preventDefault();event.stopImmediatePropagation();return;}
  const target=event.target instanceof Element?event.target:null;if(!target)return;
  const row=target.closest(".food-swipe-item");
  const trash=target.closest("button[data-food-swipe-delete]");
