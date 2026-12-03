@@ -252,7 +252,7 @@
        Its background is opaque and tied to the exact page/safe-area surface. */
     .home-top-header{position:sticky;top:0;z-index:55;display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 -16px 0;padding:calc(env(safe-area-inset-top,0px) + 8px) 16px 9px;background:var(--app-surface,#090e18);border-bottom:1px solid transparent;isolation:isolate;}
     /* Pulling expands only the strip between the frozen date/profile header and the week view. */
-    .home-pull-refresh-handle{position:relative;z-index:3;height:16px;margin:0 -16px;overflow:visible;touch-action:pan-x;user-select:none;-webkit-user-select:none;transition:height .28s cubic-bezier(.2,.8,.2,1);}
+    .home-pull-refresh-handle{position:relative;z-index:3;height:24px;margin:0 -16px;overflow:visible;touch-action:none;overscroll-behavior:contain;user-select:none;-webkit-user-select:none;transition:height .28s cubic-bezier(.2,.8,.2,1);}
     .home-pull-refresh-handle.is-tracking{transition:none!important;will-change:height}
     .home-pull-refresh-handle.is-holding{transition:height .2s cubic-bezier(.2,.8,.2,1)}
     .home-post-header-content{position:relative;min-width:0;}
@@ -1175,9 +1175,9 @@
     .food-swipe-front{position:relative;z-index:2;min-width:0;transform:translateX(var(--food-swipe-x,0px));transition:transform .18s cubic-bezier(.2,.75,.25,1);touch-action:pan-y;background:inherit;-webkit-tap-highlight-color:transparent;-webkit-backface-visibility:hidden;backface-visibility:hidden}
     .food-swipe-item.is-dragging .food-swipe-front{transition:none}
     .food-swipe-item.is-open .food-swipe-delete,.food-swipe-item.is-dragging .food-swipe-delete,.food-swipe-item.is-delete-committing .food-swipe-delete{display:flex}
-    .food-swipe-item.is-delete-committing .food-swipe-delete{transition:width .28s cubic-bezier(.22,.75,.25,1)}
-    .food-swipe-item.is-delete-committing .food-swipe-delete::before{transition:width .28s cubic-bezier(.22,.75,.25,1),height .28s cubic-bezier(.22,.75,.25,1),background-color .12s ease}
-    .food-swipe-item.is-delete-committing .food-swipe-front{transition:transform .28s cubic-bezier(.22,.75,.25,1)}
+    .food-swipe-item.is-delete-committing .food-swipe-delete{transition:width .12s cubic-bezier(.16,1,.3,1)}
+    .food-swipe-item.is-delete-committing .food-swipe-delete::before{transition:width .12s cubic-bezier(.16,1,.3,1),height .12s cubic-bezier(.16,1,.3,1),background-color .12s ease}
+    .food-swipe-item.is-delete-committing .food-swipe-front{transition:transform .12s cubic-bezier(.16,1,.3,1)}
     .food-swipe-item .food-search-local-row{margin:0}
     /* Internal right padding mirrors the 11px inset inside Recently Logged cards.
        Because the swipe front inherits the panel surface, this blank area masks the
@@ -5897,7 +5897,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.49";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.50";
 const appVersionFooter=document.getElementById("appVersionFooter");if(appVersionFooter)appVersionFooter.textContent=`v${APP_VERSION}`;
 // Device-local by design: profile switching and shared-workspace snapshots never replace this value.
 const APPEARANCE_KEY="macrotrack_appearance_mode_v1";
@@ -8611,7 +8611,10 @@ function macroTrackUpdateBlockReason({ignoreSharedSync=false,ignoreBackupBusy=fa
   if(macroTrackPullRefreshBusy)return "The refresh is still finishing. Try Update now again in a moment.";
   if(!macroTrackStagedUpdate)return "The verified update is no longer staged. Check for updates again.";
   if(macroTrackStagedUpdate.version!==macroTrackRemoteVersion||compareMacroTrackVersions(macroTrackStagedUpdate.version,APP_VERSION)<=0)return "The staged release no longer matches the latest release check. Check for updates again.";
-  if(!macroTrackServiceWorkerRegistration?.waiting||macroTrackServiceWorkerRegistration.waiting!==macroTrackStagedUpdate.worker)return "The staged update worker is no longer waiting. Check for updates again.";
+  const stagedWorker=macroTrackStagedUpdate.worker;
+  const stagedWorkerStillWaiting=!!stagedWorker&&macroTrackServiceWorkerRegistration?.waiting===stagedWorker;
+  const stagedWorkerAlreadyActive=!!stagedWorker&&macroTrackServiceWorkerRegistration?.active===stagedWorker&&stagedWorker.state==="activated";
+  if(!stagedWorkerStillWaiting&&!stagedWorkerAlreadyActive)return "The verified update worker changed state. Recheck for updates before installing.";
   const hasAuthorizedSharedDevice=Boolean(sharedDeviceToken&&sharedWorkspaceKeyRaw);
   if(hasAuthorizedSharedDevice&&!ignoreSharedSync){
     if(typeof sharedSyncHasPriority==="function"&&sharedSyncHasPriority())return "Shared profile changes are still waiting to synchronize.";
@@ -8631,6 +8634,26 @@ function macroTrackUpdateBlockReason({ignoreSharedSync=false,ignoreBackupBusy=fa
   return "";
 }
 function canSafelyApplyMacroTrackUpdate(){return !macroTrackUpdateBlockReason();}
+async function resolveMacroTrackStagedWorker(){
+  const registration=macroTrackServiceWorkerRegistration,staged=macroTrackStagedUpdate;
+  if(!registration||!staged)return null;
+  const waiting=registration.waiting,active=registration.active;
+  if(waiting===staged.worker)return waiting;
+  if(active===staged.worker&&active.state==="activated")return active;
+  const candidates=[];
+  if(waiting&&waiting.state!=="redundant")candidates.push(waiting);
+  if(active&&active.state==="activated"&&!candidates.includes(active))candidates.push(active);
+  for(const candidate of candidates){
+    try{
+      const info=await sendMacroTrackWorkerMessage(candidate,"MACROTRACK_GET_STAGED_RELEASE_INFO","",7000);
+      if(info?.ok&&info.version===staged.version&&info.version===macroTrackRemoteVersion&&compareMacroTrackVersions(info.version,APP_VERSION)>0){
+        staged.worker=candidate;
+        return candidate;
+      }
+    }catch{}
+  }
+  return null;
+}
 function sendMacroTrackWorkerMessage(worker,type,version,timeoutMs=6000){
   return new Promise((resolve,reject)=>{
     if(!worker||typeof MessageChannel==="undefined"){reject(new Error("The staged app worker is unavailable."));return;}
@@ -8644,30 +8667,32 @@ function sendMacroTrackWorkerMessage(worker,type,version,timeoutMs=6000){
 }
 async function applyReadyMacroTrackUpdate(){
   if(macroTrackUpdateReloading||macroTrackUpdateApplyBusy||!macroTrackStagedUpdate)return false;
-  if(!canSafelyApplyMacroTrackUpdate())return false;
-  const registration=macroTrackServiceWorkerRegistration;
-  const waiting=registration?.waiting;
-  if(!waiting||waiting!==macroTrackStagedUpdate.worker){macroTrackStagedUpdate=null;return false;}
   macroTrackUpdateApplyBusy=true;
   try{
-    // Re-verify the exact staged release immediately before activating it.
-    const info=await sendMacroTrackWorkerMessage(waiting,"MACROTRACK_GET_STAGED_RELEASE_INFO","");
+    const worker=await resolveMacroTrackStagedWorker();
+    if(!worker||!canSafelyApplyMacroTrackUpdate())return false;
+    const registration=macroTrackServiceWorkerRegistration;
+    // Re-verify the exact staged release immediately before activating/reloading.
+    const info=await sendMacroTrackWorkerMessage(worker,"MACROTRACK_GET_STAGED_RELEASE_INFO","");
     if(!info?.ok||info.version!==macroTrackStagedUpdate.version||!canSafelyApplyMacroTrackUpdate())return false;
     macroTrackUpdateReloading=true;
-    recordDiagnostic("app_update_auto_applying",{version:info.version});
-    const controllerChanged=new Promise(resolve=>{
-      let settled=false;
-      const finish=value=>{if(settled)return;settled=true;clearTimeout(timer);navigator.serviceWorker.removeEventListener("controllerchange",onChange);resolve(value)};
-      const onChange=()=>finish(true);
-      navigator.serviceWorker.addEventListener("controllerchange",onChange);
-      const timer=setTimeout(()=>finish(false),12000);
-    });
-    const activation=await sendMacroTrackWorkerMessage(waiting,"MACROTRACK_ACTIVATE_STAGED_RELEASE",info.version,10000);
-    if(!activation?.ok)throw new Error(activation?.error||"The verified update could not be activated.");
-    const changed=await controllerChanged;
-    if(!changed&&registration.active?.state!=="activated")throw new Error("The new app worker did not become active.");
-    if(registration.active?.state!=="activated")throw new Error("The new app worker is not active yet.");
-    recordDiagnostic("app_update_auto_activated",{version:info.version});
+    recordDiagnostic("app_update_auto_applying",{version:info.version,workerState:worker.state});
+    const alreadyActive=registration?.active===worker&&worker.state==="activated";
+    if(!alreadyActive){
+      const controllerChanged=new Promise(resolve=>{
+        let settled=false;
+        const finish=value=>{if(settled)return;settled=true;clearTimeout(timer);navigator.serviceWorker.removeEventListener("controllerchange",onChange);resolve(value)};
+        const onChange=()=>finish(true);
+        navigator.serviceWorker.addEventListener("controllerchange",onChange);
+        const timer=setTimeout(()=>finish(false),12000);
+      });
+      const activation=await sendMacroTrackWorkerMessage(worker,"MACROTRACK_ACTIVATE_STAGED_RELEASE",info.version,10000);
+      if(!activation?.ok)throw new Error(activation?.error||"The verified update could not be activated.");
+      const changed=await controllerChanged;
+      if(!changed&&registration?.active!==worker)throw new Error("The new app worker did not become active.");
+    }
+    if(registration?.active!==worker||worker.state!=="activated")throw new Error("The verified app worker is not active yet.");
+    recordDiagnostic("app_update_auto_activated",{version:info.version,alreadyActive});
     window.location.reload();
     return true;
   }catch(error){
@@ -8851,6 +8876,7 @@ async function installMacroTrackUpdateFromPrompt(){
       setMacroTrackUpdatePromptState("The new release has not finished downloading yet. Keep MacroTrack open and tap Update now again shortly.",false);
       return;
     }
+    await resolveMacroTrackStagedWorker();
     const nonSyncBlocker=macroTrackUpdateBlockReason({ignoreSharedSync:true,ignoreBackupBusy:true});
     if(nonSyncBlocker){setMacroTrackUpdatePromptState(nonSyncBlocker,false);return;}
     setMacroTrackUpdatePromptState("Synchronizing your latest shared-profile changes…",true);
@@ -8859,8 +8885,9 @@ async function installMacroTrackUpdateFromPrompt(){
     setMacroTrackUpdatePromptState("Waiting for any active backup to finish…",true);
     const backupIdle=await waitForMacroTrackBackupIdleForUpdate();
     if(!backupIdle){setMacroTrackUpdatePromptState("A backup is taking longer than expected. Let it finish, then tap Update now again.",false);return;}
+    await resolveMacroTrackStagedWorker();
     const blocker=macroTrackUpdateBlockReason();
-    if(blocker){setMacroTrackUpdatePromptState(`${blocker} The verified update is still waiting.`,false);return;}
+    if(blocker){setMacroTrackUpdatePromptState(`${blocker} Tap Update now again to recheck the staged release.`,false);return;}
     setMacroTrackUpdatePromptState(`Installing version ${macroTrackStagedUpdate.version} and reopening MacroTrack…`,true);
     const applied=await applyReadyMacroTrackUpdate();
     if(!applied&&!macroTrackUpdateReloading){
@@ -8900,7 +8927,7 @@ function holdMacroTrackPullContent(offset=42){
   const handle=document.getElementById("homePullRefreshHandle");if(!handle)return;
   handle.classList.remove("is-tracking");
   handle.classList.add("is-holding");
-  handle.style.height=`${16+macroTrackPullRefreshVisualOffset(Math.max(0,offset+30))}px`;
+  handle.style.height=`${24+macroTrackPullRefreshVisualOffset(Math.max(0,offset+30))}px`;
 }
 function macroTrackPullRefreshVisualOffset(rawOffset){
   const distance=Math.max(0,Number(rawOffset)||0);
@@ -8914,7 +8941,7 @@ function renderMacroTrackPullRefreshIndicator(state,label,offset=0,rotation=0){
   if(state==="pulling"||state==="armed"){
     handle.classList.add("is-tracking");
     handle.classList.remove("is-holding");
-    handle.style.height=`${16+macroTrackPullRefreshVisualOffset(offset+30)}px`;
+    handle.style.height=`${24+macroTrackPullRefreshVisualOffset(offset+30)}px`;
   }else if(state==="refreshing"||state==="done"||state==="error")holdMacroTrackPullContent(offset);
   else releaseMacroTrackPullContent();
   indicator.classList.toggle("is-visible",state!=="hidden");
@@ -9008,8 +9035,10 @@ window.addEventListener("touchmove",event=>{
   if(!gesture.tracking)return;
   if(event.touches?.length!==1){resetMacroTrackPullRefreshGesture();hideMacroTrackPullRefreshIndicator();return;}
   const touch=event.touches[0],dx=touch.clientX-gesture.startX,dy=touch.clientY-gesture.startY;
-  if(Math.abs(dx)>Math.max(14,dy*1.1)||dy<0){resetMacroTrackPullRefreshGesture();hideMacroTrackPullRefreshIndicator();return;}
-  if(dy>5&&event.cancelable)event.preventDefault();
+  // The handle contains no controls or horizontal navigation. Cancel native
+  // panning immediately so iOS cannot rubber-band the entire document first.
+  if(event.cancelable)event.preventDefault();
+  if(Math.abs(dx)>Math.max(14,Math.max(0,dy)*1.1)||dy<-8){resetMacroTrackPullRefreshGesture();hideMacroTrackPullRefreshIndicator();return;}
   const distance=Math.max(0,(dy-5)*.62);
   gesture.distance=distance;gesture.armed=dy>=112;
   renderMacroTrackPullRefreshIndicator(gesture.armed?"armed":"pulling",gesture.armed?"Release to sync & check updates":"Pull to refresh",distance-24,dy*2.7);
@@ -9380,9 +9409,6 @@ function openFoodSwipeRow(row){
  if(!row)return;closeAllFoodSwipeRows(row);row.classList.remove("is-dragging","is-delete-committing");row.classList.add("is-open");row.style.setProperty("--food-swipe-x","-76px");setFoodSwipeReveal(row,76,true);
  const button=row.querySelector("button[data-food-swipe-delete]");if(button)button.tabIndex=0;
 }
-function triggerFoodSwipeDeleteHaptic(){
- try{if(typeof navigator!=="undefined"&&typeof navigator.vibrate==="function")navigator.vibrate(14)}catch{}
-}
 function animateFoodSwipeDeleteCommit(row,offset){
  const front=row?.querySelector(".food-swipe-front");if(!row||!front)return Promise.resolve();
  const width=Math.max(1,Number(row.clientWidth)||Number(front.offsetWidth)||0),startOffset=Math.max(-width,Math.min(-76,Number(offset)||-76));
@@ -9397,7 +9423,7 @@ function animateFoodSwipeDeleteCommit(row,offset){
   const finish=()=>{if(settled)return;settled=true;front.removeEventListener("transitionend",onEnd);if(timer!==null)clearTimeout(timer);resolve()};
   const onEnd=event=>{if(event.target===front&&event.propertyName==="transform")finish()};
   front.addEventListener("transitionend",onEnd);
-  timer=setTimeout(finish,360);
+  timer=setTimeout(finish,190);
  });
 }
 function refreshFoodCollectionViews(){
@@ -9462,7 +9488,7 @@ document.addEventListener("pointerdown",event=>{
  const row=front.closest(".food-swipe-item");if(!row)return;
  const baseX=row.classList.contains("is-open")?-76:0;
  closeAllFoodSwipeRows(row);
- activeFoodSwipePointer={row,pointerId:event.pointerId,startX:event.clientX,startY:event.clientY,baseX,horizontal:false};
+ activeFoodSwipePointer={row,pointerId:event.pointerId,startX:event.clientX,startY:event.clientY,baseX,currentOffset:baseX,horizontal:false,deleteCommitted:false,deleteCommitPromise:null};
 },true);
 document.addEventListener("pointermove",event=>{
  const state=activeFoodSwipePointer;if(!state||event.pointerId!==state.pointerId)return;
@@ -9471,23 +9497,43 @@ document.addEventListener("pointermove",event=>{
  if(event.cancelable)event.preventDefault();
  const maxOffset=Math.max(76,state.row.clientWidth-76);
  const offset=Math.max(-maxOffset,Math.min(0,state.baseX+dx));
+ state.currentOffset=offset;
+ const longSwipeThreshold=Math.max(126,Math.min(190,state.row.clientWidth*.42));
+ if(offset<=-longSwipeThreshold){
+  if(!state.deleteCommitted){
+   state.deleteCommitted=true;
+   state.deleteCommitPromise=animateFoodSwipeDeleteCommit(state.row,offset);
+  }
+  return;
+ }
+ if(state.deleteCommitted){
+  // Crossing back over the threshold immediately resumes finger tracking.
+  // Removing the commit class disables its transition, snapping the row back
+  // to the current finger position rather than continuing off-screen.
+  state.deleteCommitted=false;
+  state.row.classList.remove("is-delete-committing");
+  state.row.classList.add("is-dragging");
+ }
  state.row.style.setProperty("--food-swipe-x",`${offset}px`);setFoodSwipeReveal(state.row,Math.abs(offset));
 }, {capture:true,passive:false});
 document.addEventListener("pointerup",event=>{
  const state=activeFoodSwipePointer;if(!state||event.pointerId!==state.pointerId)return;activeFoodSwipePointer=null;
  if(!state.horizontal){return;}
- const dx=event.clientX-state.startX,offset=state.baseX+dx,row=state.row;
- row.classList.remove("is-dragging");
+ const row=state.row,offset=Number.isFinite(state.currentOffset)?state.currentOffset:state.baseX+(event.clientX-state.startX);
  suppressFoodSwipeClick={row,until:Date.now()+120};
- const longSwipeThreshold=Math.max(126,Math.min(190,row.clientWidth*.42));
- if(offset<=-longSwipeThreshold){triggerFoodSwipeDeleteHaptic();animateFoodSwipeDeleteCommit(row,offset).then(()=>confirmFoodSwipeDelete(row));}
- else if(offset<=-38)openFoodSwipeRow(row);
- else closeFoodSwipeRow(row);
+ if(state.deleteCommitted){
+  Promise.resolve(state.deleteCommitPromise).then(()=>confirmFoodSwipeDelete(row));
+ }else{
+  row.classList.remove("is-dragging");
+  if(offset<=-38)openFoodSwipeRow(row);else closeFoodSwipeRow(row);
+ }
 },true);
 document.addEventListener("pointercancel",event=>{
  const state=activeFoodSwipePointer;if(!state||event.pointerId!==state.pointerId)return;activeFoodSwipePointer=null;
- const dx=0,offset=state.baseX+dx;
- if(state.horizontal&&offset<=-38)openFoodSwipeRow(state.row);else closeFoodSwipeRow(state.row);
+ if(!state.horizontal)return;
+ const offset=Number.isFinite(state.currentOffset)?state.currentOffset:state.baseX;
+ state.row.classList.remove("is-delete-committing","is-dragging");
+ if(offset<=-38)openFoodSwipeRow(state.row);else closeFoodSwipeRow(state.row);
 },true);
 document.addEventListener("click",event=>{
  if(document.querySelector(".food-swipe-item.is-delete-committing")){event.preventDefault();event.stopImmediatePropagation();return;}
