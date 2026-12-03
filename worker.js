@@ -27,7 +27,7 @@
 const ALLOWED_ORIGIN = "https://cucumbe.github.io";
 const MODEL = "gemini-3.5-flash-lite"; // Nutrition-label photo extraction only.
 const FOOD_SEARCH_MODEL = "@cf/google/gemma-4-26b-a4b-it";
-const WORKER_BUILD_VERSION = "2.17.54";
+const WORKER_BUILD_VERSION = "1.0.1";
 const MAX_IMAGE_BASE64_CHARS = 2_100_000;
 const MAX_TOTAL_IMAGE_BASE64_CHARS = 4_400_000;
 const MAX_EXTRACT_REQUEST_BYTES = 4_700_000;
@@ -928,6 +928,55 @@ export function shouldSearchUSDAForBrandedFood(query) {
 // Prefer primary brand/restaurant nutrition sources in the same Tavily request.
 // `prefer` is deliberately used instead of `restrict`, so reliable retailers and
 // other corroborating sources remain eligible when the official page is absent.
+const FOOD_SEARCH_REPHRASE_COLOR_MODIFIERS = new Set(["black", "white", "red", "green", "yellow", "purple", "brown", "blue"]);
+const FOOD_SEARCH_REPHRASE_INGREDIENT_ENDINGS = new Set([
+  "seed", "seeds", "bean", "beans", "lentil", "lentils", "rice", "pea", "peas",
+  "grain", "grains", "nut", "nuts", "quinoa", "sesame", "pepper", "peppers", "olive", "olives",
+  "onion", "onions", "potato", "potatoes", "corn", "grape", "grapes", "berry", "berries"
+]);
+const FOOD_SEARCH_REPHRASE_RESTAURANT_BRANDS = [
+  "five guys", "burger king", "taco bell", "panda express", "chick fil a", "papa johns", "jimmy johns",
+  "pizza hut", "shake shack", "tim hortons", "pret a manger", "mcdonalds", "chipotle", "subway",
+  "starbucks", "dominos", "wendys", "popeyes", "dunkin", "nandos", "kfc"
+].sort((a, b) => b.length - a.length);
+
+// Some ingredient sources index colour descriptors on either side of the food
+// phrase (e.g. "black chia seeds" and "chia seeds black"). Keep the user's
+// exact wording first and add one narrowly scoped equivalent phrase in either
+// direction. This changes retrieval phrasing only; not routing, matching or the
+// food name presented to the user.
+export function getFoodSearchQueryRephrasings(query) {
+  const normalized = normalizeFoodSearchText(query);
+  const tokens = normalized.split(" ").filter(Boolean);
+  if (tokens.length < 2 || tokens.length > 8) return [];
+  const first = tokens[0];
+  const last = tokens[tokens.length - 1];
+  let rephrased = "";
+
+  // Restaurant searches also vary between "Brand menu item" and
+  // "menu item Brand". Add the equivalent form without changing the product
+  // identity or its source-verification rules.
+  for (const brand of FOOD_SEARCH_REPHRASE_RESTAURANT_BRANDS) {
+    if (normalized.startsWith(`${brand} `)) {
+      const itemPhrase = normalized.slice(brand.length).trim();
+      if (itemPhrase) { rephrased = `${itemPhrase} ${brand}`; break; }
+    }
+    if (normalized.endsWith(` ${brand}`)) {
+      const itemPhrase = normalized.slice(0, -(brand.length)).trim();
+      if (itemPhrase) { rephrased = `${brand} ${itemPhrase}`; break; }
+    }
+  }
+
+  // Ingredient sources may put a colour descriptor either before or after the
+  // ingredient name. Keep this rule deliberately limited to recognized foods.
+  if (!rephrased && FOOD_SEARCH_REPHRASE_COLOR_MODIFIERS.has(first) && FOOD_SEARCH_REPHRASE_INGREDIENT_ENDINGS.has(last)) {
+    rephrased = `${tokens.slice(1).join(" ")} ${first}`.trim();
+  } else if (!rephrased && FOOD_SEARCH_REPHRASE_COLOR_MODIFIERS.has(last) && FOOD_SEARCH_REPHRASE_INGREDIENT_ENDINGS.has(tokens[tokens.length - 2])) {
+    rephrased = `${last} ${tokens.slice(0, -1).join(" ")}`.trim();
+  }
+  return rephrased && rephrased !== normalized ? [rephrased] : [];
+}
+
 export function getFoodSearchQueryHints(query) {
   const q = normalizeFoodSearchText(query);
   if (/\b(subway)\b/.test(q)) {
@@ -1153,6 +1202,7 @@ export function buildSubwayBajaChipotleChickenReference(query = "Subway chipotle
     };
   });
 }
+
 
 function providerNumber(value) {
   if (value === null || value === undefined || value === "") return null;
@@ -1426,7 +1476,7 @@ async function searchOpenFoodFactsProvider(query, marketCode = "") {
   });
   const started = Date.now();
   const response = await fetch(`https://world.openfoodfacts.org/cgi/search.pl?${params.toString()}`, {
-    headers: { "Accept": "application/json", "User-Agent": "MacroTrack/2.17.54 (+https://cucumbe.github.io/macrotrack/)" }
+    headers: { "Accept": "application/json", "User-Agent": `MacroTrack/${WORKER_BUILD_VERSION} (+https://cucumbe.github.io/macrotrack/)` }
   });
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) return { configured: true, results: [], status: response.status, durationMs: Date.now() - started };
@@ -1821,6 +1871,7 @@ export default {
       let modelTruncated = false;
       let compatibilityRetry = false;
       let sourceTableFallback = false;
+      let jsonRecoveryRetry = false;
       let sourceCount = 0;
       let resultCount = 0;
       let providerRequestId = "";
@@ -1850,7 +1901,7 @@ export default {
         ...(sourceNutrientConflicts ? { sourceNutrientConflicts } : {}),
         ...(sourceNutrientUnverified ? { sourceNutrientUnverified } : {}),
         ...(modelTruncated ? { modelTruncated: true } : {}),
-        fallbackUsed: compatibilityRetry || sourceTableFallback,
+        fallbackUsed: compatibilityRetry || sourceTableFallback || jsonRecoveryRetry,
         sourceCount,
         resultCount,
         ...(providerRequestId ? { providerRequestId } : {}),
@@ -1996,8 +2047,10 @@ export default {
       const webHints = getFoodSearchQueryHints(query);
       const webMarketName = webHints.searchMarket || marketName;
       const searchAliases = Array.isArray(webHints.searchAliases) ? webHints.searchAliases : [];
+      const searchRephrasings = getFoodSearchQueryRephrasings(query);
       const aliasQuery = searchAliases.map(alias => `"${alias}"`).join(" ");
-      const webQuery = `${query} ${aliasQuery} ${webHints.querySuffix || ""} nutrition facts calories protein carbohydrates total fat saturated fat fiber sugar sodium potassium calcium iron ${webMarketName}`.replace(/\s+/g, " ").trim();
+      const rephrasedQuery = searchRephrasings.join(" ");
+      const webQuery = `${query} ${aliasQuery} ${rephrasedQuery} ${webHints.querySuffix || ""} nutrition facts calories protein carbohydrates total fat saturated fat fiber sugar sodium potassium calcium iron ${webMarketName}`.replace(/\s+/g, " ").trim();
 
       // Tavily retrieves a compact evidence shortlist. No image, raw-page, or
       // generated-answer retrieval is requested.
@@ -2037,7 +2090,7 @@ export default {
         return tavilyErrorResponse(searchResponse.status, searchPayload, searchResponse, { compatibilityRetry, diagnostics: makeFoodSearchDiagnostics() });
       }
       diagnosticStage = "source_normalization";
-      const sources = normalizeTavilyCitations(searchPayload, Number(webHints.maxExcerptLength || 750), [query, ...searchAliases]);
+      const sources = normalizeTavilyCitations(searchPayload, Number(webHints.maxExcerptLength || 750), [query, ...searchAliases, ...searchRephrasings]);
       sourceCount = sources.length;
       if (!sources.length) {
         diagnosticErrorCode = "no_usable_sources";
@@ -2069,6 +2122,7 @@ export default {
       const userPrompt = [
         `User's exact search query: ${JSON.stringify(query)}`,
         `Official-name search aliases to consider (not mandatory title wording): ${JSON.stringify(searchAliases)}` ,
+        `Equivalent search word-order phrasing to consider (same requested food, not a different variant): ${JSON.stringify(searchRephrasings)}` ,
         `Retrieved web sources (IDs, titles, URLs, and nutrition excerpts): ${JSON.stringify(sources)}`
       ].join("\n\n");
 
@@ -2077,6 +2131,7 @@ export default {
       providerPath = providerMode === "compare" ? "compare_all_sources" : (providerPath || "tavily_gemma");
       diagnosticStage = "workers_ai_inference";
       const workersAiStartedAt = Date.now();
+      modelPasses += 1;
       try {
         const requestedAffinityId = String(request.headers.get("X-MacroTrack-Session-ID") || "").trim();
         const sessionAffinityId = /^[a-f0-9-]{36}$/i.test(requestedAffinityId) ? requestedAffinityId : "";
@@ -2136,102 +2191,190 @@ export default {
           citations: sources.map(({ id, title, url }) => ({ id, title, url }))
         }, 502);
       }
-      let extraction;
+      let extraction = null;
+      let initialParseFailed = false;
       try { extraction = parseFoodSearchJson(outputText); }
       catch {
+        initialParseFailed = true;
         diagnosticStage = "model_parse";
         diagnosticErrorCode = "model_invalid_json";
-        return foodSearchJson({
-          ok: false,
-          error: "Gemma returned an unreadable nutrition answer. The source search completed; try again shortly.",
-          query,
-          market: marketName,
-          marketCode: market.code,
-          marketSource: market.source,
-          citations: sources.map(({ id, title, url }) => ({ id, title, url }))
-        }, 502);
       }
 
       const modelCandidates = Array.isArray(extraction?.results) ? extraction.results : [];
       let candidateItems = modelCandidates;
-      if (searchAliases.length) {
-        // Structured rows are stronger evidence than a model-generated number
-        // that happens to cite the page. Parse the exact table rows for every
-        // matching source and prefer those rows when available, even if Gemma
-        // returned candidates whose values cannot be reconciled to its excerpts.
-        const tableFallbacks = [];
-        for (const source of sources) {
-          const parsedRows = extractFoodNutritionTableCandidates(source.content, [query, ...searchAliases], query, source.title);
-          for (const row of parsedRows) {
-            const existing = tableFallbacks.find(item =>
-              normalizeFoodSearchText(item.food_name) === normalizeFoodSearchText(row.foodName) &&
-              String(item.serving_description || "") === String(row.servingDescription || "") &&
-              Number(item.serving_weight_g || 0) === Number(row.servingSize || 0)
-            );
-            if (existing) {
-              if (!existing.source_ids.includes(source.id)) existing.source_ids.push(source.id);
-            } else {
-              const historicalYear = historicalNutritionSourceYear(source);
-              const officialSubwaySource = (() => { try { return new URL(source.url).hostname.toLowerCase().endsWith("subway.com"); } catch { return false; } })();
-              const coreFields = ["calories_kcal", "protein_g", "carbohydrates_g", "total_fat_g"];
-              const hasCore = coreFields.every(field => row.nutrients[field] !== undefined);
-              const historical = historicalYear !== null && historicalYear <= 2022;
-              const confidenceNote = historical
-                ? `Extracted from a ${historicalYear} nutrition table; values may not represent the current menu or recipe.`
-                : `Extracted from an exact product row in a structured nutrition table${officialSubwaySource ? " on Subway's official site" : ""}; confirm the serving and market.`;
-              const variantKey = explicitFoodServingVariant(row.servingDescription || "") || "unspecified";
-              const sourceQuality = (historical ? 0 : officialSubwaySource ? 3 : 2) * 100 + (hasCore ? 20 : 0) + Object.keys(row.nutrients || {}).length;
-              tableFallbacks.push({
-                food_name: row.foodName,
-                brand: "Subway",
-                nutrition_basis: row.servingSize !== null ? "per_serving" : "unknown",
-                serving_description: row.servingDescription || (row.servingSize !== null ? "Source-listed serving" : ""),
-                serving_weight_g: row.servingSize,
-                calories_kcal: row.nutrients.calories_kcal ?? null,
-                protein_g: row.nutrients.protein_g ?? null,
-                carbohydrates_g: row.nutrients.carbohydrates_g ?? null,
-                total_fat_g: row.nutrients.total_fat_g ?? null,
-                saturated_fat_g: row.nutrients.saturated_fat_g ?? null,
-                polyunsaturated_fat_g: row.nutrients.polyunsaturated_fat_g ?? null,
-                monounsaturated_fat_g: row.nutrients.monounsaturated_fat_g ?? null,
-                trans_fat_g: row.nutrients.trans_fat_g ?? null,
-                cholesterol_mg: row.nutrients.cholesterol_mg ?? null,
-                sodium_mg: row.nutrients.sodium_mg ?? null,
-                salt_g: row.nutrients.salt_g ?? null,
-                dietary_fiber_g: row.nutrients.dietary_fiber_g ?? null,
-                total_sugars_g: row.nutrients.total_sugars_g ?? null,
-                potassium_mg: row.nutrients.potassium_mg ?? null,
-                vitamin_a_percent_dv: row.nutrients.vitamin_a_percent_dv ?? null,
-                vitamin_c_percent_dv: row.nutrients.vitamin_c_percent_dv ?? null,
-                calcium_percent_dv: row.nutrients.calcium_percent_dv ?? null,
-                iron_percent_dv: row.nutrients.iron_percent_dv ?? null,
-                confidence: hasCore && !historical && officialSubwaySource ? "medium" : "low",
-                confidence_note: confidenceNote,
-                source_summary: source.title,
-                match_reason: `Matched the customer wording to the source-listed product row “${row.foodName}”.`,
-                source_ids: [source.id],
-                _variantKey: variantKey,
-                _sourceQuality: sourceQuality
-              });
-            }
+      // Exact structured nutrition rows are a provider-independent recovery
+      // path. Previously this ran only when a brand supplied an alias, leaving
+      // ordinary ingredients and menu queries unable to recover from a clean
+      // source table when Gemma returned no match or malformed JSON.
+      const tableFallbacks = [];
+      for (const source of sources) {
+        const parsedRows = extractFoodNutritionTableCandidates(
+          source.content,
+          [query, ...searchAliases, ...searchRephrasings],
+          query,
+          source.title
+        );
+        for (const row of parsedRows) {
+          const existing = tableFallbacks.find(item =>
+            normalizeFoodSearchText(item.food_name) === normalizeFoodSearchText(row.foodName) &&
+            String(item.serving_description || "") === String(row.servingDescription || "") &&
+            Number(item.serving_weight_g || 0) === Number(row.servingSize || 0)
+          );
+          if (existing) {
+            if (!existing.source_ids.includes(source.id)) existing.source_ids.push(source.id);
+          } else {
+            const historicalYear = historicalNutritionSourceYear(source);
+            const preferredOfficialSource = (() => {
+              try {
+                const host = new URL(source.url).hostname.toLowerCase();
+                return (Array.isArray(webHints.includeDomains) ? webHints.includeDomains : []).some(domain => {
+                  const normalizedDomain = String(domain || "").toLowerCase().replace(/^www\./, "");
+                  return normalizedDomain && (host === normalizedDomain || host.endsWith(`.${normalizedDomain}`));
+                });
+              } catch { return false; }
+            })();
+            const coreFields = ["calories_kcal", "protein_g", "carbohydrates_g", "total_fat_g"];
+            const hasCore = coreFields.every(field => row.nutrients[field] !== undefined);
+            const historical = historicalYear !== null && historicalYear <= 2022;
+            const confidenceNote = historical
+              ? `Extracted from a ${historicalYear} nutrition table; values may not represent the current menu or recipe.`
+              : `Extracted from an exact product row in a structured nutrition table${preferredOfficialSource ? " on a preferred official domain" : ""}; confirm the serving and market.`;
+            const variantKey = explicitFoodServingVariant(row.servingDescription || "") || "unspecified";
+            const sourceQuality = (historical ? 0 : preferredOfficialSource ? 3 : 2) * 100 + (hasCore ? 20 : 0) + Object.keys(row.nutrients || {}).length;
+            tableFallbacks.push({
+              food_name: row.foodName,
+              // Do not infer a brand from a previously supported chain. The
+              // structured row proves the food identity and nutrient cells,
+              // but brand is left blank unless the model independently names it.
+              brand: "",
+              nutrition_basis: row.servingSize !== null ? "per_serving" : "unknown",
+              serving_description: row.servingDescription || (row.servingSize !== null ? "Source-listed serving" : ""),
+              serving_weight_g: row.servingSize,
+              calories_kcal: row.nutrients.calories_kcal ?? null,
+              protein_g: row.nutrients.protein_g ?? null,
+              carbohydrates_g: row.nutrients.carbohydrates_g ?? null,
+              total_fat_g: row.nutrients.total_fat_g ?? null,
+              saturated_fat_g: row.nutrients.saturated_fat_g ?? null,
+              polyunsaturated_fat_g: row.nutrients.polyunsaturated_fat_g ?? null,
+              monounsaturated_fat_g: row.nutrients.monounsaturated_fat_g ?? null,
+              trans_fat_g: row.nutrients.trans_fat_g ?? null,
+              cholesterol_mg: row.nutrients.cholesterol_mg ?? null,
+              sodium_mg: row.nutrients.sodium_mg ?? null,
+              salt_g: row.nutrients.salt_g ?? null,
+              dietary_fiber_g: row.nutrients.dietary_fiber_g ?? null,
+              total_sugars_g: row.nutrients.total_sugars_g ?? null,
+              potassium_mg: row.nutrients.potassium_mg ?? null,
+              vitamin_a_percent_dv: row.nutrients.vitamin_a_percent_dv ?? null,
+              vitamin_c_percent_dv: row.nutrients.vitamin_c_percent_dv ?? null,
+              calcium_percent_dv: row.nutrients.calcium_percent_dv ?? null,
+              iron_percent_dv: row.nutrients.iron_percent_dv ?? null,
+              confidence: hasCore && !historical && preferredOfficialSource ? "medium" : "low",
+              confidence_note: confidenceNote,
+              source_summary: source.title,
+              match_reason: `Matched the customer wording to the source-listed product row “${row.foodName}”.`,
+              source_ids: [source.id],
+              _variantKey: variantKey,
+              _sourceQuality: sourceQuality
+            });
           }
         }
-        if (tableFallbacks.length) {
-          // Keep the best source-backed record for each explicit size variant.
-          // This avoids showing several conflicting 6-inch recipe configurations
-          // when a second source also lists a footlong version.
-          const bestByVariant = new Map();
-          for (const item of tableFallbacks) {
-            const key = item._variantKey;
-            const current = bestByVariant.get(key);
-            if (!current || item._sourceQuality > current._sourceQuality) bestByVariant.set(key, item);
-          }
-          const variantOrder = { "6-inch": 0, footlong: 1, unspecified: 2 };
-          candidateItems = [...bestByVariant.values()]
-            .sort((a, b) => (variantOrder[a._variantKey] ?? 3) - (variantOrder[b._variantKey] ?? 3) || b._sourceQuality - a._sourceQuality)
-            .slice(0, 2)
-            .map(({ _variantKey, _sourceQuality, ...item }) => item);
-          sourceTableFallback = true;
+      }
+      if (tableFallbacks.length && (searchAliases.length || !candidateItems.length)) {
+        // Keep the best source-backed record for each explicit size variant.
+        // This path is used when aliases already requested structured row
+        // priority, or when Gemma cannot identify a usable candidate. A valid
+        // model candidate remains available for downstream table verification
+        // and supported customization, avoiding an unnecessary behavior change.
+        const bestByVariant = new Map();
+        for (const item of tableFallbacks) {
+          const key = item._variantKey;
+          const current = bestByVariant.get(key);
+          if (!current || item._sourceQuality > current._sourceQuality) bestByVariant.set(key, item);
+        }
+        const variantOrder = { "6-inch": 0, footlong: 1, unspecified: 2 };
+        candidateItems = [...bestByVariant.values()]
+          .sort((a, b) => (variantOrder[a._variantKey] ?? 3) - (variantOrder[b._variantKey] ?? 3) || b._sourceQuality - a._sourceQuality)
+          .slice(0, 2)
+          .map(({ _variantKey, _sourceQuality, ...item }) => item);
+        sourceTableFallback = true;
+        if (initialParseFailed) diagnosticErrorCode = "";
+      }
+
+      // A malformed model envelope should not waste the already retrieved
+      // sources. If no exact source table can recover the product directly,
+      // make one constrained JSON-only retry with the same evidence. Numeric
+      // nutrition still passes the exact same source-verification stage below.
+      if (initialParseFailed && !sourceTableFallback) {
+        const retryUserPrompt = `${userPrompt}\n\nYour previous response was not valid JSON. Re-evaluate the same supplied sources and return ONLY one syntactically valid JSON object matching the exact schema in the system instructions. Do not add prose or markdown. Do not invent or estimate nutrient values; use null for every unsupported field.`;
+        const retryStartedAt = Date.now();
+        let retryPayload;
+        modelPasses += 1;
+        diagnosticStage = "workers_ai_json_retry";
+        try {
+          const requestedAffinityId = String(request.headers.get("X-MacroTrack-Session-ID") || "").trim();
+          const sessionAffinityId = /^[a-f0-9-]{36}$/i.test(requestedAffinityId) ? requestedAffinityId : "";
+          retryPayload = await env.AI.run(FOOD_SEARCH_MODEL, {
+            messages: [
+              { role: "system", content: systemPrompt },
+              { role: "user", content: retryUserPrompt }
+            ],
+            chat_template_kwargs: { enable_thinking: false, clear_thinking: true },
+            max_completion_tokens: Number(webHints.maxCompletionTokens) || (webHints.supportsCustomization ? 2000 : 1200),
+            temperature: 0.1
+          }, sessionAffinityId ? { extraHeaders: { "x-session-affinity": sessionAffinityId } } : undefined);
+        } catch (error) {
+          workersAiMs += Date.now() - retryStartedAt;
+          workersAiStatus = Number(error?.status || error?.statusCode || error?.cause?.status || 0);
+          diagnosticErrorCode = "workers_ai_retry_exception";
+          return workersAIErrorResponse(`${String(error?.message || "")} ${String(error?.cause?.message || "")}`, workersAiStatus, makeFoodSearchDiagnostics());
+        }
+        workersAiMs += Date.now() - retryStartedAt;
+        const retryUsage = retryPayload?.usage || {};
+        modelInputTokens += Math.max(0, Number(retryUsage.prompt_tokens || retryUsage.input_tokens || 0));
+        modelOutputTokens += Math.max(0, Number(retryUsage.completion_tokens || retryUsage.output_tokens || 0));
+        modelCachedTokens += Math.max(0, Number(retryUsage.prompt_tokens_details?.cached_tokens || retryUsage.input_tokens_details?.cached_tokens || retryUsage.cached_tokens || 0));
+        modelTruncated = Boolean(retryPayload?.truncated || retryPayload?.choices?.[0]?.finish_reason === "length");
+        const retryOutputText = extractWorkersAIOutputText(retryPayload);
+        if (retryPayload?.success === false || (Array.isArray(retryPayload?.errors) && retryPayload.errors.length)) {
+          const detail = Array.isArray(retryPayload?.errors)
+            ? retryPayload.errors.map(item => `${item?.code || ""} ${item?.message || ""}`).join(" ")
+            : String(retryPayload?.error || retryPayload?.message || "Workers AI inference failed");
+          workersAiStatus = Number(retryPayload?.status || retryPayload?.statusCode || 0);
+          diagnosticErrorCode = "workers_ai_retry_provider_error";
+          return workersAIErrorResponse(detail, workersAiStatus, makeFoodSearchDiagnostics());
+        }
+        if (!retryOutputText || modelTruncated) {
+          diagnosticStage = "model_output";
+          diagnosticErrorCode = modelTruncated ? "model_truncated" : "model_empty_response";
+          return foodSearchJson({
+            ok: false,
+            error: modelTruncated
+              ? "Gemma could not finish the nutrition response. The source search completed, but the result was incomplete; please retry."
+              : "Gemma returned an empty answer. The source search completed; try again shortly.",
+            query,
+            market: marketName,
+            marketCode: market.code,
+            marketSource: market.source,
+            citations: sources.map(({ id, title, url }) => ({ id, title, url }))
+          }, 502);
+        }
+        try {
+          extraction = parseFoodSearchJson(retryOutputText);
+          candidateItems = Array.isArray(extraction?.results) ? extraction.results : [];
+          jsonRecoveryRetry = true;
+          diagnosticErrorCode = "";
+        } catch {
+          diagnosticStage = "model_parse";
+          diagnosticErrorCode = "model_invalid_json";
+          return foodSearchJson({
+            ok: false,
+            error: "Gemma returned an unreadable nutrition answer after one format-recovery retry. The source search completed; try again shortly.",
+            query,
+            market: marketName,
+            marketCode: market.code,
+            marketSource: market.source,
+            citations: sources.map(({ id, title, url }) => ({ id, title, url }))
+          }, 502);
         }
       }
 
