@@ -1552,12 +1552,12 @@
         <div class="date-field-cell"><label for="weightDate" class="compact-label">Date</label><input id="weightDate" type="date" class="field"></div>
         <div class="date-field-cell"><label for="weightValue" class="compact-label">Weight</label><input id="weightValue" type="number" min="0" step="any" inputmode="decimal" class="field" placeholder="e.g. 165"></div>
       </div>
-      <div class="mt-2"><label for="weightEntryUnit" class="compact-label">Unit</label><select id="weightEntryUnit" class="field" onchange="syncWeightChartUnitFromEntry()"><option value="lb">Pounds (lb)</option><option value="kg">Kilograms (kg)</option></select></div>
+      <div class="mt-2"><label for="weightEntryUnit" class="compact-label">Unit</label><select id="weightEntryUnit" class="field"><option value="lb">Pounds (lb)</option><option value="kg">Kilograms (kg)</option></select></div>
       <div class="mt-2"><label for="weightNote" class="compact-label">Note (optional)</label><input id="weightNote" class="field" type="text" maxlength="180" placeholder="e.g. morning, before breakfast"></div>
       <div class="grid grid-cols-2 gap-2 mt-3"><button id="saveWeightButton" onclick="saveWeightEntry()" class="primary py-3">Save weight</button><button onclick="clearWeightForm()" class="secondary py-3">Clear form</button></div>
     </section>
     <section class="panel p-4 mb-4">
-      <div class="flex items-center justify-between gap-3 mb-3"><h3 class="font-semibold">Weight &amp; cycle stages</h3><select id="weightChartUnit" class="field" style="width:auto;max-width:86px;padding:7px 9px" onchange="renderWeightChart()"><option value="lb">lb</option><option value="kg">kg</option></select></div>
+      <div class="flex items-center justify-between gap-3 mb-3"><h3 class="font-semibold">Weight &amp; cycle stages</h3><select id="weightChartUnit" class="field" style="width:auto;max-width:86px;padding:7px 9px" onchange="setWeightChartUnit(this.value)"><option value="lb">lb</option><option value="kg">kg</option></select></div>
       <div id="weightStats" class="grid grid-cols-3 gap-2 mb-3"></div>
       <div class="tracking-view-tabs" role="tablist" aria-label="Weight and cycle graph view">
         <button type="button" id="weightViewTimeline" class="tracking-view-tab active" aria-selected="true" onclick="setWeightCycleView('timeline')">Timeline</button>
@@ -3143,9 +3143,15 @@ function normalizeSourceServingOptions(options){
  if(!Array.isArray(options))return [];
  const seen=new Set(),normalized=[];
  for(const [index,raw] of options.entries()){
-  const description=String(raw?.description||raw?.label||"").trim().replace(/\s+/g," ").slice(0,100);
+  const rawDescription=String(raw?.description||raw?.label||"").trim().replace(/\s+/g," ");
+  // RACC is a regulatory reference amount, and "undetermined" portions are
+  // not meaningful household units. Reject them before cleaning so they do
+  // not become misleading labels such as "1 cup" or "1 slice".
+  if(/\bracc\b|reference amount customarily consumed|\bquantity not specified\b|\bundetermined\b/i.test(rawDescription))continue;
+  const withoutWeight=rawDescription.replace(/\s*\(\s*\d+(?:[.,]\d+)?\s*g\s*\)\s*$/i,"").trim();
+  const description=withoutWeight.replace(/\s+/g," ").trim().slice(0,100);
   const weight=Number(raw?.weight_g??raw?.weightG??raw?.gramWeight);
-  if(!description||!Number.isFinite(weight)||weight<=0||weight>5000)continue;
+  if(!description||/^(?:\d+(?:[.,]\d+)?\s*)?(?:fruit|fruits|item|items|portion|portions|serving|servings)$/i.test(description)||!Number.isFinite(weight)||weight<=0||weight>5000)continue;
   const id=String(raw?.id||`source-portion-${index+1}`).replace(/[^a-z0-9_-]/gi,"").slice(0,60)||`source-portion-${index+1}`;
   const key=`${foodSearchNorm(description)}|${Math.round(weight*100)}`;
   if(seen.has(key))continue;
@@ -4178,7 +4184,9 @@ function normalizeGeminiCustomization(raw){
 }
 function normalizeGeminiFoodResult(item,market,citations=[]){
  if(!item||typeof item!=="object")return null;
- const name=String(item.food_name||"").trim().slice(0,140);if(!name)return null;
+ const baseName=String(item.food_name||"").trim().slice(0,120);if(!baseName)return null;
+ const variantLabel=String(item.variant_label||"").trim().replace(/\s+/g," ").slice(0,48);
+ const name=variantLabel&&!baseName.toLowerCase().includes(variantLabel.toLowerCase())?`${baseName} (${variantLabel})`.slice(0,140):baseName.slice(0,140);
  const basis=String(item.nutrition_basis||"").toLowerCase();
  let serving=String(item.serving_description||"").trim().slice(0,100);
  let servingGrams=geminiFoodNumber(item.serving_weight_g);
@@ -4540,7 +4548,7 @@ async function searchGeminiFoods(context="main"){
   if(requestToken!==onlineSearchRequestToken)return;
   const market=String(payload.market||"your region");
   const citations=Array.isArray(payload.citations)?payload.citations:[];
-  const normalized=(Array.isArray(payload.results)?payload.results:[]).map(item=>normalizeGeminiFoodResult(item,market,citations)).filter(Boolean).slice(0,3);
+  const normalized=(Array.isArray(payload.results)?payload.results:[]).map(item=>normalizeGeminiFoodResult(item,market,citations)).filter(Boolean).slice(0,4);
   const meta={market,marketCode:String(payload.marketCode||""),citations,query};
   if(context==="meal"){
    mealGeminiFoodSearchMatches=normalized;mealGeminiFoodSearchMeta=meta;
@@ -5988,7 +5996,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.58";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.59";
 const appVersionFooter=document.getElementById("appVersionFooter");if(appVersionFooter)appVersionFooter.textContent=`v${APP_VERSION}`;
 // Device-local by design: profile switching and shared-workspace snapshots never replace this value.
 const APPEARANCE_KEY="macrotrack_appearance_mode_v1";
@@ -6358,10 +6366,11 @@ function dayDifference(a,b){const aa=new Date(a+"T12:00:00"),bb=new Date(b+"T12:
 function weightToKg(value,unit){const n=Number(value);return unit==="lb"?n*0.45359237:n}
 function kgToWeight(kg,unit){return unit==="lb"?kg/0.45359237:kg}
 function weightUnitLabel(unit){return unit==="lb"?"lb":"kg"}
+function formatWeightDisplay(value){const n=Number(value);return Number.isFinite(n)?n.toFixed(1):"—"}
 function openWeightScreen(){resetWeightForm();document.getElementById("weightScreen").classList.remove("hidden");renderWeightScreen()}
 function closeWeightScreen(){document.getElementById("weightScreen").classList.add("hidden")}
-function syncWeightChartUnitFromEntry(){const unit=document.getElementById("weightEntryUnit").value;document.getElementById("weightChartUnit").value=unit;renderWeightChart()}
-function resetWeightForm(){editingWeightId=null;document.getElementById("weightDate").value=selectedDate;document.getElementById("weightValue").value="";document.getElementById("weightEntryUnit").value=localStorage.getItem("macrotrack_weight_unit_v1")||"lb";document.getElementById("weightChartUnit").value=document.getElementById("weightEntryUnit").value;document.getElementById("weightNote").value="";document.getElementById("weightFormTitle").textContent="Log weight";document.getElementById("saveWeightButton").textContent="Save weight"}
+function setWeightChartUnit(unit){const next=unit==="kg"?"kg":"lb";document.getElementById("weightChartUnit").value=next;localStorage.setItem("macrotrack_weight_chart_unit_v1",next);renderWeightScreen()}
+function resetWeightForm(){editingWeightId=null;document.getElementById("weightDate").value=selectedDate;document.getElementById("weightValue").value="";document.getElementById("weightEntryUnit").value=localStorage.getItem("macrotrack_weight_unit_v1")||"lb";const chartUnit=document.getElementById("weightChartUnit"),preferred=localStorage.getItem("macrotrack_weight_chart_unit_v1");if(chartUnit)chartUnit.value=preferred==="kg"?"kg":preferred==="lb"?"lb":document.getElementById("weightEntryUnit").value;document.getElementById("weightNote").value="";document.getElementById("weightFormTitle").textContent="Log weight";document.getElementById("saveWeightButton").textContent="Save weight"}
 function clearWeightForm(){if(!window.confirm("Clear the weight form? Any unsaved weight or note will be discarded."))return false;resetWeightForm();return true}
 function saveWeightEntry(){
  const date=document.getElementById("weightDate").value,value=Number(document.getElementById("weightValue").value),unit=document.getElementById("weightEntryUnit").value,note=document.getElementById("weightNote").value.trim();
@@ -6372,18 +6381,18 @@ function saveWeightEntry(){
  if(existingIndex>=0){weightEntries[existingIndex]=entry;weightEntries=weightEntries.filter((x,i)=>i===existingIndex||x.date!==date)}else{const sameDate=weightEntries.findIndex(x=>x.date===date);if(sameDate>=0)weightEntries[sameDate]={...entry,id:weightEntries[sameDate].id};else weightEntries.push(entry)}
  weightEntries.sort((a,b)=>a.date.localeCompare(b.date));localStorage.setItem("macrotrack_weight_unit_v1",unit);persist();resetWeightForm();renderWeightScreen();showToast("Weight saved.");
 }
-function editWeightEntry(id){const e=weightEntries.find(x=>x.id===id);if(!e)return;editingWeightId=e.id;document.getElementById("weightDate").value=e.date;const unit=e.unitAtEntry||"lb";document.getElementById("weightEntryUnit").value=unit;document.getElementById("weightChartUnit").value=unit;document.getElementById("weightValue").value=e.valueAtEntry??kgToWeight(e.kg,unit).toFixed(1);document.getElementById("weightNote").value=e.note||"";document.getElementById("weightFormTitle").textContent="Edit weight";document.getElementById("saveWeightButton").textContent="Save changes";document.getElementById("weightValue").focus();renderWeightChart()}
+function editWeightEntry(id){const e=weightEntries.find(x=>x.id===id);if(!e)return;editingWeightId=e.id;document.getElementById("weightDate").value=e.date;const unit=e.unitAtEntry||"lb";document.getElementById("weightEntryUnit").value=unit;document.getElementById("weightValue").value=e.valueAtEntry??kgToWeight(e.kg,unit).toFixed(1);document.getElementById("weightNote").value=e.note||"";document.getElementById("weightFormTitle").textContent="Edit weight";document.getElementById("saveWeightButton").textContent="Save changes";document.getElementById("weightValue").focus();renderWeightChart()}
 function deleteWeightEntry(id){if(!confirm("Delete this weight entry?"))return;weightEntries=weightEntries.filter(x=>x.id!==id);persist();renderWeightScreen();showToast("Weight entry deleted.")}
 function renderWeightScreen(){
  const profileData=analyticsCurrentProfileData(),list=[...profileData.weightEntries].sort((a,b)=>a.date.localeCompare(b.date));
  const stats=document.getElementById("weightStats"),unit=document.getElementById("weightChartUnit").value;
  if(!list.length){stats.innerHTML='<div class="tracking-stat"><div class="label">Entries</div><div class="value">0</div></div><div class="tracking-stat"><div class="label">Latest</div><div class="value">—</div></div><div class="tracking-stat"><div class="label">Change</div><div class="value">—</div></div>'}
- else{const first=list[0],last=list[list.length-1],change=kgToWeight(last.kg-first.kg,unit),sign=change>0?"+":"";stats.innerHTML=`<div class="tracking-stat"><div class="label">Entries</div><div class="value">${list.length}</div></div><div class="tracking-stat"><div class="label">Latest</div><div class="value">${fmt(kgToWeight(last.kg,unit))} ${weightUnitLabel(unit)}</div></div><div class="tracking-stat"><div class="label">Change</div><div class="value">${sign}${fmt(change)} ${weightUnitLabel(unit)}</div></div>`}
+ else{const first=list[0],last=list[list.length-1],change=kgToWeight(last.kg-first.kg,unit),roundedChange=Number(change.toFixed(1)),sign=roundedChange>0?"+":"",visibleChange=roundedChange===0?0:change;stats.innerHTML=`<div class="tracking-stat"><div class="label">Entries</div><div class="value">${list.length}</div></div><div class="tracking-stat"><div class="label">Latest</div><div class="value">${formatWeightDisplay(kgToWeight(last.kg,unit))} ${weightUnitLabel(unit)}</div></div><div class="tracking-stat"><div class="label">Change</div><div class="value">${sign}${formatWeightDisplay(visibleChange)} ${weightUnitLabel(unit)}</div></div>`}
  document.getElementById("weightEntryCount").textContent=list.length+(list.length===1?" entry":" entries");
- document.getElementById("weightHistory").innerHTML=list.length?list.slice().reverse().map(e=>`<div class="tracking-history-row"><div class="min-w-0"><div class="font-semibold">${new Date(e.date+"T12:00:00").toLocaleDateString(undefined,{month:"short",day:"numeric",year:"numeric"})} · ${fmt(kgToWeight(e.kg,unit))} ${weightUnitLabel(unit)}</div>${e.note?`<div class="text-xs muted mt-1">${escapeHTML(e.note)}</div>`:""}</div><div class="tracking-history-actions"><button onclick="editWeightEntry('${escapeHTML(e.id)}')">Edit</button><button onclick="deleteWeightEntry('${escapeHTML(e.id)}')" class="text-red-300">Delete</button></div></div>`).join(""):'<div class="text-center muted py-5">No weight entries yet.</div>';
+ document.getElementById("weightHistory").innerHTML=list.length?list.slice().reverse().map(e=>`<div class="tracking-history-row"><div class="min-w-0"><div class="font-semibold">${new Date(e.date+"T12:00:00").toLocaleDateString(undefined,{month:"short",day:"numeric",year:"numeric"})} · ${formatWeightDisplay(kgToWeight(e.kg,unit))} ${weightUnitLabel(unit)}</div>${e.note?`<div class="text-xs muted mt-1">${escapeHTML(e.note)}</div>`:""}</div><div class="tracking-history-actions"><button onclick="editWeightEntry('${escapeHTML(e.id)}')">Edit</button><button onclick="deleteWeightEntry('${escapeHTML(e.id)}')" class="text-red-300">Delete</button></div></div>`).join(""):'<div class="text-center muted py-5">No weight entries yet.</div>';
  renderWeightCycleAnalysis();
 }
-function renderWeightChart(){renderWeightCycleAnalysis()}
+function renderWeightChart(){renderWeightScreen()}
 function setWeightCycleView(view){if(!["timeline","cycleDay","phase"].includes(view))return;weightCycleView=view;renderWeightCycleAnalysis()}
 function refreshCycleEstimates(){const model=getCycleEstimateModel();try{localStorage.setItem("macrotrack_cycle_estimate_refreshed_at_v1",new Date().toISOString())}catch{}renderWeightCycleAnalysis();showToast(model.completedCycles?"Cycle estimates refreshed on this device.":"Log at least two period starts to estimate cycle stages.")}
 function medianValue(values){if(!values.length)return null;const a=[...values].sort((x,y)=>x-y),m=Math.floor(a.length/2);return a.length%2?a[m]:(a[m-1]+a[m])/2}
@@ -6422,8 +6431,8 @@ function renderWeightCycleTimeline(host,entries,unit,model,legend){
  const values=entries.map(e=>kgToWeight(e.kg,unit)),{lo,hi}=trackingYScale(values,unit),dates=[entries[0].date,entries[entries.length-1].date,...model.starts.map(s=>s.date)].sort(),minD=dates[0],maxD=dates[dates.length-1],spanDays=Math.max(1,dayDifference(minD,maxD)),W=640,H=270,L=54,R=16,T=18,B=48,plotW=W-L-R,plotH=H-T-B,xDay=d=>L+dayDifference(minD,d)/spanDays*plotW,yVal=v=>T+(hi-v)/(hi-lo)*plotH;
  let segments=[],seg=null;for(let i=0;i<=spanDays;i++){const date=addIsoDays(minD,i),estimate=getCycleEstimateForDate(date,model),phase=estimate?.phase||null,source=estimate?.source||"";if(phase!==seg?.phase||source!==seg?.source){if(seg)segments.push(seg);seg=phase?{start:date,end:date,phase,source}:null}else if(seg)seg.end=date}if(seg)segments.push(seg);
  const shading=segments.map(a=>{const x=xDay(a.start),endX=Math.min(W-R,xDay(addIsoDays(a.end,1))),color=CYCLE_PHASES.find(p=>p.name===a.phase)?.color||"#64748b",opacity=a.source==="logged bleeding"?.34:.15;return `<rect x="${x}" y="${T}" width="${Math.max(1,endX-x)}" height="${plotH}" fill="${color}" opacity="${opacity}" ${a.source==="logged bleeding"?`stroke="${color}" stroke-width="1"`:""}><title>${a.phase}: ${a.start} to ${a.end} (${a.source||"estimated"})</title></rect>`}).join("");
- let grid="";for(let i=0;i<=4;i++){const y=T+i*plotH/4,v=hi-i*(hi-lo)/4;grid+=`<line x1="${L}" y1="${y}" x2="${W-R}" y2="${y}" stroke="#2b394e"/><text x="${L-8}" y="${y+4}" text-anchor="end">${fmt(v)}</text>`}
- const pts=entries.map(e=>({x:xDay(e.date),y:yVal(kgToWeight(e.kg,unit)),e,v:kgToWeight(e.kg,unit)})),line=pts.map(p=>`${p.x},${p.y}`).join(" "),dots=pts.map(p=>`<circle cx="${p.x}" cy="${p.y}" r="4.5" fill="#60a5fa" stroke="#0b1320" stroke-width="2"><title>${p.e.date}: ${fmt(p.v)} ${unit}</title></circle>`).join("");
+ let grid="";for(let i=0;i<=4;i++){const y=T+i*plotH/4,v=hi-i*(hi-lo)/4;grid+=`<line x1="${L}" y1="${y}" x2="${W-R}" y2="${y}" stroke="#2b394e"/><text x="${L-8}" y="${y+4}" text-anchor="end">${formatWeightDisplay(v)}</text>`}
+ const pts=entries.map(e=>({x:xDay(e.date),y:yVal(kgToWeight(e.kg,unit)),e,v:kgToWeight(e.kg,unit)})),line=pts.map(p=>`${p.x},${p.y}`).join(" "),dots=pts.map(p=>`<circle cx="${p.x}" cy="${p.y}" r="4.5" fill="#60a5fa" stroke="#0b1320" stroke-width="2"><title>${p.e.date}: ${formatWeightDisplay(p.v)} ${unit}</title></circle>`).join("");
  const tickDates=spanDays<=3?Array.from({length:spanDays+1},(_,i)=>addIsoDays(minD,i)):[minD,addIsoDays(minD,Math.round(spanDays/2)),maxD],ticks=[...new Set(tickDates)].map((date,i,arr)=>`<text x="${xDay(date)}" y="${H-14}" text-anchor="${i===0?"start":i===arr.length-1?"end":"middle"}">${formatShortDate(date)}</text>`).join("");
  host.innerHTML=`<svg class="tracking-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Weight over calendar dates with estimated menstrual cycle phases">${shading}${grid}<polyline points="${line}" fill="none" stroke="#60a5fa" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>${dots}${ticks}<text x="${W-R}" y="12" text-anchor="end">${unit}</text></svg>`;
  if(legend)legend.innerHTML=CYCLE_PHASES.map(p=>`<span class="tracking-legend-item"><i class="tracking-legend-swatch" style="background:${p.color};opacity:.55"></i>${p.name}</span>`).join("")+`<span class="tracking-legend-item"><i class="tracking-legend-swatch" style="background:#60a5fa"></i>Weight</span><span class="tracking-legend-item">Outlined phase band = logged bleeding</span>`;
@@ -6432,12 +6441,12 @@ function renderWeightByCycleDay(host,entries,unit,model,legend,chartKey="weightC
  const mapped=entries.map(e=>({e,estimate:getCycleEstimateForDate(e.date,model),v:kgToWeight(e.kg,unit)})).filter(x=>x.estimate);
  if(!mapped.length){host.innerHTML='<div class="text-center muted text-sm py-8">Log a period start and weight entries after it to compare cycle days.</div>';if(legend)legend.innerHTML="";return}
  const maxDay=Math.max(28,Math.min(45,Math.ceil(Math.max(...mapped.map(x=>x.estimate.cycleDay))/7)*7)),vals=mapped.map(x=>x.v),{lo,hi}=trackingYScale(vals,unit),W=640,H=270,L=48,R=16,T=18,B=48,plotW=W-L-R,plotH=H-T-B,xDay=d=>L+(d-1)/(maxDay-1)*plotW,yVal=v=>T+(hi-v)/(hi-lo)*plotH,palette=["#60a5fa","#21b981","#d95783","#d6a32b","#a78bfa","#22d3ee"];
- let grid="";for(let i=0;i<=4;i++){const y=T+i*plotH/4,v=hi-i*(hi-lo)/4;grid+=`<line x1="${L}" y1="${y}" x2="${W-R}" y2="${y}" stroke="#2b394e"/><text x="${L-8}" y="${y+4}" text-anchor="end">${fmt(v)}</text>`}
+ let grid="";for(let i=0;i<=4;i++){const y=T+i*plotH/4,v=hi-i*(hi-lo)/4;grid+=`<line x1="${L}" y1="${y}" x2="${W-R}" y2="${y}" stroke="#2b394e"/><text x="${L-8}" y="${y+4}" text-anchor="end">${formatWeightDisplay(v)}</text>`}
  const groups=new Map();mapped.forEach(x=>{const k=x.estimate.cycleStart;if(!groups.has(k))groups.set(k,[]);groups.get(k).push(x)});
  let series="",legendHtml="",gi=0;
  for(const [start,items] of groups){
   items.sort((a,b)=>a.estimate.cycleDay-b.estimate.cycleDay);const color=palette[gi%palette.length],key="cycle_"+start,label=`Cycle ${gi+1} · ${formatShortDate(start)}`;
-  if(analyticsSeriesOn(chartKey,key)){const points=items.map(x=>`${xDay(x.estimate.cycleDay)},${yVal(x.v)}`).join(" ");if(items.length>1)series+=`<polyline points="${points}" fill="none" stroke="${color}" stroke-width="1.8" opacity=".65"/>`;series+=items.map(x=>`<circle cx="${xDay(x.estimate.cycleDay)}" cy="${yVal(x.v)}" r="4.5" fill="${color}" stroke="${x.estimate.source==="logged bleeding"?"#fff":"none"}" stroke-width="${x.estimate.source==="logged bleeding"?"1.5":"0"}"><title>${x.e.date} · cycle day ${x.estimate.cycleDay}: ${fmt(x.v)} ${unit}</title></circle>`).join("")}
+  if(analyticsSeriesOn(chartKey,key)){const points=items.map(x=>`${xDay(x.estimate.cycleDay)},${yVal(x.v)}`).join(" ");if(items.length>1)series+=`<polyline points="${points}" fill="none" stroke="${color}" stroke-width="1.8" opacity=".65"/>`;series+=items.map(x=>`<circle cx="${xDay(x.estimate.cycleDay)}" cy="${yVal(x.v)}" r="4.5" fill="${color}" stroke="${x.estimate.source==="logged bleeding"?"#fff":"none"}" stroke-width="${x.estimate.source==="logged bleeding"?"1.5":"0"}"><title>${x.e.date} · cycle day ${x.estimate.cycleDay}: ${formatWeightDisplay(x.v)} ${unit}</title></circle>`).join("")}
   legendHtml+=analyticsLegendButton(chartKey,{key,label,color});gi++;
  }
  const means=new Map();mapped.forEach(x=>{const d=x.estimate.cycleDay;if(!means.has(d))means.set(d,[]);means.get(d).push(x.v)});
@@ -6452,14 +6461,14 @@ function renderWeightByPhase(host,entries,unit,model,legend,chartKey="weightCycl
  const mapped=entries.map(e=>({e,estimate:getCycleEstimateForDate(e.date,model),v:kgToWeight(e.kg,unit)})).filter(x=>x.estimate),phaseData=CYCLE_PHASES.map(p=>({phase:p,items:mapped.filter(x=>x.estimate.phase===p.name)}));
  if(!mapped.length){host.innerHTML='<div class="text-center muted text-sm py-8">Log period starts and weights to compare weight by estimated phase.</div>';if(legend)legend.innerHTML="";return}
  const vals=mapped.map(x=>x.v),{lo,hi}=trackingYScale(vals,unit),W=640,H=270,L=46,R=18,T=18,B=58,plotW=W-L-R,plotH=H-T-B,yVal=v=>T+(hi-v)/(hi-lo)*plotH,xPos=i=>L+(i+.5)*plotW/4;
- let grid="";for(let i=0;i<=4;i++){const y=T+i*plotH/4,v=hi-i*(hi-lo)/4;grid+=`<line x1="${L}" y1="${y}" x2="${W-R}" y2="${y}" stroke="#2b394e"/><text x="${L-8}" y="${y+4}" text-anchor="end">${fmt(v)}</text>`}
+ let grid="";for(let i=0;i<=4;i++){const y=T+i*plotH/4,v=hi-i*(hi-lo)/4;grid+=`<line x1="${L}" y1="${y}" x2="${W-R}" y2="${y}" stroke="#2b394e"/><text x="${L-8}" y="${y+4}" text-anchor="end">${formatWeightDisplay(v)}</text>`}
  let dots="",xLabels="",cards="",legendHtml="";
  phaseData.forEach((g,i)=>{
   const x=xPos(i),color=g.phase.color,values=g.items.map(x=>x.v),mean=values.length?values.reduce((a,b)=>a+b,0)/values.length:null,key=g.phase.name;
-  if(analyticsSeriesOn(chartKey,key))g.items.forEach((item,j)=>{const jitter=((j%5)-2)*7;dots+=`<circle cx="${x+jitter}" cy="${yVal(item.v)}" r="4.5" fill="${color}" stroke="${item.estimate.source==="logged bleeding"?"#fff":"none"}" stroke-width="${item.estimate.source==="logged bleeding"?"1.5":"0"}" opacity=".9"><title>${item.e.date} · ${g.phase.name}: ${fmt(item.v)} ${unit}</title></circle>`});
+  if(analyticsSeriesOn(chartKey,key))g.items.forEach((item,j)=>{const jitter=((j%5)-2)*7;dots+=`<circle cx="${x+jitter}" cy="${yVal(item.v)}" r="4.5" fill="${color}" stroke="${item.estimate.source==="logged bleeding"?"#fff":"none"}" stroke-width="${item.estimate.source==="logged bleeding"?"1.5":"0"}" opacity=".9"><title>${item.e.date} · ${g.phase.name}: ${formatWeightDisplay(item.v)} ${unit}</title></circle>`});
   if(mean!==null&&analyticsSeriesOn(chartKey,"averages"))dots+=`<line x1="${x-18}" y1="${yVal(mean)}" x2="${x+18}" y2="${yVal(mean)}" stroke="#f8fafc" stroke-width="3" stroke-linecap="round"/>`;
   xLabels+=`<text x="${x}" y="${H-32}" text-anchor="middle">${g.phase.name==="Ovulatory window"?"Ovulatory":g.phase.name}</text><text x="${x}" y="${H-16}" text-anchor="middle">n=${values.length}</text>`;
-  cards+=`<div class="tracking-phase-card"><div class="phase-label"><i class="tracking-legend-swatch" style="background:${color};margin-right:5px"></i>${g.phase.name}</div><div class="phase-value">${mean===null?"—":fmt(mean)+" "+unit}</div><div class="text-xs muted">${values.length} entr${values.length===1?"y":"ies"}</div></div>`;
+  cards+=`<div class="tracking-phase-card"><div class="phase-label"><i class="tracking-legend-swatch" style="background:${color};margin-right:5px"></i>${g.phase.name}</div><div class="phase-value">${mean===null?"—":formatWeightDisplay(mean)+" "+unit}</div><div class="text-xs muted">${values.length} entr${values.length===1?"y":"ies"}</div></div>`;
   legendHtml+=analyticsLegendButton(chartKey,{key,label:g.phase.name,color});
  });
  if(phaseData.some(g=>g.items.length))legendHtml+=analyticsLegendButton(chartKey,{key:"averages",label:"Phase averages",color:"#f8fafc"});
@@ -6691,8 +6700,8 @@ function renderAnalyticsWeightTimeline(host,legend,rows,entries,unit,model,start
  const vals=entries.map(e=>kgToWeight(e.kg,unit)),{lo,hi}=trackingYScale(vals,unit),W=640,H=258,L=54,R=14,T=18,B=44,plotW=W-L-R,plotH=H-T-B,xDay=d=>L+dayDifference(minD,d)/span*plotW,yVal=v=>T+(hi-v)/(hi-lo)*plotH;
  let bands="",seg=null;for(let i=0;i<=span;i++){const date=addIsoDays(minD,i),est=getCycleEstimateForDate(date,model),phase=est?.phase||null;if(phase!==seg?.phase){if(seg){const k=seg.phase; if(analyticsSeriesOn("weightCycle",k)){const x1=xDay(seg.start),x2=Math.min(W-R,xDay(addIsoDays(seg.end,1))),color=CYCLE_PHASES.find(p=>p.name===k)?.color||"#64748b";bands+=`<rect x="${x1}" y="${T}" width="${Math.max(1,x2-x1)}" height="${plotH}" fill="${color}" opacity="${seg.source==="logged bleeding"?.32:.14}"/>`}}seg=phase?{start:date,end:date,phase,source:est.source}:null}else if(seg){seg.end=date;if(est.source==="logged bleeding")seg.source=est.source}}
  if(seg&&analyticsSeriesOn("weightCycle",seg.phase)){const x1=xDay(seg.start),x2=Math.min(W-R,xDay(addIsoDays(seg.end,1))),color=CYCLE_PHASES.find(p=>p.name===seg.phase)?.color||"#64748b";bands+=`<rect x="${x1}" y="${T}" width="${Math.max(1,x2-x1)}" height="${plotH}" fill="${color}" opacity="${seg.source==="logged bleeding"?.32:.14}"/>`}
- let grid="";for(let i=0;i<=4;i++){const yy=T+i*plotH/4,v=hi-i*(hi-lo)/4;grid+=`<line x1="${L}" y1="${yy}" x2="${W-R}" y2="${yy}" stroke="#2b394e"/><text x="${L-8}" y="${yy+4}" text-anchor="end">${fmt(v)}</text>`}
- let line="",dots="";if(analyticsSeriesOn("weightCycle","weight")){const pts=entries.map(e=>({x:xDay(e.date),y:yVal(kgToWeight(e.kg,unit)),e}));if(pts.length>1)line=`<polyline points="${pts.map(p=>p.x+","+p.y).join(" ")}" fill="none" stroke="#60a5fa" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>`;dots=pts.map(p=>`<circle cx="${p.x}" cy="${p.y}" r="4.2" fill="#60a5fa" stroke="#0b1320" stroke-width="2"><title>${p.e.date}: ${fmt(kgToWeight(p.e.kg,unit))} ${unit}</title></circle>`).join("")}
+ let grid="";for(let i=0;i<=4;i++){const yy=T+i*plotH/4,v=hi-i*(hi-lo)/4;grid+=`<line x1="${L}" y1="${yy}" x2="${W-R}" y2="${yy}" stroke="#2b394e"/><text x="${L-8}" y="${yy+4}" text-anchor="end">${formatWeightDisplay(v)}</text>`}
+ let line="",dots="";if(analyticsSeriesOn("weightCycle","weight")){const pts=entries.map(e=>({x:xDay(e.date),y:yVal(kgToWeight(e.kg,unit)),e}));if(pts.length>1)line=`<polyline points="${pts.map(p=>p.x+","+p.y).join(" ")}" fill="none" stroke="#60a5fa" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>`;dots=pts.map(p=>`<circle cx="${p.x}" cy="${p.y}" r="4.2" fill="#60a5fa" stroke="#0b1320" stroke-width="2"><title>${p.e.date}: ${formatWeightDisplay(kgToWeight(p.e.kg,unit))} ${unit}</title></circle>`).join("")}
  const tickDates=[minD,addIsoDays(minD,Math.round(span/2)),maxD],ticks=[...new Set(tickDates)].map((d,i,a)=>`<text x="${xDay(d)}" y="${H-13}" text-anchor="${i===0?"start":i===a.length-1?"end":"middle"}">${formatShortDate(d)}</text>`).join("");
  host.innerHTML=`<svg class="tracking-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Weight with estimated cycle-stage overlays">${bands}${grid}${line}${dots}${ticks}<text x="${W-R}" y="12" text-anchor="end">${unit}</text></svg>`;
  legend.innerHTML=series.map(s=>analyticsLegendButton("weightCycle",s)).join("");
