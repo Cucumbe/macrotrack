@@ -1163,12 +1163,13 @@
     body[data-color-mode="light"][data-profile-theme="pink"] .panel{--food-swipe-surface:#fffdfd}
     body[data-color-mode="dark"][data-profile-theme="pink"] .panel{--food-swipe-surface:#2a1b27}
     .food-swipe-item{position:relative;overflow:hidden;border-radius:13px;background:var(--food-swipe-surface,#131c2b);margin:0 0 8px;min-width:0;touch-action:pan-y;overscroll-behavior:contain;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
-    .food-swipe-delete{position:absolute;z-index:1;right:0;top:0;bottom:0;width:76px;display:none;align-items:center;justify-content:center;background:transparent;color:#fff;border:0;outline:none;box-shadow:none;padding:0;touch-action:manipulation;-webkit-tap-highlight-color:transparent;cursor:pointer}
-    .food-swipe-delete::before{content:"";position:absolute;left:50%;top:50%;width:42px;height:42px;transform:translate(-50%,-50%);border-radius:50%;background:#dc2626;transition:background-color .12s ease}
+    .food-swipe-delete{position:absolute;z-index:1;right:0;top:0;bottom:0;width:var(--food-swipe-action-width,76px);display:none;align-items:center;justify-content:center;background:transparent;color:#fff;border:0;outline:none;box-shadow:none;padding:0;touch-action:manipulation;-webkit-tap-highlight-color:transparent;cursor:pointer}
+    .food-swipe-delete::before{content:"";position:absolute;left:50%;top:50%;width:100%;height:var(--food-swipe-action-height,42px);transform:translate(-50%,-50%);border-radius:999px;background:#dc2626;transition:background-color .12s ease,width .08s linear,height .08s linear}
     .food-swipe-delete:active::before{background:#b91c1c}
     .food-swipe-delete:focus{outline:none;box-shadow:none}
     .food-swipe-delete:focus-visible::before{box-shadow:0 0 0 3px #fff,0 0 0 5px #dc2626}
-    .food-swipe-delete svg{position:relative;z-index:1;width:21px;height:21px;display:block;pointer-events:none}
+    .food-swipe-delete svg{position:relative;z-index:1;width:var(--food-swipe-icon-size,21px);height:var(--food-swipe-icon-size,21px);display:block;pointer-events:none;transition:width .08s linear,height .08s linear}
+    .food-swipe-item.is-dragging .food-swipe-delete::before,.food-swipe-item.is-dragging .food-swipe-delete svg{transition:none}
     .food-swipe-front{position:relative;z-index:2;min-width:0;transform:translateX(var(--food-swipe-x,0px));transition:transform .18s cubic-bezier(.2,.75,.25,1);touch-action:pan-y;background:inherit;-webkit-tap-highlight-color:transparent;-webkit-backface-visibility:hidden;backface-visibility:hidden}
     .food-swipe-item.is-dragging .food-swipe-front{transition:none}
     .food-swipe-item.is-open .food-swipe-delete,.food-swipe-item.is-dragging .food-swipe-delete{display:flex}
@@ -1189,7 +1190,7 @@
     .food-swipe-item--diary .food-swipe-front{padding-right:11px}
     .food-swipe-item--diary:not(:last-child) .food-row{border-bottom:1px solid #273449}
     body[data-color-mode="light"] .food-swipe-item--diary:not(:last-child) .food-row{border-color:#e2e8f0}
-    @media(prefers-reduced-motion:reduce){.food-swipe-front,.food-swipe-delete::before{transition:none}}
+    @media(prefers-reduced-motion:reduce){.food-swipe-front,.food-swipe-delete::before,.food-swipe-delete svg{transition:none}}
 
   
     /* 2.16.89: macro joins stay square; one color-matched cap rounds only the full ring's leading edge. */
@@ -5887,7 +5888,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.46";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.47";
 const appVersionFooter=document.getElementById("appVersionFooter");if(appVersionFooter)appVersionFooter.textContent=`v${APP_VERSION}`;
 // Device-local by design: profile switching and shared-workspace snapshots never replace this value.
 const APPEARANCE_KEY="macrotrack_appearance_mode_v1";
@@ -9292,13 +9293,21 @@ closeFoodModal=function(){editingRecentFoodId=null;editingRecentFoodOriginal=nul
 let activeFoodSwipePointer=null;
 let suppressFoodSwipeClick={row:null,until:0};
 function decodeFoodSwipeValue(value){try{return decodeURIComponent(String(value||""))}catch{return String(value||"")}}
+function setFoodSwipeReveal(row,reveal){
+ if(!row)return;
+ const width=Math.max(0,Number(reveal)||0),height=Math.min(42,width),iconSize=Math.min(21,width*.5);
+ row.style.setProperty("--food-swipe-action-width",`${width}px`);
+ row.style.setProperty("--food-swipe-action-height",`${height}px`);
+ row.style.setProperty("--food-swipe-icon-size",`${iconSize}px`);
+}
 function closeFoodSwipeRow(row){
  if(!row)return;row.classList.remove("is-open","is-dragging");row.style.removeProperty("--food-swipe-x");
+ row.style.removeProperty("--food-swipe-action-width");row.style.removeProperty("--food-swipe-action-height");row.style.removeProperty("--food-swipe-icon-size");
  const button=row.querySelector("button[data-food-swipe-delete]");if(button)button.tabIndex=-1;
 }
 function closeAllFoodSwipeRows(except=null){document.querySelectorAll(".food-swipe-item.is-open,.food-swipe-item.is-dragging").forEach(row=>{if(row!==except)closeFoodSwipeRow(row)})}
 function openFoodSwipeRow(row){
- if(!row)return;closeAllFoodSwipeRows(row);row.classList.remove("is-dragging");row.classList.add("is-open");row.style.setProperty("--food-swipe-x","-76px");
+ if(!row)return;closeAllFoodSwipeRows(row);row.classList.remove("is-dragging");row.classList.add("is-open");row.style.setProperty("--food-swipe-x","-76px");setFoodSwipeReveal(row,76);
  const button=row.querySelector("button[data-food-swipe-delete]");if(button)button.tabIndex=0;
 }
 function refreshFoodCollectionViews(){
@@ -9371,7 +9380,7 @@ document.addEventListener("pointermove",event=>{
  if(event.cancelable)event.preventDefault();
  const maxOffset=Math.max(76,state.row.clientWidth-76);
  const offset=Math.max(-maxOffset,Math.min(0,state.baseX+dx));
- state.row.style.setProperty("--food-swipe-x",`${offset}px`);
+ state.row.style.setProperty("--food-swipe-x",`${offset}px`);setFoodSwipeReveal(state.row,Math.abs(offset));
 }, {capture:true,passive:false});
 document.addEventListener("pointerup",event=>{
  const state=activeFoodSwipePointer;if(!state||event.pointerId!==state.pointerId)return;activeFoodSwipePointer=null;
@@ -9380,7 +9389,7 @@ document.addEventListener("pointerup",event=>{
  row.classList.remove("is-dragging");
  suppressFoodSwipeClick={row,until:Date.now()+120};
  const longSwipeThreshold=Math.max(126,Math.min(190,row.clientWidth*.42));
- if(offset<=-longSwipeThreshold){row.style.setProperty("--food-swipe-x",`${Math.min(offset,-76)}px`);confirmFoodSwipeDelete(row);}
+ if(offset<=-longSwipeThreshold){const deleteOffset=Math.min(offset,-76);row.style.setProperty("--food-swipe-x",`${deleteOffset}px`);setFoodSwipeReveal(row,Math.abs(deleteOffset));confirmFoodSwipeDelete(row);}
  else if(offset<=-38)openFoodSwipeRow(row);
  else closeFoodSwipeRow(row);
 },true);
