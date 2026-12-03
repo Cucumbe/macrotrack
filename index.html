@@ -5898,7 +5898,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.51";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.52";
 const appVersionFooter=document.getElementById("appVersionFooter");if(appVersionFooter)appVersionFooter.textContent=`v${APP_VERSION}`;
 // Device-local by design: profile switching and shared-workspace snapshots never replace this value.
 const APPEARANCE_KEY="macrotrack_appearance_mode_v1";
@@ -8908,12 +8908,19 @@ function macroTrackPullRefreshScrollY(){
   const values=[window.scrollY,root?.scrollTop,document.documentElement?.scrollTop,document.body?.scrollTop].map(value=>Number(value)||0);
   return Math.max(0,...values);
 }
-const MACROTRACK_PULL_REFRESH_BLOCKED_SELECTOR='button,a,input,select,textarea,label,[role="dialog"],[contenteditable="true"],.home-action-dock,.modal,.detail-screen,.detail-body,.settings-modal-body,.food-modal-body,.info-tip,.info-tip-popover';
+const MACROTRACK_PULL_REFRESH_BLOCKED_SELECTOR='input,select,textarea,[role="dialog"],[contenteditable="true"],.home-action-dock,.home-action-menu,.home-month-calendar,.modal,.detail-screen,.detail-body,.settings-modal-body,.food-modal-body,.info-tip,.info-tip-popover';
+const MACROTRACK_PULL_REFRESH_NESTED_SCROLL_SELECTOR='.food-diary-preview-scroll,.meal-preview-scroll,.main-food-search-results-scroll,.saved-food-home-scroll,#mealIngredientPickerResults';
 function macroTrackPullRefreshTargetBlocked(target){
   const element=target?.nodeType===1?target:target?.parentElement;
-  if(!element)return true;
-  if(!element.closest?.("#homePullRefreshHandle"))return true;
-  return !!element.closest?.(MACROTRACK_PULL_REFRESH_BLOCKED_SELECTOR);
+  if(!element||!element.closest?.("#homeScreen"))return true;
+  // The date/profile header is intentionally not a pull surface: it stays pinned.
+  // The handle is the expanding visual gap, not the only place a finger may start.
+  if(element.closest?.("#homeTopHeader"))return true;
+  if(element.closest?.(MACROTRACK_PULL_REFRESH_BLOCKED_SELECTOR))return true;
+  // Let an inner list scroll toward its own top first. At its top edge, allow the
+  // parent Home pull gesture to take over, matching native scroll-view chaining.
+  const nestedScroll=element.closest?.(MACROTRACK_PULL_REFRESH_NESTED_SCROLL_SELECTOR);
+  return !!nestedScroll&&Number(nestedScroll.scrollTop)>2;
 }
 function macroTrackPullRefreshCanStart(target){
   const home=document.getElementById("homeScreen"),handle=document.getElementById("homePullRefreshHandle");
