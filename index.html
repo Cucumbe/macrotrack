@@ -3156,7 +3156,7 @@ function normalizeSourceServingOptions(options){
   const key=`${foodSearchNorm(description)}|${Math.round(weight*100)}`;
   if(seen.has(key))continue;
   seen.add(key);
-  normalized.push({id,description,weight_g:Math.round(weight*1000)/1000,source:String(raw?.source||raw?.source_label||"Nutrition source").trim().slice(0,140),sourceUrl:String(raw?.source_url||"").trim().slice(0,500),sourceIds:Array.isArray(raw?.source_ids)?[...new Set(raw.source_ids.map(String))].slice(0,5):[]});
+  normalized.push({id,description,weight_g:Math.round(weight*1000)/1000,source:String(raw?.source||raw?.source_label||"Nutrition source").trim().slice(0,140),sourceUrl:String(raw?.source_url||"").trim().slice(0,500),sourceIds:Array.isArray(raw?.source_ids)?[...new Set(raw.source_ids.map(String))].slice(0,5):[],defaultSelected:Boolean(raw?.default_selected??raw?.defaultSelected)});
   if(normalized.length>=8)break;
  }
  return normalized;
@@ -3197,7 +3197,8 @@ function openFoodModal(manual,data=null){
  formatFoodEditorNutritionValues();
  const resetScannedButton=document.getElementById("resetScannedNutritionButton");if(resetScannedButton)resetScannedButton.classList.toggle("hidden",!scannedNutritionBaseline);
  document.getElementById("portionUnit").value="";
- refreshPortionUnits("serving");
+ const sourceDefaultPortion=activeSourcePortionOptions.find(option=>option.defaultSelected);
+ refreshPortionUnits(sourceDefaultPortion?`sourcePortion:${sourceDefaultPortion.id}`:"serving");
  // Reuse this profile's most recently logged amount and unit for the same food.
  // This is a display/default choice only; the diary and shared storage remain unchanged.
  if(data)applyMostRecentLoggedPortionDefaults(data);
@@ -4246,7 +4247,8 @@ function normalizeGeminiFoodResult(item,market,citations=[]){
    weight_g:option?.weight_g??option?.weightG??option?.gramWeight,
    source:source?.title||option?.source||"Nutrition source",
    source_url:source?.url||option?.source_url||"",
-   source_ids:sourceIds
+   source_ids:sourceIds,
+   default_selected:Boolean(option?.default_selected??option?.defaultSelected)
   });
  }
  const normalizedServingOptions=normalizeSourceServingOptions(citedServingOptions);
@@ -6013,7 +6015,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.63";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.64";
 const appVersionFooter=document.getElementById("appVersionFooter");
 function renderMacroTrackVersionFooter(workerVersion=""){
  if(!appVersionFooter)return;
