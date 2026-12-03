@@ -1093,8 +1093,8 @@
     .settings-confirm-modal{z-index:95;align-items:center}
     /* Keep swipe-delete confirmation centered in the viewport and make the full-screen
        backdrop the only surface that can receive input while it is open. */
-    .food-swipe-confirm-modal{position:fixed;inset:0;z-index:2100;align-items:center;justify-content:center;padding:12px 12px calc(12px + env(safe-area-inset-top,0px));overscroll-behavior:contain;touch-action:none}
-    .food-swipe-confirm-content{width:100%;max-width:380px;max-height:calc(100dvh - 24px - env(safe-area-inset-top,0px));margin:auto;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;text-align:center}
+    .food-swipe-confirm-modal{position:fixed;inset:0;z-index:2100;--food-swipe-safe-area-top:env(safe-area-inset-top,0px);align-items:center;justify-content:center;padding:12px 12px calc(12px + var(--food-swipe-safe-area-top));overscroll-behavior:contain;touch-action:none}
+    .food-swipe-confirm-content{width:100%;max-width:380px;max-height:calc(100dvh - 24px - var(--food-swipe-safe-area-top));margin:auto;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;text-align:center;transform:translateY(calc(-1 * var(--food-swipe-display-center-offset,0px)))}
     .food-swipe-confirm-title{margin:0;font-size:var(--food-swipe-title-size,30px)!important;font-weight:750;line-height:1.16;letter-spacing:-.02em;overflow-wrap:anywhere;hyphens:auto}
     html.food-swipe-delete-modal-open,body.food-swipe-delete-modal-open{overscroll-behavior:none!important;touch-action:none!important}
     body.food-swipe-delete-modal-open{overflow:hidden!important}
@@ -5916,7 +5916,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.55";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.56";
 const appVersionFooter=document.getElementById("appVersionFooter");if(appVersionFooter)appVersionFooter.textContent=`v${APP_VERSION}`;
 // Device-local by design: profile switching and shared-workspace snapshots never replace this value.
 const APPEARANCE_KEY="macrotrack_appearance_mode_v1";
@@ -9518,9 +9518,30 @@ function fitFoodSwipeDeleteTitle(title){
  }catch{}
  title.style?.setProperty?.("--food-swipe-title-size",`${Math.round(fontSize*10)/10}px`);
 }
-window.addEventListener?.("resize",()=>{
- if(pendingFoodSwipeDelete)fitFoodSwipeDeleteTitle(document.getElementById("foodSwipeDeleteConfirmTitle"));
-},{passive:true});
+function updateFoodSwipeDeleteModalCentering(modal){
+ if(!modal)return 0;
+ let offset=0;
+ try{
+  const safeTop=Math.max(0,parseFloat(window.getComputedStyle?.(modal)?.getPropertyValue?.("--food-swipe-safe-area-top"))||0);
+  const standalone=window.navigator?.standalone===true||Boolean(window.matchMedia?.("(display-mode: standalone)")?.matches);
+  const screenHeight=Number(window.screen?.height)||0,viewportHeight=Number(window.innerHeight)||0;
+  // Some iOS Home Screen installs begin the layout viewport below the status bar
+  // and report a zero CSS safe-area inset. In that case, infer the omitted top
+  // area from the screen/viewport height difference and correct half of it.
+  if(standalone&&safeTop<1&&screenHeight>viewportHeight)offset=(screenHeight-viewportHeight)/2;
+ }catch{}
+ const value=`${Math.round(offset*10)/10}px`;
+ modal.style?.setProperty?.("--food-swipe-display-center-offset",value);
+ return offset;
+}
+function refreshFoodSwipeDeleteModalLayout(){
+ if(!pendingFoodSwipeDelete)return;
+ const modal=document.getElementById("foodSwipeDeleteConfirmModal");
+ updateFoodSwipeDeleteModalCentering(modal);
+ fitFoodSwipeDeleteTitle(document.getElementById("foodSwipeDeleteConfirmTitle"));
+}
+window.addEventListener?.("resize",refreshFoodSwipeDeleteModalLayout,{passive:true});
+window.visualViewport?.addEventListener?.("resize",refreshFoodSwipeDeleteModalLayout,{passive:true});
 function dismissFoodSwipeDeleteConfirm(restoreRow=true){
  const pending=pendingFoodSwipeDelete;pendingFoodSwipeDelete=null;
  const modal=document.getElementById("foodSwipeDeleteConfirmModal");
@@ -9563,6 +9584,7 @@ function confirmFoodSwipeDelete(row){
  if(detail)detail.textContent=message;
  if(!modal){pendingFoodSwipeDelete=null;closeFoodSwipeRow(row);showToast("The delete confirmation could not be opened.");return false;}
  modal.classList.remove("hidden");modal.setAttribute("aria-hidden","false");
+ updateFoodSwipeDeleteModalCentering(modal);
  if(title)fitFoodSwipeDeleteTitle(title);
  setFoodSwipeDeletePageLocked(true,modal);
  const cancel=modal.querySelector('button[onclick="cancelFoodSwipeDelete()"]');
