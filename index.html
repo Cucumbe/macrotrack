@@ -3139,6 +3139,43 @@ function scheduleFoodModalVerticalAlignment(){
  window.visualViewport?.addEventListener("resize",scheduleFoodModalVerticalAlignment,{passive:true});
 })();
 let activeSourcePortionOptions=[];
+function singularSourcePortionUnit(value){
+ const text=String(value||"").trim();
+ // Keep compound count nouns readable (for example, "pieces of candy").
+ const ofMatch=text.match(/^([a-z][a-z-]*)(\s+of\s+.+)$/i);
+ return ofMatch?`${singularizeUnit(ofMatch[1])}${ofMatch[2]}`:singularizeUnit(text);
+}
+function pluralSourcePortionUnit(value,amount){
+ const text=String(value||"").trim();
+ if(Number(amount)===1)return text;
+ if(/^(?:(?:heaping|rounded|level)\s+)?(?:tbsp|tsp)$/i.test(text))return text;
+ const pluralToken=token=>{
+  const singular=singularizeUnit(token);
+  return /^(?:tbsp|tsp)$/i.test(singular)?singular:pluralizeUnit(singular,amount);
+ };
+ const ofMatch=text.match(/^([a-z][a-z-]*)(\s+of\s+.+)$/i);
+ return ofMatch?`${pluralToken(ofMatch[1])}${ofMatch[2]}`:pluralToken(text);
+}
+function deriveSingleUnitSourcePortion(portion){
+ const description=String(portion?.description||"").trim();
+ const match=description.match(/^(\d+(?:[.,]\d+)?)\s+(.+)$/);
+ if(!match)return null;
+ const count=Number(match[1].replace(/,/g,"."));
+ const totalWeight=Number(portion?.weight_g);
+ if(!(Number.isFinite(count)&&count>1&&count<=1000&&Number.isFinite(totalWeight)&&totalWeight>0))return null;
+ const sourceUnit=match[2].trim();
+ // A count can be subdivided only when the source provides a clear unit and
+ // a measured total weight. Metric/imperial mass units already have their own
+ // controls and must not create duplicate or misleading options.
+ if(/^(?:g|grm|grams?|kg|kilograms?|mg|milligrams?|ml|millilit(?:er|re)s?|l|lit(?:er|re)s?|oz|ounces?|fl\s?oz|fluid\s+ounces?)$/i.test(sourceUnit))return null;
+ if(/[\d/]/.test(sourceUnit)||sourceUnit.length>70)return null;
+ const singleUnit=singularSourcePortionUnit(sourceUnit);
+ if(!singleUnit||!/[a-z]/i.test(singleUnit))return null;
+ const weight=totalWeight/count;
+ if(!(Number.isFinite(weight)&&weight>0&&weight<=5000))return null;
+ const id=`${String(portion.id||"source-portion").slice(0,46)}-one-unit`.replace(/[^a-z0-9_-]/gi,"");
+ return {id,description:`1 ${singleUnit}`.slice(0,100),weight_g:Math.round(weight*1000000)/1000000,source:portion.source,sourceUrl:portion.sourceUrl,sourceIds:[...(portion.sourceIds||[])],defaultSelected:false,derivedFromSourcePortionId:String(portion.id||""),derivedFromCount:count,derivedFromWeightG:totalWeight};
+}
 function normalizeSourceServingOptions(options){
  if(!Array.isArray(options))return [];
  const seen=new Set(),normalized=[];
@@ -3156,10 +3193,22 @@ function normalizeSourceServingOptions(options){
   const key=`${foodSearchNorm(description)}|${Math.round(weight*100)}`;
   if(seen.has(key))continue;
   seen.add(key);
-  normalized.push({id,description,weight_g:Math.round(weight*1000)/1000,source:String(raw?.source||raw?.source_label||"Nutrition source").trim().slice(0,140),sourceUrl:String(raw?.source_url||"").trim().slice(0,500),sourceIds:Array.isArray(raw?.source_ids)?[...new Set(raw.source_ids.map(String))].slice(0,5):[],defaultSelected:Boolean(raw?.default_selected??raw?.defaultSelected)});
-  if(normalized.length>=8)break;
+  const sourceIds=raw?.source_ids??raw?.sourceIds;
+  normalized.push({id,description,weight_g:Math.round(weight*1000)/1000,source:String(raw?.source||raw?.source_label||"Nutrition source").trim().slice(0,140),sourceUrl:String(raw?.source_url||raw?.sourceUrl||"").trim().slice(0,500),sourceIds:Array.isArray(sourceIds)?[...new Set(sourceIds.map(String))].slice(0,5):[],defaultSelected:Boolean(raw?.default_selected??raw?.defaultSelected)});
+  if(normalized.length>=16)break;
  }
- return normalized;
+ // Add one source-measured unit for counted default portions. The amount field
+ // then handles any quantity (including 20 pieces) by multiplying this exact
+ // per-unit gram weight; no extra per-unit nutrition values are invented.
+ const derived=[];
+ for(const portion of normalized){
+  const option=deriveSingleUnitSourcePortion(portion);
+  if(!option)continue;
+  const optionKey=foodSearchNorm(option.description);
+  if(normalized.some(existing=>foodSearchNorm(existing.description)===optionKey)||derived.some(existing=>foodSearchNorm(existing.description)===optionKey))continue;
+  derived.push(option);
+ }
+ return [...normalized,...derived].slice(0,16);
 }
 function getActiveSourcePortionOption(unitValue=document.getElementById("portionUnit")?.value||""){
  const match=String(unitValue).match(/^sourcePortion:(.+)$/);
@@ -3180,6 +3229,19 @@ function sourcePortionDisplayDescription(portion){
  }
  if(/^1 whole without shell egg$/i.test(description))return "1 egg";
  return description;
+}
+function sourcePortionAmountDescription(portion,amount){
+ const description=sourcePortionDisplayDescription(portion);
+ if(Number(amount)===1)return description;
+ const match=description.match(/^(\d+(?:[.,]\d+)?)\s+(.+)$/);
+ if(!match)return `${fmt(amount)} × ${description}`;
+ const baseCount=Number(match[1].replace(/,/g,"."));
+ const totalCount=baseCount*Number(amount);
+ if(!(Number.isFinite(totalCount)&&totalCount>0))return `${fmt(amount)} × ${description}`;
+ let unitText=match[2].trim(),suffix="";
+ const parenthetical=unitText.match(/^(.+?)\s*(\([^)]*\))$/);
+ if(parenthetical){unitText=parenthetical[1].trim();suffix=` ${parenthetical[2]}`;}
+ return `${fmt(totalCount)} ${pluralSourcePortionUnit(unitText,totalCount)}${suffix}`;
 }
 function openFoodModal(manual,data=null){
  editingId=null;editingSavedFoodId=null;const saveBtn=document.querySelector('#foodModal button[onclick="saveFoodTemplate()"]');if(saveBtn)saveBtn.textContent="☆ Save to My Foods";
@@ -3394,9 +3456,7 @@ function getPortionLabel(){
   const portion=getActiveSourcePortionOption(unit);
   if(!portion)return "Source-defined portion";
   const totalGrams=amount*Number(portion.weight_g);
-  const sourceDescription=sourcePortionDisplayDescription(portion);
-  const singleUnit=sourceDescription.match(/^1\s+([^()]+?)(\s*\([^)]*\))?$/);
-  const description=amount===1?sourceDescription:(singleUnit?`${fmt(amount)} ${pluralizeUnit(singleUnit[1].trim(),amount)}${singleUnit[2]||""}`:`${fmt(amount)} × ${sourceDescription}`);
+  const description=sourcePortionAmountDescription(portion,amount);
   return `${description} (${fmt(totalGrams)} g)`;
  }
  if(unit==="gram")return `${fmt(amount)} g`;
@@ -6015,7 +6075,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.64";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.65";
 const appVersionFooter=document.getElementById("appVersionFooter");
 function renderMacroTrackVersionFooter(workerVersion=""){
  if(!appVersionFooter)return;
