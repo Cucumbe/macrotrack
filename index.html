@@ -254,7 +254,7 @@
     #homeScreen.macrotrack-pull-shift{transform:translate3d(0,var(--pull-refresh-content-offset,0px),0);transition:none!important;will-change:transform}
     #homeScreen.macrotrack-pull-settling{transition:transform .28s cubic-bezier(.2,.8,.2,1)}
     /* The pull status lives in the temporary space above the shifted Home header, not over the week strip. */
-    .macrotrack-pull-indicator{position:fixed;z-index:62;top:calc(env(safe-area-inset-top,0px) + 10px);left:50%;display:flex;align-items:center;justify-content:center;gap:8px;width:max-content;max-width:calc(100vw - 36px);padding:0;border:0;border-radius:0;background:transparent;color:#94a3b8;box-shadow:none;font-size:12px;font-weight:550;letter-spacing:.01em;line-height:1.2;white-space:nowrap;opacity:0;pointer-events:none;transform:translate3d(-50%,-7px,0);transition:opacity .16s ease,transform .18s cubic-bezier(.2,.8,.2,1);will-change:transform,opacity}
+    .macrotrack-pull-indicator{position:fixed;z-index:62;top:calc(env(safe-area-inset-top,0px) + 18px);left:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;width:max-content;max-width:calc(100vw - 36px);padding:0;border:0;border-radius:0;background:transparent;color:#94a3b8;box-shadow:none;font-size:12px;font-weight:550;letter-spacing:.01em;line-height:1.2;text-align:center;white-space:nowrap;opacity:0;pointer-events:none;transform:translate3d(-50%,-7px,0);transition:opacity .16s ease,transform .18s cubic-bezier(.2,.8,.2,1);will-change:transform,opacity}
     .macrotrack-pull-indicator.is-visible{opacity:1;transform:translate3d(-50%,0,0)}
     .macrotrack-pull-spinner{position:relative;display:block;width:19px;height:19px;flex:0 0 19px;border:0;border-radius:50%;transform:rotate(var(--pull-refresh-rotation,0deg))}
     .macrotrack-pull-spinner i{position:absolute;top:50%;left:50%;width:3.5px;height:3.5px;border-radius:50%;background:#60a5fa;opacity:calc(.18 + var(--dot-index)*.095);transform:translate(-50%,-50%) rotate(calc(var(--dot-index)*45deg)) translateY(-7px)}
@@ -1215,11 +1215,11 @@
 </head>
 <body>
 <div id="macroTrackPullRefreshIndicator" class="macrotrack-pull-indicator" aria-hidden="true" role="status" aria-live="polite">
+  <span id="macroTrackPullRefreshLabel">Pull to refresh</span>
   <span class="macrotrack-pull-spinner" aria-hidden="true">
     <i style="--dot-index:0"></i><i style="--dot-index:1"></i><i style="--dot-index:2"></i><i style="--dot-index:3"></i>
     <i style="--dot-index:4"></i><i style="--dot-index:5"></i><i style="--dot-index:6"></i><i style="--dot-index:7"></i>
   </span>
-  <span id="macroTrackPullRefreshLabel">Pull to refresh</span>
 </div>
 <div id="macroTrackUpdateBanner" class="macrotrack-update-banner hidden" role="status" aria-live="polite">
   <div class="macrotrack-update-copy">
@@ -5887,7 +5887,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.45";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.46";
 const appVersionFooter=document.getElementById("appVersionFooter");if(appVersionFooter)appVersionFooter.textContent=`v${APP_VERSION}`;
 // Device-local by design: profile switching and shared-workspace snapshots never replace this value.
 const APPEARANCE_KEY="macrotrack_appearance_mode_v1";
@@ -8829,6 +8829,12 @@ function holdMacroTrackPullContent(){
   home.classList.add("macrotrack-pull-shift");
   home.style.setProperty("--pull-refresh-content-offset","66px");
 }
+function macroTrackPullRefreshVisualOffset(rawOffset){
+  const distance=Math.max(0,Number(rawOffset)||0);
+  // Keep the initial movement responsive, then add gentle continuous resistance.
+  // There is deliberately no maximum: longer pulls always move the page farther.
+  return distance<=76?distance*.92:69.92+(distance-76)*.34;
+}
 function renderMacroTrackPullRefreshIndicator(state,label,offset=0,rotation=0){
   const indicator=document.getElementById("macroTrackPullRefreshIndicator"),text=document.getElementById("macroTrackPullRefreshLabel");
   if(!indicator)return;
@@ -8837,7 +8843,7 @@ function renderMacroTrackPullRefreshIndicator(state,label,offset=0,rotation=0){
     clearTimeout(macroTrackPullContentSettleTimer);
     home?.classList.remove("macrotrack-pull-settling");
     home?.classList.add("macrotrack-pull-shift");
-    home?.style.setProperty("--pull-refresh-content-offset",`${Math.min(76,Math.max(0,offset+30)*.92)}px`);
+    home?.style.setProperty("--pull-refresh-content-offset",`${macroTrackPullRefreshVisualOffset(offset+30)}px`);
   }else if(state==="refreshing"||state==="done"||state==="error")holdMacroTrackPullContent();
   else releaseMacroTrackPullContent();
   indicator.classList.toggle("is-visible",state!=="hidden");
@@ -8902,7 +8908,8 @@ async function runMacroTrackPullRefresh(){
     else if(connected&&syncResult===false){label="Sync needs attention";state="error";}
     else if(!connected){label="Update check complete · no shared space connected";}
     renderMacroTrackPullRefreshIndicator(state,label,42,0);
-    macroTrackPullRefreshHideTimer=setTimeout(hideMacroTrackPullRefreshIndicator,state==="error"?1500:950);
+    const confirmationDelay=label==="Synced · app is up to date"?650:(state==="error"?1500:950);
+    macroTrackPullRefreshHideTimer=setTimeout(hideMacroTrackPullRefreshIndicator,confirmationDelay);
     return {sync:syncResult,update:updateResult};
   }catch(error){
     try{updateResult=await updatePromise}catch{}
@@ -8933,9 +8940,9 @@ window.addEventListener("touchmove",event=>{
   const touch=event.touches[0],dx=touch.clientX-gesture.startX,dy=touch.clientY-gesture.startY;
   if(Math.abs(dx)>Math.max(14,dy*1.1)||dy<0){resetMacroTrackPullRefreshGesture();hideMacroTrackPullRefreshIndicator();return;}
   if(dy>5&&event.cancelable)event.preventDefault();
-  const distance=Math.min(78,Math.max(0,(dy-5)*.62));
+  const distance=Math.max(0,(dy-5)*.62);
   gesture.distance=distance;gesture.armed=dy>=112;
-  renderMacroTrackPullRefreshIndicator(gesture.armed?"armed":"pulling",gesture.armed?"Release to sync & check updates":"Pull to refresh",distance-24,Math.min(300,dy*2.7));
+  renderMacroTrackPullRefreshIndicator(gesture.armed?"armed":"pulling",gesture.armed?"Release to sync & check updates":"Pull to refresh",distance-24,dy*2.7);
   document.getElementById("macroTrackPullRefreshIndicator")?.classList.toggle("is-armed",gesture.armed);
 },{capture:true,passive:false});
 window.addEventListener("touchend",()=>{
