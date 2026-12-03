@@ -1095,7 +1095,7 @@
        backdrop the only surface that can receive input while it is open. */
     .food-swipe-confirm-modal{position:fixed;inset:0;z-index:2100;--food-swipe-safe-area-top:env(safe-area-inset-top,0px);align-items:center;justify-content:center;padding:12px 12px calc(12px + var(--food-swipe-safe-area-top));overscroll-behavior:contain;touch-action:none}
     .food-swipe-confirm-content{width:100%;max-width:380px;max-height:calc(100dvh - 24px - var(--food-swipe-safe-area-top));margin:auto;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;text-align:center;transform:translateY(calc(-1 * var(--food-swipe-display-center-offset,0px)))}
-    .food-swipe-confirm-title{margin:0;font-size:var(--food-swipe-title-size,30px)!important;font-weight:750;line-height:1.16;letter-spacing:-.02em;overflow-wrap:anywhere;hyphens:auto}
+    .food-swipe-confirm-title{margin:0;font-size:var(--food-swipe-title-size,18px)!important;font-weight:750;line-height:1.16;letter-spacing:-.02em;overflow-wrap:anywhere;hyphens:auto}
     html.food-swipe-delete-modal-open,body.food-swipe-delete-modal-open{overscroll-behavior:none!important;touch-action:none!important}
     body.food-swipe-delete-modal-open{overflow:hidden!important}
     .settings-confirm-content{width:100%;max-width:390px;height:auto;max-height:none;min-height:0;overflow:visible;padding:22px;background:#131c2b;border-color:#34445c}
@@ -5916,7 +5916,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.56";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.57";
 const appVersionFooter=document.getElementById("appVersionFooter");if(appVersionFooter)appVersionFooter.textContent=`v${APP_VERSION}`;
 // Device-local by design: profile switching and shared-workspace snapshots never replace this value.
 const APPEARANCE_KEY="macrotrack_appearance_mode_v1";
@@ -9505,15 +9505,43 @@ function setFoodSwipeDeletePageLocked(locked,modal=null){
 let pendingFoodSwipeDelete=null;
 function fitFoodSwipeDeleteTitle(title){
  if(!title)return;
- const text=String(title.textContent||"").trim(),maxSize=30,minSize=18;
- let fontSize=Math.max(minSize,maxSize-Math.max(0,Array.from(text).length-20)*.45);
+ const text=String(title.textContent||"").trim(),maxSize=18,minSize=14;
+ let fontSize=maxSize;
  try{
   const available=Number(title.clientWidth)||0,canvas=document.createElement("canvas"),context=canvas?.getContext?.("2d");
-  if(context&&available>0){
-   const style=window.getComputedStyle?.(title);
-   context.font=`${style?.fontWeight||750} ${maxSize}px ${style?.fontFamily||"sans-serif"}`;
-   const measured=context.measureText(text).width;
-   if(Number.isFinite(measured)&&measured>0)fontSize=Math.max(minSize,Math.min(maxSize,(available-10)/measured*maxSize));
+  if(available>0){
+   const style=window.getComputedStyle?.(title),fontWeight=style?.fontWeight||750,fontFamily=style?.fontFamily||"sans-serif";
+   const measure=(value,size)=>{
+    if(context){context.font=`${fontWeight} ${size}px ${fontFamily}`;return context.measureText(value).width;}
+    return Array.from(String(value)).length*size*.52;
+   };
+   // Fit the heading to at most two lines. Normal names (including the
+   // examples that wrap naturally) keep the 18px cap; only exceptionally
+   // long names are reduced, and then only as far as needed for two lines.
+   const lineCount=size=>{
+    let lines=1,line="";
+    for(const word of text.split(/\s+/u).filter(Boolean)){
+     const candidate=line?`${line} ${word}`:word;
+     if(measure(candidate,size)<=available){line=candidate;continue;}
+     if(line){lines++;line="";}
+     const wordWidth=measure(word,size);
+     if(wordWidth<=available){line=word;continue;}
+     const wordLines=Math.max(1,Math.ceil(wordWidth/available));
+     lines+=wordLines-1;line="";
+    }
+    return lines;
+   };
+   if(lineCount(maxSize)>2){
+    let low=minSize,high=maxSize;
+    if(lineCount(minSize)>2)fontSize=minSize;
+    else{
+     for(let i=0;i<8;i++){
+      const middle=(low+high)/2;
+      if(lineCount(middle)<=2)low=middle;else high=middle;
+     }
+     fontSize=low;
+    }
+   }
   }
  }catch{}
  title.style?.setProperty?.("--food-swipe-title-size",`${Math.round(fontSize*10)/10}px`);
