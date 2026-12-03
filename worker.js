@@ -27,7 +27,7 @@
 const ALLOWED_ORIGIN = "https://cucumbe.github.io";
 const MODEL = "gemini-3.5-flash-lite"; // Nutrition-label photo extraction only.
 const FOOD_SEARCH_MODEL = "@cf/google/gemma-4-26b-a4b-it";
-const WORKER_BUILD_VERSION = "1.0.6";
+const WORKER_BUILD_VERSION = "1.0.7";
 const MAX_IMAGE_BASE64_CHARS = 2_100_000;
 const MAX_TOTAL_IMAGE_BASE64_CHARS = 4_400_000;
 const MAX_EXTRACT_REQUEST_BYTES = 4_700_000;
@@ -1763,6 +1763,8 @@ async function searchUSDAProvider(query, env, marketCode = "US", includeBranded 
   // frequently timed out before returning foodPortions. A single batched call
   // covers the visible candidates without adding serial network round trips.
   let portionLookupMs = 0;
+  let portionLookupStatus = "skipped";
+  let portionOptionCount = 0;
   const detailCandidates = results.filter(item => item._fdcId &&
     shouldFetchFdcHouseholdPortions(query, item.food_name) &&
     !item._hasFoodPortionMetadata && !item.source_serving_options?.length).slice(0, 3);
@@ -1770,6 +1772,12 @@ async function searchUSDAProvider(query, env, marketCode = "US", includeBranded 
     const detailStarted = Date.now();
     const controller = new AbortController();
     let timeoutId;
+    // USDA's details endpoint is optional enrichment for discrete foods only.
+    // The prior 1.2 s cutoff regularly expired before FDC returned the actual
+    // foodPortions records on mobile/edge requests, leaving eggs and pizza with
+    // only 100 g / g / oz choices. Keep generic searches fast, but give this one
+    // batched request enough time to return the measured household units.
+    const portionTimeoutMs = 3500;
     const detailTask = (async () => {
       const detailResponse = await fetch(`https://api.nal.usda.gov/fdc/v1/foods?api_key=${encodeURIComponent(String(env.USDA_FDC_API_KEY).trim())}`, {
         method: "POST",
@@ -1777,29 +1785,37 @@ async function searchUSDAProvider(query, env, marketCode = "US", includeBranded 
         body: JSON.stringify({ fdcIds: detailCandidates.map(item => Number(item._fdcId)).filter(Number.isSafeInteger), format: "full" }),
         signal: controller.signal
       });
+      portionLookupStatus = String(detailResponse.status);
       if (!detailResponse.ok) return;
       const details = await detailResponse.json().catch(() => null);
-      if (!Array.isArray(details)) return;
+      if (!Array.isArray(details)) { portionLookupStatus = "invalid_json"; return; }
       const detailById = new Map(details.map(detail => [String(detail?.fdcId || ""), detail]));
       for (const candidate of detailCandidates) {
         const detail = detailById.get(String(candidate._fdcId));
         const options = mapFdcFoodPortions(detail?.foodPortions, candidate.source_url);
-        if (options.length) candidate.source_serving_options = options;
+        if (options.length) {
+          candidate.source_serving_options = options;
+          portionOptionCount += options.length;
+        }
       }
     })();
     try {
       await Promise.race([
         detailTask,
-        new Promise(resolve => { timeoutId = setTimeout(() => { controller.abort(); resolve(); }, 1200); })
+        new Promise(resolve => { timeoutId = setTimeout(() => { portionLookupStatus = "timeout"; controller.abort(); resolve(); }, portionTimeoutMs); })
       ]);
-    } catch { /* Portion metadata is optional; preserve the base results. */ }
+    } catch { portionLookupStatus = "error"; /* Portion metadata is optional; preserve the base results. */ }
     finally {
       clearTimeout(timeoutId);
-      portionLookupMs = Math.min(1200, Date.now() - detailStarted);
+      portionLookupMs = Math.min(portionTimeoutMs, Date.now() - detailStarted);
       detailTask.catch(() => {});
     }
   }
-  return { configured: true, results, status: response.status, durationMs: Date.now() - started, searchDurationMs, portionLookupMs };
+  return {
+    configured: true, results, status: response.status, durationMs: Date.now() - started,
+    searchDurationMs, portionLookupMs, portionLookupStatus,
+    portionCandidateCount: detailCandidates.length, portionOptionCount
+  };
 }
 
 export function normalizeOpenFoodFactsSearchTerms(query) {
@@ -2197,6 +2213,9 @@ export default {
       let usdaMs = 0;
       let usdaSearchMs = 0;
       let usdaPortionLookupMs = 0;
+      let usdaPortionLookupStatus = "skipped";
+      let usdaPortionCandidateCount = 0;
+      let usdaPortionOptionCount = 0;
       let openFoodFactsMs = 0;
       let providerMode = "auto";
       let providerPath = "";
@@ -2232,6 +2251,9 @@ export default {
         usdaMs: Math.max(0, usdaMs),
         usdaSearchMs: Math.max(0, usdaSearchMs),
         usdaPortionLookupMs: Math.max(0, usdaPortionLookupMs),
+        usdaPortionLookupStatus,
+        usdaPortionCandidateCount,
+        usdaPortionOptionCount,
         openFoodFactsMs: Math.max(0, openFoodFactsMs),
         providerMode,
         ...(providerPath ? { providerPath } : {}),
@@ -2307,9 +2329,15 @@ export default {
             usdaMs = Number(found.durationMs || 0);
             usdaSearchMs = Number(found.searchDurationMs || 0);
             usdaPortionLookupMs = Number(found.portionLookupMs || 0);
+            usdaPortionLookupStatus = String(found.portionLookupStatus || "skipped");
+            usdaPortionCandidateCount = Number(found.portionCandidateCount || 0);
+            usdaPortionOptionCount = Number(found.portionOptionCount || 0);
             usdaStatus = Number(found.status || 0);
             return found;
-          } catch { return { configured: Boolean(env.USDA_FDC_API_KEY), results: [], status: 0 }; }
+          } catch {
+            usdaPortionLookupStatus = "error";
+            return { configured: Boolean(env.USDA_FDC_API_KEY), results: [], status: 0 };
+          }
         }
         diagnosticStage = "open_food_facts_search";
         try {
