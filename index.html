@@ -2296,14 +2296,15 @@
           <h3 class="font-semibold">Troubleshooting</h3>
           <details class="info-tip info-tip-centered">
             <summary aria-label="Troubleshooting information" title="Information">i</summary>
-            <div class="info-tip-popover">The general diagnostic log is intended for troubleshooting and excludes food names, nutrition values, search text, photos, and cloud-search credentials. The separate AI food-search log retains the submitted food-search text (up to 160 characters, with common credential, email, phone-number and URL patterns redacted) so matching failures can be diagnosed. It stays on this device and is shared only if you explicitly download and send that log.</div>
+            <div class="info-tip-popover">The general diagnostic log remains technical and excludes food-search content. The detailed AI food-search log is designed for active debugging: it includes the exact submitted query, provider request parameters and response status, returned candidate names and nutrition values, source URLs and relevant excerpts, model input/output excerpts, candidate matching decisions, rejected fields and timing breakdowns. It stays on this device and is shared only if you explicitly download and send it. Common API-key, access-token, password, cookie and authorization-value patterns are redacted. Because formats vary, review the export before sharing in case an unfamiliar secret format was not recognized.</div>
           </details>
         </div>
         <button onclick="downloadDiagnostics()" class="secondary w-full py-3">↓ Download troubleshooting log</button>
         <div class="border-t border-slate-700 mt-4 pt-4">
-          <div class="font-semibold text-sm mb-1">AI food-search log</div>
-          <p class="text-xs muted mb-3">Keeps up to 160 recent search lifecycle events on this device. Includes the submitted search text (up to 160 characters; common credential, email, phone-number and URL patterns are redacted), timings, provider paths, status codes, retry details, and request IDs. It excludes returned food names, nutrition values, source URLs/content, IP addresses, and credentials. The log stays on this device and is shared only when you explicitly download and send it; it is not backed up or synchronized.</p>
-          <button type="button" onclick="downloadFoodSearchDiagnostics()" class="secondary w-full py-3">↓ Download AI search log</button>
+          <div class="font-semibold text-sm mb-1">Detailed AI food-search log</div>
+          <p class="text-xs muted mb-3">Keeps up to 24 detailed search traces plus 160 lightweight lifecycle events on this device. Captures exact search wording, provider parameters/statuses, raw candidate names and nutrition data, source URLs and excerpts, official-page fetch/extraction details, model prompts and responses, source-verification decisions, result ranking, app normalization and timings. It can contain food searches and nutrition/source content, so review it before sharing. Common API-key, access-token, password, cookie and authorization-value patterns are redacted; unfamiliar proprietary secret formats may not be recognized. Raw request headers, cookies, IP addresses, photos and OCR/image payloads are not intentionally recorded. The log is device-local, explicitly downloaded, and never backed up or synchronized.</p>
+          <button type="button" onclick="downloadFoodSearchDiagnostics()" class="secondary w-full py-3">↓ Download detailed AI search log</button>
+          <div id="foodSearchDiagnosticsStatus" class="text-xs muted mt-2" aria-live="polite"></div>
         </div>
       </div>
 
@@ -3314,11 +3315,14 @@ function applyUSDAPortionOptions(data,rawOptions,sessionToken){
  setFoodPortionHint("",false);
  return incoming.length;
 }
-async function loadUSDAHouseholdPortionsForSelectedFood(data,sessionToken){
+async function loadUSDAHouseholdPortionsForSelectedFood(data,sessionToken,diagnosticRequestId=""){
  const fdcId=String(data?._usdaFdcId||"").trim();
  if(!/^\d{1,12}$/.test(fdcId)||!String(data?._usdaSourceUrl||""))return;
  if(activeSourcePortionOptions.some(option=>option.defaultSelected))return;
- let options=readUSDAPortionSessionCache(fdcId),status="cached",durationMs=0;
+ const diagnosticId=String(diagnosticRequestId||data?._foodSearchDiagnosticId||"");
+ const searchText=String(data?._usdaQuery||data?.name||"").slice(0,160);
+ let options=readUSDAPortionSessionCache(fdcId),status="cached",durationMs=0,serverPortionDiagnostics=null;
+ if(diagnosticId)recordFoodSearchTrace(diagnosticId,{client:{portionLookup:{status:"started",request:{fdcId,query:searchText},cacheHit:Boolean(options),startedAt:new Date().toISOString()}}});
  if(!options){
   const controller=new AbortController();
   activeUSDAFoodPortionAbortController=controller;
@@ -3327,29 +3331,41 @@ async function loadUSDAHouseholdPortionsForSelectedFood(data,sessionToken){
   try{
    setFoodPortionHint("Loading USDA household servings…",true);
    const response=await cloudWorkerRequest("/food-portions",{
-    method:"POST",headers:{"Content-Type":"application/json"},
-    body:JSON.stringify({fdcId,query:String(data?._usdaQuery||data?.name||"").slice(0,160)}),signal:controller.signal
+    method:"POST",headers:{"Content-Type":"application/json","X-MacroTrack-Search-ID":diagnosticId,"X-MacroTrack-Diagnostics":"full"},
+    body:JSON.stringify({fdcId,query:searchText}),signal:controller.signal
    });
-   const payload=await response.json();
-   if(!payload?.ok||!Array.isArray(payload.options))throw new Error("USDA serving details were unavailable.");
+   const responseText=await response.text();
+   let payload;
+   try{payload=JSON.parse(responseText)}catch(parseError){
+    if(diagnosticId)recordFoodSearchTrace(diagnosticId,{client:{portionLookup:{status:"invalid_json",httpStatus:response.status,responseCharacters:responseText.length,responsePreview:responseText.slice(0,6000),parseError:String(parseError?.message||parseError||"invalid_json")}}});
+    throw new Error("USDA serving details returned an unreadable response.");
+   }
+   serverPortionDiagnostics=payload?.diagnostics||null;
+   if(!payload?.ok||!Array.isArray(payload.options))throw new Error(payload?.error||"USDA serving details were unavailable.");
    options=payload.options;
    status=String(payload.status||"200");
    if(status!=="timeout")writeUSDAPortionSessionCache(fdcId,options);
+   durationMs=Math.max(0,Math.round(performance.now()-started));
+   if(diagnosticId)recordFoodSearchTrace(diagnosticId,{client:{portionLookup:{status,httpStatus:response.status,responseCharacters:responseText.length,durationMs,optionCount:options.length,options}},server:{portionLookup:serverPortionDiagnostics||{}}});
   }catch(error){
    if(sessionToken===foodModalPortionSession&&error?.name!=="AbortError")setFoodPortionHint("Additional USDA household servings could not be loaded. Gram-based logging remains available.",true);
    durationMs=Math.max(0,Math.round(performance.now()-started));
-   recordFoodSearchDiagnostic("portion_lookup",{context:"main",searchQuery:data?._usdaQuery||data?.name||"",stage:"portion_lookup",usdaPortionLookupStatus:error?.name==="AbortError"?"timeout":"error",usdaPortionLookupMs:durationMs,usdaPortionOptionCount:0,online:navigator.onLine});
+   if(diagnosticId)recordFoodSearchTrace(diagnosticId,{client:{portionLookup:{status:error?.name==="AbortError"?"aborted":"failed",httpStatus:Number(error?.status||0),durationMs,errorMessage:String(error?.message||error||"unknown").slice(0,1000),provider:error?.provider||"",providerStatus:Number(error?.providerStatus||0),serverDiagnostics:error?.diagnostics||null}}});
+   recordFoodSearchDiagnostic("portion_lookup",{context:"main",searchQuery:searchText,stage:"portion_lookup",usdaPortionLookupStatus:error?.name==="AbortError"?"timeout":"error",usdaPortionLookupMs:durationMs,usdaPortionOptionCount:0,online:navigator.onLine});
    return;
   }finally{
    clearTimeout(abortTimer);
    if(activeUSDAFoodPortionAbortController===controller)activeUSDAFoodPortionAbortController=null;
   }
-  durationMs=Math.max(0,Math.round(performance.now()-started));
  }
- if(sessionToken!==foodModalPortionSession||document.getElementById("foodModal")?.classList.contains("hidden"))return;
+ if(sessionToken!==foodModalPortionSession||document.getElementById("foodModal")?.classList.contains("hidden")){
+  if(diagnosticId)recordFoodSearchTrace(diagnosticId,{client:{portionLookup:{status:"discarded_stale_modal_response",durationMs,optionCount:Array.isArray(options)?options.length:0}}});
+  return;
+ }
  const added=applyUSDAPortionOptions(data,options,sessionToken);
  if(!added)setFoodPortionHint(status==="timeout"?"USDA household measures took too long to load. You can still log grams or ounces.":"USDA did not provide additional measured household servings for this food. You can still log grams or ounces.",true);
- recordFoodSearchDiagnostic("portion_lookup",{context:"main",searchQuery:data?._usdaQuery||data?.name||"",stage:"portion_lookup",usdaPortionLookupStatus:status,usdaPortionLookupMs:durationMs,usdaPortionOptionCount:added,online:navigator.onLine});
+ if(diagnosticId)recordFoodSearchTrace(diagnosticId,{client:{portionLookup:{status,cacheHit:status==="cached",durationMs,optionCount:Array.isArray(options)?options.length:0,appliedOptionCount:added,options:(Array.isArray(options)?options:[]).slice(0,30)}}});
+ recordFoodSearchDiagnostic("portion_lookup",{context:"main",searchQuery:searchText,stage:"portion_lookup",usdaPortionLookupStatus:status,usdaPortionLookupMs:durationMs,usdaPortionOptionCount:added,online:navigator.onLine});
 }
 function openFoodModal(manual,data=null){
  foodModalPortionSession++;
@@ -3390,7 +3406,7 @@ function openFoodModal(manual,data=null){
  const modal=document.getElementById("foodModal");
  modal.classList.remove("hidden");
  const portionSession=foodModalPortionSession;
- if(data?._usdaFdcId&&!activeSourcePortionOptions.some(option=>option.defaultSelected))void loadUSDAHouseholdPortionsForSelectedFood(data,portionSession);
+ if(data?._usdaFdcId&&!activeSourcePortionOptions.some(option=>option.defaultSelected))void loadUSDAHouseholdPortionsForSelectedFood(data,portionSession,String(data?._foodSearchDiagnosticId||""));
  const modalBody=modal.querySelector(".food-modal-body");
  if(modalBody) modalBody.scrollTop=0;
  updateFoodModalVerticalAlignment();
@@ -4191,6 +4207,8 @@ function foodResultCard(food,index,kind,brandQuery=""){
 function selectFoodSearchResult(kind,index){
  const isLocal=kind==="local",food=isLocal?localFoodSearchMatches[index]:onlineFoodSearchMatches[index];if(!food)return;
  if(kind==="browse-online")closeFoodBrowse();
+ const diagnosticId=String(food._foodSearchDiagnosticId||"");
+ if(diagnosticId)recordFoodSearchTrace(diagnosticId,{client:{selectedResult:{foodName:food.name||"",brand:food.brand||"",source:food.source||"",sourceUrl:food._usdaSourceUrl||food.sourceUrl||"",serving:food.serving||"",servingGrams:food.servingGrams||0,nutrition:{calories:food.calories,protein:food.protein,carbs:food.carbs,fat:food.fat}}}});
  const data={...food};delete data._localKind;delete data._label;delete data._searchScore;delete data._brandMatch;for(const key of Object.keys(data))if(key.startsWith("_gemini"))delete data[key];
  openFoodModal(false,data);
  document.getElementById("foodModalTitle").textContent=isLocal?(food._localKind==="saved"?"Review saved food":food._localKind==="ingredient"?"Review recipe ingredient":food._localKind==="shared"?"Review shared food":"Review recent food"):`Review ${food.sourceLabel||"online result"}`;
@@ -4651,9 +4669,13 @@ function cancelFoodSearch(context="",options={}){
  if(!options.silent)setFoodSearchStatus(options.status||"Search cancelled.",target.status);
  setFoodSearchButtonState(active.context,"idle");
  lastOnlineSearchAt=Date.now()-2500;
- if(options.reason==="background_resume")recordFoodSearchDiagnostic("interrupted",{requestId:active.requestId,context:active.context,searchQuery:active.query,durationMs:Math.max(0,Math.round(performance.now()-active.startedPerf)),online:navigator.onLine,errorCode:"background_resume_retry"});
- else if(!options.silent){
-  recordFoodSearchDiagnostic("cancelled",{requestId:active.requestId,context:active.context,searchQuery:active.query,durationMs:Math.max(0,Math.round(performance.now()-active.startedPerf)),online:navigator.onLine,errorCode:"cancelled_by_user"});
+ const cancellationDurationMs=Math.max(0,Math.round(performance.now()-active.startedPerf));
+ if(options.reason==="background_resume"){
+  recordFoodSearchTrace(active.requestId,{status:"interrupted",finishedAt:new Date().toISOString(),client:{cancelledForBackgroundResume:true,online:navigator.onLine,documentHidden:Boolean(document.hidden),backgroundedAt:foodSearchBackgroundedAt||0,durationMs:cancellationDurationMs}});
+  recordFoodSearchDiagnostic("interrupted",{requestId:active.requestId,context:active.context,searchQuery:active.query,durationMs:cancellationDurationMs,online:navigator.onLine,errorCode:"background_resume_retry"});
+ }else if(!options.silent){
+  recordFoodSearchTrace(active.requestId,{status:"cancelled",finishedAt:new Date().toISOString(),client:{cancelledByUser:true,online:navigator.onLine,documentHidden:Boolean(document.hidden),durationMs:cancellationDurationMs}});
+  recordFoodSearchDiagnostic("cancelled",{requestId:active.requestId,context:active.context,searchQuery:active.query,durationMs:cancellationDurationMs,online:navigator.onLine,errorCode:"cancelled_by_user"});
   recordDiagnostic("gemini_food_search_cancelled",{context:active.context});
  }
  return true;
@@ -4689,20 +4711,21 @@ function resumePendingFoodSearch(){
   clearPendingFoodSearch(pending.requestId);return false;
  }
  const target=geminiSearchTargets(pending.context);setFoodSearchStatus("Resuming your interrupted food search…",target.status);
+ recordFoodSearchTrace(pending.requestId,{status:"interrupted",client:{resumeAttempted:true,resumeScheduledAt:new Date().toISOString(),pendingAgeMs:age}});
  recordFoodSearchDiagnostic("resumed",{requestId:pending.requestId,context:pending.context,searchQuery:pending.query,online:true});
  pendingFoodSearchResumeScheduled=true;foodSearchBackgroundedAt=0;
  setTimeout(()=>{
   const current=readPendingFoodSearch();
   if(!onlineSearchBusy&&current?.requestId===pending.requestId){
    lastOnlineSearchAt=0;
-   const resumedRequest=searchGeminiFoods(pending.context);
+   const resumedRequest=searchGeminiFoods(pending.context,pending.requestId);
    pendingFoodSearchResumeScheduled=false;
    Promise.resolve(resumedRequest).catch(error=>console.error("Food search resume failed",error));
   }else pendingFoodSearchResumeScheduled=false;
  },150);
  return true;
 }
-async function searchGeminiFoods(context="main"){
+async function searchGeminiFoods(context="main",retryOfRequestId=""){
  const target=geminiSearchTargets(context),input=document.getElementById(target.input),button=document.getElementById(target.button),root=document.getElementById(target.root),status=document.getElementById(target.status);
  if(!input||!button||!root)return;
  const updateStatus=message=>{if(status){status.textContent=message;status.classList.remove("hidden")}};
@@ -4718,6 +4741,7 @@ async function searchGeminiFoods(context="main"){
  const requestToken=++onlineSearchRequestToken;
  const controller=typeof AbortController==="function"?new AbortController():null;
  const searchDiagnosticId=createFoodSearchDiagnosticId(),searchStartedAt=performance.now();
+ const safeRetryOfRequestId=/^[a-zA-Z0-9._:-]{8,80}$/.test(String(retryOfRequestId||""))?String(retryOfRequestId):"";
  const active={context,query,queryKey,requestId:searchDiagnosticId,startedAt:now,startedPerf:searchStartedAt};
  onlineSearchAbortController=controller;onlineSearchActive=active;foodSearchBackgroundedAt=0;
  onlineSearchBusy=true;lastOnlineSearchAt=now;displayedOnlineContext=context;
@@ -4731,22 +4755,39 @@ async function searchGeminiFoods(context="main"){
  updateStatus("Searching food sources…");
  root.innerHTML='<div class="flex items-center gap-2 text-sm muted py-3"><div class="spinner"></div>Researching food information…</div>';
  recordFoodSearchDiagnostic("started",{requestId:searchDiagnosticId,context,searchQuery:query,online:navigator.onLine});
+ const searchConnection=navigator.connection||navigator.mozConnection||navigator.webkitConnection,searchWindow=typeof window!=="undefined"?window:{};
+ recordFoodSearchTrace(searchDiagnosticId,{status:"started",startedAt:new Date(now).toISOString(),request:{query,context,providerMode:loadGeminiSettings().providerMode||"auto",marketOverride:loadGeminiSettings().marketOverride||"",online:navigator.onLine,...(safeRetryOfRequestId?{retryOfRequestId:safeRetryOfRequestId}:{})},client:{userAgent:navigator.userAgent||"",language:navigator.language||"",timezone:Intl.DateTimeFormat().resolvedOptions().timeZone||"",visibilityState:document.visibilityState||"",viewport:{width:Number(searchWindow.innerWidth||0),height:Number(searchWindow.innerHeight||0),devicePixelRatio:Number(searchWindow.devicePixelRatio||1)},network:searchConnection?{effectiveType:String(searchConnection.effectiveType||""),rtt:Number(searchConnection.rtt||0),downlink:Number(searchConnection.downlink||0),saveData:Boolean(searchConnection.saveData)}:null}});
  recordDiagnostic("gemini_food_search_started",{context,online:true});
  let keepPendingForResume=false;
  try{
   try{await sharedDeviceCredentialsReady}catch{}
   if(requestToken!==onlineSearchRequestToken)return;
   if(!geminiReadyConfig())throw new Error("Enable AI food search and check its connection in Settings.");
-  const requestOptions={method:"POST",headers:{"Content-Type":"application/json","X-MacroTrack-Search-ID":searchDiagnosticId,"X-MacroTrack-Session-ID":getFoodSearchAffinityId()},body:JSON.stringify({query,marketOverride:loadGeminiSettings().marketOverride||"",providerMode:loadGeminiSettings().providerMode||"auto"})};
+  const requestOptions={method:"POST",headers:{"Content-Type":"application/json","X-MacroTrack-Search-ID":searchDiagnosticId,"X-MacroTrack-Session-ID":getFoodSearchAffinityId(),"X-MacroTrack-Diagnostics":"full"},body:JSON.stringify({query,marketOverride:loadGeminiSettings().marketOverride||"",providerMode:loadGeminiSettings().providerMode||"auto"})};
   if(controller)requestOptions.signal=controller.signal;
   const response=await cloudWorkerRequest("/food-search",requestOptions);
-  const payload=await response.json();
-  if(!payload?.ok)throw new Error(payload?.error||"AI food search failed.");
+  const responseReceivedPerf=performance.now();
+  const responseText=await response.text();
+  let payload;
+  try{payload=JSON.parse(responseText)}catch(parseError){
+   recordFoodSearchTrace(searchDiagnosticId,{status:"response_parse_failed",client:{httpStatus:response.status,contentType:response.headers.get("content-type")||"",responseCharacters:responseText.length,responsePreview:responseText.slice(0,10000),parseError:String(parseError?.message||parseError||"invalid_json"),elapsedMs:Math.round(responseReceivedPerf-searchStartedAt)}});
+   throw new Error("Food-search Worker returned an unreadable response. The detailed search log includes the response preview.");
+  }
+  if(!payload?.ok){const failure=new Error(payload?.error||"AI food search failed.");failure.status=response.status;failure.provider=String(payload?.provider||"").slice(0,60);failure.providerStatus=Number(payload?.providerStatus||0)||0;failure.providerRequestId=String(payload?.providerRequestId||"").slice(0,120);failure.diagnostics=payload?.diagnostics&&typeof payload.diagnostics==="object"?payload.diagnostics:null;failure.responseContentType=response.headers.get("content-type")||"";failure.responseCharacters=responseText.length;failure.responsePreview=responseText.slice(0,10000);failure.cfRay=response.headers.get("cf-ray")||"";failure.retryAfter=response.headers.get("retry-after")||"";throw failure}
   if(requestToken!==onlineSearchRequestToken)return;
   const market=String(payload.market||"your region");
   const citations=Array.isArray(payload.citations)?payload.citations:[];
-  const normalized=(Array.isArray(payload.results)?payload.results:[]).map(item=>normalizeGeminiFoodResult(item,market,citations,query)).filter(Boolean).slice(0,4);
+  const rawResults=Array.isArray(payload.results)?payload.results:[];
+  const normalizationAudit=[];
+  const normalized=rawResults.map((item,index)=>{
+   let normalizedItem=null,error="";
+   try{normalizedItem=normalizeGeminiFoodResult(item,market,citations,query);if(normalizedItem)normalizedItem._foodSearchDiagnosticId=searchDiagnosticId}catch(normalizeError){error=String(normalizeError?.message||normalizeError||"normalization_error").slice(0,400)}
+   normalizationAudit.push({index,foodName:String(item?.food_name||""),brand:String(item?.brand||""),accepted:Boolean(normalizedItem),rejectionReason:normalizedItem?"":(error||(!String(item?.food_name||"").trim()?"missing_food_name":"normalizer_returned_null")),rawCandidate:item,normalizedCandidate:normalizedItem?{name:normalizedItem.name,brand:normalizedItem.brand,serving:normalizedItem.serving,servingGrams:normalizedItem.servingGrams,calories:normalizedItem.calories,protein:normalizedItem.protein,carbs:normalizedItem.carbs,fat:normalizedItem.fat,satFat:normalizedItem.satFat,fiber:normalizedItem.fiber,sugar:normalizedItem.sugar,sodium:normalizedItem.sodium,source:normalizedItem.source,confidence:normalizedItem._geminiConfidence,confidenceNote:normalizedItem._geminiConfidenceNote,sourceSummary:normalizedItem._geminiSourceSummary,matchNote:normalizedItem._geminiMatchNote}:null});
+   return normalizedItem;
+  }).filter(Boolean).slice(0,4);
   const meta={market,marketCode:String(payload.marketCode||""),citations,query};
+  const serverDiagnostics=payload?.diagnostics&&typeof payload.diagnostics==="object"?payload.diagnostics:{};
+  recordFoodSearchTrace(searchDiagnosticId,{status:normalized.length?"succeeded":"no_match",finishedAt:new Date().toISOString(),request:{query,context},client:{httpStatus:response.status,contentType:response.headers.get("content-type")||"",cfRay:response.headers.get("cf-ray")||"",retryAfter:response.headers.get("retry-after")||"",responseCharacters:responseText.length,responseParseMs:Math.max(0,Math.round(performance.now()-responseReceivedPerf)),elapsedMs:Math.max(0,Math.round(performance.now()-searchStartedAt)),rawResultCount:rawResults.length,normalizedResultCount:normalized.length,normalizationAudit,citations},server:{market,marketCode:meta.marketCode,marketSource:payload.marketSource||"",providerPath:payload.providerPath||serverDiagnostics.providerPath||"",noMatchReason:payload.noMatchReason||"",diagnostics:serverDiagnostics}});
   if(context==="meal"){
    mealGeminiFoodSearchMatches=normalized;mealGeminiFoodSearchMeta=meta;
    renderGeminiFoodResults(target.root,"meal",normalized,meta,payload.noMatchReason||"No reliable match found. Try a more specific name or add the ingredient manually.");
@@ -4759,7 +4800,6 @@ async function searchGeminiFoods(context="main"){
   }
   if(normalized.length)updateStatus(`${normalized.length} ${normalized.length===1?"match":"matches"} · ${market}`);
   else updateStatus(String(payload.noMatchReason||"No reliable nutrition match was found."));
-  const serverDiagnostics=payload?.diagnostics&&typeof payload.diagnostics==="object"?payload.diagnostics:{};
   recordFoodSearchDiagnostic(normalized.length?"succeeded":"no_match",{
    requestId:searchDiagnosticId,context,searchQuery:query,durationMs:Math.round(performance.now()-searchStartedAt),httpStatus:response.status,
    ...serverDiagnostics,serverMs:serverDiagnostics.totalMs,marketCode:serverDiagnostics.marketCode||meta.marketCode,sourceCount:serverDiagnostics.sourceCount??meta.citations.length,
@@ -4771,10 +4811,12 @@ async function searchGeminiFoods(context="main"){
    const retryableInterruption=!navigator.onLine||((document.hidden||foodSearchBackgroundedAt>0)&&(error?.name==="AbortError"||Number(error?.status||0)===0));
    if(retryableInterruption){
     keepPendingForResume=true;root.innerHTML="";updateStatus("Search paused while MacroTrack was in the background. It will resume when you return.");
+    recordFoodSearchTrace(searchDiagnosticId,{status:"interrupted",client:{online:navigator.onLine,documentHidden:Boolean(document.hidden),backgroundedAt:foodSearchBackgroundedAt||0,elapsedMs:Math.max(0,Math.round(performance.now()-searchStartedAt))}});
     recordFoodSearchDiagnostic("interrupted",{requestId:searchDiagnosticId,context,searchQuery:query,durationMs:Math.round(performance.now()-searchStartedAt),online:navigator.onLine,errorCode:"background_interruption"});
    }else{
     root.innerHTML="";updateStatus(error?.message||"AI search failed. Check your connection and try again.");
     const serverDiagnostics=error?.diagnostics&&typeof error.diagnostics==="object"?error.diagnostics:{};
+    recordFoodSearchTrace(searchDiagnosticId,{status:"failed",finishedAt:new Date().toISOString(),request:{query,context},client:{httpStatus:Number(error?.status||0),provider:error?.provider||"",providerStatus:Number(error?.providerStatus||0),providerRequestId:error?.providerRequestId||"",cfRay:error?.cfRay||"",retryAfter:error?.retryAfter||"",responseContentType:error?.responseContentType||"",responseCharacters:Number(error?.responseCharacters||0),responsePreview:error?.responsePreview||"",errorMessage:String(error?.message||error||"unknown").slice(0,1200),elapsedMs:Math.max(0,Math.round(performance.now()-searchStartedAt))},server:{diagnostics:serverDiagnostics}});
     recordFoodSearchDiagnostic("failed",{
      requestId:searchDiagnosticId,context,searchQuery:query,durationMs:Math.round(performance.now()-searchStartedAt),httpStatus:Number(error?.status||0),
      providerRequestId:error?.providerRequestId||serverDiagnostics.providerRequestId||"",...serverDiagnostics,serverMs:serverDiagnostics.totalMs,
@@ -6193,7 +6235,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.66";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.67";
 const appVersionFooter=document.getElementById("appVersionFooter");
 function renderMacroTrackVersionFooter(workerVersion=""){
  if(!appVersionFooter)return;
@@ -6294,11 +6336,101 @@ document.addEventListener("visibilitychange",()=>{if(!document.hidden)applyAppea
 window.addEventListener("focus",()=>applyAppearanceMode(getSavedAppearanceMode()));
 
 const FOOD_SEARCH_DIAG_KEY="macrotrack_ai_food_search_log_v1",FOOD_SEARCH_DIAG_LIMIT=160;
+const FOOD_SEARCH_TRACE_KEY="macrotrack_ai_food_search_trace_v1",FOOD_SEARCH_TRACE_LIMIT=24,FOOD_SEARCH_TRACE_MAX_ENTRY_CHARS=76000,FOOD_SEARCH_TRACE_MAX_TOTAL_CHARS=1320000;
 function loadFoodSearchDiagnosticEvents(){try{const value=JSON.parse(localStorage.getItem(FOOD_SEARCH_DIAG_KEY)||"[]");return Array.isArray(value)?value.slice(-FOOD_SEARCH_DIAG_LIMIT):[]}catch{return []}}
+function loadFoodSearchTraces(){try{const value=JSON.parse(localStorage.getItem(FOOD_SEARCH_TRACE_KEY)||"[]");return Array.isArray(value)?value.slice(-FOOD_SEARCH_TRACE_LIMIT):[]}catch{return []}}
 let foodSearchDiagnosticEvents=loadFoodSearchDiagnosticEvents();
 function createFoodSearchDiagnosticId(){
  try{if(window.crypto?.randomUUID)return window.crypto.randomUUID().replace(/-/g,"").slice(0,32)}catch{}
  try{const bytes=new Uint8Array(16);window.crypto.getRandomValues(bytes);return [...bytes].map(value=>value.toString(16).padStart(2,"0")).join("")}catch{return `mt${Date.now().toString(36)}${Math.random().toString(36).slice(2,12)}`}
+}
+function sanitizeFoodSearchTraceUrl(value){
+ try{
+  const parsed=new URL(String(value||""));
+  if(!/^https?:$/.test(parsed.protocol)||parsed.username||parsed.password)return "[URL omitted: unsupported or credential-bearing URL]";
+  for(const key of [...parsed.searchParams.keys()])if(/(?:api.?key|access.?token|token|secret|password|auth|signature|credential|session.?id)/i.test(key))parsed.searchParams.delete(key);
+  parsed.hash="";return parsed.href.slice(0,1400);
+ }catch{return "[URL omitted: invalid or unsafe URL]"}
+}
+function sanitizeFoodSearchTraceValue(value,key="",depth=0){
+ if(/(?:authorization|api.?key|(?:access|refresh|app|client|device)?.?token|password|secret|cookie|headers?|client.?secret|private.?key|bearer)/i.test(key))return undefined;
+ if(value===null||value===undefined||typeof value==="boolean"||typeof value==="number")return value;
+ if(typeof value==="string"){
+  let result=value.replace(/\bBearer\s+[A-Za-z0-9._~+\/-]{12,}\b/gi,"Bearer [REDACTED]")
+   .replace(/(["']?(?:authorization|(?:x-)?api[_ -]?key|(?:access|refresh|app|client|device)?[_ -]?token|client[_ -]?secret|secret|password|cookie)["']?\s*[:=]\s*["']?)[^"',;\s}\]]+/gi,"[REDACTED CREDENTIAL]")
+   .replace(/\b(?:sk|ghp|gho|glpat|xox[baprs]|tvly|hf)_[A-Za-z0-9_-]{16,}\b/g,"[REDACTED]")
+   .replace(/\b(?:sk|ghp|gho|glpat|xox[baprs])-[A-Za-z0-9_-]{16,}\b/g,"[REDACTED]")
+   .replace(/\bAIza[0-9A-Za-z_-]{30,}\b/g,"[REDACTED]")
+   .replace(/\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g,"[REDACTED JWT]")
+   .replace(/https?:\/\/[^/\s:@]+:[^/\s@]+@/gi,"[URL with credentials omitted] ")
+   .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g," ");
+  if(/(?:url|uri|endpoint)$/i.test(key))result=sanitizeFoodSearchTraceUrl(result);
+  const max=/(?:rawOutput|promptPreview|responsePreview|excerpt|content|text|stack|html|json)/i.test(key)?11000:/(?:query|foodName|productName|brand|title|message|error)/i.test(key)?2400:1400;
+  return result.slice(0,max);
+ }
+ if(depth>=8)return "[depth limit]";
+ if(Array.isArray(value))return value.slice(0,100).map(item=>sanitizeFoodSearchTraceValue(item,key,depth+1)).filter(item=>item!==undefined);
+ if(typeof value==="object"){
+  const out={};
+  for(const [childKey,childValue] of Object.entries(value).slice(0,120)){
+   const cleaned=sanitizeFoodSearchTraceValue(childValue,childKey,depth+1);
+   if(cleaned!==undefined)out[childKey]=cleaned;
+  }
+  return out;
+ }
+ return String(value).slice(0,1000);
+}
+function mergeFoodSearchTraceObjects(previous,next){
+ if(!previous||typeof previous!=="object"||Array.isArray(previous)||!next||typeof next!=="object"||Array.isArray(next))return next;
+ const merged={...previous};
+ for(const [key,value] of Object.entries(next))merged[key]=value&&typeof value==="object"&&!Array.isArray(value)&&merged[key]&&typeof merged[key]==="object"&&!Array.isArray(merged[key])?mergeFoodSearchTraceObjects(merged[key],value):value;
+ return merged;
+}
+function compactFoodSearchTrace(trace){
+ let value=trace,encoded=JSON.stringify(value);
+ if(encoded.length<=FOOD_SEARCH_TRACE_MAX_ENTRY_CHARS)return value;
+ const compact=JSON.parse(JSON.stringify(value));
+ const diagnostics=compact?.server?.diagnostics;
+ if(Array.isArray(diagnostics?.trace)&&diagnostics.trace.length>24){diagnostics.trace=diagnostics.trace.slice(0,12).concat([{stage:"trace_truncated_in_client",omittedEntries:Math.max(0,diagnostics.trace.length-24)}],diagnostics.trace.slice(-11))}
+ for(const section of [compact?.client,compact?.server]){
+  if(!section||typeof section!=="object")continue;
+  for(const key of ["responsePreview","rawResponse","htmlPreview","rawHtml"]){if(typeof section[key]==="string"&&section[key].length>3500)section[key]=section[key].slice(0,3500)+"…[truncated for local storage]"}
+ }
+ encoded=JSON.stringify(compact);
+ if(encoded.length>FOOD_SEARCH_TRACE_MAX_ENTRY_CHARS){
+  compact.storageWarning="Detailed trace exceeded the per-search storage limit; oldest/large excerpts were compacted.";
+  if(compact.server?.diagnostics?.trace?.length>12)compact.server.diagnostics.trace=compact.server.diagnostics.trace.slice(0,6).concat([{stage:"trace_truncated_in_client",omittedEntries:"additional trace stages omitted"}],compact.server.diagnostics.trace.slice(-5));
+  encoded=JSON.stringify(compact);
+ }
+ if(encoded.length>FOOD_SEARCH_TRACE_MAX_ENTRY_CHARS){
+  compact.server=compact.server?{market:compact.server.market,marketCode:compact.server.marketCode,marketSource:compact.server.marketSource,providerPath:compact.server.providerPath,noMatchReason:compact.server.noMatchReason,diagnostics:{stage:compact.server.diagnostics?.stage,errorCode:compact.server.diagnostics?.errorCode,totalMs:compact.server.diagnostics?.totalMs,traceSchemaVersion:compact.server.diagnostics?.traceSchemaVersion,trace:[{stage:"trace_omitted_due_to_storage_limit",reason:"Full server trace exceeded the local per-search storage limit."}]}}:undefined;
+  encoded=JSON.stringify(compact);
+ }
+ return encoded.length<=FOOD_SEARCH_TRACE_MAX_ENTRY_CHARS?compact:{requestId:trace.requestId,createdAt:trace.createdAt,updatedAt:new Date().toISOString(),status:trace.status,storageWarning:"Trace exceeded local storage limit; detailed content omitted."};
+}
+function updateFoodSearchDiagnosticsStatus(){
+ const target=document.getElementById("foodSearchDiagnosticsStatus");if(!target)return;
+ const traces=loadFoodSearchTraces();target.textContent=`${traces.length} detailed search ${traces.length===1?"trace":"traces"} retained on this device · up to ${FOOD_SEARCH_TRACE_LIMIT}`;
+}
+function recordFoodSearchTrace(requestId,patch={}){
+ const id=String(requestId||"").trim().slice(0,100);if(!id)return false;
+ try{
+  const traces=loadFoodSearchTraces(),index=traces.findIndex(trace=>trace?.requestId===id);
+  const safePatch=sanitizeFoodSearchTraceValue(patch);
+  const base=index>=0?traces[index]:{requestId:id,createdAt:new Date().toISOString()};
+  let trace=mergeFoodSearchTraceObjects(base,safePatch||{});
+  trace.requestId=id;trace.updatedAt=new Date().toISOString();
+  trace=compactFoodSearchTrace(trace);
+  if(index>=0)traces[index]=trace;else traces.push(trace);
+  traces.sort((a,b)=>String(a.createdAt||"").localeCompare(String(b.createdAt||"")));
+  while(traces.length>FOOD_SEARCH_TRACE_LIMIT)traces.shift();
+  let serialized=JSON.stringify(traces);
+  while(traces.length>1&&serialized.length>FOOD_SEARCH_TRACE_MAX_TOTAL_CHARS){traces.shift();serialized=JSON.stringify(traces)}
+  try{localStorage.setItem(FOOD_SEARCH_TRACE_KEY,serialized)}catch{
+   while(traces.length>1){traces.shift();serialized=JSON.stringify(traces);try{localStorage.setItem(FOOD_SEARCH_TRACE_KEY,serialized);break}catch{}}
+  }
+  updateFoodSearchDiagnosticsStatus();return true;
+ }catch{return false}
 }
 function recordFoodSearchDiagnostic(event,details={}){
  const events=new Set(["started","succeeded","no_match","failed","cancelled","resumed","interrupted","downloaded","portion_lookup"]);
@@ -6335,16 +6467,18 @@ function recordFoodSearchDiagnostic(event,details={}){
 function downloadFoodSearchDiagnostics(){
  recordFoodSearchDiagnostic("downloaded",{online:navigator.onLine});
  const report={
-  app:"MacroTrack",kind:"AI food-search diagnostics",version:APP_VERSION,exportedAt:new Date().toISOString(),
-  privacy:"Includes submitted food-search text (up to 160 characters per event, with common credential, email, phone-number and URL patterns redacted) to troubleshoot product matching. Stored on this device; shared only if you explicitly download and send this AI-search log. Excluded from backups and synchronization. Excludes returned food names, nutrition values, source URLs/content, IP addresses and credentials.",
+  app:"MacroTrack",kind:"AI food-search diagnostics",diagnosticSchemaVersion:3,version:APP_VERSION,exportedAt:new Date().toISOString(),
+  privacy:"Detailed troubleshooting export. Includes exact submitted search wording, provider parameters/statuses, returned candidate/product names and nutrition values, source URLs and excerpts, official-source extraction details, model prompts/responses, per-candidate/per-nutrient verification decisions, ranking, client normalization, timing and environment details. Stored only on this device and shared only when explicitly downloaded and sent. Excluded from backups and synchronization. Credentials are redacted from structured keys and common inline formats: API keys, access tokens, passwords, cookies, authorization values and secret-bearing URL parameters are removed. Redaction is pattern-based and cannot guarantee recognition of every proprietary secret format; review before sharing because it contains search history, food/nutrition information and source content.",
   environment:{userAgent:navigator.userAgent,language:navigator.language||"",online:navigator.onLine,timezone:Intl.DateTimeFormat().resolvedOptions().timeZone||""},
-  events:foodSearchDiagnosticEvents
+  events:foodSearchDiagnosticEvents,traces:loadFoodSearchTraces()
  };
  const blob=new Blob([JSON.stringify(report,null,2)],{type:"application/json"});
  const url=URL.createObjectURL(blob),anchor=document.createElement("a");anchor.href=url;anchor.download=`MacroTrack-AI-search-${today()}.json`;
  document.body.appendChild(anchor);anchor.click();anchor.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);
- showToast("AI search log downloaded.");
+ showToast("Detailed AI search log downloaded.");
+ updateFoodSearchDiagnosticsStatus();
 }
+updateFoodSearchDiagnosticsStatus();
 
 let diagnosticEvents=loadDiagnosticEvents();
 function loadDiagnosticEvents(){try{const v=JSON.parse(localStorage.getItem(DIAG_KEY)||"[]");return Array.isArray(v)?v:[]}catch{return []}}
@@ -7002,7 +7136,7 @@ function getMacroTrackStorageSnapshot(){
  const storage={};
  for(let i=0;i<localStorage.length;i++){
   const key=localStorage.key(i);
-  if(key&&key.startsWith(FULL_BACKUP_PREFIX)&&![FOOD_SEARCH_DIAG_KEY,FOOD_SEARCH_PENDING_KEY,CLOUD_BACKUP_LAST_SIG_KEY,CLOUD_BACKUP_LAST_TIME_KEY,CLOUD_BACKUP_LAST_ID_KEY,CLOUD_BACKUP_RECOVERY_VERSION_KEY,CLOUD_BACKUP_DIRTY_KEY].includes(key))storage[key]=localStorage.getItem(key);
+  if(key&&key.startsWith(FULL_BACKUP_PREFIX)&&![FOOD_SEARCH_DIAG_KEY,FOOD_SEARCH_TRACE_KEY,FOOD_SEARCH_PENDING_KEY,CLOUD_BACKUP_LAST_SIG_KEY,CLOUD_BACKUP_LAST_TIME_KEY,CLOUD_BACKUP_LAST_ID_KEY,CLOUD_BACKUP_RECOVERY_VERSION_KEY,CLOUD_BACKUP_DIRTY_KEY].includes(key))storage[key]=localStorage.getItem(key);
  }
  return storage;
 }
@@ -7401,7 +7535,7 @@ async function cloudWorkerRequest(path,options={}){
   if(masterToken.length>=16&&masterToken!==cfg.appToken){const retryHeaders=new Headers(options.headers||{});retryHeaders.set("Authorization","Bearer "+masterToken);response=await fetch(cfg.workerUrl+path,{...options,headers:retryHeaders,cache:"no-store"})}
  }
  const contentType=response.headers.get("content-type")||"";
- if(!response.ok){let message="Cloud backup request failed (HTTP "+response.status+").",body={};if(contentType.includes("json")){try{body=await response.json();if(body?.error)message=body.error}catch{}}const error=new Error(message);error.status=response.status;error.provider=String(body?.provider||"").slice(0,40);error.providerStatus=Number(body?.providerStatus||0)||0;error.providerRequestId=String(body?.providerRequestId||"").slice(0,100);error.diagnostics=body?.diagnostics&&typeof body.diagnostics==="object"?body.diagnostics:null;throw error}
+ if(!response.ok){let message="Cloud worker request failed (HTTP "+response.status+").",body={},responseText="";try{responseText=await response.text();if(contentType.includes("json")){try{body=JSON.parse(responseText);if(body?.error)message=body.error}catch{}}}catch{}const error=new Error(message);error.status=response.status;error.provider=String(body?.provider||"").slice(0,40);error.providerStatus=Number(body?.providerStatus||0)||0;error.providerRequestId=String(body?.providerRequestId||"").slice(0,100);error.diagnostics=body?.diagnostics&&typeof body.diagnostics==="object"?body.diagnostics:null;error.cfRay=response.headers.get("cf-ray")||"";error.retryAfter=response.headers.get("retry-after")||"";error.responseContentType=contentType;error.responseCharacters=responseText.length;error.responsePreview=responseText.slice(0,10000);throw error}
  return response;
 }
 function openCloudKeyDatabase(){
