@@ -251,21 +251,24 @@
     /* The date/profile row is the only sticky Home element. The week itself scrolls away.
        Its background is opaque and tied to the exact page/safe-area surface. */
     .home-top-header{position:sticky;top:0;z-index:55;display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 -16px 0;padding:calc(env(safe-area-inset-top,0px) + 8px) 16px 9px;background:var(--app-surface,#090e18);border-bottom:1px solid transparent;isolation:isolate;}
-    #homeScreen.macrotrack-pull-shift{transform:translate3d(0,var(--pull-refresh-content-offset,0px),0);transition:none!important}
-    #homeScreen.macrotrack-pull-settling{transition:transform .24s cubic-bezier(.2,.8,.2,1)}
-    .macrotrack-pull-indicator{position:fixed;z-index:62;top:calc(env(safe-area-inset-top,0px) + 112px);left:50%;display:flex;align-items:center;gap:10px;max-width:calc(100vw - 36px);padding:10px 15px;border:1px solid #34445c;border-radius:999px;background:#172235;color:#e2e8f0;box-shadow:0 7px 22px #0005;font-size:13px;font-weight:650;line-height:1.2;white-space:nowrap;opacity:0;pointer-events:none;transform:translate3d(-50%,-48px,0) scale(.96);transition:opacity .16s ease,transform .18s cubic-bezier(.2,.8,.2,1);will-change:transform,opacity}
-    .macrotrack-pull-indicator.is-visible{opacity:1;transform:translate3d(-50%,var(--pull-refresh-offset,0px),0) scale(1)}
-    .macrotrack-pull-spinner{display:block;width:19px;height:19px;flex:0 0 19px;border:2.5px solid #64748b;border-top-color:#60a5fa;border-radius:50%;transform:rotate(var(--pull-refresh-rotation,0deg))}
-    .macrotrack-pull-indicator.is-refreshing .macrotrack-pull-spinner{border-color:#64748b;border-top-color:#60a5fa;animation:macrotrack-pull-spin .72s linear infinite}
-    .macrotrack-pull-indicator.is-done .macrotrack-pull-spinner,.macrotrack-pull-indicator.is-error .macrotrack-pull-spinner{display:grid;place-items:center;width:19px;height:19px;border:0;animation:none;font-size:18px;font-weight:800;line-height:1}
-    .macrotrack-pull-indicator.is-done .macrotrack-pull-spinner:before{content:"✓";color:#34d399}
-    .macrotrack-pull-indicator.is-error .macrotrack-pull-spinner:before{content:"!";color:#fb7185}
-    @keyframes macrotrack-pull-spin{to{transform:rotate(360deg)}}
-    body[data-profile-theme="pink"] .macrotrack-pull-indicator{background:#2b1d29;border-color:#67465a;color:#fce7f3}
-    body[data-profile-theme="pink"] .macrotrack-pull-spinner{border-top-color:#f472b6}
-    body[data-profile-theme="pink"] .macrotrack-pull-indicator.is-refreshing .macrotrack-pull-spinner{border-top-color:#f472b6}
-    body[data-color-mode="light"] .macrotrack-pull-indicator{background:#fff;border-color:#cbdcf1;color:#1e293b;box-shadow:0 7px 22px #17223522}
-    body[data-color-mode="light"][data-profile-theme="pink"] .macrotrack-pull-indicator{border-color:#efcddd;color:#4b2940}
+    #homeScreen.macrotrack-pull-shift{transform:translate3d(0,var(--pull-refresh-content-offset,0px),0);transition:none!important;will-change:transform}
+    #homeScreen.macrotrack-pull-settling{transition:transform .28s cubic-bezier(.2,.8,.2,1)}
+    /* The pull status lives in the temporary space above the shifted Home header, not over the week strip. */
+    .macrotrack-pull-indicator{position:fixed;z-index:62;top:calc(env(safe-area-inset-top,0px) + 10px);left:50%;display:flex;align-items:center;justify-content:center;gap:8px;width:max-content;max-width:calc(100vw - 36px);padding:0;border:0;border-radius:0;background:transparent;color:#94a3b8;box-shadow:none;font-size:12px;font-weight:550;letter-spacing:.01em;line-height:1.2;white-space:nowrap;opacity:0;pointer-events:none;transform:translate3d(-50%,-7px,0);transition:opacity .16s ease,transform .18s cubic-bezier(.2,.8,.2,1);will-change:transform,opacity}
+    .macrotrack-pull-indicator.is-visible{opacity:1;transform:translate3d(-50%,0,0)}
+    .macrotrack-pull-spinner{position:relative;display:block;width:19px;height:19px;flex:0 0 19px;border:0;border-radius:50%;transform:rotate(var(--pull-refresh-rotation,0deg))}
+    .macrotrack-pull-spinner i{position:absolute;top:50%;left:50%;width:3.5px;height:3.5px;border-radius:50%;background:#60a5fa;opacity:calc(.18 + var(--dot-index)*.095);transform:translate(-50%,-50%) rotate(calc(var(--dot-index)*45deg)) translateY(-7px)}
+    .macrotrack-pull-indicator.is-refreshing .macrotrack-pull-spinner{animation:macrotrack-pull-dots-spin .9s linear infinite}
+    .macrotrack-pull-indicator.is-done .macrotrack-pull-spinner,.macrotrack-pull-indicator.is-error .macrotrack-pull-spinner{display:grid;place-items:center;transform:none;animation:none}
+    .macrotrack-pull-indicator.is-done .macrotrack-pull-spinner i,.macrotrack-pull-indicator.is-error .macrotrack-pull-spinner i{opacity:0}
+    .macrotrack-pull-indicator.is-done .macrotrack-pull-spinner:after{content:"✓";color:#34d399;font-size:17px;font-weight:800;line-height:1}
+    .macrotrack-pull-indicator.is-error .macrotrack-pull-spinner:after{content:"!";color:#fb7185;font-size:17px;font-weight:800;line-height:1}
+    .macrotrack-pull-indicator.is-done{color:#34d399}
+    .macrotrack-pull-indicator.is-error{color:#fb7185}
+    @keyframes macrotrack-pull-dots-spin{to{transform:rotate(360deg)}}
+    body[data-profile-theme="pink"] .macrotrack-pull-spinner i{background:#f472b6}
+    body[data-color-mode="light"] .macrotrack-pull-indicator{color:#64748b}
+    body[data-color-mode="light"][data-profile-theme="pink"] .macrotrack-pull-indicator{color:#9d5276}
     .macrotrack-update-banner{position:fixed;z-index:49;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 12px);max-width:560px;margin:0 auto;padding:13px 14px;border:1px solid #40516b;border-radius:17px;background:#172235;color:#e2e8f0;box-shadow:0 12px 32px #0008}
     .macrotrack-update-copy{display:flex;flex-direction:column;gap:3px;margin-bottom:10px;font-size:13px;line-height:1.35}
     .macrotrack-update-copy strong{font-size:14px}
@@ -1212,7 +1215,10 @@
 </head>
 <body>
 <div id="macroTrackPullRefreshIndicator" class="macrotrack-pull-indicator" aria-hidden="true" role="status" aria-live="polite">
-  <span class="macrotrack-pull-spinner" aria-hidden="true"></span>
+  <span class="macrotrack-pull-spinner" aria-hidden="true">
+    <i style="--dot-index:0"></i><i style="--dot-index:1"></i><i style="--dot-index:2"></i><i style="--dot-index:3"></i>
+    <i style="--dot-index:4"></i><i style="--dot-index:5"></i><i style="--dot-index:6"></i><i style="--dot-index:7"></i>
+  </span>
   <span id="macroTrackPullRefreshLabel">Pull to refresh</span>
 </div>
 <div id="macroTrackUpdateBanner" class="macrotrack-update-banner hidden" role="status" aria-live="polite">
@@ -5881,7 +5887,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.44";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.45";
 const appVersionFooter=document.getElementById("appVersionFooter");if(appVersionFooter)appVersionFooter.textContent=`v${APP_VERSION}`;
 // Device-local by design: profile switching and shared-workspace snapshots never replace this value.
 const APPEARANCE_KEY="macrotrack_appearance_mode_v1";
@@ -8787,16 +8793,26 @@ async function installMacroTrackUpdateFromPrompt(){
   if(!applied&&macroTrackStagedUpdate)showMacroTrackUpdateBanner(macroTrackStagedUpdate.version);
 }
 function macroTrackPullRefreshScrollY(){
-  return Math.max(0,window.scrollY||document.scrollingElement?.scrollTop||document.documentElement.scrollTop||document.body?.scrollTop||0);
+  const root=document.scrollingElement||document.documentElement;
+  const values=[window.scrollY,root?.scrollTop,document.documentElement?.scrollTop,document.body?.scrollTop].map(value=>Number(value)||0);
+  return Math.max(0,...values);
 }
-const MACROTRACK_PULL_REFRESH_BLOCKED_SELECTOR='button,a,input,select,textarea,label,[role="button"],[role="dialog"],[contenteditable="true"],[data-horizontal-scroll="true"],.home-week-view,.home-action-dock,.modal,.detail-screen,.detail-body,.food-swipe-item,.food-diary-preview-scroll,.meal-preview-scroll,.saved-food-home-scroll,.main-food-search-results-scroll,.settings-modal-body,.food-modal-body,.food-library-combined-results,.info-tip,.info-tip-popover,#mealIngredientPickerResults';
+const MACROTRACK_PULL_REFRESH_BLOCKED_SELECTOR='button,a,input,select,textarea,label,[role="dialog"],[contenteditable="true"],.home-action-dock,.modal,.detail-screen,.detail-body,.settings-modal-body,.food-modal-body,.info-tip,.info-tip-popover';
+const MACROTRACK_PULL_REFRESH_NESTED_SCROLL_SELECTOR='.home-week-view,[data-horizontal-scroll="true"],.food-diary-preview-scroll,.meal-preview-scroll,.saved-food-home-scroll,.main-food-search-results-scroll,.food-library-combined-results,#mealIngredientPickerResults';
 function macroTrackPullRefreshTargetBlocked(target){
   const element=target?.nodeType===1?target:target?.parentElement;
-  return !element||!!element.closest?.(MACROTRACK_PULL_REFRESH_BLOCKED_SELECTOR);
+  if(!element)return true;
+  if(element.closest?.(MACROTRACK_PULL_REFRESH_BLOCKED_SELECTOR))return true;
+  // Allow a downward gesture to begin at the top of an inner list (including
+  // the week strip and Home result lists). If that list is already scrolled,
+  // leave the gesture to its own scrolling behavior instead.
+  const nestedScroller=element.closest?.(MACROTRACK_PULL_REFRESH_NESTED_SCROLL_SELECTOR);
+  if(nestedScroller&&Number(nestedScroller.scrollTop||0)>2)return true;
+  return false;
 }
 function macroTrackPullRefreshCanStart(target){
   const home=document.getElementById("homeScreen");
-  return !!home&&!home.classList.contains("hidden")&&!document.hidden&&navigator.onLine!==false&&macroTrackPullRefreshScrollY()<=2&&!macroTrackPullRefreshTargetBlocked(target)&&!document.querySelector(".modal:not(.hidden),.detail-screen:not(.hidden)");
+  return !!home&&!home.classList.contains("hidden")&&!document.hidden&&navigator.onLine!==false&&macroTrackPullRefreshScrollY()<=4&&!macroTrackPullRefreshTargetBlocked(target)&&!document.querySelector(".modal:not(.hidden),.detail-screen:not(.hidden)");
 }
 function releaseMacroTrackPullContent(){
   const home=document.getElementById("homeScreen");if(!home)return;
@@ -8804,7 +8820,14 @@ function releaseMacroTrackPullContent(){
   home.classList.remove("macrotrack-pull-shift");
   home.classList.add("macrotrack-pull-settling");
   home.style.removeProperty("--pull-refresh-content-offset");
-  macroTrackPullContentSettleTimer=setTimeout(()=>home.classList.remove("macrotrack-pull-settling"),260);
+  macroTrackPullContentSettleTimer=setTimeout(()=>home.classList.remove("macrotrack-pull-settling"),300);
+}
+function holdMacroTrackPullContent(){
+  const home=document.getElementById("homeScreen");if(!home)return;
+  clearTimeout(macroTrackPullContentSettleTimer);
+  home.classList.remove("macrotrack-pull-settling");
+  home.classList.add("macrotrack-pull-shift");
+  home.style.setProperty("--pull-refresh-content-offset","66px");
 }
 function renderMacroTrackPullRefreshIndicator(state,label,offset=0,rotation=0){
   const indicator=document.getElementById("macroTrackPullRefreshIndicator"),text=document.getElementById("macroTrackPullRefreshLabel");
@@ -8814,13 +8837,13 @@ function renderMacroTrackPullRefreshIndicator(state,label,offset=0,rotation=0){
     clearTimeout(macroTrackPullContentSettleTimer);
     home?.classList.remove("macrotrack-pull-settling");
     home?.classList.add("macrotrack-pull-shift");
-    home?.style.setProperty("--pull-refresh-content-offset",`${Math.min(56,Math.max(0,offset+24)*.72)}px`);
-  }else releaseMacroTrackPullContent();
+    home?.style.setProperty("--pull-refresh-content-offset",`${Math.min(76,Math.max(0,offset+30)*.92)}px`);
+  }else if(state==="refreshing"||state==="done"||state==="error")holdMacroTrackPullContent();
+  else releaseMacroTrackPullContent();
   indicator.classList.toggle("is-visible",state!=="hidden");
   indicator.classList.toggle("is-refreshing",state==="refreshing");
   indicator.classList.toggle("is-done",state==="done");
   indicator.classList.toggle("is-error",state==="error");
-  indicator.style.setProperty("--pull-refresh-offset",`${offset}px`);
   indicator.style.setProperty("--pull-refresh-rotation",`${rotation}deg`);
   indicator.setAttribute("aria-hidden",String(state==="hidden"));
   if(text)text.textContent=label||"";
@@ -8898,25 +8921,24 @@ function resetMacroTrackPullRefreshGesture(){
   macroTrackPullRefreshGesture={tracking:false,startX:0,startY:0,distance:0,armed:false};
   document.body.classList.remove("macrotrack-pull-tracking");
 }
-document.addEventListener("touchstart",event=>{
+window.addEventListener("touchstart",event=>{
   if(event.touches?.length!==1||macroTrackPullRefreshBusy||!macroTrackPullRefreshCanStart(event.target)){resetMacroTrackPullRefreshGesture();return;}
   const touch=event.touches[0];
   macroTrackPullRefreshGesture={tracking:true,startX:touch.clientX,startY:touch.clientY,distance:0,armed:false};
 },{capture:true,passive:true});
-document.addEventListener("touchmove",event=>{
+window.addEventListener("touchmove",event=>{
   const gesture=macroTrackPullRefreshGesture;
   if(!gesture.tracking)return;
   if(event.touches?.length!==1){resetMacroTrackPullRefreshGesture();hideMacroTrackPullRefreshIndicator();return;}
   const touch=event.touches[0],dx=touch.clientX-gesture.startX,dy=touch.clientY-gesture.startY;
-  if(dx>12||Math.abs(dx)>Math.max(10,dy)*1.2||dy<0){resetMacroTrackPullRefreshGesture();hideMacroTrackPullRefreshIndicator();return;}
-  if(macroTrackPullRefreshScrollY()>2){resetMacroTrackPullRefreshGesture();hideMacroTrackPullRefreshIndicator();return;}
+  if(Math.abs(dx)>Math.max(14,dy*1.1)||dy<0){resetMacroTrackPullRefreshGesture();hideMacroTrackPullRefreshIndicator();return;}
   if(dy>5&&event.cancelable)event.preventDefault();
   const distance=Math.min(78,Math.max(0,(dy-5)*.62));
   gesture.distance=distance;gesture.armed=dy>=112;
   renderMacroTrackPullRefreshIndicator(gesture.armed?"armed":"pulling",gesture.armed?"Release to sync & check updates":"Pull to refresh",distance-24,Math.min(300,dy*2.7));
   document.getElementById("macroTrackPullRefreshIndicator")?.classList.toggle("is-armed",gesture.armed);
 },{capture:true,passive:false});
-document.addEventListener("touchend",()=>{
+window.addEventListener("touchend",()=>{
   const gesture=macroTrackPullRefreshGesture;
   if(!gesture.tracking)return;
   resetMacroTrackPullRefreshGesture();
@@ -8924,7 +8946,7 @@ document.addEventListener("touchend",()=>{
   if(gesture.armed)runMacroTrackPullRefresh();
   else hideMacroTrackPullRefreshIndicator();
 },{capture:true,passive:true});
-document.addEventListener("touchcancel",()=>{resetMacroTrackPullRefreshGesture();hideMacroTrackPullRefreshIndicator();},{capture:true,passive:true});
+window.addEventListener("touchcancel",()=>{resetMacroTrackPullRefreshGesture();hideMacroTrackPullRefreshIndicator();},{capture:true,passive:true});
 
 
 // ---------------- MEALS ----------------
