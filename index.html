@@ -323,7 +323,7 @@
     .parallel-swipe-stage{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:54;contain:layout paint;}
     .parallel-swipe-stage>.parallel-swipe-snapshot{position:absolute!important;margin:0!important;pointer-events:none!important;user-select:none!important;-webkit-user-select:none!important;transition:none!important;}
     body.parallel-swipe-active{overflow-x:hidden!important;}
-    .home-month-calendar{position:relative;display:flex;flex-direction:column;box-sizing:border-box;width:100%;height:0;min-height:0;margin:0 0 1rem;padding:10px 12px 5px;overflow:hidden;overscroll-behavior:contain;background:#131c2b;border:1px solid #34445c;border-radius:20px;box-shadow:0 12px 28px #0004;z-index:1;will-change:height;}
+    .home-month-calendar{position:relative;display:flex;flex-direction:column;box-sizing:border-box;width:100%;height:0;min-height:0;margin:0 0 1rem;padding:10px 12px 5px;overflow:hidden;overscroll-behavior:contain;background:#131c2b;border:1px solid #34445c;border-radius:20px;box-shadow:0 12px 28px #0004;z-index:1;will-change:height,opacity,transform;}
     .home-month-calendar.hidden{display:none!important}
     .home-month-calendar-header{display:flex;align-items:center;justify-content:space-between;gap:8px;flex:0 0 auto;margin-bottom:7px;}
     .home-month-calendar-title{min-width:0;font-size:16px;font-weight:750;letter-spacing:-.015em;white-space:nowrap;}
@@ -332,7 +332,7 @@
     .home-calendar-today-button{padding:7px 9px;border-radius:9px;background:#253247;color:#cbd5e1;font-size:11px;font-weight:650;cursor:pointer;}
     .home-month-weekdays{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px 2px;flex:0 0 auto;margin-bottom:3px;}
     .home-month-weekdays span{display:grid;place-items:center;height:25px;font-size:11px;font-weight:750;letter-spacing:.025em;text-transform:uppercase;color:#94a3b8;}
-    .home-month-calendar-scroll{position:relative;display:block;flex:1 1 auto;min-height:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scroll-behavior:auto;scrollbar-width:none;touch-action:pan-y;}
+    .home-month-calendar-scroll{position:relative;display:block;flex:1 1 auto;min-height:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;overflow-anchor:none;-webkit-overflow-scrolling:touch;scroll-behavior:auto;scrollbar-width:none;touch-action:pan-y;}
     .home-month-calendar-scroll::-webkit-scrollbar{display:none}
     .home-month-calendar-months{display:flex;flex-direction:column;gap:8px;min-height:100%;}
     .home-month-calendar-page{display:block;flex:0 0 auto;padding:0 0 7px;scroll-margin-top:4px;}
@@ -2742,7 +2742,7 @@ function loadWorkoutTypes(){
   // records by assigning a visible replacement; Leg Day always receives the approved pilot icon.
   const normalized=rows.filter(x=>x&&typeof x.id==="string"&&x.id.length<=100&&typeof x.name==="string"&&x.name.trim()).map((x,i)=>{
    const isLegDay=x.id==="leg_day"&&x.name.trim().toLowerCase()==="leg day";
-   const icon=isLegDay?"sketch-barbell-squat":(WORKOUT_ICON_OPTIONS.includes(x.icon)?x.icon:"activity");
+   const icon=WORKOUT_ICON_OPTIONS.includes(x.icon)?x.icon:(isLegDay?"sketch-barbell-squat":"activity");
    return {id:x.id,name:x.name.trim().slice(0,32),icon,order:Number.isFinite(Number(x.order))?Number(x.order):i,active:x.active!==false,createdAt:String(x.createdAt||""),updatedAt:String(x.updatedAt||"")};
   }).sort((a,b)=>a.order-b.order);
   if(JSON.stringify(normalized)!==JSON.stringify(rows)){try{localStorage.setItem(WORKOUT_TYPES_KEY,JSON.stringify(normalized))}catch{}}
@@ -2800,7 +2800,8 @@ function showToast(msg){const el=document.getElementById("toast");el.textContent
 
 const HOME_WEEKDAY_SHORT_LABELS=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
 const HOME_WEEK_SWIPE_DISTANCE=42;
-let homeCalendarDisplayedMonth="",homeCalendarAnchorMonth="",homeCalendarLoadedMonths=[],homeCalendarAnimation=null,homeCalendarScrollFrame=0,homeCalendarPageLoadBusy=false,homeCalendarExpanded=false;
+let homeCalendarDisplayedMonth="",homeCalendarAnchorMonth="",homeCalendarLoadedMonths=[],homeCalendarAnimation=null,homeCalendarWeekMarginAnimation=null,homeCalendarScrollFrame=0,homeCalendarScrollSettleTimer=0,homeCalendarPageLoadBusy=false,homeCalendarExpanded=false;
+const HOME_CALENDAR_MONTH_WINDOW_LIMIT=72,HOME_CALENDAR_EDGE_LOAD_THRESHOLD=145;
 let homeWeekStripPointer=null,homeWeekStripSuppressClick=false,homeCalendarCollapsePointer=null;
 function homeDateShift(iso,days){const d=new Date(iso+"T12:00:00");d.setDate(d.getDate()+Number(days||0));return dateString(d)}
 function homeWeekStartForDate(iso){const selected=new Date(iso+"T12:00:00"),start=new Date(selected);start.setDate(start.getDate()-start.getDay());return dateString(start)}
@@ -2923,72 +2924,124 @@ function homeCalendarScrollToMonth(monthIso,behavior="smooth"){
  document.getElementById("homeMonthCalendarTitle").textContent=new Date(monthIso+"-01T12:00:00").toLocaleDateString(undefined,{month:"long",year:"numeric"});
  return true;
 }
+function homeCalendarVisibleAnchorPage(scroll){
+ if(!scroll)return null;
+ const top=scroll.getBoundingClientRect().top+3,pages=[...scroll.querySelectorAll(".home-month-calendar-page")];
+ return pages.find(page=>page.getBoundingClientRect().bottom>top+4)||pages[pages.length-1]||null;
+}
+function homeCalendarRestoreAnchor(scroll,anchor,beforeTop){
+ if(anchor?.isConnected&&Number.isFinite(beforeTop)){
+  // overflow-anchor is disabled on the scrollport; compensate exactly once after
+  // the DOM mutation so iOS Safari does not double-apply native scroll anchoring.
+  const delta=anchor.getBoundingClientRect().top-beforeTop;
+  if(Math.abs(delta)>.5)scroll.scrollTop=Math.max(0,scroll.scrollTop+delta);
+ }
+}
 function prependHomeCalendarMonths(count=2){
- if(homeCalendarPageLoadBusy||!homeCalendarLoadedMonths.length)return;
- const scroll=document.getElementById("homeMonthCalendarScroll"),grid=document.getElementById("homeMonthCalendarGrid");if(!scroll||!grid)return;
+ if(homeCalendarPageLoadBusy||!homeCalendarLoadedMonths.length)return false;
+ const scroll=document.getElementById("homeMonthCalendarScroll"),grid=document.getElementById("homeMonthCalendarGrid");if(!scroll||!grid)return false;
  homeCalendarPageLoadBusy=true;
+ const anchor=homeCalendarVisibleAnchorPage(scroll),anchorTop=anchor?.getBoundingClientRect().top??NaN;
  const first=homeCalendarLoadedMonths[0],added=Array.from({length:count},(_,i)=>homeMonthShift(first,-count+i));
- const oldHeight=scroll.scrollHeight,oldTop=scroll.scrollTop;
  grid.insertAdjacentHTML("afterbegin",added.map(homeMonthCalendarPageMarkup).join(""));
  homeCalendarLoadedMonths=[...added,...homeCalendarLoadedMonths];
- scroll.scrollTop=oldTop+(scroll.scrollHeight-oldHeight);
- if(homeCalendarLoadedMonths.length>36){
-  const trim=homeCalendarLoadedMonths.splice(-count,count);
+ if(homeCalendarLoadedMonths.length>HOME_CALENDAR_MONTH_WINDOW_LIMIT){
+  const trimCount=homeCalendarLoadedMonths.length-HOME_CALENDAR_MONTH_WINDOW_LIMIT;
+  const trim=homeCalendarLoadedMonths.splice(-trimCount,trimCount);
   for(const month of trim)grid.querySelector(`.home-month-calendar-page[data-calendar-month="${month}"]`)?.remove();
  }
- homeCalendarPageLoadBusy=false;
- updateHomeCalendarVisibleMonth();
+ homeCalendarRestoreAnchor(scroll,anchor,anchorTop);
+ homeCalendarPageLoadBusy=false;updateHomeCalendarVisibleMonth();return true;
 }
 function appendHomeCalendarMonths(count=2){
- if(homeCalendarPageLoadBusy||!homeCalendarLoadedMonths.length)return;
- const scroll=document.getElementById("homeMonthCalendarScroll"),grid=document.getElementById("homeMonthCalendarGrid");if(!scroll||!grid)return;
+ if(homeCalendarPageLoadBusy||!homeCalendarLoadedMonths.length)return false;
+ const scroll=document.getElementById("homeMonthCalendarScroll"),grid=document.getElementById("homeMonthCalendarGrid");if(!scroll||!grid)return false;
  homeCalendarPageLoadBusy=true;
+ const anchor=homeCalendarVisibleAnchorPage(scroll),anchorTop=anchor?.getBoundingClientRect().top??NaN;
  const last=homeCalendarLoadedMonths[homeCalendarLoadedMonths.length-1],added=Array.from({length:count},(_,i)=>homeMonthShift(last,i+1));
  grid.insertAdjacentHTML("beforeend",added.map(homeMonthCalendarPageMarkup).join(""));
  homeCalendarLoadedMonths=[...homeCalendarLoadedMonths,...added];
- if(homeCalendarLoadedMonths.length>36){
-  const trim=homeCalendarLoadedMonths.splice(0,count),removed=trim.reduce((sum,month)=>{const page=grid.querySelector(`.home-month-calendar-page[data-calendar-month="${month}"]`);const height=page?.getBoundingClientRect().height||0;page?.remove();return sum+height+8;},0);
-  scroll.scrollTop=Math.max(0,scroll.scrollTop-removed);
+ if(homeCalendarLoadedMonths.length>HOME_CALENDAR_MONTH_WINDOW_LIMIT){
+  const trimCount=homeCalendarLoadedMonths.length-HOME_CALENDAR_MONTH_WINDOW_LIMIT;
+  const trim=homeCalendarLoadedMonths.splice(0,trimCount);
+  for(const month of trim)grid.querySelector(`.home-month-calendar-page[data-calendar-month="${month}"]`)?.remove();
  }
- homeCalendarPageLoadBusy=false;
- updateHomeCalendarVisibleMonth();
+ homeCalendarRestoreAnchor(scroll,anchor,anchorTop);
+ homeCalendarPageLoadBusy=false;updateHomeCalendarVisibleMonth();return true;
+}
+function cancelHomeCalendarScrollSettle(){if(homeCalendarScrollSettleTimer){clearTimeout(homeCalendarScrollSettleTimer);homeCalendarScrollSettleTimer=0}}
+function settleHomeMonthCalendarScroll(){
+ cancelHomeCalendarScrollSettle();
+ const scroll=document.getElementById("homeMonthCalendarScroll");if(!scroll||!homeCalendarExpanded||homeCalendarPageLoadBusy)return false;
+ const max=Math.max(0,scroll.scrollHeight-scroll.clientHeight),top=Math.max(0,scroll.scrollTop);
+ if(top<=HOME_CALENDAR_EDGE_LOAD_THRESHOLD)return prependHomeCalendarMonths(2);
+ if(max-top<=HOME_CALENDAR_EDGE_LOAD_THRESHOLD)return appendHomeCalendarMonths(2);
+ updateHomeCalendarVisibleMonth();return false;
 }
 function handleHomeMonthCalendarScroll(){
+ // Reset the settle debounce on every native scroll event, even when a paint
+ // frame is already queued. This avoids firing the edge loader mid-momentum.
+ cancelHomeCalendarScrollSettle();
+ homeCalendarScrollSettleTimer=setTimeout(settleHomeMonthCalendarScroll,220);
  if(homeCalendarScrollFrame)return;
  homeCalendarScrollFrame=requestAnimationFrame(()=>{
   homeCalendarScrollFrame=0;
   const scroll=document.getElementById("homeMonthCalendarScroll");if(!scroll||!homeCalendarExpanded)return;
-  if(scroll.scrollTop<85)prependHomeCalendarMonths(2);
-  else if(scroll.scrollTop+scroll.clientHeight>scroll.scrollHeight-115)appendHomeCalendarMonths(2);
   updateHomeCalendarVisibleMonth();
  });
+ // Do not mutate the month list during iOS touch momentum. The scrollend
+ // listener settles immediately; the refreshed debounce is the Safari fallback.
 }
-document.getElementById("homeMonthCalendarScroll")?.addEventListener("scroll",handleHomeMonthCalendarScroll,{passive:true});
+const homeMonthCalendarScrollElement=document.getElementById("homeMonthCalendarScroll");
+homeMonthCalendarScrollElement?.addEventListener("scroll",handleHomeMonthCalendarScroll,{passive:true});
+homeMonthCalendarScrollElement?.addEventListener("scrollend",settleHomeMonthCalendarScroll,{passive:true});
 function homeMonthCalendarMaxHeight(){return Math.max(300,Math.min(500,Math.round((window.visualViewport?.height||window.innerHeight||800)*.58)));}
-function cancelHomeMonthCalendarAnimation(){const animation=homeCalendarAnimation;homeCalendarAnimation=null;if(animation){try{animation.cancel()}catch{}}}
+function cancelHomeMonthCalendarAnimation(){
+ const animations=[homeCalendarAnimation,homeCalendarWeekMarginAnimation];homeCalendarAnimation=null;homeCalendarWeekMarginAnimation=null;
+ for(const animation of animations){if(animation){try{animation.cancel()}catch{}}}
+}
 function hideHomeMonthCalendarNow(){
  const panel=document.getElementById("homeMonthCalendar");if(!panel)return;
- cancelHomeMonthCalendarAnimation();panel.classList.add("hidden");panel.setAttribute("aria-hidden","true");panel.style.removeProperty("height");panel.style.removeProperty("overflow");panel.style.removeProperty("max-height");panel.classList.remove("is-dragging");
- document.getElementById("homeWeekView")?.classList.remove("is-calendar-expanded");
+ cancelHomeCalendarScrollSettle();cancelHomeMonthCalendarAnimation();panel.classList.add("hidden");panel.setAttribute("aria-hidden","true");
+ panel.style.removeProperty("height");panel.style.removeProperty("overflow");panel.style.removeProperty("max-height");panel.style.removeProperty("margin-bottom");panel.style.removeProperty("will-change");panel.classList.remove("is-dragging");
+ const scroll=document.getElementById("homeMonthCalendarScroll");if(scroll){scroll.style.removeProperty("overflow-y");scroll.style.removeProperty("-webkit-overflow-scrolling")}
+ const week=document.getElementById("homeWeekView");week?.style.removeProperty("margin-bottom");week?.classList.remove("is-calendar-expanded");
  document.getElementById("homeWeekMonthToggle")?.setAttribute("aria-expanded","false");
  homeCalendarExpanded=false;homeCalendarLoadedMonths=[];
 }
-function animateHomeMonthCalendarHeight(from,to,duration=230,after=null,easingOverride=""){
- const panel=document.getElementById("homeMonthCalendar");if(!panel)return;
+function animateHomeMonthCalendarHeight(from,to,duration=260,after=null,easingOverride=""){
+ const panel=document.getElementById("homeMonthCalendar"),week=document.getElementById("homeWeekView");if(!panel)return;
  cancelHomeMonthCalendarAnimation();
- const start=Math.max(0,Number(from)||0),finish=Math.max(0,Number(to)||0),reduce=!!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
- panel.style.overflow="hidden";
+ const start=Math.max(0,Number(from)||0),finish=Math.max(0,Number(to)||0),opening=finish>start,reduce=!!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+ const ease=easingOverride||(opening?"cubic-bezier(.22,.61,.36,1)":"cubic-bezier(.22,.72,.24,1)");
+ panel.style.overflow="hidden";panel.style.willChange="height, opacity, transform";
+ if(!opening){const scroll=document.getElementById("homeMonthCalendarScroll");if(scroll){scroll.style.overflowY="hidden";scroll.style.webkitOverflowScrolling="auto"}}
  if(reduce||typeof panel.animate!=="function"){
-  panel.style.height=`${finish}px`;if(typeof after==="function")after();return;
+  panel.style.height=`${finish}px`;
+  if(!opening){panel.style.marginBottom="0px";if(week)week.style.marginBottom="16px"}
+  else panel.style.marginBottom="16px";
+  panel.style.removeProperty("will-change");if(typeof after==="function")after();return;
  }
  panel.style.height=`${start}px`;
- let animation;
- const easing=easingOverride||(finish>start?"cubic-bezier(.2,.82,.22,1)":"cubic-bezier(.32,.72,.2,1)");
- try{animation=panel.animate([{height:`${start}px`},{height:`${finish}px`}],{duration,easing,fill:"both"})}catch{panel.style.height=`${finish}px`;if(typeof after==="function")after();return;}
- homeCalendarAnimation=animation;
- animation.finished.then(()=>{
+ const panelFrames=opening
+  ?[{height:`${start}px`,opacity:0,transform:"translate3d(0,-3px,0)"},{height:`${finish}px`,opacity:1,transform:"translate3d(0,0,0)"}]
+  :[{height:`${start}px`,marginBottom:"16px",opacity:1,transform:"translate3d(0,0,0)"},{height:"0px",marginBottom:"0px",opacity:0,transform:"translate3d(0,-4px,0)"}];
+ let animation,weekAnimation=null;
+ try{
+  animation=panel.animate(panelFrames,{duration,easing:ease,fill:"both"});
+  if(!opening&&week)weekAnimation=week.animate([{marginBottom:"0px"},{marginBottom:"16px"}],{duration,easing:ease,fill:"both"});
+ }catch{
+  panel.style.height=`${finish}px`;panel.style.removeProperty("will-change");
+  if(!opening){panel.style.marginBottom="0px";if(week)week.style.marginBottom="16px"}
+  if(typeof after==="function")after();return;
+ }
+ homeCalendarAnimation=animation;homeCalendarWeekMarginAnimation=weekAnimation;
+ Promise.all([animation.finished,weekAnimation?.finished||Promise.resolve()]).then(()=>{
   if(homeCalendarAnimation!==animation)return;
-  homeCalendarAnimation=null;panel.style.height=`${finish}px`;animation.cancel();
+  homeCalendarAnimation=null;homeCalendarWeekMarginAnimation=null;panel.style.height=`${finish}px`;
+  if(!opening){panel.style.marginBottom="0px";if(week)week.style.marginBottom="16px"}
+  else panel.style.marginBottom="16px";
+  animation.cancel();weekAnimation?.cancel();panel.style.removeProperty("will-change");
   if(typeof after==="function")after();
  }).catch(()=>{});
 }
@@ -2997,7 +3050,9 @@ function beginHomeMonthCalendarDrag(){
  if(panel.classList.contains("hidden")){
   homeCalendarDisplayedMonth=selectedDate.slice(0,7);resetHomeCalendarMonthWindow(homeCalendarDisplayedMonth);
   panel.classList.remove("hidden");panel.setAttribute("aria-hidden","false");
+  panel.style.removeProperty("margin-bottom");panel.style.removeProperty("will-change");
   panel.style.height="0px";panel.style.overflow="hidden";
+  const monthScroll=document.getElementById("homeMonthCalendarScroll");if(monthScroll){monthScroll.style.removeProperty("overflow-y");monthScroll.style.removeProperty("-webkit-overflow-scrolling")}
   document.getElementById("homeWeekMonthToggle")?.setAttribute("aria-expanded","true");
   document.getElementById("homeWeekView")?.classList.add("is-calendar-expanded");
   renderHomeMonthCalendar({preserveScroll:false});
@@ -3015,13 +3070,14 @@ function finishHomeMonthCalendarDrag(expand,currentHeight=0){
  const panel=document.getElementById("homeMonthCalendar");if(!panel)return;
  panel.classList.remove("is-dragging");
  if(expand){homeCalendarExpanded=true;document.getElementById("homeWeekView")?.classList.add("is-calendar-expanded");document.getElementById("homeWeekMonthToggle")?.setAttribute("aria-expanded","true");const anchor=homeCalendarAnchorMonth||selectedDate.slice(0,7);animateHomeMonthCalendarHeight(currentHeight,homeMonthCalendarMaxHeight(),225,()=>{if(homeCalendarExpanded)homeCalendarScrollToMonth(anchor,"auto")});}
- else{homeCalendarExpanded=false;document.getElementById("homeWeekMonthToggle")?.setAttribute("aria-expanded","false");animateHomeMonthCalendarHeight(currentHeight,0,185,hideHomeMonthCalendarNow,"cubic-bezier(.32,.72,.2,1)");}
+ else{homeCalendarExpanded=false;document.getElementById("homeWeekMonthToggle")?.setAttribute("aria-expanded","false");animateHomeMonthCalendarHeight(currentHeight,0,265,hideHomeMonthCalendarNow,"cubic-bezier(.22,.72,.24,1)");}
 }
 function openHomeMonthCalendar(trigger,options={}){
  const panel=document.getElementById("homeMonthCalendar");if(!panel)return;
  if(!panel.classList.contains("hidden"))return;
  homeCalendarDisplayedMonth=selectedDate.slice(0,7);resetHomeCalendarMonthWindow(homeCalendarDisplayedMonth);
- panel.classList.remove("hidden");panel.setAttribute("aria-hidden","false");panel.style.height="0px";panel.style.overflow="hidden";
+ panel.classList.remove("hidden");panel.setAttribute("aria-hidden","false");panel.style.removeProperty("margin-bottom");panel.style.removeProperty("will-change");panel.style.height="0px";panel.style.overflow="hidden";
+ const monthScroll=document.getElementById("homeMonthCalendarScroll");if(monthScroll){monthScroll.style.removeProperty("overflow-y");monthScroll.style.removeProperty("-webkit-overflow-scrolling")}
  document.getElementById("homeWeekView")?.classList.add("is-calendar-expanded");
  document.getElementById("homeWeekMonthToggle")?.setAttribute("aria-expanded","true");
  renderHomeMonthCalendar({preserveScroll:false});homeCalendarExpanded=true;
@@ -3030,7 +3086,7 @@ function openHomeMonthCalendar(trigger,options={}){
   animateHomeMonthCalendarHeight(start,homeMonthCalendarMaxHeight(),options.animate===false?0:245,()=>{if(homeCalendarExpanded)homeCalendarScrollToMonth(anchor,"auto")});
  });
 }
-function collapseHomeMonthCalendarAnimated(duration=215){
+function collapseHomeMonthCalendarAnimated(duration=265){
  const panel=document.getElementById("homeMonthCalendar");if(!panel||panel.classList.contains("hidden"))return;
  const height=Number(panel.getBoundingClientRect().height)||Number.parseFloat(panel.style.height)||0;
  panel.classList.remove("is-dragging");homeCalendarExpanded=false;document.getElementById("homeWeekMonthToggle")?.setAttribute("aria-expanded","false");
@@ -3160,7 +3216,7 @@ function finishHomeCalendarCollapseDrag(state,cancelled=false){
  const shouldCollapse=!cancelled&&(delta>=66||(delta>=18&&velocity>=.46));
  panel.classList.remove("is-dragging");
  const current=Number(panel.getBoundingClientRect().height)||Number.parseFloat(panel.style.height)||0;
- if(shouldCollapse)collapseHomeMonthCalendarAnimated(velocity>=.8?185:215);
+ if(shouldCollapse)collapseHomeMonthCalendarAnimated(velocity>=.8?245:275);
  else animateHomeMonthCalendarHeight(current,homeMonthCalendarMaxHeight(),245,null,"cubic-bezier(.16,1,.3,1)");
 }
 (function installHomeCalendarCollapseGesture(){
@@ -3183,7 +3239,7 @@ function finishHomeCalendarCollapseDrag(state,cancelled=false){
    document.getElementById("homeMonthCalendar")?.classList.add("is-dragging");
    if(event.cancelable)event.preventDefault();
    // A deliberate full pull releases the panel immediately, even before touch-up.
-   if(distance>=112){state.committed=true;collapseHomeMonthCalendarAnimated(195);}
+   if(distance>=112){state.committed=true;collapseHomeMonthCalendarAnimated(255);}
   }else if(state.active){homeCalendarCollapseDragHeight(Math.max(0,-dy));if(event.cancelable)event.preventDefault();}
  },{passive:false});
  grabber.addEventListener("pointerup",event=>{
@@ -6898,7 +6954,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.81";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.82";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -7305,7 +7361,6 @@ function openSettings(){
  document.getElementById("cloudBackupPasswordCreateConfirm").value="";
  renderCloudBackupStatus();renderCloudBackupControls();
  document.getElementById("settingsModal").classList.remove("hidden");
- updateWorkoutIconLibraryCounts();
  settingsInitialSnapshot=getSettingsFormSnapshot();
  initCloudBackup().then(renderCloudBackupControls).catch(()=>renderCloudBackupControls());
 }
