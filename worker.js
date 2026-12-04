@@ -27,7 +27,7 @@
 const ALLOWED_ORIGIN = "https://cucumbe.github.io";
 const MODEL = "gemini-3.5-flash-lite"; // Nutrition-label photo extraction only.
 const FOOD_SEARCH_MODEL = "@cf/google/gemma-4-26b-a4b-it";
-const MACROTRACK_VERSION = "2.17.69";
+const MACROTRACK_VERSION = "2.17.70";
 const MAX_IMAGE_BASE64_CHARS = 2_100_000;
 const MAX_TOTAL_IMAGE_BASE64_CHARS = 4_400_000;
 const MAX_EXTRACT_REQUEST_BYTES = 4_700_000;
@@ -1388,7 +1388,7 @@ function providerNumber(value) {
 
 const PROVIDER_MATCH_STOPWORDS = new Set(["per", "the", "and", "with", "for", "food", "of"]);
 const PROVIDER_NEUTRAL_DESCRIPTORS = new Set(["raw", "ripe", "red", "green", "yellow", "fresh", "whole", "fluid", "large", "medium", "small", "plain", "with", "added", "vitamin", "d", "chocolate"]);
-const PROVIDER_FORM_MODIFIERS = new Set(["powder", "powdered", "dried", "dehydrated", "juice", "paste", "puree", "pureed", "sauce", "dressing", "concentrate", "extract", "flakes", "flake", "chips", "chip", "oil", "syrup", "canned", "pickled", "roasted", "smoked", "breaded", "frozen", "roll", "rolls", "sushi", "sandwich", "sandwiches", "wrap", "wraps", "salad", "salads", "soup", "soups", "stew", "stews", "casserole", "casseroles", "pizza", "pizzas", "pie", "pies", "cake", "cakes", "cookie", "cookies", "bar", "bars", "snack", "snacks", "beverage", "beverages", "drink", "drinks", "shake", "shakes", "smoothie", "smoothies", "dip", "dips", "salsa", "ketchup", "mustard", "chocolate", "yogurt", "yoghurt"]);
+const PROVIDER_FORM_MODIFIERS = new Set(["powder", "powdered", "dried", "dehydrated", "juice", "paste", "puree", "pureed", "sauce", "dressing", "concentrate", "extract", "flakes", "flake", "chips", "chip", "oil", "syrup", "canned", "pickled", "roasted", "smoked", "breaded", "fried", "flavored", "flavour", "flavoured", "frozen", "ring", "rings", "roll", "rolls", "sushi", "sandwich", "sandwiches", "wrap", "wraps", "salad", "salads", "soup", "soups", "stew", "stews", "casserole", "casseroles", "pizza", "pizzas", "pie", "pies", "cake", "cakes", "cookie", "cookies", "bar", "bars", "snack", "snacks", "beverage", "beverages", "drink", "drinks", "shake", "shakes", "smoothie", "smoothies", "dip", "dips", "salsa", "ketchup", "mustard", "chocolate", "yogurt", "yoghurt"]);
 const PROVIDER_GENERIC_CATEGORY_HEADS = new Set(["cheese", "spice", "spices", "seasoning", "seasonings", "herb", "herbs", "fish", "seafood", "crustacean", "crustaceans", "mollusk", "mollusks", "vegetable", "vegetables", "fruit", "fruits", "grain", "grains", "legume", "legumes", "bean", "beans", "nut", "nuts", "seed", "seeds", "flour", "flours"]);
 
 /**
@@ -1413,7 +1413,7 @@ export function providerProductFormMatches(query = "", candidateName = "", candi
   const name = normalizeFoodSearchText(candidateName);
   const category = normalizeFoodSearchText(candidateCategory);
   if (!requested || !name) return true;
-  if (!providerCandidateIdentityMatches(requested, name)) return false;
+  if (!providerCandidateIdentityMatches(requested, name, category)) return false;
   if (/\b(?:hazelnut )?spread\b/.test(requested)) {
     const incompatible = /\b(?:cookie|cookies|biscuit|biscuits|wafer|wafers|cracker|crackers|cereal|cake|cakes|bar|bars|ice cream|chocolate snack)\b/;
     // Searching for a spread means the spread itself, not another food that
@@ -1477,7 +1477,7 @@ function providerTokenMatches(queryToken, candidateTokens) {
  * headings such as "Spices" and "Fish" are allowed when the requested food
  * appears explicitly after that heading.
  */
-export function providerCandidateIdentityMatches(query = "", candidateName = "") {
+export function providerCandidateIdentityMatches(query = "", candidateName = "", candidateCategory = "") {
   const queryTokens = providerTextTokens(query);
   const candidateTokens = providerTextTokens(candidateName);
   if (!queryTokens.length || !candidateTokens.length) return true;
@@ -1485,7 +1485,20 @@ export function providerCandidateIdentityMatches(query = "", candidateName = "")
   const headMatches = providerTokenMatches(head, queryTokens);
   const queryFormMatches = queryTokens.some(token => PROVIDER_FORM_MODIFIERS.has(token));
   const candidateFormTokens = candidateTokens.filter(token => PROVIDER_FORM_MODIFIERS.has(token));
-  if (!headMatches && !PROVIDER_GENERIC_CATEGORY_HEADS.has(head) && !queryFormMatches) return false;
+  const category = normalizeFoodSearchText(candidateCategory);
+  // USDA SR Legacy often prefixes an exact restaurant item with its restaurant
+  // name (for example, "McDonald's, Big Mac"). Permit that prefix only for
+  // USDA fast-food records where the complete requested phrase appears
+  // contiguously in the candidate name. Do not relax ordinary food matching:
+  // "Yogurt, whole milk" must still fail a search for whole milk.
+  const restaurantPrefixMatch = /\bfast foods?\b|\bburgers?\b/.test(category) && (() => {
+    const width = queryTokens.length;
+    for (let index = 1; index <= candidateTokens.length - width; index++) {
+      if (queryTokens.every((token, offset) => candidateTokens[index + offset] === token)) return true;
+    }
+    return false;
+  })();
+  if (!headMatches && !PROVIDER_GENERIC_CATEGORY_HEADS.has(head) && !queryFormMatches && !restaurantPrefixMatch) return false;
   if (!headMatches && PROVIDER_GENERIC_CATEGORY_HEADS.has(head) &&
       !queryTokens.some(token => providerTokenMatches(token, candidateTokens.slice(1)))) return false;
   if (candidateFormTokens.some(form => !queryTokens.some(token => providerTokenMatches(token, [form])))) return false;
@@ -1632,33 +1645,63 @@ export function mapFdcFoodPortions(foodPortions, sourceUrl = "https://fdc.nal.us
  * volume/mass measures and ambiguous multiple item sizes remain selectable
  * without silently replacing the 100 g baseline.
  */
-export function selectDefaultFdcFoodPortion(options, query = "", candidateName = "") {
+export function selectDefaultFdcFoodPortion(options, query = "", candidateName = "", candidateCategory = "") {
   const normalized = (Array.isArray(options) ? options : []).map(option => ({ ...option, default_selected: false }));
-  const candidateTokens = new Set(normalizeFoodSearchText(`${query} ${candidateName}`)
+  const identityText = normalizeFoodSearchText(`${query} ${candidateName}`);
+  const candidateTokens = new Set(identityText
     .split(/\s+/).filter(token => token.length >= 3 && !/^(?:whole|large|medium|small|fresh|raw|cooked|grade|without|shell|food|item|piece|pieces|serving|servings)$/.test(token)));
   for (const token of [...candidateTokens]) {
     if (token.endsWith("ies") && token.length > 4) candidateTokens.add(`${token.slice(0, -3)}y`);
     else if (token.endsWith("s") && token.length > 3) candidateTokens.add(token.slice(0, -1));
   }
   const excludedLeadingUnits = /^(?:cup|cups|tablespoon|tablespoons|tbsp|teaspoon|teaspoons|tsp|ounce|ounces|oz|pound|pounds|lb|lbs|gram|grams|g|milliliter|milliliters|ml|liter|liters|l)\b/i;
-  const eligible = normalized.filter(option => {
+  const measuredSingleItems = normalized.filter(option => {
     const description = String(option?.description || "").trim();
     if (!/^1(?:[.,]0+)?\s+/.test(description) || excludedLeadingUnits.test(description.replace(/^1\s+/, ""))) return false;
     const tokens = normalizeFoodSearchText(description).split(/\s+/);
     return tokens.some(token => token.length >= 3 && candidateTokens.has(token));
   });
+  let eligible = measuredSingleItems.length === 1 ? measuredSingleItems : [];
+
+  // When USDA has no uniquely named single item, allow one unambiguous,
+  // source-measured household measure for food families where that measure is
+  // a conventional serving. This never invents a gram weight: it only selects
+  // an exact USDA FoodPortion already attached to this FDC record.
+  if (!eligible.length && measuredSingleItems.length === 0) {
+    const combined = `${identityText} ${normalizeFoodSearchText(candidateCategory)}`;
+    const category = normalizeFoodSearchText(candidateCategory);
+    const isOilOrCondiment = /\b(?:oil|butter|margarine|mayonnaise|ketchup|mustard|sauce|dressing|spread|syrup|vinegar)\b/.test(combined);
+    const isMilkOrDrink = /\b(?:milk|cream|beverage|drink|juice|broth|yogurt|yoghurt)\b/.test(combined);
+    const isCheese = /\bcheese\b/.test(combined);
+    const isRestaurantMain = /\b(?:fast foods?|burgers?)\b/.test(category) || /\b(?:burger|sandwich)\b/.test(identityText);
+    const isGrainOrLegume = /\b(?:grains?|cereals?|rice|pasta|quinoa|oats?|legumes?|beans?|lentils?|chickpeas?|peas?)\b/.test(combined);
+    const isSeedOrNut = /\b(?:seeds?|nuts?)\b|\bnut and seed\b/.test(combined);
+    const isProduce = /\b(?:fruits?|vegetables?)\b/.test(category) || /\b(?:fruit|vegetable|spinach|lettuce|kale|broccoli|tomato|tomatoes|onion|onions|cucumber|carrot|carrots|avocado|avocados)\b/.test(identityText);
+    // Do not choose a generic cup merely because it is the only cup option
+    // when USDA also provides a fractional whole-food measure (e.g. 1/2 fruit).
+    const hasFractionalFoodMeasure = normalized.some(option =>
+      /^(?:1\s*\/\s*[2-9]|[2-9]\s*\/\s*\d+)\s+(?:fruit|piece|pieces|whole|egg|eggs|tomato|tomatoes|onion|onions|avocado|avocados|potato|potatoes)\b/i.test(String(option?.description || "").trim())
+    );
+    const uniqueMatch = patterns => {
+      for (const pattern of patterns) {
+        const found = normalized.filter(option => pattern.test(String(option?.description || "").trim()));
+        if (found.length === 1) return found;
+        if (found.length > 1) return [];
+      }
+      return [];
+    };
+    let preferred = [];
+    if (isOilOrCondiment) preferred = uniqueMatch([/^1(?:[.,]0+)?\s+(?:tablespoons?|tbsp)\b/i, /^1(?:[.,]0+)?\s+(?:teaspoons?|tsp)\b/i]);
+    else if (isMilkOrDrink) preferred = uniqueMatch([/^1(?:[.,]0+)?\s+cup\b/i]);
+    else if (isCheese) preferred = uniqueMatch([/^1(?:[.,]0+)?\s+(?:oz|ounce)\b/i, /^1(?:[.,]0+)?\s+slice\b/i]);
+    else if (isRestaurantMain) preferred = uniqueMatch([/^1(?:[.,]0+)?\s+(?:burger|sandwich)\b/i]);
+    else if (isGrainOrLegume) preferred = uniqueMatch([/^1(?:[.,]0+)?\s+cup\b/i]);
+    else if (isSeedOrNut) preferred = uniqueMatch([/^1(?:[.,]0+)?\s+(?:tablespoons?|tbsp)\b/i, /^1(?:[.,]0+)?\s+(?:oz|ounce)\b/i]);
+    else if (isProduce && !hasFractionalFoodMeasure) preferred = uniqueMatch([/^1(?:[.,]0+)?\s+cup\b/i]);
+    if (preferred.length === 1) eligible = preferred;
+  }
   if (eligible.length === 1) eligible[0].default_selected = true;
   return normalized;
-}
-
-export function shouldFetchFdcHouseholdPortions(query = "", candidateName = "") {
-  // Use both the submitted query and the exact database candidate name. A
-  // person may search only a distinctive product name (e.g. "Extravaganzza")
-  // while the matching USDA record makes clear it is a pizza. The caller
-  // batches up to three eligible displayed candidates in one optional detail
-  // request with a 3.5-second hard timeout.
-  const value = normalizeFoodSearchText(`${query} ${candidateName}`);
-  return /\b(?:egg|eggs|apple|apples|banana|bananas|orange|oranges|potato|potatoes|bread|tortilla|pancake|pancakes|waffle|waffles|pizza|pizzas|slice|slices|piece|pieces|whole fruit)\b/.test(value);
 }
 
 export function mapFdcFoodCandidate(food, query = "", marketCode = "US", diagnostic = null) {
@@ -1716,7 +1759,7 @@ export function mapFdcFoodCandidate(food, query = "", marketCode = "US", diagnos
   const sourceUrl = sourceId ? `https://fdc.nal.usda.gov/food-details/${encodeURIComponent(sourceId)}/nutrients` : "https://fdc.nal.usda.gov/";
   const servingDescription = volumeLabelServing ? `${servingSize} ml` : "100 g";
   const mappedFdcPortions = mapFdcFoodPortions(food.foodPortions, sourceUrl);
-  const sourceServingOptions = branded ? mappedFdcPortions : selectDefaultFdcFoodPortion(mappedFdcPortions, query, description);
+  const sourceServingOptions = branded ? mappedFdcPortions : selectDefaultFdcFoodPortion(mappedFdcPortions, query, description, foodCategory);
   if (branded && servingUnit === "g" && servingSize > 0) {
     const householdText = String(food.householdServingFullText || "").trim().replace(/\s+/g, " ");
     const hasWeight = /\b\d+(?:[.,]\d+)?\s*g\b/i.test(householdText);
@@ -2674,7 +2717,7 @@ export default {
           if (/(?:authorization|api.?key|access.?token|password|secret|cookie|headers?|device.?token)/i.test(key)) continue;
           if (typeof value === "string") {
             clean[key] = value.replace(/\bBearer\s+[A-Za-z0-9._~+\/-]{12,}\b/gi, "Bearer [REDACTED]")
-              .replace(/\b(api[_ -]?key|access[_ -]?token|password|secret)\s*[:=]\s*[^,;\s]+/gi, "$1=[REDACTED]")
+              .replace(/(["']?(?:api[_ -]?key|access[_ -]?token|password|secret)["']?\s*[:=]\s*["']?)[^"',;\s}]+/gi, "$1[REDACTED]")
               .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, " ").slice(0, 5000);
           } else if (value && typeof value === "object") {
             try { clean[key] = JSON.parse(JSON.stringify(value)); } catch { clean[key] = "[omitted]"; }
@@ -2686,8 +2729,6 @@ export default {
         ...payload,
         ...(detailedPortionDiagnosticsRequested ? { diagnostics: { traceSchemaVersion: 3, ...(portionDiagnosticId ? { clientRequestId: portionDiagnosticId } : {}), totalMs: Math.max(0, Date.now() - portionStartedAt), trace: portionTrace } } : {})
       }, status);
-      let requestedFdcId = "";
-      let requestedQuery = "";
       addPortionTrace("request_received", { method: request.method, contentType: request.headers.get("Content-Type") || "", requestedDiagnosticId: portionDiagnosticId });
       const suppliedToken = bearerToken(request);
       let authorized = Boolean(env.APP_TOKEN && safeEqual(suppliedToken, env.APP_TOKEN));
@@ -2703,21 +2744,33 @@ export default {
         return portionJson({ ok: false, error: "Temporary food-serving lookup limit reached. Try again shortly." }, 429);
       }
       const contentLength = Number(request.headers.get("Content-Length") || 0);
-      if (contentLength > 1200) return portionJson({ ok: false, error: "Food-serving request is too large." }, 413);
+      if (contentLength > 1800) return portionJson({ ok: false, error: "Food-serving request is too large." }, 413);
       let body;
       try { body = await request.json(); } catch {
         addPortionTrace("request_parse", { parsed: false, reason: "invalid_json" });
         return portionJson({ ok: false, error: "Food-serving request must be valid JSON." }, 400);
       }
-      const fdcIdText = String(body?.fdcId || "").trim();
-      const fdcId = Number(fdcIdText);
-      requestedFdcId = fdcIdText;
-      requestedQuery = String(body?.query || "").trim().slice(0, 160);
-      addPortionTrace("request_validated", { fdcId: requestedFdcId, query: requestedQuery, bodyCharacters: JSON.stringify(body || {}).length });
-      if (!/^\d{1,12}$/.test(fdcIdText) || !Number.isSafeInteger(fdcId) || fdcId <= 0) {
-        addPortionTrace("request_validation", { accepted: false, reason: "invalid_fdc_id" });
-        return portionJson({ ok: false, error: "A valid USDA food record is required." }, 400);
+      const batchMode = Array.isArray(body?.fdcIds);
+      const rawRequests = batchMode ? body.fdcIds : [{ fdcId: body?.fdcId, query: body?.query }];
+      if (!rawRequests.length || rawRequests.length > 3) {
+        addPortionTrace("request_validation", { accepted: false, reason: "invalid_batch_size", requestedCount: rawRequests.length });
+        return portionJson({ ok: false, error: "Request up to three USDA food records at a time." }, 400);
       }
+      const requests = [];
+      const seenFdcIds = new Set();
+      for (const item of rawRequests) {
+        const fdcIdText = String(typeof item === "object" ? item?.fdcId : item || "").trim();
+        const fdcId = Number(fdcIdText);
+        if (!/^\d{1,12}$/.test(fdcIdText) || !Number.isSafeInteger(fdcId) || fdcId <= 0) {
+          addPortionTrace("request_validation", { accepted: false, reason: "invalid_fdc_id", fdcId: fdcIdText.slice(0, 32) });
+          return portionJson({ ok: false, error: "Each request must include a valid USDA food record." }, 400);
+        }
+        if (seenFdcIds.has(fdcIdText)) continue;
+        seenFdcIds.add(fdcIdText);
+        requests.push({ fdcId, fdcIdText, query: String(typeof item === "object" ? item?.query : body?.query || "").trim().slice(0, 160) });
+      }
+      if (!requests.length) return portionJson({ ok: true, results: [], status: "empty", durationMs: 0 });
+      addPortionTrace("request_validated", { batchMode, requests: requests.map(item => ({ fdcId: item.fdcIdText, query: item.query })), bodyCharacters: JSON.stringify(body || {}).length });
       if (!String(env.USDA_FDC_API_KEY || "").trim()) {
         addPortionTrace("provider_configuration", { provider: "usda", configured: false });
         return portionJson({ ok: false, error: "USDA FoodData Central is not configured." }, 503);
@@ -2726,11 +2779,12 @@ export default {
       const controller = new AbortController();
       let timeoutId;
       try {
-        addPortionTrace("provider_request", { provider: "usda", endpoint: "https://api.nal.usda.gov/fdc/v1/foods", method: "POST", request: { fdcIds: [fdcId], format: "full" } });
+        const fdcIds = requests.map(item => item.fdcId);
+        addPortionTrace("provider_request", { provider: "usda", endpoint: "https://api.nal.usda.gov/fdc/v1/foods", method: "POST", request: { fdcIds, format: "full" } });
         const detailTask = fetch(`https://api.nal.usda.gov/fdc/v1/foods?api_key=${encodeURIComponent(String(env.USDA_FDC_API_KEY).trim())}`, {
           method: "POST",
           headers: { "Content-Type": "application/json", "Accept": "application/json" },
-          body: JSON.stringify({ fdcIds: [fdcId], format: "full" }),
+          body: JSON.stringify({ fdcIds, format: "full" }),
           signal: controller.signal
         });
         const timeoutTask = new Promise((_, reject) => {
@@ -2751,24 +2805,32 @@ export default {
           return portionJson({ ok: false, error: "USDA returned an unreadable serving-detail response.", status: "invalid_json", durationMs: Date.now() - started }, 502);
         }
         const details = Array.isArray(payload) ? payload : (payload && typeof payload === "object" ? [payload] : []);
-        const detail = details.find(item => Number(item?.fdcId) === fdcId);
-        addPortionTrace("provider_response", { provider: "usda", status: detailResponse.status, contentType: detailResponse.headers?.get?.("content-type") || "", responseCharacters: responseText.length, returnedFoodCount: details.length, matchingFoodFound: Boolean(detail), dataType: String(detail?.dataType || ""), foodName: String(detail?.description || ""), rawPortionCount: Array.isArray(detail?.foodPortions) ? detail.foodPortions.length : 0, elapsedMs: Date.now() - started });
-        if (!detail) {
-          addPortionTrace("portion_mapping", { candidateCount: 0, acceptedCount: 0, reason: "fdc_record_not_returned" });
-          return portionJson({ ok: true, fdcId, options: [], status: "not_found", durationMs: Date.now() - started });
+        const resultRows = requests.map(item => {
+          const detail = details.find(row => Number(row?.fdcId) === item.fdcId);
+          if (!detail) return { fdcId: item.fdcId, options: [], status: "not_found", dataType: "", description: "" };
+          const sourceUrl = `https://fdc.nal.usda.gov/food-details/${encodeURIComponent(String(item.fdcId))}/nutrients`;
+          const mapped = mapFdcFoodPortions(detail.foodPortions, sourceUrl);
+          const dataType = String(detail.dataType || "");
+          const category = String(detail.foodCategory?.description || detail.foodCategory || "");
+          const options = dataType.toLowerCase() === "branded"
+            ? mapped
+            : selectDefaultFdcFoodPortion(mapped, item.query, String(detail.description || ""), category);
+          return { fdcId: item.fdcId, options, status: options.length ? "200" : "empty", dataType, description: String(detail.description || "").slice(0, 180) };
+        });
+        addPortionTrace("provider_response", { provider: "usda", status: detailResponse.status, contentType: detailResponse.headers?.get?.("content-type") || "", responseCharacters: responseText.length, returnedFoodCount: details.length, requestedFoodCount: requests.length, foods: resultRows.map(row => ({ fdcId: row.fdcId, matchingFoodFound: row.status !== "not_found", dataType: row.dataType, foodName: row.description, rawPortionCount: (details.find(detail => Number(detail?.fdcId) === row.fdcId)?.foodPortions || []).length, optionCount: row.options.length })), elapsedMs: Date.now() - started });
+        addPortionTrace("portion_mapping", { results: resultRows.map(row => ({ fdcId: row.fdcId, dataType: row.dataType, candidateCount: (details.find(detail => Number(detail?.fdcId) === row.fdcId)?.foodPortions || []).length, selectedOptionCount: row.options.length, options: row.options.slice(0, 12).map(option => ({ id: option.id, description: option.description, weight_g: option.weight_g, defaultSelected: Boolean(option.default_selected) })) })) });
+        const durationMs = Date.now() - started;
+        if (!batchMode) {
+          const row = resultRows[0];
+          return portionJson({ ok: true, ...row, durationMs });
         }
-        const sourceUrl = `https://fdc.nal.usda.gov/food-details/${encodeURIComponent(String(fdcId))}/nutrients`;
-        const mapped = mapFdcFoodPortions(detail.foodPortions, sourceUrl);
-        const options = String(detail.dataType || "").toLowerCase() === "branded"
-          ? mapped
-          : selectDefaultFdcFoodPortion(mapped, requestedQuery, String(detail.description || ""));
-        addPortionTrace("portion_mapping", { dataType: String(detail.dataType || ""), candidateCount: mapped.length, selectedOptionCount: options.length, candidates: mapped.slice(0, 30).map(option => ({ id: option.id, description: option.description, weight_g: option.weight_g, sourceUrl: option.source_url, defaultSelected: Boolean(option.defaultSelected) })), selectedOptions: options.slice(0, 30).map(option => ({ id: option.id, description: option.description, weight_g: option.weight_g, sourceUrl: option.source_url, defaultSelected: Boolean(option.defaultSelected) })) });
-        return portionJson({ ok: true, fdcId, options, status: options.length ? "200" : "empty", durationMs: Date.now() - started });
+        return portionJson({ ok: true, results: resultRows, status: resultRows.some(row => row.options.length) ? "200" : "empty", durationMs });
       } catch (error) {
         const timedOut = String(error?.message || "").includes("USDA_PORTION_TIMEOUT") || error?.name === "AbortError";
         addPortionTrace("provider_exception", { provider: "usda", errorType: String(error?.name || "Error"), errorMessage: String(error?.message || error || "unknown").slice(0, 500), timedOut, elapsedMs: Date.now() - started });
-        if (timedOut) return portionJson({ ok: true, fdcId, options: [], status: "timeout", durationMs: Date.now() - started });
-        return portionJson({ ok: false, error: "USDA serving details could not be retrieved.", status: "error", durationMs: Date.now() - started }, 502);
+        const durationMs = Date.now() - started;
+        if (timedOut) return portionJson({ ok: true, ...(batchMode ? { results: requests.map(item => ({ fdcId: item.fdcId, options: [], status: "timeout" })) } : { fdcId: requests[0].fdcId, options: [], status: "timeout" }), status: "timeout", durationMs });
+        return portionJson({ ok: false, error: "USDA serving details could not be retrieved.", status: "error", durationMs }, 502);
       } finally {
         clearTimeout(timeoutId);
       }
