@@ -3323,22 +3323,79 @@ function applyUSDAPortionOptions(data,rawOptions,sessionToken){
  setFoodPortionHint("",false);
  return incoming.length;
 }
+function foodSearchPortionSelectionSnapshot(food){
+ const unitElement=document.getElementById("portionUnit"),amountElement=document.getElementById("portionAmount");
+ const unit=String(unitElement?.value||"serving").slice(0,100);
+ const rawAmount=Number(amountElement?.value||1),amount=Number.isFinite(rawAmount)&&rawAmount>=0?rawAmount:1;
+ const selected=activeSourcePortionOptions.find(option=>`sourcePortion:${option.id}`===unit);
+ return {
+  serving:String(selected?.description||(unit==="serving"?food?.serving||"Serving basis unknown":unit)).slice(0,120),
+  servingGrams:Number(selected?.weight_g)||0,amount,unit,sourcePortionSelected:Boolean(selected),userChanged:Boolean(foodPortionControlsTouched)
+ };
+}
 async function prefetchUSDAHouseholdPortions(matches,meta,diagnosticRequestId=""){
  if(!Array.isArray(matches)||!matches.length||meta?.providerPath!=="automatic_usda")return;
- const candidates=matches.slice(0,3).filter(food=>/^\d{1,12}$/.test(String(food?._usdaFdcId||""))&&!normalizeSourceServingOptions(food?.sourceServingOptions||[]).length);
- if(!candidates.length)return;
  const diagnosticId=String(diagnosticRequestId||"");
+ const enrichmentEvents=[];
+ const traceEnrichment=(stage,details={})=>{
+  if(!diagnosticId)return;
+  enrichmentEvents.push({time:new Date().toISOString(),stage,...details});
+ };
+ const flushEnrichmentTrace=()=>{
+  if(diagnosticId&&enrichmentEvents.length)recordFoodSearchTrace(diagnosticId,{client:{portionLookup:{enrichmentEvents:enrichmentEvents.slice(-24)}}});
+ };
+ const considered=matches.slice(0,3),candidates=[];
+ for(const food of considered){
+  const fdcId=String(food?._usdaFdcId||"");
+  if(!/^\d{1,12}$/.test(fdcId)){
+   traceEnrichment("portion_enrichment_skipped",{fdcId:fdcId.slice(0,24),target:"lookup",reason:"invalid_fdc_id"});
+   continue;
+  }
+  if(normalizeSourceServingOptions(food?.sourceServingOptions||[]).length){
+   traceEnrichment("portion_enrichment_skipped",{fdcId,target:"lookup",reason:"source_portions_already_present"});
+   continue;
+  }
+  candidates.push(food);
+ }
+ if(!candidates.length){
+  traceEnrichment("portion_enrichment_skipped",{target:"lookup",reason:"no_eligible_candidates",consideredCount:considered.length});
+  flushEnrichmentTrace();
+  return;
+ }
  const uncached=[];
  let cachedApplied=0;
  for(const food of candidates){
   const fdcId=String(food._usdaFdcId);
   const cached=readUSDAPortionSessionCache(fdcId);
   if(cached===null){uncached.push(food);continue}
-  cachedApplied+=mergeUSDAOptionsIntoSearchFood(food,cached);
-  if(activeFoodModalFdcId===fdcId&&activeFoodModalData)applyUSDAPortionOptions(activeFoodModalData,cached,foodModalPortionSession);
+  const status=cached.length?"success":"empty";
+  traceEnrichment("portion_enrichment_received",{fdcId,source:"session_cache",status,optionCount:cached.length});
+  if(!cached.length){
+   traceEnrichment("portion_enrichment_skipped",{fdcId,target:"search_result",reason:"no_source_portion_available"});
+   if(activeFoodModalFdcId===fdcId&&activeFoodModalData)traceEnrichment("portion_enrichment_skipped",{fdcId,target:"open_editor",reason:"no_source_portion_available"});
+   continue;
+  }
+  const merged=mergeUSDAOptionsIntoSearchFood(food,cached);
+  cachedApplied+=merged;
+  if(merged){
+   const recommended=foodSearchRecommendedServing(food);
+   traceEnrichment("portion_enrichment_applied",{fdcId,target:"search_result",optionCount:merged,selectedServing:recommended.label,servingGrams:recommended.weightG,recommended:recommended.recommended});
+  }else traceEnrichment("portion_enrichment_skipped",{fdcId,target:"search_result",reason:"no_new_options_merged"});
+  if(activeFoodModalFdcId===fdcId&&activeFoodModalData){
+   const modalApplied=applyUSDAPortionOptions(activeFoodModalData,cached,foodModalPortionSession);
+   if(modalApplied){
+    traceEnrichment("portion_enrichment_applied",{fdcId,target:"open_editor",optionCount:modalApplied,selection:foodSearchPortionSelectionSnapshot(activeFoodModalData)});
+    if(foodPortionControlsTouched)traceEnrichment("portion_enrichment_skipped",{fdcId,target:"editor_default",reason:"user_controls_changed",selection:foodSearchPortionSelectionSnapshot(activeFoodModalData)});
+   }else traceEnrichment("portion_enrichment_skipped",{fdcId,target:"open_editor",reason:"editor_session_guard_rejected"});
+  }else traceEnrichment("portion_enrichment_skipped",{fdcId,target:"open_editor",reason:"food_not_currently_open"});
  }
  if(cachedApplied&&matches===onlineFoodSearchMatches&&displayedOnlineContext==="main")renderGeminiFoodResults("foodSearchOnline","main",matches,meta);
- if(!uncached.length)return;
+ if(!uncached.length){
+  traceEnrichment("portion_enrichment_batch_completed",{source:"session_cache",candidateCount:candidates.length});
+  flushEnrichmentTrace();
+  return;
+ }
+ flushEnrichmentTrace();
  if(activeUSDAFoodPortionPrefetchController){try{activeUSDAFoodPortionPrefetchController.abort()}catch{}activeUSDAFoodPortionPrefetchController=null}
  const controller=new AbortController();
  activeUSDAFoodPortionPrefetchController=controller;
@@ -3360,18 +3417,33 @@ async function prefetchUSDAHouseholdPortions(matches,meta,diagnosticRequestId=""
   const applied=[];
   for(const food of uncached){
    const fdcId=String(food._usdaFdcId),row=rows.get(fdcId);
-   if(!row||!Array.isArray(row.options))continue;
+   if(!row||!Array.isArray(row.options)){
+    traceEnrichment("portion_enrichment_skipped",{fdcId,target:"lookup_result",reason:"missing_batch_result"});
+    continue;
+   }
    const options=row.options;
+   const status=String(row.status||"empty");
+   traceEnrichment("portion_enrichment_received",{fdcId,source:"usda_batch",status,optionCount:options.length});
    if(row.status!=="timeout")writeUSDAPortionSessionCache(fdcId,options);
    const merged=mergeUSDAOptionsIntoSearchFood(food,options);
-   if(activeFoodModalFdcId===fdcId&&activeFoodModalData){
+   if(merged){
+    const recommended=foodSearchRecommendedServing(food);
+    traceEnrichment("portion_enrichment_applied",{fdcId,target:"search_result",optionCount:merged,selectedServing:recommended.label,servingGrams:recommended.weightG,recommended:recommended.recommended});
+   }else traceEnrichment("portion_enrichment_skipped",{fdcId,target:"search_result",reason:options.length?"no_new_options_merged":"no_source_portion_available"});
+   if(activeFoodModalFdcId===fdcId&&activeFoodModalData&&options.length){
     const modalApplied=applyUSDAPortionOptions(activeFoodModalData,options,foodModalPortionSession);
-    if(modalApplied)applied.push({fdcId,optionCount:modalApplied,appliedTo:"active_editor"});
-   }
-   applied.push({fdcId,optionCount:merged,status:String(row.status||"empty")});
+    if(modalApplied){
+     applied.push({fdcId,optionCount:modalApplied,appliedTo:"active_editor"});
+     traceEnrichment("portion_enrichment_applied",{fdcId,target:"open_editor",optionCount:modalApplied,selection:foodSearchPortionSelectionSnapshot(activeFoodModalData)});
+     if(foodPortionControlsTouched)traceEnrichment("portion_enrichment_skipped",{fdcId,target:"editor_default",reason:"user_controls_changed",selection:foodSearchPortionSelectionSnapshot(activeFoodModalData)});
+    }else traceEnrichment("portion_enrichment_skipped",{fdcId,target:"open_editor",reason:"editor_session_guard_rejected"});
+   }else traceEnrichment("portion_enrichment_skipped",{fdcId,target:"open_editor",reason:options.length?"food_not_currently_open":"no_source_portion_available"});
+   applied.push({fdcId,optionCount:merged,status});
   }
   const durationMs=Math.max(0,Math.round(performance.now()-started));
   if(diagnosticId)recordFoodSearchTrace(diagnosticId,{client:{portionLookup:{status:"batch_completed",httpStatus:response.status,durationMs,requestCount:uncached.length,results:applied,serverDiagnostics:payload.diagnostics||null}}});
+  traceEnrichment("portion_enrichment_batch_completed",{source:"usda_batch",candidateCount:uncached.length,returnedCandidateCount:payload.results.length,durationMs});
+  flushEnrichmentTrace();
   for(const row of payload.results){
    const food=uncached.find(item=>String(item._usdaFdcId)===String(row?.fdcId||""));
    recordFoodSearchDiagnostic("portion_lookup",{context:"main",searchQuery:String(food?._usdaQuery||food?.name||""),stage:"portion_lookup",usdaPortionLookupStatus:String(row?.status||"empty"),usdaPortionLookupMs:durationMs,usdaPortionOptionCount:Array.isArray(row?.options)?row.options.length:0,online:navigator.onLine});
@@ -3380,12 +3452,13 @@ async function prefetchUSDAHouseholdPortions(matches,meta,diagnosticRequestId=""
  }catch(error){
   const durationMs=Math.max(0,Math.round(performance.now()-started));
   if(diagnosticId)recordFoodSearchTrace(diagnosticId,{client:{portionLookup:{status:error?.name==="AbortError"?"aborted":"failed",durationMs,requestCount:uncached.length,errorMessage:String(error?.message||error||"unknown").slice(0,500)}}});
+  traceEnrichment("portion_enrichment_skipped",{target:"batch",reason:error?.name==="AbortError"?"request_aborted":"request_failed",durationMs,errorMessage:String(error?.message||error||"unknown").slice(0,180)});
+  flushEnrichmentTrace();
   recordFoodSearchDiagnostic("portion_lookup",{context:"main",searchQuery:String(meta?.query||""),stage:"portion_lookup",usdaPortionLookupStatus:error?.name==="AbortError"?"cancelled":"error",usdaPortionLookupMs:durationMs,usdaPortionOptionCount:0,online:navigator.onLine});
  }finally{
   if(activeUSDAFoodPortionPrefetchController===controller)activeUSDAFoodPortionPrefetchController=null;
  }
 }
-
 function openFoodModal(manual,data=null){
  foodModalPortionSession++;
  activeFoodModalFdcId=String(data?._usdaFdcId||"");
@@ -6282,7 +6355,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.70";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.71";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
