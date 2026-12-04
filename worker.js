@@ -27,7 +27,7 @@
 const ALLOWED_ORIGIN = "https://cucumbe.github.io";
 const MODEL = "gemini-3.5-flash-lite"; // Nutrition-label photo extraction only.
 const FOOD_SEARCH_MODEL = "@cf/google/gemma-4-26b-a4b-it";
-const MACROTRACK_VERSION = "2.17.70";
+const MACROTRACK_VERSION = "2.17.71";
 const MAX_IMAGE_BASE64_CHARS = 2_100_000;
 const MAX_TOTAL_IMAGE_BASE64_CHARS = 4_400_000;
 const MAX_EXTRACT_REQUEST_BYTES = 4_700_000;
@@ -695,8 +695,16 @@ function foodTableCellNumber(cell, field, header) {
   if (!match) return null;
   const amount = Number(String(match[1]).replace(/,/g, "."));
   if (!Number.isFinite(amount) || amount < 0) return null;
-  const unit = String(match[2] || "").toLowerCase();
+  const cellUnit = String(match[2] || "").toLowerCase();
   const headerText = normalizeFoodSearchText(header);
+  // Numeric cells in nutrition tables often omit their units because the
+  // column header carries them (for example, Sodium (g) | 1.45). Resolve the
+  // header unit before applying the field's canonical unit. If both locations
+  // provide units and disagree, reject the value instead of guessing.
+  const headerUnitMatch = String(header || "").toLowerCase().match(/(?:^|[\s(])(?:kcal|kj|mg|g)(?=\s*\)?(?:\s|$))/i);
+  const headerUnit = headerUnitMatch ? headerUnitMatch[0].trim().replace(/[()\s]/g, "") : "";
+  if (cellUnit && headerUnit && cellUnit !== headerUnit) return null;
+  const unit = cellUnit || headerUnit;
   if (field === "calories_kcal" && (unit === "kj" || (headerText.includes("kj") && !headerText.includes("kcal")))) return null;
   if (field.endsWith("_percent_dv") && unit !== "%" && !headerText.includes("%")) return null;
   let converted = amount;
@@ -1388,7 +1396,7 @@ function providerNumber(value) {
 
 const PROVIDER_MATCH_STOPWORDS = new Set(["per", "the", "and", "with", "for", "food", "of"]);
 const PROVIDER_NEUTRAL_DESCRIPTORS = new Set(["raw", "ripe", "red", "green", "yellow", "fresh", "whole", "fluid", "large", "medium", "small", "plain", "with", "added", "vitamin", "d", "chocolate"]);
-const PROVIDER_FORM_MODIFIERS = new Set(["powder", "powdered", "dried", "dehydrated", "juice", "paste", "puree", "pureed", "sauce", "dressing", "concentrate", "extract", "flakes", "flake", "chips", "chip", "oil", "syrup", "canned", "pickled", "roasted", "smoked", "breaded", "fried", "flavored", "flavour", "flavoured", "frozen", "ring", "rings", "roll", "rolls", "sushi", "sandwich", "sandwiches", "wrap", "wraps", "salad", "salads", "soup", "soups", "stew", "stews", "casserole", "casseroles", "pizza", "pizzas", "pie", "pies", "cake", "cakes", "cookie", "cookies", "bar", "bars", "snack", "snacks", "beverage", "beverages", "drink", "drinks", "shake", "shakes", "smoothie", "smoothies", "dip", "dips", "salsa", "ketchup", "mustard", "chocolate", "yogurt", "yoghurt"]);
+const PROVIDER_FORM_MODIFIERS = new Set(["powder", "powdered", "dried", "dehydrated", "juice", "paste", "puree", "pureed", "sauce", "dressing", "concentrate", "extract", "flakes", "flake", "chips", "chip", "oil", "syrup", "canned", "pickled", "roasted", "smoked", "breaded", "fried", "flavored", "flavour", "flavoured", "frozen", "ring", "rings", "roll", "rolls", "sushi", "sandwich", "sandwiches", "wrap", "wraps", "salad", "salads", "soup", "soups", "stew", "stews", "casserole", "casseroles", "pizza", "pizzas", "pie", "pies", "cake", "cakes", "cookie", "cookies", "bar", "bars", "snack", "snacks", "beverage", "beverages", "drink", "drinks", "shake", "shakes", "smoothie", "smoothies", "dip", "dips", "salsa", "ketchup", "mustard", "chocolate", "yogurt", "yoghurt", "benedict", "creamed", "deviled", "omelet", "omelette", "frittata", "quiche", "custard", "souffle", "pudding"]);
 const PROVIDER_GENERIC_CATEGORY_HEADS = new Set(["cheese", "spice", "spices", "seasoning", "seasonings", "herb", "herbs", "fish", "seafood", "crustacean", "crustaceans", "mollusk", "mollusks", "vegetable", "vegetables", "fruit", "fruits", "grain", "grains", "legume", "legumes", "bean", "beans", "nut", "nuts", "seed", "seeds", "flour", "flours"]);
 
 /**
@@ -2780,11 +2788,16 @@ export default {
       let timeoutId;
       try {
         const fdcIds = requests.map(item => item.fdcId);
-        addPortionTrace("provider_request", { provider: "usda", endpoint: "https://api.nal.usda.gov/fdc/v1/foods", method: "POST", request: { fdcIds, format: "full" } });
+        // Keep the full food-detail envelope because it contains foodPortions,
+        // but the portion-only path consumes no nutrition rows. Request one
+        // harmless minimal nutrient field rather than every row in the record.
+        const portionNutrientIds = [1008];
+        const portionDetailRequest = { fdcIds, format: "full", nutrients: portionNutrientIds };
+        addPortionTrace("provider_request", { provider: "usda", endpoint: "https://api.nal.usda.gov/fdc/v1/foods", method: "POST", request: portionDetailRequest });
         const detailTask = fetch(`https://api.nal.usda.gov/fdc/v1/foods?api_key=${encodeURIComponent(String(env.USDA_FDC_API_KEY).trim())}`, {
           method: "POST",
           headers: { "Content-Type": "application/json", "Accept": "application/json" },
-          body: JSON.stringify({ fdcIds, format: "full" }),
+          body: JSON.stringify(portionDetailRequest),
           signal: controller.signal
         });
         const timeoutTask = new Promise((_, reject) => {
