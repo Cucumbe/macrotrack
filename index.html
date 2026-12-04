@@ -4472,8 +4472,8 @@ function normalizeGeminiCustomization(raw){
    const nutrientSources={};for(const [field,ids] of Object.entries(option?.nutrient_sources||{}))nutrientSources[field]=Array.isArray(ids)?ids.map(String).filter(id=>/^S[1-3]$/.test(id)||/^D[1-9]$/.test(id)).slice(0,3):[];
    return {id:optionId,name,portion,nutrients,nutrient_sources:nutrientSources,default_selected:mode==="replace"&&Boolean(option?.default_selected),source_ids:Array.isArray(option?.source_ids)?option.source_ids.map(String).filter(id=>/^S[1-3]$/.test(id)||/^D[1-9]$/.test(id)).slice(0,3):[]};
   }).filter(Boolean);
+  if(options.length<2)continue;
   const required=mode==="replace"&&Boolean(sourceGroup.required);
-  if(options.length<(required?1:2))continue;
   const defaultOptionId=mode==="replace"?String(sourceGroup?.default_option_id||"").trim():"";
   const defaultOptionIds=mode==="replace"&&Array.isArray(sourceGroup?.default_option_ids)?sourceGroup.default_option_ids.map(String).filter(id=>options.some(option=>option.id===id)).slice(0,8):options.filter(option=>option.default_selected).map(option=>option.id);
   const selectedSingle=options.some(option=>option.id===defaultOptionId)?defaultOptionId:(options.find(option=>option.default_selected)?.id||"");
@@ -4498,7 +4498,7 @@ function normalizeGeminiFoodResult(item,market,citations=[],submittedQuery=""){
  else if(basis==="per_package"){
   if(!serving)serving=packageWeightG!==""?`1 package (${fmt(packageWeightG)} g)`:"1 package";
   if(servingGrams===""&&packageWeightG!=="")servingGrams=packageWeightG;
- }else if(!serving){serving=basis==="unknown"?"Serving size not stated":"1 serving"}
+ }else if(!serving){serving="1 serving"}
  const confidence=["high","medium","low"].includes(String(item.confidence||"").toLowerCase())?String(item.confidence).toLowerCase():"low";
  const food={
   name,brand:String(item.brand||"").trim().slice(0,100),serving,servingGrams:servingGrams===""?0:Number(servingGrams)||0,
@@ -6355,7 +6355,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.73";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.71";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -6579,7 +6579,7 @@ function loadDiagnosticEvents(){try{const v=JSON.parse(localStorage.getItem(DIAG
 function recordDiagnostic(event,details={}){
  const safeDetails={};
  // Keep diagnostic payload technical only; never pass food names, values, queries, OCR text, photos, or API keys.
- for(const key of ["message","file","line","column","stack","source","status","durationMs","online","errorName","phase","visibilityState","httpStatus","retryAfter","contentType","responseCharacters"]){
+ for(const key of ["message","file","line","column","stack","source","status","durationMs","online"]){
   if(details[key]!==undefined)safeDetails[key]=String(details[key]).slice(0,1200);
  }
  diagnosticEvents.push({time:new Date().toISOString(),event:String(event).slice(0,80),details:safeDetails});
@@ -7863,22 +7863,17 @@ async function cloudBackupNow(options={}){
   if(lastTime&&remaining>0){scheduleCloudBackup(remaining);return}
  }
  cloudBackupBusy=true;cloudBackupPending=false;setCloudBackupStatus("Preparing encrypted backup…");
- const backupStartedAt=Date.now();let backupPhase="snapshot";
  try{
-  const snapshot=await getCloudBackupStorageSnapshot();backupPhase="signature";
-  const signature=await cloudBackupSignature(snapshot),last=localStorage.getItem(CLOUD_BACKUP_LAST_SIG_KEY);
+  const snapshot=await getCloudBackupStorageSnapshot(),signature=await cloudBackupSignature(snapshot),last=localStorage.getItem(CLOUD_BACKUP_LAST_SIG_KEY);
   if(signature===last){try{localStorage.removeItem(CLOUD_BACKUP_DIRTY_KEY)}catch{}setCloudBackupStatus("Cloud backup is already up to date.");return}
-  backupPhase="encryption";
   const blob=await encryptCloudBackup(snapshot);if(blob.size>2*1024*1024)throw new Error("Encrypted backup is larger than 2 MiB. Download a local full backup and reduce stored data before retrying.");
-  setCloudBackupStatus("Uploading encrypted backup…");backupPhase="upload_request";
-  const response=await cloudWorkerRequest("/backup/upload",{method:"POST",headers:{"Content-Type":"application/octet-stream"},body:blob});backupPhase="response_parse";
-  const result=await response.json();
+  setCloudBackupStatus("Uploading encrypted backup…");
+  const response=await cloudWorkerRequest("/backup/upload",{method:"POST",headers:{"Content-Type":"application/octet-stream"},body:blob}),result=await response.json();
   if(!result?.ok)throw new Error(result?.error||"Cloud upload failed.");
-  backupPhase="local_commit";
   localStorage.setItem(CLOUD_BACKUP_LAST_SIG_KEY,signature);localStorage.setItem(CLOUD_BACKUP_LAST_TIME_KEY,result.createdAt||new Date().toISOString());localStorage.setItem(CLOUD_BACKUP_LAST_ID_KEY,result.id||"");try{localStorage.removeItem(CLOUD_BACKUP_DIRTY_KEY)}catch{}
   if(snapshot.recovery)localStorage.setItem(CLOUD_BACKUP_RECOVERY_VERSION_KEY,"1");
-  setCloudBackupStatus(`Encrypted backup complete · ${new Date(result.createdAt||Date.now()).toLocaleString()} · ${result.retained||"?"} retained.`);backupPhase="usage_refresh";await refreshCloudBackupUsage();
- }catch(error){recordDiagnostic("cloud_backup_upload_failed",{message:error.message||String(error),errorName:error?.name||"Error",phase:backupPhase,durationMs:Date.now()-backupStartedAt,online:navigator.onLine!==false,visibilityState:document.visibilityState||"",httpStatus:error?.status||0,retryAfter:error?.retryAfter||"",contentType:error?.responseContentType||"",responseCharacters:error?.responseCharacters||0});setCloudBackupStatus(error.message||"Cloud backup failed. Local data remains on this device.",true);showToast(error.message||"Cloud backup failed.")}
+  setCloudBackupStatus(`Encrypted backup complete · ${new Date(result.createdAt||Date.now()).toLocaleString()} · ${result.retained||"?"} retained.`);await refreshCloudBackupUsage();
+ }catch(error){recordDiagnostic("cloud_backup_upload_failed",{message:error.message||String(error)});setCloudBackupStatus(error.message||"Cloud backup failed. Local data remains on this device.",true);showToast(error.message||"Cloud backup failed.")}
  finally{
   cloudBackupBusy=false;
   if(cloudBackupPending&&!sharedSyncHasPriority()){
@@ -9335,22 +9330,17 @@ async function checkMacroTrackBuildVersion(){
   if(document.hidden||navigator.onLine===false||macroTrackUpdateReloading)return {status:"skipped",version:APP_VERSION};
   macroTrackUpdateCheckBusy=true;
   const task=(async()=>{
-    let remoteVersion=APP_VERSION,checkPhase="manifest_fetch",checkHttpStatus=0;
-    const checkStartedAt=Date.now();
+    let remoteVersion=APP_VERSION;
     try{
-      const response=await fetch(`./version.json?check=${Date.now()}`,{cache:"no-store",headers:{"Cache-Control":"no-cache"}});checkHttpStatus=response.status;
+      const response=await fetch(`./version.json?check=${Date.now()}`,{cache:"no-store",headers:{"Cache-Control":"no-cache"}});
       if(!response.ok)throw new Error(`Release manifest returned HTTP ${response.status}.`);
-      checkPhase="manifest_parse";
       const release=await response.json();remoteVersion=String(release?.version||"");
       if(!/^[0-9]+(?:\.[0-9]+){1,3}$/.test(remoteVersion))throw new Error("The release manifest contains an invalid version.");
       macroTrackRemoteVersion=remoteVersion;
       if(compareMacroTrackVersions(remoteVersion,APP_VERSION)>0&&macroTrackServiceWorkerRegistration){
-        checkPhase="service_worker_update";
         await macroTrackServiceWorkerRegistration.update();
-        checkPhase="service_worker_install_wait";
         await waitForMacroTrackServiceWorkerInstall(macroTrackServiceWorkerRegistration);
       }
-      checkPhase="waiting_worker_inspection";
       await inspectMacroTrackWaitingWorker();
       if(macroTrackUpdateReloading)return {status:"applying",version:remoteVersion};
       if(macroTrackStagedUpdate)return {status:"ready",version:macroTrackStagedUpdate.version};
@@ -9359,7 +9349,7 @@ async function checkMacroTrackBuildVersion(){
       }
       return {status:"current",version:remoteVersion};
     }catch(error){
-      recordDiagnostic("app_update_check_failed",{message:error?.message||String(error),errorName:error?.name||"Error",phase:checkPhase,durationMs:Date.now()-checkStartedAt,online:navigator.onLine!==false,visibilityState:document.visibilityState||"",httpStatus:checkHttpStatus});
+      recordDiagnostic("app_update_check_failed",{message:error?.message||String(error)});
       return {status:"error",version:remoteVersion,error:error?.message||String(error)};
     }
   })();
