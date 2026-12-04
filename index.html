@@ -1287,6 +1287,33 @@
     @media(prefers-reduced-motion:reduce){.macro-fill,.calorie-progress-fill,.calorie-progress-segment,.calorie-ring-segment,.calorie-ring-leading-cap{transition:none!important}}
     .ring-content{position:relative;z-index:2;text-align:center}
     html,body{background:var(--app-surface,#090e18)!important}
+  
+
+    /* 2.17.87: cycle controls and charts follow the active profile palette. */
+    .tracking-history-actions button{min-height:32px;padding:6px 9px;border:1px solid #34445c;border-radius:8px;background:#253247;color:#e2e8f0;font-size:11px;font-weight:600;line-height:1.2;transition:background-color .14s ease,border-color .14s ease,color .14s ease}
+    .tracking-history-actions button.text-red-300{background:#3b2630;border-color:#65404a;color:#fda4af}
+    .tracking-history-actions button:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+    body[data-color-mode="light"] .tracking-history-actions button{background:#eaf1fb;border-color:#cbdcf0;color:#315276}
+    body[data-color-mode="light"] .tracking-history-actions button.text-red-300{background:#fff1f2;border-color:#fecdd3;color:#be123c}
+    body[data-color-mode="dark"][data-profile-theme="pink"] .tracking-history-actions button{background:#3b2534;border-color:#67465a;color:#fce7f3}
+    body[data-color-mode="dark"][data-profile-theme="pink"] .tracking-history-actions button.text-red-300{background:#4a2639;border-color:#7b3e5d;color:#f9a8d4}
+    body[data-color-mode="light"][data-profile-theme="pink"] .tracking-history-actions button{background:#fbeaf2;border-color:#efcddd;color:#8b4564}
+    body[data-color-mode="light"][data-profile-theme="pink"] .tracking-history-actions button.text-red-300{background:#fff0f5;border-color:#f2c4d6;color:#a33261}
+
+    /* The light rose profile previously inherited its dark-mode pale day text. */
+    body[data-color-mode="light"][data-profile-theme="pink"] .home-month-day{color:#54263f!important}
+    body[data-color-mode="light"][data-profile-theme="pink"] .home-month-day.is-selected .home-month-day-label{color:#ffffff!important}
+
+    /* Compare Trends is a multi-series chart: preserve its declared series colors so
+       each SVG line and point always matches the corresponding legend swatch. */
+    body #analyticsCompareChart .tracking-chart [stroke="#60a5fa"]{stroke:#60a5fa!important}
+    body #analyticsCompareChart .tracking-chart [fill="#60a5fa"]{fill:#60a5fa!important}
+    body #analyticsSymptomTimelineChart .tracking-chart [fill="#60a5fa"]{fill:#60a5fa!important}
+
+    .symptom-timeline-grid{stroke:#cbd5e1;stroke-width:1;opacity:.72}
+    .symptom-timeline-axis{fill:#64748b!important;font-size:12px!important}
+    body[data-color-mode="dark"] .symptom-timeline-grid{stroke:#475569;opacity:.58}
+    body[data-color-mode="dark"] .symptom-timeline-axis{fill:#94a3b8!important}
   </style>
 </head>
 <body>
@@ -1782,8 +1809,14 @@
     </section>
 
     <section class="panel p-4 mb-4">
+      <div class="flex items-center justify-between mb-2"><h3 class="font-semibold">Symptom timeline</h3><span class="text-xs muted">by date</span></div>
+      <p class="text-xs muted mb-2">Each dot marks a day when that symptom was logged. Select a symptom below to show or hide it in both charts.</p>
+      <div id="analyticsSymptomTimelineChart"></div><div id="analyticsSymptomsLegend" class="analytics-legend"></div>
+    </section>
+
+    <section class="panel p-4 mb-4">
       <div class="flex items-center justify-between mb-2"><h3 class="font-semibold">Symptom frequency</h3><span class="text-xs muted">logged days</span></div>
-      <div id="analyticsSymptomsChart"></div><div id="analyticsSymptomsLegend" class="analytics-legend"></div>
+      <div id="analyticsSymptomsChart"></div>
     </section>
 
     <p class="text-xs muted text-center pb-3">All charts use data stored on this device. Empty dates are left blank rather than treated as zero intake. Cycle-stage estimates are approximate.</p>
@@ -6902,7 +6935,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.86";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.87";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -7801,13 +7834,45 @@ function renderAnalyticsBleeding(rows){
  renderAnalyticsSeriesChart("analyticsBleedingChart","analyticsBleedingLegend",bleeding,"bleeding",[{key:"flowLevel",label:"Bleeding level",color:"#d95783"}],"level");
 }
 function renderAnalyticsSymptoms(rows){
- const host=document.getElementById("analyticsSymptomsChart"),legend=document.getElementById("analyticsSymptomsLegend");if(!host||!legend)return;
- const counts={};rows.forEach(r=>(r.cycle?.symptoms||[]).forEach(sym=>counts[sym]=(counts[sym]||0)+1));
- const items=Object.entries(counts).sort((a,b)=>b[1]-a[1]).map(([name,count],i)=>({key:name,label:name,count,color:["#60a5fa","#34d399","#f472b6","#fbbf24","#a78bfa","#22d3ee","#fb923c","#a3e635"][i%8]}));
- if(!items.length){host.innerHTML='<div class="text-center muted text-sm py-7">No symptoms logged in this date range.</div>';legend.innerHTML="";return}
- const visible=items.filter(item=>analyticsSeriesOn("symptoms",item.key)),max=Math.max(1,...items.map(x=>x.count));
- host.innerHTML=visible.length?visible.map(item=>`<div class="analytics-bar-row"><span>${escapeHTML(item.label)}</span><div class="analytics-bar-track"><div class="analytics-bar-fill" style="width:${item.count/max*100}%;background:${item.color}"></div></div><strong class="text-right">${item.count}</strong></div>`).join(""):'<div class="text-center muted text-sm py-5">All symptoms are hidden. Select one below.</div>';
- legend.innerHTML=items.map(item=>analyticsLegendButton("symptoms",item)).join("");
+ const host=document.getElementById("analyticsSymptomsChart"),timeline=document.getElementById("analyticsSymptomTimelineChart"),legend=document.getElementById("analyticsSymptomsLegend");if(!host||!timeline||!legend)return;
+ const counts={},occurrences=[];
+ rows.forEach(row=>(row.cycle?.symptoms||[]).forEach(symptom=>{counts[symptom]=(counts[symptom]||0)+1;occurrences.push({date:row.date,symptom})}));
+ const colors={"Mood changes":"#60a5fa","Cramps":"#34d399","Fatigue":"#f472b6","Bloating":"#fbbf24","Acne":"#a78bfa","Breast tenderness":"#22d3ee","Headache":"#fb923c","Other":"#a3e635"};
+ const order=["Mood changes","Cramps","Fatigue","Bloating","Acne","Breast tenderness","Headache","Other"];
+ const frequencyItems=Object.entries(counts).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])).map(([name,count])=>({key:name,label:name,count,color:colors[name]||"#94a3b8"}));
+ const timelineItems=frequencyItems.slice().sort((a,b)=>{const ai=order.indexOf(a.key),bi=order.indexOf(b.key);return (ai<0?99:ai)-(bi<0?99:bi)||a.label.localeCompare(b.label)});
+ if(!frequencyItems.length){
+  const empty='<div class="text-center muted text-sm py-7">No symptoms logged in this date range.</div>';
+  timeline.innerHTML=empty;host.innerHTML=empty;legend.innerHTML="";return;
+ }
+ const visibleFrequency=frequencyItems.filter(item=>analyticsSeriesOn("symptoms",item.key));
+ const visibleTimeline=timelineItems.filter(item=>analyticsSeriesOn("symptoms",item.key));
+ const dates=rows.map(row=>row.date).filter(validIsoDate).sort();
+ const minDate=dates[0]||occurrences.map(x=>x.date).sort()[0],maxDate=dates[dates.length-1]||minDate;
+ const spanDays=Math.max(1,dayDifference(minDate,maxDate));
+ const W=640,L=150,R=18,T=18,rowH=29,B=42,plotW=W-L-R,H=Math.max(104,T+visibleTimeline.length*rowH+B);
+ const xFor=date=>L+(dayDifference(minDate,date)/spanDays)*plotW;
+ let grid="",rowLabels="",dots="";
+ visibleTimeline.forEach((item,index)=>{
+  const y=T+index*rowH+rowH/2;
+  grid+=`<line class="symptom-timeline-grid" x1="${L}" y1="${y+rowH/2-1}" x2="${W-R}" y2="${y+rowH/2-1}"/>`;
+  rowLabels+=`<text class="symptom-timeline-axis" x="${L-10}" y="${y+4}" text-anchor="end">${escapeHTML(item.label)}</text>`;
+  occurrences.filter(entry=>entry.symptom===item.key).forEach(entry=>{
+   const cx=xFor(entry.date);
+   dots+=`<circle data-symptom="${escapeHTML(item.key)}" data-date="${entry.date}" cx="${cx}" cy="${y}" r="5.5" fill="${item.color}" stroke="#ffffff" stroke-width="1.4"><title>${entry.date} · ${escapeHTML(item.label)}</title></circle>`;
+  });
+ });
+ if(!visibleTimeline.length){
+  timeline.innerHTML='<div class="text-center muted text-sm py-6">All symptoms are hidden. Select a symptom below.</div>';
+ }else{
+  const tickDates=[...new Set([minDate,addIsoDays(minDate,Math.round(spanDays/2)),maxDate])];
+  const ticks=tickDates.map((date,index)=>`<text class="symptom-timeline-axis" x="${xFor(date)}" y="${H-12}" text-anchor="${index===0?"start":index===tickDates.length-1?"end":"middle"}">${formatShortDate(date)}</text>`).join("");
+  const verticals=tickDates.map(date=>`<line class="symptom-timeline-grid" x1="${xFor(date)}" y1="${T-4}" x2="${xFor(date)}" y2="${H-B+3}" opacity=".45"/>`).join("");
+  timeline.innerHTML=`<svg class="tracking-chart symptom-timeline-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Dates when each cycle symptom was logged">${verticals}${grid}${rowLabels}${dots}${ticks}</svg>`;
+ }
+ const max=Math.max(1,...frequencyItems.map(item=>item.count));
+ host.innerHTML=visibleFrequency.length?visibleFrequency.map(item=>`<div class="analytics-bar-row"><span>${escapeHTML(item.label)}</span><div class="analytics-bar-track"><div class="analytics-bar-fill" style="width:${item.count/max*100}%;background:${item.color}"></div></div><strong class="text-right">${item.count}</strong></div>`).join(""):'<div class="text-center muted text-sm py-5">All symptoms are hidden. Select one above.</div>';
+ legend.innerHTML=frequencyItems.map(item=>analyticsLegendButton("symptoms",item)).join("");
 }
 
 function cycleStarts(profileData=analyticsCurrentProfileData()){
