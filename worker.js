@@ -27,7 +27,7 @@
 const ALLOWED_ORIGIN = "https://cucumbe.github.io";
 const MODEL = "gemini-3.5-flash-lite"; // Nutrition-label photo extraction only.
 const FOOD_SEARCH_MODEL = "@cf/google/gemma-4-26b-a4b-it";
-const WORKER_BUILD_VERSION = "1.1.3";
+const MACROTRACK_VERSION = "2.17.69";
 const MAX_IMAGE_BASE64_CHARS = 2_100_000;
 const MAX_TOTAL_IMAGE_BASE64_CHARS = 4_400_000;
 const MAX_EXTRACT_REQUEST_BYTES = 4_700_000;
@@ -1244,7 +1244,10 @@ function isGenericGroceryFoodQuery(query = "") {
 
 export function classifyFoodSearchQuery(query) {
   const q = normalizeFoodSearchText(query);
-  const packagedSignals = /\b(barcode|nutrition label|packaged|brand|flavour|flavor|chocolate chip|strawberry|vanilla|zero sugar|diet|light|original recipe|crisps|chips|cereal|stroopwafel|stroopwafels|biscuits|cookies|protein shake|sauce|spread|ready meal|granola bar|protein bar|pop ?tarts)\b/;
+  // Generic sauces, spreads and dressings are ordinary ingredients. Branded
+  // versions are still detected through their brand prefix or explicit brand
+  // signals; the product-form word alone must not force a packaged-product route.
+  const packagedSignals = /\b(barcode|nutrition label|packaged|brand|chocolate chip|zero sugar|diet|original recipe|crisps|chips|cereal|stroopwafel|stroopwafels|biscuits|cookies|protein shake|ready meal|granola bar|protein bar|pop ?tarts)\b/;
   const genericModifiers = /\b(raw|cooked|boiled|grilled|roasted|fresh|frozen|large|medium|small|boneless|skinless|ground|minced|lean|whole|skim|skimmed|semi skimmed|semi-skimmed|low fat|low-fat|fat free|fat-free|heavy|whipping|whipped|double|single|cooking|light|diced|chopped|sliced|plain|unsweetened)\b/;
   const commonBrands = /\b(daelmans|coca cola|pepsi|oreo|nutella|heinz|danone|alpro|arla|campina|frieslandcampina|jordans|kelloggs|kellogg|nestle|magnum|ben and jerrys|lactalis|quaker|lays|pringles|yoplait|activia|oikos|chobani|hood|good and gather|good gather|freshchoice)\b/;
   // Explicit packaged signals, recognized makers, and previously unknown
@@ -1270,7 +1273,11 @@ const GROCERY_BRAND_MODIFIERS = new Set([
   "cottage", "feta", "ricotta", "gouda", "colby", "shredded", "sliced", "grated", "block", "string", "sour",
   "cream", "mac", "protein", "granola", "oat", "wholegrain", "wheat", "white", "multigrain", "seeded",
   "sharp", "mild", "smoked", "roasted", "rolled", "instant", "quick", "steel", "cut", "grain", "basmati",
-  "jasmine", "wild", "kidney", "almond", "soy", "2", "percent", "2percent", "fatfree", "skimplus"
+  "jasmine", "wild", "kidney", "almond", "soy", "teriyaki", "oyster", "chili", "chilli", "sriracha",
+  "worcestershire", "barbecue", "bbq", "pesto", "marinara", "ranch", "italian", "caesar", "balsamic",
+  "hazelnut", "fruit", "olive", "coconut", "sesame", "canola", "sunflower", "vegetable", "peanut", "corn",
+  "avocado", "walnut", "grapeseed", "flax", "flaxseed", "pumpkin", "safflower", "rice", "grape", "apple",
+  "lemon", "lime", "orange", "ginger", "garlic", "hot", "fish", "tomato", "2", "percent", "2percent", "fatfree", "skimplus"
 ]);
 
 function isLikelyBrandedGroceryQuery(query = "") {
@@ -1304,7 +1311,10 @@ function isLikelyBrandedGroceryQuery(query = "") {
 // never seen. Generic ingredient phrases and restaurant/menu intents do not.
 export function shouldSearchUSDAForBrandedFood(query) {
   const q = normalizeFoodSearchText(query);
-  const packagedSignals = /\b(barcode|nutrition label|packaged|brand|flavour|flavor|chocolate chip|strawberry|vanilla|zero sugar|diet|light|original recipe|crisps|chips|cereal|stroopwafel|stroopwafels|biscuits|cookies|protein shake|sauce|spread|ready meal|granola bar|protein bar|pop ?tarts)\b/;
+  // Generic sauces, spreads and dressings are ordinary ingredients. Branded
+  // versions are still detected through their brand prefix or explicit brand
+  // signals; the product-form word alone must not force a packaged-product route.
+  const packagedSignals = /\b(barcode|nutrition label|packaged|brand|chocolate chip|zero sugar|diet|original recipe|crisps|chips|cereal|stroopwafel|stroopwafels|biscuits|cookies|protein shake|ready meal|granola bar|protein bar|pop ?tarts)\b/;
   const existingNamedBrands = /\b(daelmans|coca cola|pepsi|oreo|nutella|heinz|danone|alpro|arla|campina|frieslandcampina|jordans|kelloggs|kellogg|nestle|magnum|ben and jerrys|lactalis|quaker|lays|pringles|yoplait|activia|oikos|chobani|hood|good and gather|good gather|freshchoice)\b/;
   return packagedSignals.test(q) || isLikelyBrandedGroceryQuery(query) || existingNamedBrands.test(q);
 }
@@ -1377,8 +1387,9 @@ function providerNumber(value) {
 }
 
 const PROVIDER_MATCH_STOPWORDS = new Set(["per", "the", "and", "with", "for", "food", "of"]);
-const PROVIDER_NEUTRAL_DESCRIPTORS = new Set(["raw", "ripe", "red", "green", "yellow", "fresh", "whole", "fluid", "large", "medium", "small", "plain", "with", "added", "vitamin", "d"]);
-const PROVIDER_FORM_MODIFIERS = new Set(["powder", "powdered", "dried", "dehydrated", "juice", "paste", "puree", "pureed", "sauce", "concentrate", "extract", "flakes", "flake", "chips", "chip", "oil", "syrup", "canned", "pickled", "roasted", "smoked", "breaded", "frozen"]);
+const PROVIDER_NEUTRAL_DESCRIPTORS = new Set(["raw", "ripe", "red", "green", "yellow", "fresh", "whole", "fluid", "large", "medium", "small", "plain", "with", "added", "vitamin", "d", "chocolate"]);
+const PROVIDER_FORM_MODIFIERS = new Set(["powder", "powdered", "dried", "dehydrated", "juice", "paste", "puree", "pureed", "sauce", "dressing", "concentrate", "extract", "flakes", "flake", "chips", "chip", "oil", "syrup", "canned", "pickled", "roasted", "smoked", "breaded", "frozen", "roll", "rolls", "sushi", "sandwich", "sandwiches", "wrap", "wraps", "salad", "salads", "soup", "soups", "stew", "stews", "casserole", "casseroles", "pizza", "pizzas", "pie", "pies", "cake", "cakes", "cookie", "cookies", "bar", "bars", "snack", "snacks", "beverage", "beverages", "drink", "drinks", "shake", "shakes", "smoothie", "smoothies", "dip", "dips", "salsa", "ketchup", "mustard", "chocolate", "yogurt", "yoghurt"]);
+const PROVIDER_GENERIC_CATEGORY_HEADS = new Set(["cheese", "spice", "spices", "seasoning", "seasonings", "herb", "herbs", "fish", "seafood", "crustacean", "crustaceans", "mollusk", "mollusks", "vegetable", "vegetables", "fruit", "fruits", "grain", "grains", "legume", "legumes", "bean", "beans", "nut", "nuts", "seed", "seeds", "flour", "flours"]);
 
 /**
  * Nutella is a brand whose unqualified product search should resolve to its
@@ -1402,6 +1413,7 @@ export function providerProductFormMatches(query = "", candidateName = "", candi
   const name = normalizeFoodSearchText(candidateName);
   const category = normalizeFoodSearchText(candidateCategory);
   if (!requested || !name) return true;
+  if (!providerCandidateIdentityMatches(requested, name)) return false;
   if (/\b(?:hazelnut )?spread\b/.test(requested)) {
     const incompatible = /\b(?:cookie|cookies|biscuit|biscuits|wafer|wafers|cracker|crackers|cereal|cake|cakes|bar|bars|ice cream|chocolate snack)\b/;
     // Searching for a spread means the spread itself, not another food that
@@ -1456,6 +1468,30 @@ function providerTokenMatches(queryToken, candidateTokens) {
     (word.startsWith(queryToken) && word.length - queryToken.length <= 2) ||
     (queryToken.startsWith(word) && queryToken.length - word.length <= 2));
 }
+
+/**
+ * Enforce the primary food identity before scoring nutrition completeness.
+ * USDA descriptions commonly place the food type first ("Yogurt, ... whole
+ * milk", "Oil, avocado", "Sushi roll, avocado"). A shared ingredient token
+ * is not enough to make those records matches for milk or avocado. Category
+ * headings such as "Spices" and "Fish" are allowed when the requested food
+ * appears explicitly after that heading.
+ */
+export function providerCandidateIdentityMatches(query = "", candidateName = "") {
+  const queryTokens = providerTextTokens(query);
+  const candidateTokens = providerTextTokens(candidateName);
+  if (!queryTokens.length || !candidateTokens.length) return true;
+  const head = candidateTokens[0];
+  const headMatches = providerTokenMatches(head, queryTokens);
+  const queryFormMatches = queryTokens.some(token => PROVIDER_FORM_MODIFIERS.has(token));
+  const candidateFormTokens = candidateTokens.filter(token => PROVIDER_FORM_MODIFIERS.has(token));
+  if (!headMatches && !PROVIDER_GENERIC_CATEGORY_HEADS.has(head) && !queryFormMatches) return false;
+  if (!headMatches && PROVIDER_GENERIC_CATEGORY_HEADS.has(head) &&
+      !queryTokens.some(token => providerTokenMatches(token, candidateTokens.slice(1)))) return false;
+  if (candidateFormTokens.some(form => !queryTokens.some(token => providerTokenMatches(token, [form])))) return false;
+  return true;
+}
+
 export function providerMatchScore(query, candidate) {
   const norm = value => String(value || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
     .replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
@@ -1475,7 +1511,7 @@ export function providerMatchScore(query, candidate) {
   if (text === q) score += 0.32;
   else if (text.startsWith(`${q} `) || text.includes(` ${q} `)) score += 0.18;
   else if (coverage === 1) score += 0.12;
-  const unrequestedForms = candidateTokens.filter(token => PROVIDER_FORM_MODIFIERS.has(token) && !queryTokens.includes(token));
+  const unrequestedForms = candidateTokens.filter(token => PROVIDER_FORM_MODIFIERS.has(token) && !queryTokens.includes(token) && !PROVIDER_NEUTRAL_DESCRIPTORS.has(token));
   score -= Math.min(0.7, unrequestedForms.length * 0.42);
   const unrelatedExtras = candidateTokens.filter(token => !queryTokens.some(queryToken => providerTokenMatches(queryToken, [token])) &&
     !PROVIDER_NEUTRAL_DESCRIPTORS.has(token) && !PROVIDER_FORM_MODIFIERS.has(token) && !/^\d+$/.test(token));
@@ -1911,7 +1947,7 @@ async function searchOpenFoodFactsProvider(query, marketCode = "") {
   const endpoint = "https://world.openfoodfacts.org/cgi/search.pl";
   const started = Date.now();
   const response = await fetch(`${endpoint}?${params.toString()}`, {
-    headers: { "Accept": "application/json", "User-Agent": `MacroTrack/${WORKER_BUILD_VERSION} (+https://cucumbe.github.io/macrotrack/)` }
+    headers: { "Accept": "application/json", "User-Agent": `MacroTrack/${MACROTRACK_VERSION} (+https://cucumbe.github.io/macrotrack/)` }
   });
   const responseText = await response.text().catch(() => "");
   let payload = {}, parseError = "";
@@ -2358,7 +2394,7 @@ export async function fetchOfficialRestaurantSource(source, brandHint, matchPhra
       for (let redirectCount = 0; redirectCount <= 3; redirectCount++) {
         const response = await fetch(currentUrl.href, {
           method: "GET",
-          headers: { "Accept": "text/html,application/xhtml+xml,application/ld+json,application/json,text/plain;q=0.8", "User-Agent": `MacroTrack/${WORKER_BUILD_VERSION} (+https://cucumbe.github.io/macrotrack/)` },
+          headers: { "Accept": "text/html,application/xhtml+xml,application/ld+json,application/json,text/plain;q=0.8", "User-Agent": `MacroTrack/${MACROTRACK_VERSION} (+https://cucumbe.github.io/macrotrack/)` },
           // Validate each redirect target before making another outbound call.
           // A first-party site must not be able to turn this fetch into an
           // arbitrary cross-domain request through an open redirect.
@@ -2557,7 +2593,7 @@ export default {
 
     const url = new URL(request.url);
     if (url.pathname === "/version" && request.method === "GET") {
-      return json({ ok: true, workerBuildVersion: WORKER_BUILD_VERSION });
+      return json({ ok: true, workerBuildVersion: MACROTRACK_VERSION });
     }
     if (url.pathname === "/health" && request.method === "GET") {
       let usageMeterReady = false;
@@ -2595,7 +2631,7 @@ export default {
         foodSearchModel: FOOD_SEARCH_MODEL,
         usdaFoodDataConfigured: Boolean(String(env.USDA_FDC_API_KEY || "").trim()),
         openFoodFactsSearchAvailable: true,
-        workerBuildVersion: WORKER_BUILD_VERSION,
+        workerBuildVersion: MACROTRACK_VERSION,
         masterTokenConfigured: Boolean(env.APP_TOKEN),
         usageMeterConfigured: Boolean(env.USAGE_DB),
         usageMeterReady,
@@ -2865,7 +2901,7 @@ export default {
         resultCount,
         ...(providerRequestId ? { providerRequestId } : {}),
         model: modelUsed ? FOOD_SEARCH_MODEL : "none",
-        workerVersion: WORKER_BUILD_VERSION,
+        workerVersion: MACROTRACK_VERSION,
         ...(marketCode ? { marketCode } : {}),
         ...(marketSource ? { marketSource } : {}),
         ...(detailedDiagnosticsRequested ? { traceSchemaVersion: 3, trace: diagnosticTrace } : {})
@@ -3025,21 +3061,17 @@ export default {
       if (providerMode === "compare") {
         compareDatabasePromise = Promise.allSettled([directSearch("usda", true), directSearch("off")]);
       } else if (providerMode === "auto" && routeClass === "usda") {
+        // Generic foods are a strict database-first path. Never reinterpret the
+        // user's intent from incidental candidate names (e.g. a sushi roll that
+        // happens to contain avocado), and never launch Tavily/Gemma merely
+        // because a candidate set is incomplete or empty. Broader research is
+        // available only through an explicit providerMode="web" request.
         const found = await directSearch("usda");
-        if (isProviderResultGood(found.results || [])) {
-          const items = attachDatabaseIds(found.results);
-          const inferredBrand = inferRestaurantBrandFromCandidates(items, query);
-          if (inferredBrand) {
-            inferredRestaurantDatabaseFallback = items;
-            inferredRestaurantBrandHint = inferredBrand;
-            researchQuery = `${inferredBrand} ${query}`.trim();
-            providerPath = "automatic_usda_restaurant_source_confirmation";
-          } else {
-            return directResponse(items, providerResultCitations(items), "automatic_usda");
-          }
-        } else {
-          providerPath = "automatic_usda_no_strong_match_web_fallback";
-        }
+        const items = attachDatabaseIds(found.results || []);
+        const noMatchReason = found.configured
+          ? "No acceptable USDA food-composition match was found. Use Search wider to request broader research."
+          : "USDA FoodData Central is not configured for this Worker. Use Search wider for the optional web-research path or configure the USDA_FDC_API_KEY secret.";
+        return directResponse(items, providerResultCitations(items), "automatic_usda", 200, noMatchReason);
       } else if (providerMode === "auto" && routeClass === "off") {
         // Search the entire USDA Branded Foods index for every packaged or
         // otherwise product-style query, not only a fixed list of familiar
