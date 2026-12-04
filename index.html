@@ -1334,7 +1334,7 @@
       <label class="text-xs muted block" for="foodSearchInput">Food or product</label>
       <details class="info-tip">
         <summary aria-label="AI food search information" title="Information">i</summary>
-        <div class="info-tip-popover">Enter a food or product, then press Enter or Search to research it with Cloudflare AI. The search market follows this device's current internet location. Review the sources and values before logging.</div>
+        <div class="info-tip-popover">Enter a food or product, then press Enter or Search. Generic ingredients use a direct USDA FoodData Central lookup; Search wider is optional when no suitable match is found. The search market follows this device's current internet location. Review the sources and values before logging.</div>
       </details>
     </div>
     <div class="flex gap-2">
@@ -4560,7 +4560,10 @@ function renderGeminiFoodResults(targetId,context,results,meta,noMatchText=""){
  const market=String(meta?.market||"").trim();
  const heading=context==="meal"?"Food ingredients":"Food search results";
  const emptyState=results.length?"":`<div class="text-sm muted py-3">${escapeHTML(noMatchText||"No reliable match found. Try a more specific name or enter the food manually.")}</div>`;
- root.innerHTML=`<div class="flex items-center justify-between gap-2 mb-2"><div class="text-xs font-bold muted uppercase tracking-wide">${heading}</div>${market?`<span class="text-xs muted">${escapeHTML(market)}</span>`:""}</div>${results.map((food,index)=>geminiFoodCardMarkup(food,index,context)).join("")}${emptyState}`;
+ const searchWider= !results.length&&context==="main"&&meta?.providerMode==="auto"&&meta?.providerPath==="automatic_usda"
+  ? `<div class="mt-2"><button type="button" class="secondary w-full" onclick="searchGeminiFoods('main','',{providerMode:'web',wider:true})">Search wider</button><div class="text-xs muted mt-1">Optional Tavily web search and Cloudflare AI. To avoid charges, use a no-card free-tier Tavily key; MacroTrack cannot verify account billing.</div></div>`
+  : "";
+ root.innerHTML=`<div class="flex items-center justify-between gap-2 mb-2"><div class="text-xs font-bold muted uppercase tracking-wide">${heading}</div>${market?`<span class="text-xs muted">${escapeHTML(market)}</span>`:""}</div>${results.map((food,index)=>geminiFoodCardMarkup(food,index,context)).join("")}${emptyState}${searchWider}`;
  renderGeminiSources(root,meta,context);
 }
 function geminiResultsForScope(scope){
@@ -4630,14 +4633,15 @@ function readPendingFoodSearch(){
   if(!value||typeof value!=="object"||Array.isArray(value))return null;
   const context=["main","library"].includes(value.context)?value.context:"";
   const query=String(value.query||"").trim(),startedAt=Number(value.startedAt)||0,requestId=String(value.requestId||"");
+  const providerMode=["auto","usda","off","web","compare"].includes(String(value.providerMode||""))?String(value.providerMode):"";
   if(!context||query.length<2||query.length>160||!startedAt||!requestId)return null;
-  return {context,query,startedAt,requestId};
+  return {context,query,startedAt,requestId,providerMode};
  }catch{return null}
 }
 function savePendingFoodSearch(active){
  if(!active||!['main','library'].includes(active.context))return false;
  try{
-  localStorage.setItem(FOOD_SEARCH_PENDING_KEY,JSON.stringify({context:active.context,query:active.query,startedAt:active.startedAt,requestId:active.requestId}));
+  localStorage.setItem(FOOD_SEARCH_PENDING_KEY,JSON.stringify({context:active.context,query:active.query,startedAt:active.startedAt,requestId:active.requestId,providerMode:active.providerMode||""}));
   return true;
  }catch{return false}
 }
@@ -4718,15 +4722,17 @@ function resumePendingFoodSearch(){
   const current=readPendingFoodSearch();
   if(!onlineSearchBusy&&current?.requestId===pending.requestId){
    lastOnlineSearchAt=0;
-   const resumedRequest=searchGeminiFoods(pending.context,pending.requestId);
+   const resumedRequest=searchGeminiFoods(pending.context,pending.requestId,pending.providerMode?{providerMode:pending.providerMode,wider:pending.providerMode==="web"}:{});
    pendingFoodSearchResumeScheduled=false;
    Promise.resolve(resumedRequest).catch(error=>console.error("Food search resume failed",error));
   }else pendingFoodSearchResumeScheduled=false;
  },150);
  return true;
 }
-async function searchGeminiFoods(context="main",retryOfRequestId=""){
+async function searchGeminiFoods(context="main",retryOfRequestId="",searchOptions={}){
  const target=geminiSearchTargets(context),input=document.getElementById(target.input),button=document.getElementById(target.button),root=document.getElementById(target.root),status=document.getElementById(target.status);
+ const savedProviderMode=loadGeminiSettings().providerMode||"auto";
+ const requestProviderMode=["auto","usda","off","web","compare"].includes(searchOptions?.providerMode)?searchOptions.providerMode:savedProviderMode;
  if(!input||!button||!root)return;
  const updateStatus=message=>{if(status){status.textContent=message;status.classList.remove("hidden")}};
  if(onlineSearchBusy){
@@ -4737,12 +4743,12 @@ async function searchGeminiFoods(context="main",retryOfRequestId=""){
  if(query.length<2){updateStatus("Enter at least two characters.");return}
  if(query.length>160){updateStatus("Keep the search under 160 characters.");return}
  if(!navigator.onLine){updateStatus("Offline. Your saved and recent foods are still available.");return}
- const now=Date.now();if(now-lastOnlineSearchAt<2500){updateStatus("Please wait a moment before searching again.");return}
+ const now=Date.now();if(now-lastOnlineSearchAt<2500&&!searchOptions?.wider){updateStatus("Please wait a moment before searching again.");return}
  const requestToken=++onlineSearchRequestToken;
  const controller=typeof AbortController==="function"?new AbortController():null;
  const searchDiagnosticId=createFoodSearchDiagnosticId(),searchStartedAt=performance.now();
  const safeRetryOfRequestId=/^[a-zA-Z0-9._:-]{8,80}$/.test(String(retryOfRequestId||""))?String(retryOfRequestId):"";
- const active={context,query,queryKey,requestId:searchDiagnosticId,startedAt:now,startedPerf:searchStartedAt};
+ const active={context,query,queryKey,requestId:searchDiagnosticId,startedAt:now,startedPerf:searchStartedAt,providerMode:requestProviderMode};
  onlineSearchAbortController=controller;onlineSearchActive=active;foodSearchBackgroundedAt=0;
  onlineSearchBusy=true;lastOnlineSearchAt=now;displayedOnlineContext=context;
  if(context==="meal"){
@@ -4753,17 +4759,17 @@ async function searchGeminiFoods(context="main",retryOfRequestId=""){
  }
  setFoodSearchButtonState(context,"searching");
  updateStatus("Searching food sources…");
- root.innerHTML='<div class="flex items-center gap-2 text-sm muted py-3"><div class="spinner"></div>Researching food information…</div>';
+ root.innerHTML='<div class="flex items-center gap-2 text-sm muted py-3"><div class="spinner"></div>Searching food data…</div>';
  recordFoodSearchDiagnostic("started",{requestId:searchDiagnosticId,context,searchQuery:query,online:navigator.onLine});
  const searchConnection=navigator.connection||navigator.mozConnection||navigator.webkitConnection,searchWindow=typeof window!=="undefined"?window:{};
- recordFoodSearchTrace(searchDiagnosticId,{status:"started",startedAt:new Date(now).toISOString(),request:{query,context,providerMode:loadGeminiSettings().providerMode||"auto",marketOverride:loadGeminiSettings().marketOverride||"",online:navigator.onLine,...(safeRetryOfRequestId?{retryOfRequestId:safeRetryOfRequestId}:{})},client:{userAgent:navigator.userAgent||"",language:navigator.language||"",timezone:Intl.DateTimeFormat().resolvedOptions().timeZone||"",visibilityState:document.visibilityState||"",viewport:{width:Number(searchWindow.innerWidth||0),height:Number(searchWindow.innerHeight||0),devicePixelRatio:Number(searchWindow.devicePixelRatio||1)},network:searchConnection?{effectiveType:String(searchConnection.effectiveType||""),rtt:Number(searchConnection.rtt||0),downlink:Number(searchConnection.downlink||0),saveData:Boolean(searchConnection.saveData)}:null}});
+ recordFoodSearchTrace(searchDiagnosticId,{status:"started",startedAt:new Date(now).toISOString(),request:{query,context,providerMode:requestProviderMode,marketOverride:loadGeminiSettings().marketOverride||"",online:navigator.onLine,...(searchOptions?.wider?{explicitSearchWider:true}:{}),...(safeRetryOfRequestId?{retryOfRequestId:safeRetryOfRequestId}:{})},client:{userAgent:navigator.userAgent||"",language:navigator.language||"",timezone:Intl.DateTimeFormat().resolvedOptions().timeZone||"",visibilityState:document.visibilityState||"",viewport:{width:Number(searchWindow.innerWidth||0),height:Number(searchWindow.innerHeight||0),devicePixelRatio:Number(searchWindow.devicePixelRatio||1)},network:searchConnection?{effectiveType:String(searchConnection.effectiveType||""),rtt:Number(searchConnection.rtt||0),downlink:Number(searchConnection.downlink||0),saveData:Boolean(searchConnection.saveData)}:null}});
  recordDiagnostic("gemini_food_search_started",{context,online:true});
  let keepPendingForResume=false;
  try{
   try{await sharedDeviceCredentialsReady}catch{}
   if(requestToken!==onlineSearchRequestToken)return;
-  if(!geminiReadyConfig())throw new Error("Enable AI food search and check its connection in Settings.");
-  const requestOptions={method:"POST",headers:{"Content-Type":"application/json","X-MacroTrack-Search-ID":searchDiagnosticId,"X-MacroTrack-Session-ID":getFoodSearchAffinityId(),"X-MacroTrack-Diagnostics":"full"},body:JSON.stringify({query,marketOverride:loadGeminiSettings().marketOverride||"",providerMode:loadGeminiSettings().providerMode||"auto"})};
+  if(!geminiReadyConfig())throw new Error("Enable online food search and check its connection in Settings.");
+  const requestOptions={method:"POST",headers:{"Content-Type":"application/json","X-MacroTrack-Search-ID":searchDiagnosticId,"X-MacroTrack-Session-ID":getFoodSearchAffinityId(),"X-MacroTrack-Diagnostics":"full"},body:JSON.stringify({query,marketOverride:loadGeminiSettings().marketOverride||"",providerMode:requestProviderMode})};
   if(controller)requestOptions.signal=controller.signal;
   const response=await cloudWorkerRequest("/food-search",requestOptions);
   const responseReceivedPerf=performance.now();
@@ -4785,8 +4791,8 @@ async function searchGeminiFoods(context="main",retryOfRequestId=""){
    normalizationAudit.push({index,foodName:String(item?.food_name||""),brand:String(item?.brand||""),accepted:Boolean(normalizedItem),rejectionReason:normalizedItem?"":(error||(!String(item?.food_name||"").trim()?"missing_food_name":"normalizer_returned_null")),rawCandidate:item,normalizedCandidate:normalizedItem?{name:normalizedItem.name,brand:normalizedItem.brand,serving:normalizedItem.serving,servingGrams:normalizedItem.servingGrams,calories:normalizedItem.calories,protein:normalizedItem.protein,carbs:normalizedItem.carbs,fat:normalizedItem.fat,satFat:normalizedItem.satFat,fiber:normalizedItem.fiber,sugar:normalizedItem.sugar,sodium:normalizedItem.sodium,source:normalizedItem.source,confidence:normalizedItem._geminiConfidence,confidenceNote:normalizedItem._geminiConfidenceNote,sourceSummary:normalizedItem._geminiSourceSummary,matchNote:normalizedItem._geminiMatchNote}:null});
    return normalizedItem;
   }).filter(Boolean).slice(0,4);
-  const meta={market,marketCode:String(payload.marketCode||""),citations,query};
   const serverDiagnostics=payload?.diagnostics&&typeof payload.diagnostics==="object"?payload.diagnostics:{};
+  const meta={market,marketCode:String(payload.marketCode||""),citations,query,providerMode:requestProviderMode,providerPath:String(payload.providerPath||serverDiagnostics.providerPath||"")};
   recordFoodSearchTrace(searchDiagnosticId,{status:normalized.length?"succeeded":"no_match",finishedAt:new Date().toISOString(),request:{query,context},client:{httpStatus:response.status,contentType:response.headers.get("content-type")||"",cfRay:response.headers.get("cf-ray")||"",retryAfter:response.headers.get("retry-after")||"",responseCharacters:responseText.length,responseParseMs:Math.max(0,Math.round(performance.now()-responseReceivedPerf)),elapsedMs:Math.max(0,Math.round(performance.now()-searchStartedAt)),rawResultCount:rawResults.length,normalizedResultCount:normalized.length,normalizationAudit,citations},server:{market,marketCode:meta.marketCode,marketSource:payload.marketSource||"",providerPath:payload.providerPath||serverDiagnostics.providerPath||"",noMatchReason:payload.noMatchReason||"",diagnostics:serverDiagnostics}});
   if(context==="meal"){
    mealGeminiFoodSearchMatches=normalized;mealGeminiFoodSearchMeta=meta;
@@ -6235,37 +6241,11 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.67";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.69";
+// App, service worker and Cloudflare Worker ship under one MacroTrack release version.
+// Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
-function renderMacroTrackVersionFooter(workerVersion=""){
- if(!appVersionFooter)return;
- const workerLabel=workerVersion==="checking…"?"checking…":(workerVersion?`v${workerVersion}`:"version unavailable");
- appVersionFooter.textContent=`v${APP_VERSION} · Worker ${workerLabel}`;
-}
-renderMacroTrackVersionFooter("checking…");
-async function refreshMacroTrackWorkerVersionFooter(workerUrlOverride=""){
- if(!appVersionFooter||navigator.onLine===false){renderMacroTrackVersionFooter();return false;}
- const baseUrl=normalizeGeminiWorkerUrl(workerUrlOverride||sharedWorkerBaseUrl()||loadGeminiSettings().workerUrl||PASSKEY_DEFAULT_WORKER_URL);
- let parsed;
- try{
-  parsed=new URL(baseUrl);
-  if(parsed.protocol!=="https:"||(parsed.pathname!=="/"&&parsed.pathname!=="")||parsed.search||parsed.hash)throw new Error("Invalid Worker URL");
- }catch{renderMacroTrackVersionFooter();return false;}
- const controller=typeof AbortController==="function"?new AbortController():null;
- const timeout=setTimeout(()=>controller?.abort(),6000);
- try{
-  const response=await fetch(`${baseUrl}/version`,{method:"GET",cache:"no-store",...(controller?{signal:controller.signal}:{})});
-  const payload=await response.json();
-  const workerVersion=String(payload?.workerBuildVersion||"");
-  if(!response.ok||payload?.ok!==true||!/^\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(workerVersion))throw new Error("Worker version unavailable");
-  renderMacroTrackVersionFooter(workerVersion);
-  return true;
- }catch{
-  renderMacroTrackVersionFooter();
-  return false;
- }finally{clearTimeout(timeout);}
-}
-window.addEventListener("load",()=>refreshMacroTrackWorkerVersionFooter(),{once:true});
+if(appVersionFooter)appVersionFooter.textContent=`v${APP_VERSION}`;
 // Device-local by design: profile switching and shared-workspace snapshots never replace this value.
 const APPEARANCE_KEY="macrotrack_appearance_mode_v1";
 const HOME_PROFILE_SWIPE_KEY="macrotrack_home_profile_swipe_enabled_v1";
@@ -9286,7 +9266,6 @@ if("serviceWorker" in navigator&&location.protocol==="https:"){
     if(macroTrackServiceWorkerRegistration)macroTrackServiceWorkerRegistration.update().catch(()=>{});
     checkMacroTrackBuildVersion();
     inspectMacroTrackWaitingWorker();
-    refreshMacroTrackWorkerVersionFooter();
   };
   window.addEventListener("focus",refreshInstalledApp);
   window.addEventListener("online",refreshInstalledApp);
