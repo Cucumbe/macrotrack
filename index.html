@@ -6965,7 +6965,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.89";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.90";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -10092,10 +10092,21 @@ function waitForMacroTrackServiceWorkerInstall(registration,timeoutMs=14000){
     check();
   });
 }
+if("serviceWorker" in navigator){
+  navigator.serviceWorker.addEventListener("message",event=>{
+    const data=event.data||{};
+    if(data.type!=="MACROTRACK_SW_DIAGNOSTIC")return;
+    const name=String(data.event||"service_worker_status").slice(0,80);
+    const message=String(data.message||"").slice(0,1200);
+    recordDiagnostic(name,{message,status:String(data.status||"")});
+  });
+}
+
 async function checkMacroTrackBuildVersion(){
   if(macroTrackUpdateCheckPromise)return macroTrackUpdateCheckPromise;
   if(document.hidden||navigator.onLine===false||macroTrackUpdateReloading)return {status:"skipped",version:APP_VERSION};
   macroTrackUpdateCheckBusy=true;
+  recordDiagnostic("app_update_check_started",{status:APP_VERSION});
   const task=(async()=>{
     let remoteVersion=APP_VERSION;
     try{
@@ -10104,22 +10115,28 @@ async function checkMacroTrackBuildVersion(){
       const release=await response.json();remoteVersion=String(release?.version||"");
       if(!/^[0-9]+(?:\.[0-9]+){1,3}$/.test(remoteVersion))throw new Error("The release manifest contains an invalid version.");
       macroTrackRemoteVersion=remoteVersion;
+      recordDiagnostic("app_update_manifest_detected",{status:remoteVersion});
       if(compareMacroTrackVersions(remoteVersion,APP_VERSION)>0&&macroTrackServiceWorkerRegistration){
+        recordDiagnostic("app_update_worker_update_requested",{status:macroTrackServiceWorkerRegistration.installing?.state||"none"});
         await macroTrackServiceWorkerRegistration.update();
-        await waitForMacroTrackServiceWorkerInstall(macroTrackServiceWorkerRegistration);
+        const installedWorker=await waitForMacroTrackServiceWorkerInstall(macroTrackServiceWorkerRegistration);
+        recordDiagnostic("app_update_worker_update_result",{status:installedWorker?`${installedWorker.state}:${installedWorker.scriptURL}`:(macroTrackServiceWorkerRegistration.installing?.state||"no-waiting-worker")});
       }
       await inspectMacroTrackWaitingWorker();
       if(macroTrackUpdateReloading)return {status:"applying",version:remoteVersion};
       if(!macroTrackStagedUpdate&&compareMacroTrackVersions(remoteVersion,APP_VERSION)>0){
         await inspectMacroTrackActiveRelease(remoteVersion);
       }
-      if(macroTrackStagedUpdate)return {status:"ready",version:macroTrackStagedUpdate.version};
+      if(macroTrackStagedUpdate){recordDiagnostic("app_update_verified_ready",{status:macroTrackStagedUpdate.version});return {status:"ready",version:macroTrackStagedUpdate.version};}
       if(compareMacroTrackVersions(remoteVersion,APP_VERSION)>0){
+        const state=macroTrackServiceWorkerRegistration?.installing?.state||"no-installing-worker";
+        recordDiagnostic("app_update_not_yet_staged",{status:state});
         return {status:macroTrackServiceWorkerRegistration?.installing?"downloading":"checking",version:remoteVersion};
       }
+      recordDiagnostic("app_update_current",{status:remoteVersion});
       return {status:"current",version:remoteVersion};
     }catch(error){
-      recordDiagnostic("app_update_check_failed",{message:error?.message||String(error)});
+      recordDiagnostic("app_update_check_failed",{message:error?.message||String(error),status:remoteVersion});
       return {status:"error",version:remoteVersion,error:error?.message||String(error)};
     }
   })();
@@ -10136,7 +10153,9 @@ if("serviceWorker" in navigator&&location.protocol==="https:"){
       macroTrackServiceWorkerRegistration.addEventListener("updatefound",()=>{
         const installing=macroTrackServiceWorkerRegistration?.installing;
         if(!installing)return;
+        recordDiagnostic("app_update_worker_found",{status:installing.state});
         installing.addEventListener("statechange",()=>{
+          recordDiagnostic(`app_update_worker_${installing.state}`,{status:installing.state});
           if(installing.state==="installed")inspectMacroTrackWaitingWorker();
         });
       });

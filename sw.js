@@ -1,4 +1,4 @@
-const BUILD_VERSION = "2.17.89"
+const BUILD_VERSION = "2.17.90"
 const CACHE_NAME = `macrotrack-shell-${BUILD_VERSION}`;
 const ROOT_URL = new URL("./", self.registration.scope).href;
 const INDEX_URL = new URL("./index.html", self.registration.scope).href;
@@ -6,10 +6,6 @@ const SW_URL = new URL("./sw.js", self.registration.scope).href;
 const VERSION_URL = new URL("./version.json", self.registration.scope).href;
 const APPLE_TOUCH_ICON_URL = new URL("./apple-touch-icon.png", self.registration.scope).href;
 const FAVICON_URL = new URL("./favicon-32.png", self.registration.scope).href;
-const OPTIONAL_EXTERNAL_ASSETS = [
-  "https://cdn.tailwindcss.com",
-  "https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"
-];
 const PRESERVED_EXTERNAL_HOSTS = new Set([
   "cdn.tailwindcss.com",
   "cdn.jsdelivr.net",
@@ -25,26 +21,38 @@ async function sha256Hex(buffer) {
   return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
-async function fetchRequiredAsset(url) {
-  const mode = new URL(url).origin === self.location.origin ? "same-origin" : "no-cors";
-  const response = await fetch(new Request(url, { cache: "no-store", mode }));
-  if (!response || (!response.ok && response.type !== "opaque")) {
-    throw new Error(`Required app asset failed to download: ${url} (${response?.status || "network error"})`);
-  }
-  return response;
+async function reportMacroTrackWorkerDiagnostic(event, message = "") {
+  try {
+    const clients = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    for (const client of clients) {
+      client.postMessage({
+        type: "MACROTRACK_SW_DIAGNOSTIC",
+        event: String(event || "service_worker_status").slice(0, 80),
+        message: String(message || "").slice(0, 700),
+        status: BUILD_VERSION
+      });
+    }
+  } catch {}
 }
 
-async function cacheOptionalExternalAssets(cache) {
-  // These shared CDN dependencies are not release-versioned. Cache them when a
-  // readable CORS response is available, but never let a CDN issue invalidate the
-  // verified first-party release package.
-  await Promise.all(OPTIONAL_EXTERNAL_ASSETS.map(async url => {
-    try {
-      const response = await fetch(new Request(url, { cache: "no-store", mode: "cors" }));
-      if (response && response.ok) await cache.put(url, response.clone());
-    } catch {}
-  }));
+async function fetchRequiredAsset(url, timeoutMs = 30000) {
+  const mode = new URL(url).origin === self.location.origin ? "same-origin" : "no-cors";
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch(new Request(url, { cache: "no-store", mode, signal: controller.signal }));
+    if (!response || (!response.ok && response.type !== "opaque")) {
+      throw new Error(`Required app asset failed to download: ${url} (${response?.status || "network error"})`);
+    }
+    return response;
+  } catch (error) {
+    if (controller.signal.aborted) throw new Error(`Timed out downloading required app asset: ${url}`);
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
 }
+
 
 async function preserveCachedExternalAssets(newCache, oldCacheName) {
   const oldCache = await caches.open(oldCacheName);
@@ -129,13 +137,17 @@ self.addEventListener("install", event => {
         cache.put(APPLE_TOUCH_ICON_URL, appleTouchIconResponse.clone()),
         cache.put(FAVICON_URL, faviconResponse.clone())
       ]);
-      await cacheOptionalExternalAssets(cache);
+      // Do not block release installation on optional third-party CDN warmups.
+      // OCR/CSS assets are cached by the fetch handler when used, and prior copies
+      // are preserved during activation. The verified first-party shell is sufficient.
       const staged = await verifyStagedCache();
       // On first install the worker activates automatically. On updates it remains
       // waiting until the current app confirms that synchronization and editing are safe.
       if (!self.registration.active) await self.skipWaiting();
       console.info("MacroTrack staged release", staged.version);
+      await reportMacroTrackWorkerDiagnostic("service_worker_install_verified", "All required first-party release assets passed verification.");
     } catch (error) {
+      await reportMacroTrackWorkerDiagnostic("service_worker_install_failed", error?.message || String(error));
       await caches.delete(CACHE_NAME).catch(() => {});
       console.error("MacroTrack update staging failed", error);
       throw error;
@@ -151,6 +163,7 @@ self.addEventListener("activate", event => {
     await Promise.all(oldKeys.map(key => preserveCachedExternalAssets(newCache, key).catch(() => {})));
     await Promise.all(oldKeys.map(key => caches.delete(key)));
     await self.clients.claim();
+    await reportMacroTrackWorkerDiagnostic("service_worker_activated", "The verified release claimed its app clients.");
   })());
 });
 
