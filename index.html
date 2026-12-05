@@ -6965,7 +6965,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.88";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.89";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -9978,7 +9978,6 @@ function sendMacroTrackWorkerMessage(worker,type,version,timeoutMs=6000){
   });
 }
 async function waitForMacroTrackWorkerActivation(registration,worker,timeoutMs=20000){
-  const started=Date.now();
   return new Promise(resolve=>{
     let settled=false,pollTimer=0,timeoutTimer=0;
     const finish=value=>{
@@ -9990,9 +9989,9 @@ async function waitForMacroTrackWorkerActivation(registration,worker,timeoutMs=2
     const check=()=>{
       const active=registration?.active===worker&&worker.state==="activated";
       const controller=navigator.serviceWorker.controller;
-      // A controlled page must be claimed by the new worker too; wait for that
-      // transition rather than assuming skipWaiting's message reply is enough.
-      if(active&&(!controller||controller===worker)){finish(true);return;}
+      // Activation is not enough: clients.claim() must have made this exact
+      // release the controller before a reload can safely use its app shell.
+      if(active&&controller===worker){finish(true);return;}
       if(worker.state==="redundant"){finish(false);return;}
       pollTimer=setTimeout(check,100);
     };
@@ -10019,11 +10018,13 @@ async function applyReadyMacroTrackUpdate(){
       recordDiagnostic("app_update_activation_wait_started",{status:info.version});
       const activation=await sendMacroTrackWorkerMessage(worker,"MACROTRACK_ACTIVATE_STAGED_RELEASE",info.version,10000);
       if(!activation?.ok)throw new Error(activation?.error||"The verified update could not be activated.");
-      const activated=await waitForMacroTrackWorkerActivation(registration,worker,20000);
-      if(!activated)throw new Error("The verified worker did not finish activating and taking control of this page. The update remains staged; try Update now again.");
     }
-    if(registration?.active!==worker||worker.state!=="activated")throw new Error("The verified app worker is not active yet.");
-    recordDiagnostic("app_update_user_confirmed_activated",{version:info.version,alreadyActive});
+    // Do not treat an activated worker as an installed page until it controls
+    // this tab. On iOS, reloading before clients.claim() can reopen the old HTML.
+    const controlled=await waitForMacroTrackWorkerActivation(registration,worker,20000);
+    if(!controlled)throw new Error("The update worker is active but has not taken control of this page yet. Keep MacroTrack open and retry Update now; if it still cannot take control, close and reopen MacroTrack.");
+    if(registration?.active!==worker||worker.state!=="activated"||navigator.serviceWorker.controller!==worker)throw new Error("The verified app worker is not controlling this page yet.");
+    recordDiagnostic("app_update_user_confirmed_activated",{version:info.version,alreadyActive,controllerConfirmed:true});
     window.location.reload();
     return true;
   }catch(error){
@@ -10031,6 +10032,25 @@ async function applyReadyMacroTrackUpdate(){
     recordDiagnostic("app_update_activation_failed",{message:error?.message||String(error)});
     return false;
   }finally{macroTrackUpdateApplyBusy=false;}
+}
+async function inspectMacroTrackActiveRelease(remoteVersion){
+  const registration=macroTrackServiceWorkerRegistration;
+  const active=registration?.active;
+  if(!active||active.state!=="activated"||macroTrackStagedUpdate||macroTrackUpdateReloading)return false;
+  try{
+    const info=await sendMacroTrackWorkerMessage(active,"MACROTRACK_GET_STAGED_RELEASE_INFO","",7000);
+    if(!info?.ok||info.version!==String(remoteVersion)||compareMacroTrackVersions(info.version,APP_VERSION)<=0)return false;
+    // The service worker can finish activation even if the initiating page
+    // reload races clients.claim(). Rebuild the update prompt from its verified
+    // active cache so the user can safely sync and reopen the current release.
+    macroTrackStagedUpdate={version:String(info.version),worker:active,verifiedAt:Date.now(),assets:info.assets||[],alreadyActivated:true};
+    recordDiagnostic("app_update_active_release_recovered",{version:info.version,controllerMatches:navigator.serviceWorker.controller===active});
+    if(!macroTrackPullRefreshBusy)showMacroTrackUpdateBanner(info.version);
+    return true;
+  }catch(error){
+    recordDiagnostic("app_update_active_release_check_failed",{message:error?.message||String(error)});
+    return false;
+  }
 }
 async function inspectMacroTrackWaitingWorker(){
   const registration=macroTrackServiceWorkerRegistration;
@@ -10090,6 +10110,9 @@ async function checkMacroTrackBuildVersion(){
       }
       await inspectMacroTrackWaitingWorker();
       if(macroTrackUpdateReloading)return {status:"applying",version:remoteVersion};
+      if(!macroTrackStagedUpdate&&compareMacroTrackVersions(remoteVersion,APP_VERSION)>0){
+        await inspectMacroTrackActiveRelease(remoteVersion);
+      }
       if(macroTrackStagedUpdate)return {status:"ready",version:macroTrackStagedUpdate.version};
       if(compareMacroTrackVersions(remoteVersion,APP_VERSION)>0){
         return {status:macroTrackServiceWorkerRegistration?.installing?"downloading":"checking",version:remoteVersion};
@@ -10345,7 +10368,8 @@ async function runMacroTrackPullRefresh(initialDistance=66){
     let label="Checked for updates";
     let state="done";
     if(updateResult.status==="ready"||macroTrackStagedUpdate){label="Update ready";}
-    else if(updateResult.status==="downloading"||updateResult.status==="checking"){label="Update downloading…";}
+    else if(updateResult.status==="downloading"){label="Downloading update…";state="refreshing";}
+    else if(updateResult.status==="checking"){label="Checking for updates…";}
     else if(updateResult.status==="error"){label="Sync finished · update check failed";}
     else if(connected&&syncResult===true){label="Synced · app is up to date";}
     else if(connected&&syncResult===false){label="Sync needs attention";state="error";}

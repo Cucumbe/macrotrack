@@ -1,4 +1,4 @@
-const BUILD_VERSION = "2.17.88"
+const BUILD_VERSION = "2.17.89"
 const CACHE_NAME = `macrotrack-shell-${BUILD_VERSION}`;
 const ROOT_URL = new URL("./", self.registration.scope).href;
 const INDEX_URL = new URL("./index.html", self.registration.scope).href;
