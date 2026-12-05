@@ -2334,6 +2334,50 @@
       </div>
       <div class="border-t border-slate-700 pt-4">
         <div class="flex items-center gap-2 mb-2">
+          <h3 class="font-semibold">Energy model inputs</h3>
+          <details class="info-tip info-tip-centered">
+            <summary aria-label="Energy model inputs information" title="Information">i</summary>
+            <div class="info-tip-popover">These optional, profile-specific inputs prepare the published adult body-weight model for a future forward simulation. This phase does not calculate maintenance or TDEE. The starting weight will come from an explicitly selected weight record when a later simulation is run.</div>
+          </details>
+        </div>
+        <details id="energyModelInputsDisclosure" class="other-goals-disclosure">
+          <summary><span>Configure model inputs</span><span class="text-xs muted font-normal">Optional</span></summary>
+          <div class="other-goals-content space-y-3">
+            <p class="text-xs muted">Required to initialize a future simulation: age, height, equation sex parameterization and physical activity level. Leave unknown values blank; MacroTrack will not infer them from the Blue/Pink profile or cycle records. Any manually supplied body-fat or RMR value must include its measurement date and match the explicitly selected starting-weight date.</p>
+            <div class="grid grid-cols-2 gap-2">
+              <div><label class="text-xs muted block mb-1" for="energyModelAgeYears">Age at simulation start (years)</label><input id="energyModelAgeYears" type="number" min="18" max="120" step="1" inputmode="numeric" class="field" placeholder="Required"></div>
+              <div><label class="text-xs muted block mb-1" for="energyModelHeightCm">Height (cm)</label><input id="energyModelHeightCm" type="number" min="100" max="250" step="0.1" inputmode="decimal" class="field" placeholder="Required"></div>
+              <div class="col-span-2">
+                <div class="flex items-center gap-2 mb-1"><label class="text-xs muted" for="energyModelSexParameterization">Equation sex parameterization</label><details class="info-tip info-tip-centered"><summary aria-label="Equation sex parameterization information" title="Information">i</summary><div class="info-tip-popover">The published model's initialization equations provide male and female parameterizations. This selects an equation, not gender identity. It is never inferred from profile theme or menstrual tracking. If neither parameterization is appropriate, leave it blank; a simulation will remain unavailable.</div></details></div>
+                <select id="energyModelSexParameterization" class="field"><option value="">Not specified</option><option value="male">Male equation parameterization</option><option value="female">Female equation parameterization</option></select>
+              </div>
+              <div class="col-span-2">
+                <div class="flex items-center gap-2 mb-1"><label class="text-xs muted" for="energyModelPal">Physical activity level (PAL)</label><details class="info-tip info-tip-centered"><summary aria-label="Physical activity level information" title="Information">i</summary><div class="info-tip-popover">PAL is total daily energy expenditure divided by resting metabolic rate. It describes overall activity, not workout-day counts. NIDDK describes typical values around 1.4–2.5; values outside that range are retained but require careful review.</div></details></div>
+                <input id="energyModelPal" type="number" min="1" max="4" step="0.01" inputmode="decimal" class="field" placeholder="Required">
+              </div>
+              <div>
+                <div class="flex items-center gap-2 mb-1"><label class="text-xs muted" for="energyModelBodyFatPercent">Initial body fat (%)</label><details class="info-tip info-tip-centered"><summary aria-label="Initial body fat information" title="Information">i</summary><div class="info-tip-popover">Optional. When blank, the Hall model uses a published height-, weight-, age- and equation-sex-based regression. Enter a defensible measured value only; no estimate is silently clipped.</div></details></div>
+                <input id="energyModelBodyFatPercent" type="number" min="0.1" max="75" step="0.1" inputmode="decimal" class="field" placeholder="Model estimate">
+                <label class="text-xs muted block mt-2 mb-1" for="energyModelBodyFatDate">Measurement date</label><input id="energyModelBodyFatDate" type="date" class="field">
+              </div>
+              <div>
+                <div class="flex items-center gap-2 mb-1"><label class="text-xs muted" for="energyModelMeasuredRmr">Measured RMR (kcal/day)</label><details class="info-tip info-tip-centered"><summary aria-label="Measured resting metabolic rate information" title="Information">i</summary><div class="info-tip-popover">Optional. Enter a measured resting metabolic rate from an appropriate assessment. When blank, the model uses the Mifflin–St Jeor regression; that predicted value is not a measurement.</div></details></div>
+                <input id="energyModelMeasuredRmr" type="number" min="300" max="5000" step="1" inputmode="numeric" class="field" placeholder="Use equation">
+                <label class="text-xs muted block mt-2 mb-1" for="energyModelMeasuredRmrDate">Measurement date</label><input id="energyModelMeasuredRmrDate" type="date" class="field">
+              </div>
+              <div class="col-span-2">
+                <div class="flex items-center gap-2 mb-1"><label class="text-xs muted" for="energyModelCarbPercent">Baseline calories from carbohydrates (%)</label><details class="info-tip info-tip-centered"><summary aria-label="Baseline carbohydrate information" title="Information">i</summary><div class="info-tip-popover">The published implementation uses a baseline carbohydrate-energy fraction to initialize glycogen and fluid dynamics. MacroTrack defaults to 50% as a model assumption, not a value inferred from an incomplete diary. Future scenarios can vary this assumption by day.</div></details></div>
+                <input id="energyModelCarbPercent" type="number" min="1" max="100" step="1" inputmode="numeric" class="field">
+              </div>
+            </div>
+            <p id="energyModelInputStatus" class="text-xs muted" aria-live="polite"></p>
+            <button type="button" class="secondary w-full py-2" onclick="resetEnergyModelInputFields()">Reset model inputs</button>
+          </div>
+        </details>
+      </div>
+
+      <div class="border-t border-slate-700 pt-4">
+        <div class="flex items-center gap-2 mb-2">
           <h3 class="font-semibold">Appearance</h3>
           <details class="info-tip info-tip-centered">
             <summary aria-label="Appearance information" title="Information">i</summary>
@@ -2765,7 +2809,7 @@
 <div id="toast" class="hidden" role="status" aria-live="polite"></div>
 
 <script>
-const STORAGE_KEY="macrotrack_food_v1",GOAL_KEY="macrotrack_goals_v1",WEIGHT_KEY="macrotrack_weight_entries_v1",CYCLE_KEY="macrotrack_cycle_entries_v1",MEALS_KEY="macrotrack_meals_v1",LOGGING_QUALITY_KEY="macrotrack_logging_quality_events_v1";
+const STORAGE_KEY="macrotrack_food_v1",GOAL_KEY="macrotrack_goals_v1",WEIGHT_KEY="macrotrack_weight_entries_v1",CYCLE_KEY="macrotrack_cycle_entries_v1",MEALS_KEY="macrotrack_meals_v1",LOGGING_QUALITY_KEY="macrotrack_logging_quality_events_v1",ENERGY_MODEL_INPUTS_KEY="macrotrack_energy_model_inputs_v1";
 const LOGGING_QUALITY_RULE_VERSION="logging-quality-r1",LOGGING_QUALITY_ANOMALY_VERSION="daily-intake-mad-v1";
 const WORKOUT_TYPES_KEY="macrotrack_workout_types_v1",WORKOUT_ENTRIES_KEY="macrotrack_workout_entries_v1";
 // Keep these icon IDs stable: existing workout types and backups store the IDs.
@@ -2873,7 +2917,7 @@ const ANALYTICS_FILTERS_KEY="macrotrack_analytics_custom_filters_v1";
 const RECENT_FOOD_TOMBSTONES_KEY="macrotrack_recent_food_tombstones_v1";
 const defaultOtherNutrientGoals={fiber:38,sugar:75,satFat:22,polyFat:null,monoFat:null,transFat:0,cholesterol:300,sodium:2300,potassium:3500,vitaminA:100,vitaminC:100,calcium:100,iron:100};
 const defaultGoals={calories:2000,protein:150,carbs:200,fat:65,macroMode:"grams",macroPercent:{carbs:40,fat:30,protein:30},otherNutrients:{...defaultOtherNutrientGoals}};
-let goals=loadGoals(),foods=loadFoods(),savedFoods=loadSavedFoods(),recentFoods=loadRecentFoods(),weightEntries=loadWeightEntries(),cycleEntries=loadCycleEntries(),meals=loadMeals(),loggingQualityEvents=loadLoggingQualityEvents(),selectedDate=today(),editingId=null,editingSavedFoodId=null,editingWeightId=null,editingCycleId=null,toastTimer=null,weightCycleView="timeline";
+let goals=loadGoals(),foods=loadFoods(),savedFoods=loadSavedFoods(),recentFoods=loadRecentFoods(),weightEntries=loadWeightEntries(),cycleEntries=loadCycleEntries(),meals=loadMeals(),loggingQualityEvents=loadLoggingQualityEvents(),energyModelInputs=loadEnergyModelInputs(),selectedDate=today(),editingId=null,editingSavedFoodId=null,editingWeightId=null,editingCycleId=null,toastTimer=null,weightCycleView="timeline";
 let workoutTypes=loadWorkoutTypes(),workoutEntries=loadWorkoutEntries(),editingWorkoutTypeId=null,workoutDraftIcon="dumbbell",workoutManagerOpen=false;
 let mealDraft=null,mealDraftOriginal="",mealPickerCandidates=[],mealPickerSelectedKeys=new Set(),mealIngredientCaptureMode=false,mealIngredientTargetId=null,mealEditorReturnTo="meals",mealAmountEaten=1;
 let editingRecentFoodId=null,editingRecentFoodOriginal=null;
@@ -2972,6 +3016,211 @@ function loadWeightEntries(){try{const s=JSON.parse(localStorage.getItem(WEIGHT_
 function loadCycleEntries(){try{const s=JSON.parse(localStorage.getItem(CYCLE_KEY)||"[]");return Array.isArray(s)?s:[]}catch{return []}}
 function loadMeals(){try{const s=JSON.parse(localStorage.getItem(MEALS_KEY)||"[]");return Array.isArray(s)?s:[]}catch{return []}}
 function loadLoggingQualityEvents(){try{const s=JSON.parse(localStorage.getItem(LOGGING_QUALITY_KEY)||"[]");return Array.isArray(s)?s:[]}catch{return []}}
+function defaultEnergyModelInputs(){
+ return {schemaVersion:1,ageYears:null,heightCm:null,modelSexParameterization:null,physicalActivityLevel:null,initialBodyFatPercent:null,initialBodyFatMeasurementDate:null,measuredRestingMetabolicRateKcalPerDay:null,measuredRestingMetabolicRateDate:null,baselineCarbohydrateEnergyFraction:0.5,updatedAt:null};
+}
+function normalizeEnergyModelInputs(value){
+ const base=defaultEnergyModelInputs();
+ if(!value||typeof value!=="object"||Array.isArray(value)||value.schemaVersion!==1)return base;
+ const numeric=(key)=>value[key]===null||value[key]===""||value[key]===undefined?null:(Number.isFinite(Number(value[key]))?Number(value[key]):null);
+ const sex=value.modelSexParameterization==="male"||value.modelSexParameterization==="female"?value.modelSexParameterization:null;
+ return {
+  schemaVersion:1,
+  ageYears:numeric("ageYears"),
+  heightCm:numeric("heightCm"),
+  modelSexParameterization:sex,
+  physicalActivityLevel:numeric("physicalActivityLevel"),
+  initialBodyFatPercent:numeric("initialBodyFatPercent"),
+  initialBodyFatMeasurementDate:typeof value.initialBodyFatMeasurementDate==="string"&&value.initialBodyFatMeasurementDate?value.initialBodyFatMeasurementDate:null,
+  measuredRestingMetabolicRateKcalPerDay:numeric("measuredRestingMetabolicRateKcalPerDay"),
+  measuredRestingMetabolicRateDate:typeof value.measuredRestingMetabolicRateDate==="string"&&value.measuredRestingMetabolicRateDate?value.measuredRestingMetabolicRateDate:null,
+  baselineCarbohydrateEnergyFraction:Number.isFinite(Number(value.baselineCarbohydrateEnergyFraction))?Number(value.baselineCarbohydrateEnergyFraction):0.5,
+  updatedAt:typeof value.updatedAt==="string"&&value.updatedAt?value.updatedAt:null
+ };
+}
+function isEnergyModelCalendarDate(value){
+ if(typeof value!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(value))return false;
+ const d=new Date(value+"T12:00:00");return Number.isFinite(d.getTime())&&d.getFullYear()===Number(value.slice(0,4))&&d.getMonth()+1===Number(value.slice(5,7))&&d.getDate()===Number(value.slice(8,10));
+}
+function energyModelInputValidationErrors(config){
+ const c=config&&typeof config==="object"&&!Array.isArray(config)?config:{};
+ const errors=[],expectedKeys=Object.keys(defaultEnergyModelInputs());
+ if(c.schemaVersion!==1)errors.push("Unsupported energy-model input schema.");
+ if(Object.keys(c).length!==expectedKeys.length||expectedKeys.some(key=>!Object.prototype.hasOwnProperty.call(c,key)))errors.push("The model-input configuration is incomplete or contains unsupported fields.");
+ const numeric=(key,label,min,max,integer=false)=>{
+  const value=c[key];if(value===null||value===undefined||value==="")return;
+  if(typeof value!=="number"||!Number.isFinite(value)||value<min||value>max||(integer&&!Number.isInteger(value)))errors.push(`${label} must be ${integer?"a whole number ":""}between ${min} and ${max}.`);
+ };
+ numeric("ageYears","Age",18,120,true);
+ numeric("heightCm","Height",100,250);
+ if(c.modelSexParameterization!==null&&c.modelSexParameterization!==undefined&&!['male','female'].includes(c.modelSexParameterization))errors.push("Choose a supported model equation parameterization or leave it blank.");
+ numeric("physicalActivityLevel","Physical activity level",1,4);
+ numeric("initialBodyFatPercent","Initial body fat",0.1,75);
+ const validModelDate=value=>value===null||value===undefined||isEnergyModelCalendarDate(value);
+ if(!validModelDate(c.initialBodyFatMeasurementDate))errors.push("The initial body-fat measurement date must be a real YYYY-MM-DD date.");
+ if((c.initialBodyFatPercent===null)!==(c.initialBodyFatMeasurementDate===null))errors.push("Enter the initial body-fat measurement date only when a body-fat value is supplied, and supply both together.");
+ numeric("measuredRestingMetabolicRateKcalPerDay","Measured resting metabolic rate",300,5000);
+ if(!validModelDate(c.measuredRestingMetabolicRateDate))errors.push("The measured RMR date must be a real YYYY-MM-DD date.");
+ if((c.measuredRestingMetabolicRateKcalPerDay===null)!==(c.measuredRestingMetabolicRateDate===null))errors.push("Enter the measured RMR date only when a measured RMR is supplied, and supply both together.");
+ numeric("baselineCarbohydrateEnergyFraction","Baseline carbohydrate energy fraction",0.01,1);
+ if(c.updatedAt!==null&&c.updatedAt!==undefined&&(typeof c.updatedAt!=="string"||c.updatedAt.length>40||!Number.isFinite(Date.parse(c.updatedAt))))errors.push("The model-input update timestamp is invalid.");
+ return errors;
+}
+function energyModelInputsStorageIsValid(value){
+ if(!value||typeof value!=="object"||Array.isArray(value))return false;
+ const expected=defaultEnergyModelInputs();
+ if(Object.keys(value).length!==Object.keys(expected).length)return false;
+ return energyModelInputValidationErrors(value).length===0;
+}
+function loadEnergyModelInputs(){
+ try{const raw=localStorage.getItem(ENERGY_MODEL_INPUTS_KEY);if(raw===null)return defaultEnergyModelInputs();const parsed=JSON.parse(raw);return energyModelInputValidationErrors(parsed).length===0?normalizeEnergyModelInputs(parsed):defaultEnergyModelInputs()}catch{return defaultEnergyModelInputs()}
+}
+function energyModelRequiredInputsMissing(config){
+ const c=normalizeEnergyModelInputs(config),missing=[];
+ if(c.ageYears===null)missing.push("age");
+ if(c.heightCm===null)missing.push("height");
+ if(!c.modelSexParameterization)missing.push("equation sex parameterization");
+ if(c.physicalActivityLevel===null)missing.push("physical activity level");
+ return missing;
+}
+function hall2011ModelApplicabilityErrors(config,initialWeightKg){
+ const c=normalizeEnergyModelInputs(config),errors=[];
+ if(c.ageYears===null||c.heightCm===null||!c.modelSexParameterization)return ["Age, height and a supported model equation parameterization are required to assess model applicability."];
+ if(c.ageYears<18||c.ageYears>98)errors.push("The extracellular-water reference regression was developed in adults aged 18–98; this age is outside its reported sample.");
+ if(c.ageYears>65&&c.initialBodyFatPercent===null)errors.push("The Hall/Jackson BMI-based initial body-fat regression was evaluated in adults aged 17–65. Supply a contemporaneous measured initial body-fat value and date instead of extrapolating it.");
+ if(c.measuredRestingMetabolicRateKcalPerDay===null&&(c.ageYears<19||c.ageYears>78))errors.push("The Mifflin–St Jeor RMR equation was derived in adults aged 19–78. Supply a measured RMR and date rather than extrapolating it.");
+ if(typeof initialWeightKg==="number"&&Number.isFinite(initialWeightKg)&&initialWeightKg>0){
+  const bmi=initialWeightKg/Math.pow(c.heightCm/100,2);
+  if(bmi<18.5||bmi>39.4)errors.push("The Silva extracellular-water reference sample covered BMI 18.5–39.4. The model will not extrapolate its initial-fluid regression beyond that range.");
+ }
+ return errors;
+}
+
+// Hall et al. (2011) adult forward model. This pure numerical function does not
+// read app state, storage, diary records, goals, or cycle data. Scenario inputs
+// are daily changes from a modelled baseline, not absolute logged intake.
+const HALL2011_CONSTANTS={
+ mjToKcal:1000/4.184,
+ rhoG_MJPerKg:17.6,rhoF_MJPerKg:39.5,rhoL_MJPerKg:7.6,
+ gammaF_KJPerKgDay:13,gammaL_KJPerKgDay:92,
+ etaF_KJPerKg:750,etaL_KJPerKg:960,
+ betaTEF:0.1,betaAT:0.14,tauAT_Days:14,
+ initialGlycogenKg:0.5,glycogenWaterKgPerKg:3.7,
+ sodiumConcentrationMgPerL:3220,xiNa_MgPerLDay:3000,xiCI_MgPerDay:4000,
+ initialFatPartitionReferenceKg:10.4
+};
+function hall2011MifflinRmrKcalPerDay(weightKg,heightCm,ageYears,modelSexParameterization){
+ const sexOffset=modelSexParameterization==="male"?166:modelSexParameterization==="female"?0:null;
+ if(sexOffset===null)throw new Error("A supported model equation sex parameterization is required to initialize resting metabolic rate.");
+ return 9.99*weightKg+6.25*heightCm-4.92*ageYears+sexOffset-161;
+}
+function hall2011InitialComposition(config,initialWeightKg){
+ const c=HALL2011_CONSTANTS,sex=config.modelSexParameterization,age=config.ageYears,heightM=config.heightCm/100;
+ let bodyFatPercent=config.initialBodyFatPercent;
+ let bodyFatSource="user_supplied";
+ if(bodyFatPercent===null){
+  const bmi=initialWeightKg/(heightM*heightM);
+  bodyFatPercent=sex==="male"
+   ?0.14*age+37.31*Math.log(bmi)-103.94
+   :0.14*age+39.96*Math.log(bmi)-102.01;
+  bodyFatSource="jackson_regression_estimate";
+ }
+ if(!Number.isFinite(bodyFatPercent)||bodyFatPercent<=0||bodyFatPercent>=100)throw new Error("The model's initial body-fat estimate is outside its valid range. Enter a defensible initial body-fat measurement instead; the model will not clip it.");
+ const fatMassKg=initialWeightKg*bodyFatPercent/100;
+ // Silva et al. (2007) median-quantile ECF regressions used to initialize the
+ // extracellular-fluid compartment. This is a population estimate, not a measurement.
+ const extracellularFluidL=sex==="male"
+  ?0.025*age+9.57*heightM+0.191*initialWeightKg-12.4
+  :5.98*heightM+0.167*initialWeightKg-4;
+ const glycogenKg=c.initialGlycogenKg;
+ const leanMassKg=initialWeightKg-fatMassKg-c.glycogenWaterKgPerKg*glycogenKg-extracellularFluidL;
+ if(![fatMassKg,extracellularFluidL,leanMassKg].every(Number.isFinite)||fatMassKg<=0||extracellularFluidL<=0||leanMassKg<=0){
+  throw new Error("The initial body-composition estimates are not physically admissible for these inputs. Supply a measured body-fat value or review the inputs; no compartment will be clipped.");
+ }
+ return {fatMassKg,leanMassKg,glycogenKg,extracellularFluidL,bodyFatPercent,bodyFatSource};
+}
+function simulateHall2011AdultForward({modelInputs,initialWeightKg,initialWeightDate=null,dailyEnergyIntakeChangeKcal,dailySodiumChangeMg,dailyCarbohydrateEnergyFractions,integrationStepsPerDay=1}={}){
+ const inputErrors=energyModelInputValidationErrors(modelInputs);
+ if(inputErrors.length)throw new Error(inputErrors.join(" "));
+ const config=normalizeEnergyModelInputs(modelInputs);
+ if(inputErrors.length)throw new Error(inputErrors.join(" "));
+ const missing=energyModelRequiredInputsMissing(config);
+ if(missing.length)throw new Error("Forward simulation unavailable. Missing profile inputs: "+missing.join(", ")+".");
+ if(typeof initialWeightKg!=="number"||!Number.isFinite(initialWeightKg)||initialWeightKg<=0||initialWeightKg>500)throw new Error("Initial weight must be a finite value greater than 0 and no more than 500 kg.");
+ const applicabilityErrors=hall2011ModelApplicabilityErrors(config,initialWeightKg);
+ if(applicabilityErrors.length)throw new Error("Forward simulation unavailable. "+applicabilityErrors.join(" "));
+ const hasManualInitialMeasurements=config.initialBodyFatPercent!==null||config.measuredRestingMetabolicRateKcalPerDay!==null;
+ if(hasManualInitialMeasurements&&(!isEnergyModelCalendarDate(initialWeightDate)||
+  (config.initialBodyFatPercent!==null&&config.initialBodyFatMeasurementDate!==initialWeightDate)||
+  (config.measuredRestingMetabolicRateKcalPerDay!==null&&config.measuredRestingMetabolicRateDate!==initialWeightDate)))
+  throw new Error("Manually supplied initial body-fat and RMR measurements must be dated on the same date as the explicitly selected initial weight.");
+ if(!Array.isArray(dailyEnergyIntakeChangeKcal)||dailyEnergyIntakeChangeKcal.length<1||dailyEnergyIntakeChangeKcal.length>3650)throw new Error("Provide between 1 and 3,650 daily energy-intake changes.");
+ const days=dailyEnergyIntakeChangeKcal.length;
+ const energyChanges=dailyEnergyIntakeChangeKcal.map((x)=>{if(typeof x!=="number"||!Number.isFinite(x))throw new Error("Daily energy-intake changes must contain finite kcal values.");return x});
+ const sodiumChanges=dailySodiumChangeMg===undefined?Array(days).fill(0):dailySodiumChangeMg;
+ if(!Array.isArray(sodiumChanges)||sodiumChanges.length!==days||sodiumChanges.some(x=>typeof x!=="number"||!Number.isFinite(x)||Math.abs(x)>20000))throw new Error("Daily sodium changes must contain one finite mg/day change per simulated day (within ±20,000 mg/day).");
+ const carbFractions=dailyCarbohydrateEnergyFractions===undefined?Array(days).fill(config.baselineCarbohydrateEnergyFraction):dailyCarbohydrateEnergyFractions;
+ if(!Array.isArray(carbFractions)||carbFractions.length!==days||carbFractions.some(x=>typeof x!=="number"||!Number.isFinite(x)||x<0.01||x>1))throw new Error("Daily carbohydrate energy fractions must contain one value from 0.01 to 1.00 per simulated day.");
+ if(![1,2,4,8].includes(integrationStepsPerDay))throw new Error("Integration steps per day must be 1, 2, 4 or 8.");
+ const c=HALL2011_CONSTANTS,mj=c.mjToKcal;
+ const rhoG=c.rhoG_MJPerKg*mj,rhoF=c.rhoF_MJPerKg*mj,rhoL=c.rhoL_MJPerKg*mj;
+ const gammaF=c.gammaF_KJPerKgDay*mj/1000,gammaL=c.gammaL_KJPerKgDay*mj/1000;
+ const etaF=c.etaF_KJPerKg*mj/1000,etaL=c.etaL_KJPerKg*mj/1000;
+ const rmr=config.measuredRestingMetabolicRateKcalPerDay??hall2011MifflinRmrKcalPerDay(initialWeightKg,config.heightCm,config.ageYears,config.modelSexParameterization);
+ if(!Number.isFinite(rmr)||rmr<=0)throw new Error("The initialized resting metabolic rate must be a positive finite value.");
+ const baselineEnergyIntakeKcal=rmr*config.physicalActivityLevel;
+ const baselineCarbohydrateEnergyKcal=baselineEnergyIntakeKcal*config.baselineCarbohydrateEnergyFraction;
+ if(!Number.isFinite(baselineEnergyIntakeKcal)||baselineEnergyIntakeKcal<=0||baselineCarbohydrateEnergyKcal<=0)throw new Error("The baseline model energy inputs are invalid.");
+ if(energyChanges.some(delta=>baselineEnergyIntakeKcal+delta<=0))throw new Error("A daily energy-intake change makes modelled intake zero or negative.");
+ const initial=hall2011InitialComposition(config,initialWeightKg);
+ const initialState=[initial.fatMassKg,initial.leanMassKg,initial.glycogenKg,initial.extracellularFluidL,0];
+ const deltaActivity=((1-c.betaTEF)*config.physicalActivityLevel-1)*rmr/initialWeightKg;
+ const K=baselineEnergyIntakeKcal-gammaF*initial.fatMassKg-gammaL*initial.leanMassKg-deltaActivity*initialWeightKg;
+ const C=c.initialFatPartitionReferenceKg*rhoL/rhoF;
+ const kG=baselineCarbohydrateEnergyKcal/(c.initialGlycogenKg*c.initialGlycogenKg);
+ const derivatives=(state,day)=>{
+  const [fat,lean,glycogen,ecf,adaptive]=state;
+  if(!state.every(Number.isFinite)||fat<=0||lean<=0||glycogen<=0||ecf<=0)throw new Error(`The Hall model reached a non-admissible physiological compartment on day ${day}. The trajectory was stopped without clipping.`);
+  const intake=baselineEnergyIntakeKcal+energyChanges[day];
+  const carbohydrateIntake=intake*carbFractions[day];
+  const dG=(carbohydrateIntake-kG*glycogen*glycogen)/rhoG;
+  const dECF=(sodiumChanges[day]-c.xiNa_MgPerLDay*(ecf-initial.extracellularFluidL)-c.xiCI_MgPerDay*(1-carbohydrateIntake/baselineCarbohydrateEnergyKcal))/c.sodiumConcentrationMgPerL;
+  const p=C/(C+fat);
+  const tef=c.betaTEF*energyChanges[day];
+  const q=p*etaL/rhoL+(1-p)*etaF/rhoF;
+  const bodyWeight=fat+lean+c.glycogenWaterKgPerKg*glycogen+ecf;
+  const expenditure=(K+gammaF*fat+gammaL*lean+deltaActivity*bodyWeight+tef+adaptive+(intake-rhoG*dG)*q)/(1+q);
+  const netEnergy=intake-expenditure-rhoG*dG;
+  const dFat=(1-p)*netEnergy/rhoF;
+  const dLean=p*netEnergy/rhoL;
+  const dAdaptive=(c.betaAT*energyChanges[day]-adaptive)/c.tauAT_Days;
+  return [dFat,dLean,dG,dECF,dAdaptive];
+ };
+ const add=(a,b,factor)=>a.map((v,i)=>v+factor*b[i]);
+ const trajectory=[];
+ const snapshot=(day,state)=>({day,bodyWeightKg:state[0]+state[1]+c.glycogenWaterKgPerKg*state[2]+state[3],fatMassKg:state[0],leanMassKg:state[1],glycogenKg:state[2],extracellularFluidL:state[3],adaptiveThermogenesisKcalPerDay:state[4]});
+ let state=initialState.slice();trajectory.push(snapshot(0,state));
+ for(let day=0;day<days;day++){
+  const h=1/integrationStepsPerDay;
+  for(let step=0;step<integrationStepsPerDay;step++){
+   const k1=derivatives(state,day);
+   const k2=derivatives(add(state,k1,h/2),day);
+   const k3=derivatives(add(state,k2,h/2),day);
+   const k4=derivatives(add(state,k3,h),day);
+   state=state.map((v,i)=>v+h*(k1[i]+2*k2[i]+2*k3[i]+k4[i])/6);
+   if(!state.every(Number.isFinite)||state[0]<=0||state[1]<=0||state[2]<=0||state[3]<=0)throw new Error(`The Hall model reached a non-admissible physiological compartment on day ${day+1}. The trajectory was stopped without clipping.`);
+  }
+  trajectory.push(snapshot(day+1,state));
+ }
+ return {
+  modelId:"hall-2011-adult-forward-v1",
+  units:{weight:"kg",energy:"kcal/day",sodium:"mg/day",fluid:"L"},
+  // The baseline energy input is internal to the initial-condition calculation.
+  // It is intentionally not exposed as a maintenance or TDEE result in Phase C.
+  initialization:{initialWeightKg,restingMetabolicRateKcalPerDay:rmr,initialBodyFatPercent:initial.bodyFatPercent,initialBodyFatSource:initial.bodyFatSource,initialExtracellularFluidL:initial.extracellularFluidL,baselineCarbohydrateEnergyFraction:config.baselineCarbohydrateEnergyFraction,physicalActivityLevel:config.physicalActivityLevel},
+  integrationStepsPerDay,trajectory
+ };
+}
 function loadWorkoutTypes(){
  try{
   const raw=localStorage.getItem(WORKOUT_TYPES_KEY);if(raw===null)return defaultWorkoutTypes();
@@ -2999,7 +3248,7 @@ function workoutTypeById(id){return workoutTypes.find(x=>x.id===id)||null}
 function workoutForDate(date){const entry=workoutEntries.find(x=>x.date===date);if(!entry)return null;return {...entry,type:workoutTypeById(entry.typeId)}}
 function workoutDateIndicator(date){const workout=workoutForDate(date);if(!workout?.type)return "";return `<span class="home-workout-indicator" title="${escapeHTML(workout.type.name)}">${workoutIconMarkup(workout.type.icon)}</span>`}
 function refreshWorkoutCalendarIndicators(){renderHomeWeekStrip();const panel=document.getElementById("homeMonthCalendar");if(panel&&!panel.classList.contains("hidden"))renderHomeMonthCalendar()}
-function persist(){try{localStorage.setItem(STORAGE_KEY,JSON.stringify(foods));localStorage.setItem(GOAL_KEY,JSON.stringify(goals));localStorage.setItem("macrotrack_saved_foods_v1",JSON.stringify(savedFoods));localStorage.setItem("macrotrack_recent_foods_v1",JSON.stringify(recentFoods));localStorage.setItem(WEIGHT_KEY,JSON.stringify(weightEntries));localStorage.setItem(CYCLE_KEY,JSON.stringify(cycleEntries));localStorage.setItem(MEALS_KEY,JSON.stringify(meals));localStorage.setItem(WORKOUT_TYPES_KEY,JSON.stringify(workoutTypes));localStorage.setItem(WORKOUT_ENTRIES_KEY,JSON.stringify(workoutEntries));localStorage.setItem(LOGGING_QUALITY_KEY,JSON.stringify(loggingQualityEvents));scheduleCloudBackup()}catch(e){recordDiagnostic("storage_write_failed");showToast("Storage full. Export your data.")}}
+function persist(){try{localStorage.setItem(STORAGE_KEY,JSON.stringify(foods));localStorage.setItem(GOAL_KEY,JSON.stringify(goals));localStorage.setItem("macrotrack_saved_foods_v1",JSON.stringify(savedFoods));localStorage.setItem("macrotrack_recent_foods_v1",JSON.stringify(recentFoods));localStorage.setItem(WEIGHT_KEY,JSON.stringify(weightEntries));localStorage.setItem(CYCLE_KEY,JSON.stringify(cycleEntries));localStorage.setItem(MEALS_KEY,JSON.stringify(meals));localStorage.setItem(WORKOUT_TYPES_KEY,JSON.stringify(workoutTypes));localStorage.setItem(WORKOUT_ENTRIES_KEY,JSON.stringify(workoutEntries));localStorage.setItem(LOGGING_QUALITY_KEY,JSON.stringify(loggingQualityEvents));localStorage.setItem(ENERGY_MODEL_INPUTS_KEY,JSON.stringify(energyModelInputs));scheduleCloudBackup()}catch(e){recordDiagnostic("storage_write_failed");showToast("Storage full. Export your data.")}}
 function number(id){return Math.max(0,parseFloat(document.getElementById(id).value)||0)}
 function fmt(n){return Number(n||0).toLocaleString(undefined,{maximumFractionDigits:1})}
 function fmtWhole(n){return Math.round(Number(n)||0).toLocaleString()}
@@ -3843,15 +4092,15 @@ function loggingQualitySourceFingerprint(value){
  for(let i=0;i<input.length;i++){const code=input.charCodeAt(i);first=Math.imul(first^code,16777619);second=(Math.imul(second,33)^code)|0;}
  return (first>>>0).toString(16).padStart(8,"0")+(second>>>0).toString(16).padStart(8,"0");
 }
-function loggingQualityDaySourceFingerprint(date){
- const rows=foods.filter(entry=>entry?.date===date).slice().sort((a,b)=>String(a?.id||"").localeCompare(String(b?.id||""))||JSON.stringify(a).localeCompare(JSON.stringify(b)));
+function loggingQualityDaySourceFingerprint(date,sourceFoods=foods){
+ const rows=(Array.isArray(sourceFoods)?sourceFoods:[]).filter(entry=>entry?.date===date).slice().sort((a,b)=>String(a?.id||"").localeCompare(String(b?.id||""))||JSON.stringify(a).localeCompare(JSON.stringify(b)));
  return loggingQualitySourceFingerprint(rows);
 }
 function loggingQualityEntryIdentity(entry,index){
  const id=String(entry?.id??"").trim();return id?`id:${id}`:`row:${loggingQualityFingerprint(entry)}:${index}`;
 }
-function getLoggingEntryIntegrityFlags(date){
- const rows=foods.map((entry,index)=>({entry,index})).filter(item=>item.entry?.date===date),flags=[];
+function getLoggingEntryIntegrityFlags(date,sourceFoods=foods){
+ const source=Array.isArray(sourceFoods)?sourceFoods:[],rows=source.map((entry,index)=>({entry,index})).filter(item=>item.entry?.date===date),flags=[];
  for(const {entry,index} of rows){
   const identity=loggingQualityEntryIdentity(entry,index),id=String(entry?.id??"").trim(),issues=[];
   if(!id)issues.push(["missing_id","Missing diary record identifier","This entry has no stable identifier. The original record has been preserved."]);
@@ -3870,7 +4119,7 @@ function getLoggingEntryIntegrityFlags(date){
    flags.push({key,code,title,message,severity:"hard",ruleVersion:LOGGING_QUALITY_RULE_VERSION,entryIds:id?[id]:[]});
   }
  }
- const idRows=new Map();for(let index=0;index<foods.length;index++){const entry=foods[index];if(entry?.date!==date||!String(entry?.id??"").trim())continue;const id=String(entry.id);idRows.set(id,[...(idRows.get(id)||[]),index]);}
+ const idRows=new Map();for(let index=0;index<source.length;index++){const entry=source[index];if(entry?.date!==date||!String(entry?.id??"").trim())continue;const id=String(entry.id);idRows.set(id,[...(idRows.get(id)||[]),index]);}
  for(const [id,indexes] of idRows){if(indexes.length<2)continue;flags.push({key:`integrity:duplicate-id:${loggingQualityFingerprint(id)}`,code:"duplicate_id",title:"Duplicate diary record identifier",message:"More than one diary entry uses the same identifier. Shared synchronization may treat these records as one item. The entries have been preserved.",severity:"hard",ruleVersion:LOGGING_QUALITY_RULE_VERSION,entryIds:[id]});}
  return flags;
 }
@@ -3890,15 +4139,16 @@ function getLoggingDuplicateFlags(date){
  }
  return flags;
 }
-function getLoggingGlobalIntegrityIssues(){
- const invalidDates=foods.filter(entry=>!validIsoDate(entry?.date)).length,idCounts=new Map();
- for(const entry of foods){const id=String(entry?.id??"").trim();if(id)idCounts.set(id,(idCounts.get(id)||0)+1);}
+function getLoggingGlobalIntegrityIssues(sourceFoods=foods){
+ const source=Array.isArray(sourceFoods)?sourceFoods:[],invalidDates=source.filter(entry=>!validIsoDate(entry?.date)).length,idCounts=new Map();
+ for(const entry of source){const id=String(entry?.id??"").trim();if(id)idCounts.set(id,(idCounts.get(id)||0)+1);}
  const duplicateIds=[...idCounts.values()].filter(count=>count>1).reduce((sum,count)=>sum+count,0);
  return {invalidDates,duplicateIds,total:invalidDates+duplicateIds};
 }
-function loggingQualityDayTotal(date){
- if(getLoggingEntryIntegrityFlags(date).length)return null;
- const rows=foods.filter(entry=>entry?.date===date);
+function loggingQualityDayTotal(date,sourceFoods=foods){
+ const source=Array.isArray(sourceFoods)?sourceFoods:[];
+ if(getLoggingEntryIntegrityFlags(date,source).length)return null;
+ const rows=source.filter(entry=>entry?.date===date);
  const values=rows.map(entry=>Number(entry.calories));
  if(values.some(value=>!Number.isFinite(value)||value<0))return null;
  return values.reduce((sum,value)=>sum+value,0);
@@ -7404,7 +7654,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.97";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.99";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -7751,6 +8001,38 @@ const otherNutrientGoalFields={fiber:"otherGoalFiber",sugar:"otherGoalSugar",sat
 function fillOtherNutrientGoalFields(values=defaultOtherNutrientGoals){
  for(const [key,id] of Object.entries(otherNutrientGoalFields)){const el=document.getElementById(id);if(el)el.value=values?.[key]==null?"":String(values[key]);}
 }
+function fillEnergyModelInputFields(values=energyModelInputs){
+ const c=normalizeEnergyModelInputs(values),set=(id,value)=>{const el=document.getElementById(id);if(el)el.value=value===null||value===undefined?"":String(value)};
+ set("energyModelAgeYears",c.ageYears);set("energyModelHeightCm",c.heightCm);set("energyModelSexParameterization",c.modelSexParameterization);
+ set("energyModelPal",c.physicalActivityLevel);set("energyModelBodyFatPercent",c.initialBodyFatPercent);set("energyModelBodyFatDate",c.initialBodyFatMeasurementDate);
+ set("energyModelMeasuredRmr",c.measuredRestingMetabolicRateKcalPerDay);set("energyModelMeasuredRmrDate",c.measuredRestingMetabolicRateDate);set("energyModelCarbPercent",Math.round(c.baselineCarbohydrateEnergyFraction*100));
+ updateEnergyModelInputStatus(c);
+}
+function readEnergyModelInputFields(){
+ const readNumber=(id)=>{const raw=document.getElementById(id)?.value.trim()??"";if(raw==="")return null;const value=Number(raw);return Number.isFinite(value)?value:NaN};
+ const sex=document.getElementById("energyModelSexParameterization")?.value||null;
+ const config={schemaVersion:1,ageYears:readNumber("energyModelAgeYears"),heightCm:readNumber("energyModelHeightCm"),modelSexParameterization:sex,physicalActivityLevel:readNumber("energyModelPal"),initialBodyFatPercent:readNumber("energyModelBodyFatPercent"),initialBodyFatMeasurementDate:document.getElementById("energyModelBodyFatDate")?.value||null,measuredRestingMetabolicRateKcalPerDay:readNumber("energyModelMeasuredRmr"),measuredRestingMetabolicRateDate:document.getElementById("energyModelMeasuredRmrDate")?.value||null,baselineCarbohydrateEnergyFraction:readNumber("energyModelCarbPercent")/100,updatedAt:new Date().toISOString()};
+ if(document.getElementById("energyModelCarbPercent")?.value.trim()==="")config.baselineCarbohydrateEnergyFraction=0.5;
+ const errors=energyModelInputValidationErrors(config);
+ if(errors.length){showToast("Energy model inputs: "+errors[0]);return null;}
+ return config;
+}
+function updateEnergyModelInputStatus(values=energyModelInputs){
+ const el=document.getElementById("energyModelInputStatus");if(!el)return;
+ const missing=energyModelRequiredInputsMissing(values);
+ if(missing.length){el.textContent="Not ready for a future forward simulation. Missing: "+missing.join(", ")+". No values are inferred.";return;}
+ const pal=Number(values.physicalActivityLevel),warnings=[];
+ if(pal<1.4||pal>2.5)warnings.push("PAL is outside NIDDK's typical 1.4–2.5 range; verify the value.");
+ if(values.ageYears<18||values.ageYears>98)warnings.push("The Silva initial-fluid reference sample covered ages 18–98; simulation will be unavailable outside that range.");
+ if(values.initialBodyFatPercent===null&&values.ageYears>65)warnings.push("The Hall/Jackson body-fat regression sample covered ages 17–65; a dated measured body-fat value will be required.");
+ if(values.measuredRestingMetabolicRateKcalPerDay===null&&(values.ageYears<19||values.ageYears>78))warnings.push("The Mifflin–St Jeor source sample covered ages 19–78; a dated measured RMR will be required.");
+ el.textContent=warnings.length?"Profile inputs entered. "+warnings.join(" "):"Required profile inputs entered. Starting weight will be supplied separately for each future simulation.";
+}
+function resetEnergyModelInputFields(){
+ for(const id of ["energyModelAgeYears","energyModelHeightCm","energyModelPal","energyModelBodyFatPercent","energyModelBodyFatDate","energyModelMeasuredRmr","energyModelMeasuredRmrDate"])document.getElementById(id).value="";
+ document.getElementById("energyModelSexParameterization").value="";document.getElementById("energyModelCarbPercent").value="50";
+ updateEnergyModelInputStatus(defaultEnergyModelInputs());
+}
 function readOtherNutrientGoalFields(){
  const out={};
  for(const [key,id] of Object.entries(otherNutrientGoalFields)){
@@ -7779,8 +8061,9 @@ function confirmOtherNutrientGoalReset(){
  showToast("Default nutrient goals loaded. Save settings to apply them.");
 }
 function openSettings(){
- for(const id of ["otherNutrientGoalsDisclosure","geminiConnectionDetails","backupStorageDetails","passkeyAdvancedDetails","sharedDeviceManagementDisclosure","encryptedDeviceRecoveryDisclosure"])document.getElementById(id)?.removeAttribute("open");
+ for(const id of ["otherNutrientGoalsDisclosure","energyModelInputsDisclosure","geminiConnectionDetails","backupStorageDetails","passkeyAdvancedDetails","sharedDeviceManagementDisclosure","encryptedDeviceRecoveryDisclosure"])document.getElementById(id)?.removeAttribute("open");
  fillOtherNutrientGoalFields(goals.otherNutrients||defaultOtherNutrientGoals);
+ fillEnergyModelInputFields(energyModelInputs);
  document.getElementById("appearanceMode").value=getSavedAppearanceMode();
  document.getElementById("homeProfileSwipeEnabled").checked=homeProfileSwipeEnabled();
  document.getElementById("homeDateEdgeSwipeEnabled").checked=homeDateEdgeSwipeEnabled();
@@ -7831,6 +8114,7 @@ function saveSettings(){
  const macroCaloriesFromGrams=macroCalories(carbs,fat,protein);
  if(macroCaloriesFromGrams<=0){showToast("Enter at least one macro target greater than zero.");return}
  const otherNutrients=readOtherNutrientGoalFields();if(!otherNutrients)return;
+ const nextEnergyModelInputs=readEnergyModelInputFields();if(!nextEnergyModelInputs)return;
  const v={calories:goalEditorLastSource==="grams"?Math.round(macroCaloriesFromGrams):calories,carbs,fat,protein,macroMode:goalEditorLastSource==="grams"?"grams":"percent",macroPercent,otherNutrients};
  const appearance=document.getElementById("appearanceMode").value;
  const enabled=document.getElementById("geminiEnabled").checked;
@@ -7845,8 +8129,9 @@ function saveSettings(){
   }catch{showToast("Enter your Cloudflare Worker URL before enabling Gemini.");return}
   if(appToken.length<16&&!sharedDeviceToken){showToast("Enter the private app access code (at least 16 characters), or join the shared space first.");return}
  }
- goals=v;
+ goals=v;energyModelInputs=nextEnergyModelInputs;
  try{
+  localStorage.setItem(ENERGY_MODEL_INPUTS_KEY,JSON.stringify(energyModelInputs));
   localStorage.setItem(APPEARANCE_KEY,["system","light","dark"].includes(appearance)?appearance:"dark");
   localStorage.setItem(HOME_PROFILE_SWIPE_KEY,document.getElementById("homeProfileSwipeEnabled").checked?"true":"false");
   localStorage.setItem(HOME_DATE_EDGE_SWIPE_KEY,document.getElementById("homeDateEdgeSwipeEnabled").checked?"true":"false");
@@ -7862,7 +8147,7 @@ function saveSettings(){
   localStorage.removeItem("macrotrack_online_search_cache_v3");
   localStorage.removeItem("macrotrack_online_search_cache_v5");
  }catch(e){recordDiagnostic("settings_storage_error",{message:e.message})}
- persist();stampSharedProfileStorageKey(GOAL_KEY);applyHomeProfileSwipeSetting();applyHomeDateEdgeSwipeSetting();closeSettings(true);render();renderLabelReaderToggle();showToast("Settings saved.");
+ persist();stampSharedProfileStorageKey(GOAL_KEY);stampSharedProfileStorageKey(ENERGY_MODEL_INPUTS_KEY);applyHomeProfileSwipeSetting();applyHomeDateEdgeSwipeSetting();closeSettings(true);render();renderLabelReaderToggle();showToast("Settings saved.");
 }
 function openWorkoutScreen(date=selectedDate){
  workoutManagerOpen=false;editingWorkoutTypeId=null;
@@ -8258,8 +8543,213 @@ function initializeAnalyticsViewForActiveProfile(force=false){
 }
 function analyticsCurrentProfileData(){
  const profile=typeof activeSharedProfile==="function"?activeSharedProfile():null;
- return {profileId:String(profile?.id||"local"),profileName:String(profile?.name||"This device"),foods:Array.isArray(foods)?foods:[],weightEntries:Array.isArray(weightEntries)?weightEntries:[],cycleEntries:Array.isArray(cycleEntries)?cycleEntries:[],workoutEntries:Array.isArray(workoutEntries)?workoutEntries:[]};
+ return {profileId:String(profile?.id||"local"),profileName:String(profile?.name||"This device"),foods:Array.isArray(foods)?foods:[],weightEntries:Array.isArray(weightEntries)?weightEntries:[],cycleEntries:Array.isArray(cycleEntries)?cycleEntries:[],workoutEntries:Array.isArray(workoutEntries)?workoutEntries:[],loggingQualityEvents:Array.isArray(loggingQualityEvents)?loggingQualityEvents:[]};
 }
+// Phase D1: deterministic, on-demand stable-weight maintenance estimate.
+// This consumes only the active profile's supplied raw records and Phase A audit events.
+// It intentionally stores no result and never changes diary, weight, goals or profile data.
+const MAINTENANCE_D1_RULES=Object.freeze({
+ minimumCalendarDays:180,
+ minimumEligibleDiaryCoverage:0.80,
+ minimumWeekdayCoverage:0.75,
+ minimumWeekendCoverage:0.75,
+ maximumWeekdayWeekendCoverageDifference:0.15,
+ maximumMissingRunDays:14,
+ minimumWeightMeasurementDays:18,
+ minimumWeightObservationSpanDays:160,
+ maximumWeightMeasurementGapDays:14,
+ weightEquivalenceMarginPercent:3,
+ intakeHacBandwidthDays:28,
+ intakeHacFiniteSampleInflation:1.25,
+ weightBootstrapReplicates:399,
+ weightBootstrapBlockLength:3,
+ weightBootstrapIntervalInflation:3
+});
+function maintenanceT95(df){
+ const table={3:3.182446,4:2.776445,5:2.570582,6:2.446912,7:2.364624,8:2.306004,9:2.262157,10:2.228139,11:2.200985,12:2.178813,13:2.160369,14:2.144787,15:2.131450,16:2.119905,17:2.109816,18:2.100922,19:2.093024,20:2.085963,21:2.079614,22:2.073873,23:2.068658,24:2.063899,25:2.059539,26:2.055529,27:2.051831,28:2.048407,29:2.045230,30:2.042272};
+ const n=Math.max(3,Math.floor(Number(df)||3));return table[n]||1.959964;
+}
+function maintenanceQuantile(sortedValues,p){
+ if(!Array.isArray(sortedValues)||!sortedValues.length)return null;
+ const position=Math.max(0,Math.min(sortedValues.length-1,(sortedValues.length-1)*p)),lower=Math.floor(position),upper=Math.ceil(position),fraction=position-lower;
+ return sortedValues[lower]+(sortedValues[upper]-sortedValues[lower])*fraction;
+}
+function maintenancePearsonLagOne(values){
+ if(!Array.isArray(values)||values.length<5)return null;
+ const mean=values.reduce((sum,value)=>sum+value,0)/values.length;
+ let numerator=0,left=0,right=0;
+ for(let index=1;index<values.length;index++){const a=values[index-1]-mean,b=values[index]-mean;numerator+=a*b;left+=a*a;right+=b*b;}
+ const denominator=Math.sqrt(left*right);return denominator>0?Math.max(-0.99,Math.min(0.99,numerator/denominator)):null;
+}
+function maintenanceCalendarLagOne(observations){
+ const pairs=[];for(let index=1;index<observations.length;index++)if(dayDifference(observations[index-1].date,observations[index].date)===1)pairs.push([observations[index-1].kcal,observations[index].kcal]);
+ if(pairs.length<5)return null;
+ const leftMean=pairs.reduce((sum,pair)=>sum+pair[0],0)/pairs.length,rightMean=pairs.reduce((sum,pair)=>sum+pair[1],0)/pairs.length;
+ let numerator=0,left=0,right=0;for(const [a0,b0] of pairs){const a=a0-leftMean,b=b0-rightMean;numerator+=a*b;left+=a*a;right+=b*b;}
+ const denominator=Math.sqrt(left*right);return denominator>0?Math.max(-0.99,Math.min(0.99,numerator/denominator)):null;
+}
+function maintenanceLatestEvents(events){
+ const latest=new Map();
+ for(const event of Array.isArray(events)?events:[]){
+  if(!loggingQualityEventIsValid(event))continue;
+  if(event.type!=='completeness'&&event.type!=='calibration_decision')continue;
+  const key=`${event.type}:${event.date}`,previous=latest.get(key);
+  if(!previous||loggingQualityEventOrder(previous,event)<0)latest.set(key,event);
+ }
+ return latest;
+}
+function maintenanceDayDecision(date,foodsForProfile,eventsByDate,globalIntegrity){
+ const completenessEvent=eventsByDate.get(`completeness:${date}`),status=completenessEvent?.status||'not_confirmed';
+ const decisionEvent=eventsByDate.get(`calibration_decision:${date}`);
+ let decision='default',stale=false,staleReason='';
+ if(decisionEvent){
+  const currentFingerprint=loggingQualityDaySourceFingerprint(date,foodsForProfile);
+  const reasons=[];
+  if(decisionEvent.decision!=='default'&&decisionEvent.ruleVersion!==LOGGING_QUALITY_RULE_VERSION)reasons.push('The logging-quality rules changed after this decision.');
+  if(decisionEvent.decision!=='default'&&decisionEvent.sourceFingerprint!==currentFingerprint)reasons.push('Diary entries changed after this decision.');
+  if(decisionEvent.decision==='include'){
+   if(status!=='complete')reasons.push('The day is no longer marked Complete.');
+   if(getLoggingEntryIntegrityFlags(date,foodsForProfile).length||globalIntegrity.total)reasons.push('Unresolved diary integrity issues prevent inclusion.');
+  }
+  stale=reasons.length>0;staleReason=reasons.join(' ');decision=stale?'default':decisionEvent.decision;
+ }
+ return {status,decision,stale,staleReason};
+}
+function maintenanceSeed(profileId,startDate,endDate,observations){
+ const fingerprint=loggingQualityFingerprint({profileId,startDate,endDate,observations:observations.map(item=>[item.date,item.kg])});
+ return (parseInt(fingerprint.slice(0,8),16)>>>0)||0x9e3779b9;
+}
+function maintenanceRandom(seed){
+ let state=seed>>>0;
+ return ()=>{state^=state<<13;state^=state>>>17;state^=state<<5;return (state>>>0)/4294967296;};
+}
+function maintenanceTheilSenBootstrapInterval(observations,startDate,profileId,endDate){
+ const fit=analyticsTheilSenFitAtDate(observations,startDate);
+ if(!fit)return {available:false,reason:'weight_trend_unavailable'};
+ const intervalDays=dayDifference(startDate,endDate),medianWeightKg=medianValue(observations.map(point=>point.kg));
+ const residuals=observations.map(point=>point.kg-(fit.interceptKg+fit.slopeKgPerDay*dayDifference(startDate,point.date)));
+ const residualCenter=medianValue(residuals),residualMad=medianValue(residuals.map(value=>Math.abs(value-residualCenter)));
+ if(!(residualMad>1e-9))return {available:false,reason:'weight_residual_variation_unavailable'};
+ const rho=maintenancePearsonLagOne(residuals);
+ const rhoUpper=rho===null?null:Math.tanh(Math.atanh(Math.max(-0.95,Math.min(0.95,rho)))+1.96/Math.sqrt(Math.max(2,residuals.length-3)));
+ const random=maintenanceRandom(maintenanceSeed(profileId,startDate,endDate,observations)),slopes=[],count=observations.length,block=MAINTENANCE_D1_RULES.weightBootstrapBlockLength;
+ const centeredResiduals=residuals.map(value=>value-medianValue(residuals));
+ for(let replicate=0;replicate<MAINTENANCE_D1_RULES.weightBootstrapReplicates;replicate++){
+  const sampled=[];
+  while(sampled.length<count){
+   const first=Math.floor(random()*count);
+   for(let offset=0;offset<block&&sampled.length<count;offset++)sampled.push(centeredResiduals[(first+offset)%count]);
+  }
+  const synthetic=observations.map((point,index)=>({date:point.date,kg:fit.interceptKg+fit.slopeKgPerDay*dayDifference(startDate,point.date)+sampled[index]}));
+  const replicateFit=analyticsTheilSenFitAtDate(synthetic,startDate);
+  if(replicateFit&&Number.isFinite(replicateFit.slopeKgPerDay))slopes.push(replicateFit.slopeKgPerDay);
+ }
+ if(slopes.length<Math.floor(MAINTENANCE_D1_RULES.weightBootstrapReplicates*0.95))return {available:false,reason:'weight_bootstrap_failed',rhoLag1:rho,rhoUpper};
+ slopes.sort((a,b)=>a-b);
+ const low=maintenanceQuantile(slopes,0.025),high=maintenanceQuantile(slopes,0.975),inflation=MAINTENANCE_D1_RULES.weightBootstrapIntervalInflation;
+ const lowerSlope=fit.slopeKgPerDay-Math.max(0,fit.slopeKgPerDay-low)*inflation;
+ const upperSlope=fit.slopeKgPerDay+Math.max(0,high-fit.slopeKgPerDay)*inflation;
+ return {available:true,slopeKgPerDay:fit.slopeKgPerDay,interceptKg:fit.interceptKg,medianWeightKg,changeKg:fit.slopeKgPerDay*intervalDays,changePercent:fit.slopeKgPerDay*intervalDays/medianWeightKg*100,lowerChangePercent:lowerSlope*intervalDays/medianWeightKg*100,upperChangePercent:upperSlope*intervalDays/medianWeightKg*100,lowerSlopeKgPerDay:lowerSlope,upperSlopeKgPerDay:upperSlope,rhoLag1:rho,rhoUpper,bootstrapReplicates:slopes.length,bootstrapBlockLength: block,intervalInflation:inflation};
+}
+function maintenanceIntakeHacInterval(observations,calendarDays){
+ const count=observations.length;if(count<2)return {available:false,reason:'not_enough_intake_days'};
+ const mean=observations.reduce((sum,item)=>sum+item.kcal,0)/count,residuals=observations.map(item=>item.kcal-mean),bandwidth=MAINTENANCE_D1_RULES.intakeHacBandwidthDays;
+ let meat=residuals.reduce((sum,value)=>sum+value*value,0);
+ for(let left=0;left<count;left++)for(let right=left+1;right<count;right++){
+  const gap=dayDifference(observations[left].date,observations[right].date);if(gap>bandwidth)break;
+  const weight=1-gap/(bandwidth+1);meat+=2*weight*residuals[left]*residuals[right];
+ }
+ if(!(meat>0)||!Number.isFinite(meat))return {available:false,reason:'intake_uncertainty_unavailable'};
+ const sampleCorrection=count/(count-1),standardError=Math.sqrt(meat/(count*count)*sampleCorrection)*MAINTENANCE_D1_RULES.intakeHacFiniteSampleInflation;
+ const degreesFreedom=Math.max(3,Math.floor(calendarDays/(bandwidth+1))-1),critical=maintenanceT95(degreesFreedom),halfWidth=critical*standardError;
+ return {available:Number.isFinite(halfWidth),meanKcalPerDay:mean,standardErrorKcalPerDay:standardError,lowerKcalPerDay:Math.max(0,mean-halfWidth),upperKcalPerDay:mean+halfWidth,degreesFreedom,criticalValue:critical,bandwidthDays:bandwidth,finiteSampleInflation:MAINTENANCE_D1_RULES.intakeHacFiniteSampleInflation,rhoLag1:maintenanceCalendarLagOne(observations)};
+}
+function estimateStableWeightMaintenance(profileData,startDate,endDate){
+ const source=profileData&&typeof profileData==='object'?profileData:{},foodsForProfile=Array.isArray(source.foods)?source.foods:[],weightsForProfile=Array.isArray(source.weightEntries)?source.weightEntries:[],events=Array.isArray(source.loggingQualityEvents)?source.loggingQualityEvents:[];
+ const profileId=String(source.profileId||'unknown-profile'),calendarDays=validIsoDate(startDate)&&validIsoDate(endDate)&&startDate<=endDate?dayDifference(startDate,endDate)+1:0;
+ const result={estimator:'D1-stable-weight-intake-v1',profileId,observationStart:validIsoDate(startDate)?startDate:null,observationEnd:validIsoDate(endDate)?endDate:null,calendarDays:Math.max(0,calendarDays),readinessState:'insufficient',confidenceState:'not_estimated',estimateKcalPerDay:null,estimateIntervalKcalPerDay:null,maintenanceIntake:null,weightTrend:null,diaryCoverage:null,counts:null,thresholds:{...MAINTENANCE_D1_RULES},reasonCodes:[],caveats:[
+  'The estimate is the average recorded intake on explicitly Complete, eligible diary days during a period judged practically weight-stable. It is not a direct measurement of metabolic expenditure.',
+  'Systematic dietary under-reporting and differences between logged and unlogged days are not corrected or identifiable from these records alone. Diary completeness does not establish intake accuracy.',
+  'Unconfirmed and Partial days are never imputed as zero. Explicitly excluded days remain excluded. Soft review flags do not automatically remove otherwise eligible days.',
+  'The ±3% weight-change equivalence margin is an engineering interpretation informed by a published long-term weight-maintenance proposal; it is not a universal clinical standard.'
+]};
+ if(!calendarDays){result.reasonCodes.push('valid_explicit_observation_dates_required');return result;}
+ if(endDate>today()){result.reasonCodes.push('observation_period_cannot_end_in_future');return result;}
+ if(calendarDays<MAINTENANCE_D1_RULES.minimumCalendarDays)result.reasonCodes.push('observation_period_too_short');
+ const eventsByDate=maintenanceLatestEvents(events),globalIntegrity=getLoggingGlobalIntegrityIssues(foodsForProfile),eligible=[],daily=[],completeDates=[],explicitExcludedDates=[],partialDates=[],notConfirmedDates=[],hardIssueDates=[],softFlagEligibleDates=[];
+ let weekdayEligible=0,weekdayTotal=0,weekendEligible=0,weekendTotal=0,maxMissingRun=0,currentMissingRun=0;const missingRunLengths=[];
+ for(let offset=0;offset<calendarDays;offset++){
+  const date=addIsoDays(startDate,offset),day=maintenanceDayDecision(date,foodsForProfile,eventsByDate,globalIntegrity),dayNumber=new Date(date+'T12:00:00').getDay(),weekend=dayNumber===0||dayNumber===6;
+  if(weekend)weekendTotal++;else weekdayTotal++;
+  if(day.status==='complete')completeDates.push(date);else if(day.status==='partial')partialDates.push(date);else notConfirmedDates.push(date);
+  if(day.decision==='exclude')explicitExcludedDates.push(date);
+  const hardFlags=getLoggingEntryIntegrityFlags(date,foodsForProfile),dayTotal=day.status==='complete'&&day.decision!=='exclude'&&!hardFlags.length?loggingQualityDayTotal(date,foodsForProfile):null;
+  const isEligible=day.status==='complete'&&day.decision!=='exclude'&&!hardFlags.length&&dayTotal!==null;
+  if(hardFlags.length)hardIssueDates.push(date);
+  if(isEligible){
+   const rows=foodsForProfile.filter(entry=>entry?.date===date),hasSoftDuplicate=rows.length>1&&globalIntegrity.total===0&&(()=>{const signatures=new Set(rows.map(loggingQualityDuplicateSignature));return signatures.size<rows.length;})();
+   eligible.push(date);daily.push({date,kcal:dayTotal,decision:day.decision});if(hasSoftDuplicate)softFlagEligibleDates.push(date);
+   if(currentMissingRun>0)missingRunLengths.push(currentMissingRun);currentMissingRun=0;if(weekend)weekendEligible++;else weekdayEligible++;
+  }else{currentMissingRun++;maxMissingRun=Math.max(maxMissingRun,currentMissingRun);}
+ }
+ if(currentMissingRun>0)missingRunLengths.push(currentMissingRun);
+ const missingRunDistribution={runCount:missingRunLengths.length,oneDayRuns:missingRunLengths.filter(length=>length===1).length,twoToThreeDayRuns:missingRunLengths.filter(length=>length>=2&&length<=3).length,fourToSevenDayRuns:missingRunLengths.filter(length=>length>=4&&length<=7).length,eightToFourteenDayRuns:missingRunLengths.filter(length=>length>=8&&length<=14).length,overFourteenDayRuns:missingRunLengths.filter(length=>length>14).length,longestRunDays:maxMissingRun};
+ const weekdayCoverage=weekdayTotal?weekdayEligible/weekdayTotal:0,weekendCoverage=weekendTotal?weekendEligible/weekendTotal:0,coverage=eligible.length/calendarDays,weekdayWeekendDifference=Math.abs(weekdayCoverage-weekendCoverage);
+ const diaryCounts={calendarDays,completeDiaryDays:completeDates.length,completeDiaryDayPercent:completeDates.length/calendarDays*100,eligibleCompleteDays:eligible.length,eligibleDayPercent:coverage*100,partialDays:partialDates.length,notConfirmedDays:notConfirmedDates.length,unconfirmedDays:partialDates.length+notConfirmedDates.length,explicitlyExcludedDays:explicitExcludedDates.length,hardIntegrityDays:hardIssueDates.length,weekdayEligibleDays:weekdayEligible,weekdayCalendarDays:weekdayTotal,weekdayCoveragePercent:weekdayCoverage*100,weekendEligibleDays:weekendEligible,weekendCalendarDays:weekendTotal,weekendCoveragePercent:weekendCoverage*100,maximumConsecutiveNonEligibleDays:maxMissingRun,nonEligibleRunDistribution:missingRunDistribution,softDuplicateFlaggedEligibleDays:softFlagEligibleDates.length,globalIntegrityIssues:globalIntegrity};
+ result.diaryCoverage={eligibleDayPercent:coverage*100,completeDiaryDayPercent:completeDates.length/calendarDays*100,weekdayCoveragePercent:weekdayCoverage*100,weekendCoveragePercent:weekendCoverage*100,weekdayWeekendDifferencePercentagePoints:weekdayWeekendDifference*100,missingRunDistribution};
+ const invalidWeightDateRecords=weightsForProfile.filter(entry=>!validIsoDate(entry?.date)).length;
+ const validWeightRows=weightsForProfile.filter(entry=>validIsoDate(entry?.date)&&entry.date>=startDate&&entry.date<=endDate&&entry?.kg!==null&&entry?.kg!==undefined&&entry?.kg!==''&&Number.isFinite(Number(entry.kg))&&Number(entry.kg)>0);
+ const invalidWeightRecords=weightsForProfile.filter(entry=>validIsoDate(entry?.date)&&entry.date>=startDate&&entry.date<=endDate&&!((entry?.kg!==null&&entry?.kg!==undefined&&entry?.kg!==''&&Number.isFinite(Number(entry.kg))&&Number(entry.kg)>0))).length;
+ const weightObservations=analyticsUniqueWeightMeasurements(validWeightRows),weightSpan=weightObservations.length>=2?dayDifference(weightObservations[0].date,weightObservations[weightObservations.length-1].date):0;
+ const weightGaps=weightObservations.slice(1).map((point,index)=>dayDifference(weightObservations[index].date,point.date)),maximumWeightGap=weightGaps.length?Math.max(...weightGaps):null;
+ const weightTrend=weightObservations.length>=2?maintenanceTheilSenBootstrapInterval(weightObservations,startDate,profileId,endDate):{available:false,reason:'not_enough_weight_measurements'};
+ const margin=MAINTENANCE_D1_RULES.weightEquivalenceMarginPercent;
+ if(weightTrend.available){
+  let stability='inconclusive';
+  if(weightTrend.lowerChangePercent>-margin&&weightTrend.upperChangePercent<margin)stability='stable';
+  else if(weightTrend.lowerChangePercent>=margin||weightTrend.upperChangePercent<=-margin)stability='not_stable';
+  result.weightTrend={slopeKgPerDay:weightTrend.slopeKgPerDay,estimatedChangeKg:weightTrend.changeKg,estimatedChangePercent:weightTrend.changePercent,lower95ChangePercent:weightTrend.lowerChangePercent,upper95ChangePercent:weightTrend.upperChangePercent,equivalenceMarginPercent:margin,stability,measurementDays:weightObservations.length,rawMeasurementRecords:validWeightRows.length,collapsedSameDayRecords:validWeightRows.length-weightObservations.length,observationSpanDays:weightSpan,maximumMeasurementGapDays:maximumWeightGap,lagOneResidualCorrelation:weightTrend.rhoLag1,lagOneCorrelationUpper95:weightTrend.rhoUpper,bootstrapReplicates:weightTrend.bootstrapReplicates,bootstrapBlockLengthMeasurements:weightTrend.bootstrapBlockLength,intervalInflation:weightTrend.intervalInflation};
+ }else result.weightTrend={stability:'inconclusive',measurementDays:weightObservations.length,rawMeasurementRecords:validWeightRows.length,collapsedSameDayRecords:validWeightRows.length-weightObservations.length,observationSpanDays:weightSpan,maximumMeasurementGapDays:maximumWeightGap,uncertaintyAvailable:false,reason:weightTrend.reason};
+ result.counts={...diaryCounts,weightMeasurementDays:weightObservations.length,rawWeightRecords:validWeightRows.length,invalidWeightRecords,invalidWeightDateRecords,weightObservationSpanDays:weightSpan,maximumWeightMeasurementGapDays:maximumWeightGap};
+ const required=[
+  [calendarDays>=MAINTENANCE_D1_RULES.minimumCalendarDays,'observation_period_too_short'],
+  [eligible.length>=Math.ceil(calendarDays*MAINTENANCE_D1_RULES.minimumEligibleDiaryCoverage),'insufficient_complete_diary_days'],
+  [coverage>=MAINTENANCE_D1_RULES.minimumEligibleDiaryCoverage,'insufficient_calendar_coverage'],
+  [weekdayCoverage>=MAINTENANCE_D1_RULES.minimumWeekdayCoverage,'insufficient_weekday_coverage'],
+  [weekendCoverage>=MAINTENANCE_D1_RULES.minimumWeekendCoverage,'insufficient_weekend_coverage'],
+  [weekdayWeekendDifference<=MAINTENANCE_D1_RULES.maximumWeekdayWeekendCoverageDifference,'weekday_weekend_coverage_imbalance'],
+  [maxMissingRun<=MAINTENANCE_D1_RULES.maximumMissingRunDays,'missing_day_run_too_long'],
+  [weightObservations.length>=MAINTENANCE_D1_RULES.minimumWeightMeasurementDays,'insufficient_weight_measurement_days'],
+  [weightSpan>=MAINTENANCE_D1_RULES.minimumWeightObservationSpanDays,'insufficient_weight_observation_span'],
+  [weightGaps.length>0&&maximumWeightGap<=MAINTENANCE_D1_RULES.maximumWeightMeasurementGapDays,'weight_measurement_gap_too_long'],
+  [weightObservations.length>0&&dayDifference(startDate,weightObservations[0].date)<=MAINTENANCE_D1_RULES.maximumWeightMeasurementGapDays,'weight_measurements_do_not_cover_period_start'],
+  [weightObservations.length>0&&dayDifference(weightObservations[weightObservations.length-1].date,endDate)<=MAINTENANCE_D1_RULES.maximumWeightMeasurementGapDays,'weight_measurements_do_not_cover_period_end'],
+  [invalidWeightRecords===0,'invalid_weight_records_in_period'],
+  [invalidWeightDateRecords===0,'weight_records_with_unassigned_dates'],
+  [globalIntegrity.total===0,'profile_diary_integrity_issues'],
+  [weightTrend.available,'weight_trend_uncertainty_unavailable'],
+  [!weightTrend.available||weightTrend.rhoUpper===null||weightTrend.rhoUpper<0.90,'weight_trend_serial_dependence_too_high']
+ ];
+ for(const [passed,reason] of required)if(!passed&&!result.reasonCodes.includes(reason))result.reasonCodes.push(reason);
+ if(weightTrend.available&&result.weightTrend.stability==='not_stable')result.reasonCodes.push('weight_change_outside_equivalence_margin');
+ else if(weightTrend.available&&result.weightTrend.stability==='inconclusive')result.reasonCodes.push('weight_stability_equivalence_inconclusive');
+ const intakeInterval=maintenanceIntakeHacInterval(daily,calendarDays);
+ const intakeMeanForVariability=daily.length?daily.reduce((sum,item)=>sum+item.kcal,0)/daily.length:null;
+ result.intakeVariability={dayCount:daily.length,standardDeviationKcalPerDay:daily.length>1?Math.sqrt(daily.reduce((sum,item)=>sum+Math.pow(item.kcal-intakeMeanForVariability,2),0)/(daily.length-1)):null,lagOneAutocorrelation:intakeInterval.rhoLag1??null};
+ if(!intakeInterval.available&&!result.reasonCodes.includes(intakeInterval.reason))result.reasonCodes.push(intakeInterval.reason);
+ const ready=result.reasonCodes.length===0&&intakeInterval.available;
+ if(ready){
+  result.readinessState='ready';result.confidenceState='conditional';result.estimateKcalPerDay=intakeInterval.meanKcalPerDay;result.estimateIntervalKcalPerDay={lower95:intakeInterval.lowerKcalPerDay,upper95:intakeInterval.upperKcalPerDay};
+  result.maintenanceIntake={label:'Maintenance estimated from recorded intake',kcalPerDay:intakeInterval.meanKcalPerDay,lower95KcalPerDay:intakeInterval.lowerKcalPerDay,upper95KcalPerDay:intakeInterval.upperKcalPerDay,standardErrorKcalPerDay:intakeInterval.standardErrorKcalPerDay,uncertaintyMethod:'calendar-gap-aware amplitude-modulated HAC mean interval with Bartlett kernel, 28-calendar-day bandwidth and finite-sample inflation; estimates uncertainty for observed eligible days, not unobserved days',degreesFreedom:intakeInterval.degreesFreedom,bandwidthDays:intakeInterval.bandwidthDays,lagOneAutocorrelation:intakeInterval.rhoLag1};
+ }else{
+  result.readinessState=weightTrend.available&&result.weightTrend.stability==='not_stable'?'not_stable':'insufficient';
+  result.confidenceState='not_estimated';
+ }
+ result.weightUncertaintyMethod='Theil–Sen period slope with deterministic circular moving-block residual bootstrap (3-measurement blocks, 399 replicates), simulation-calibrated interval expansion; raw observations remain unchanged';
+ result.observationDates={start:startDate,end:endDate};
+ return result;
+}
+
 function analyticsAllDates(profileData=analyticsCurrentProfileData()){
  const profileFoods=Array.isArray(profileData?.foods)?profileData.foods:[],profileWeights=Array.isArray(profileData?.weightEntries)?profileData.weightEntries:[],profileCycles=Array.isArray(profileData?.cycleEntries)?profileData.cycleEntries:[],profileWorkouts=Array.isArray(profileData?.workoutEntries)?profileData.workoutEntries:[];
  return [...new Set([...profileFoods,...profileWeights,...profileCycles,...profileWorkouts].map(e=>e.date).filter(validIsoDate))].sort();
@@ -9126,6 +9616,7 @@ function validateFullBackup(backup){
  const expectArray=[STORAGE_KEY,"macrotrack_saved_foods_v1","macrotrack_recent_foods_v1",WEIGHT_KEY,CYCLE_KEY,WORKOUT_TYPES_KEY,WORKOUT_ENTRIES_KEY,LOGGING_QUALITY_KEY,DIAG_KEY];
  for(const key of expectArray){if(storage[key]!==undefined){let value;try{value=JSON.parse(storage[key])}catch{throw new Error("The backup contains damaged data ("+key+").")};if(!Array.isArray(value))throw new Error("The backup contains an invalid list ("+key+").")}}
  if(storage[LOGGING_QUALITY_KEY]!==undefined){const rows=JSON.parse(storage[LOGGING_QUALITY_KEY]),ids=new Set();if(rows.length>100000)throw new Error("The backup contains too many logging-quality events.");for(const row of rows){if(!loggingQualityEventIsValid(row)||ids.has(row.id))throw new Error("The backup contains an invalid or duplicate logging-quality event.");ids.add(row.id)}}
+ if(storage[ENERGY_MODEL_INPUTS_KEY]!==undefined){let value;try{value=JSON.parse(storage[ENERGY_MODEL_INPUTS_KEY])}catch{throw new Error("The backup contains damaged energy-model inputs.")};if(!energyModelInputsStorageIsValid(value))throw new Error("The backup contains invalid energy-model inputs.")}
  for(const key of [GOAL_KEY,"macrotrack_online_search_cache_v3","macrotrack_online_search_cache_v5"]){if(storage[key]!==undefined){let value;try{value=JSON.parse(storage[key])}catch{throw new Error("The backup contains damaged settings ("+key+").")};if(!value||typeof value!=="object"||Array.isArray(value))throw new Error("The backup contains invalid settings ("+key+").")}}
  const workoutTypeIds=new Set();
  if(storage[WORKOUT_TYPES_KEY]!==undefined){let rows;try{rows=JSON.parse(storage[WORKOUT_TYPES_KEY])}catch{throw new Error("The backup contains damaged workout types.")};for(const row of rows){if(!row||typeof row.id!=="string"||!row.id||row.id.length>100||typeof row.name!=="string"||!row.name.trim()||row.name.length>32||workoutTypeIds.has(row.id))throw new Error("The backup contains an invalid workout type.");if(!WORKOUT_ICON_OPTIONS.includes(row.icon))row.icon=(row.id==="leg_day"&&row.name.trim().toLowerCase()==="leg day")?"sketch-barbell-squat":"activity";workoutTypeIds.add(row.id)}storage[WORKOUT_TYPES_KEY]=JSON.stringify(rows)}
@@ -9883,7 +10374,8 @@ async function initCloudBackup(){
 }
 
 function exportCSV(){
- if(!foods.length&&!weightEntries.length&&!cycleEntries.length&&!workoutEntries.length&&!loggingQualityEvents.length){showToast("No nutrition, weight, cycle, workout, or logging-quality history to export.");return}
+ const hasEnergyModelInputs=energyModelInputs.ageYears!==null||energyModelInputs.heightCm!==null||energyModelInputs.modelSexParameterization!==null||energyModelInputs.physicalActivityLevel!==null||energyModelInputs.initialBodyFatPercent!==null||energyModelInputs.measuredRestingMetabolicRateKcalPerDay!==null||energyModelInputs.baselineCarbohydrateEnergyFraction!==0.5||energyModelInputs.updatedAt!==null;
+ if(!foods.length&&!weightEntries.length&&!cycleEntries.length&&!workoutEntries.length&&!loggingQualityEvents.length&&!hasEnergyModelInputs){showToast("No nutrition, weight, cycle, workout, logging-quality history, or model inputs to export.");return}
  const sortedDates=new Set([...foods.map(f=>f.date),...weightEntries.map(w=>w.date),...cycleEntries.map(c=>c.date),...workoutEntries.map(w=>w.date),...loggingQualityEvents.map(row=>row?.date)].filter(validIsoDate));
  const dailyRows=[...sortedDates].sort().map(date=>{
   const dayFoods=foods.filter(f=>f.date===date),w=weightEntries.find(x=>x.date===date),c=cycleEntries.find(x=>x.date===date),workout=workoutForDate(date);
@@ -9897,6 +10389,7 @@ function exportCSV(){
  const cycleRows=[...cycleEntries].sort((a,b)=>a.date.localeCompare(b.date)).map(c=>[c.date,c.flow||"none",c.periodStart?"Yes":"No",(c.symptoms||[]).join("; "),c.notes||""]);
  const workoutRows=[...workoutEntries].sort((a,b)=>a.date.localeCompare(b.date)).map(w=>{const type=workoutTypeById(w.typeId);return [w.date,type?.name||"Archived workout",type?.icon||""]});
  const loggingQualityRows=[...loggingQualityEvents].sort((a,b)=>loggingQualityEventOrder(a,b)).map(row=>[row.id,row.date,row.type,row.status||"",row.decision||"",row.sourceFingerprint||"",row.flagCode||"",row.flagKey||"",row.ruleVersion||"",row.reviewed===undefined?"":String(row.reviewed),row.createdAt||"",row.updatedAt||""]);
+ const modelInputRows=[[energyModelInputs.schemaVersion,energyModelInputs.ageYears??"",energyModelInputs.heightCm??"",energyModelInputs.modelSexParameterization||"",energyModelInputs.physicalActivityLevel??"",energyModelInputs.initialBodyFatPercent??"",energyModelInputs.initialBodyFatMeasurementDate||"",energyModelInputs.measuredRestingMetabolicRateKcalPerDay??"",energyModelInputs.measuredRestingMetabolicRateDate||"",energyModelInputs.baselineCarbohydrateEnergyFraction,energyModelInputs.updatedAt||""]];
  const files=[
   {name:"daily-summary.csv",content:makeCsv(dailyHeaders,dailyRows)},
   {name:"food-entries.csv",content:makeCsv(foodHeaders,foodRows)},
@@ -9904,7 +10397,8 @@ function exportCSV(){
   {name:"cycle-entries.csv",content:makeCsv(["Date","Bleeding","Period start","Symptoms","Notes"],cycleRows)},
   {name:"workout-entries.csv",content:makeCsv(["Date","Workout type","Workout icon"],workoutRows)},
   {name:"logging-quality.csv",content:makeCsv(["Event ID","Date","Event type","Completeness status","Calibration decision","Diary source fingerprint","Flag code","Flag key","Rule version","Reviewed","Created at","Updated at"],loggingQualityRows)},
-  {name:"README.txt",content:"MacroTrack complete data export\r\n\r\nAll files are CSV and can be opened in Excel or imported into Google Sheets.\r\n\r\ndaily-summary.csv: one row per date with daily nutrition totals, weight, cycle fields, workout category, explicit diary completeness and future calibration decision.\r\nfood-entries.csv: individual food diary entries.\r\nweight-entries.csv: individual weight measurements in kg and lb.\r\ncycle-entries.csv: cycle day records, bleeding, period-start markers, symptoms, and notes.\r\nworkout-entries.csv: gym attendance dates and the workout category/icon recorded for each date.\r\nlogging-quality.csv: append-only audit events for completeness declarations, review acknowledgements and reversible future-calibration decisions. Automated flags are derived from source diary records and are not exported as permanent findings.\r\n\r\nWeight is stored in kilograms internally. Cycle day is counted from the latest period start that you explicitly marked. Nutrition columns are blank on dates with no food entries; an unrecorded nutrient on a day with food entries contributes zero to the app total. Estimated cycle phase and ovulation dates are included in daily-summary.csv when enough period-start history exists. These are calendar estimates only and do not confirm ovulation.\r\n"}
+  {name:"energy-model-inputs.csv",content:makeCsv(["Schema version","Age at simulation start (years)","Height (cm)","Equation sex parameterization","Physical activity level","Initial body fat (%)","Initial body-fat measurement date","Measured resting metabolic rate (kcal/day)","Measured RMR date","Baseline carbohydrate energy fraction","Updated at"],modelInputRows)},
+  {name:"README.txt",content:"MacroTrack complete data export\r\n\r\nAll files are CSV and can be opened in Excel or imported into Google Sheets.\r\n\r\ndaily-summary.csv: one row per date with daily nutrition totals, weight, cycle fields, workout category, explicit diary completeness and future calibration decision.\r\nfood-entries.csv: individual food diary entries.\r\nweight-entries.csv: individual weight measurements in kg and lb.\r\ncycle-entries.csv: cycle day records, bleeding, period-start markers, symptoms, and notes.\r\nworkout-entries.csv: gym attendance dates and the workout category/icon recorded for each date.\r\nlogging-quality.csv: append-only audit events for completeness declarations, review acknowledgements and reversible future-calibration decisions. Automated flags are derived from source diary records and are not exported as permanent findings.\r\nenergy-model-inputs.csv: optional profile-specific physiological parameters supplied for a future adult forward simulation. Manually entered body-fat and measured-RMR values include their measurement dates. Starting weight is not stored here; it must be supplied separately for each simulation, and any manual measurement date must match that starting-weight date.\r\n\r\nWeight is stored in kilograms internally. Cycle day is counted from the latest period start that you explicitly marked. Nutrition columns are blank on dates with no food entries; an unrecorded nutrient on a day with food entries contributes zero to the app total. Estimated cycle phase and ovulation dates are included in daily-summary.csv when enough period-start history exists. These are calendar estimates only and do not confirm ovulation.\r\n"}
  ];
  const blob=zipCsvFiles(files),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="MacroTrack-Complete-Export-"+today()+".zip";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1600);showToast("Complete data export downloaded.");
 }
@@ -9924,7 +10418,7 @@ const SHARED_DEVICE_ID_KEY = "macrotrack_shared_device_id_v1";
 // profile only. Appearance is intentionally device-local so both profiles use the
 // same light/dark choice on a given installation. Saved/recent foods are shared.
 const SHARED_PROFILE_KEYS = [
- STORAGE_KEY, GOAL_KEY, WEIGHT_KEY, CYCLE_KEY, WORKOUT_TYPES_KEY, WORKOUT_ENTRIES_KEY, LOGGING_QUALITY_KEY,
+ STORAGE_KEY, GOAL_KEY, WEIGHT_KEY, CYCLE_KEY, WORKOUT_TYPES_KEY, WORKOUT_ENTRIES_KEY, LOGGING_QUALITY_KEY, ENERGY_MODEL_INPUTS_KEY,
  "macrotrack_weight_unit_v1", "macrotrack_cycle_estimate_refreshed_at_v1",
  "macrotrack_gemini_enabled_v1", "macrotrack_gemini_worker_url_v1", LABEL_READER_MODE_KEY,
  ANALYTICS_FILTERS_KEY
@@ -10055,6 +10549,7 @@ function getProfileStorageSnapshot() {
   if(!out[GOAL_KEY])out[GOAL_KEY]=JSON.stringify({...defaultGoals});
   for(const key of [STORAGE_KEY,WEIGHT_KEY,CYCLE_KEY,WORKOUT_ENTRIES_KEY,LOGGING_QUALITY_KEY])if(!out[key])out[key]="[]";
   if(!out[WORKOUT_TYPES_KEY])out[WORKOUT_TYPES_KEY]=JSON.stringify(defaultWorkoutTypes());
+  if(!out[ENERGY_MODEL_INPUTS_KEY])out[ENERGY_MODEL_INPUTS_KEY]=JSON.stringify(defaultEnergyModelInputs());
   return out;
 }
 function setProfileStorageSnapshot(storage={}) {
@@ -10062,7 +10557,7 @@ function setProfileStorageSnapshot(storage={}) {
   try {
     for(const key of SHARED_PROFILE_KEYS)localStorage.removeItem(key);
     for(const key of SHARED_PROFILE_KEYS)if(typeof storage[key]==="string")localStorage.setItem(key,storage[key]);
- goals=loadGoals();foods=loadFoods();savedFoods=loadSavedFoods();recentFoods=loadRecentFoods();weightEntries=loadWeightEntries();cycleEntries=loadCycleEntries();loggingQualityEvents=loadLoggingQualityEvents();workoutTypes=loadWorkoutTypes();workoutEntries=loadWorkoutEntries();
+ goals=loadGoals();foods=loadFoods();savedFoods=loadSavedFoods();recentFoods=loadRecentFoods();weightEntries=loadWeightEntries();cycleEntries=loadCycleEntries();loggingQualityEvents=loadLoggingQualityEvents();energyModelInputs=loadEnergyModelInputs();workoutTypes=loadWorkoutTypes();workoutEntries=loadWorkoutEntries();
  } finally { sharedProfileLoading=false; }
  renderLabelReaderToggle();
  }
@@ -10387,7 +10882,7 @@ async function sharedRequest(path,options={}){
   return sharedFetch(url,path,options,sharedDeviceToken);
 }
 function createEmptySharedProfile(id,name,theme){
-  const now=new Date().toISOString(),storage={[STORAGE_KEY]:"[]",[GOAL_KEY]:JSON.stringify({...defaultGoals}),[WEIGHT_KEY]:"[]",[CYCLE_KEY]:"[]",[WORKOUT_TYPES_KEY]:JSON.stringify(defaultWorkoutTypes()),[WORKOUT_ENTRIES_KEY]:"[]",[LOGGING_QUALITY_KEY]:"[]"};
+  const now=new Date().toISOString(),storage={[STORAGE_KEY]:"[]",[GOAL_KEY]:JSON.stringify({...defaultGoals}),[WEIGHT_KEY]:"[]",[CYCLE_KEY]:"[]",[WORKOUT_TYPES_KEY]:JSON.stringify(defaultWorkoutTypes()),[WORKOUT_ENTRIES_KEY]:"[]",[LOGGING_QUALITY_KEY]:"[]",[ENERGY_MODEL_INPUTS_KEY]:JSON.stringify(defaultEnergyModelInputs())};
   return {id,name,theme,updatedAt:now,storage,storageUpdatedAt:Object.fromEntries(Object.keys(storage).map(key=>[key,now])),tombstones:[]};
 }
 function currentProfileIds(){return sharedWorkspaceState?.profiles?.map(p=>p.id)||[]}
@@ -10504,6 +10999,16 @@ function mergeJoiningProfileStorage(priorStorage={},preJoinStorage={},tombstones
  }
  return migrated;
 }
+function migrateJoiningProfileEnergyModelInputs(targetStorage={},targetTimestamps={},sourceStorage={},isAdditionalDevice=false,updatedAt=new Date().toISOString()){
+ if(isAdditionalDevice||typeof sourceStorage?.[ENERGY_MODEL_INPUTS_KEY]!=="string")return false;
+ try{
+  const localInputs=JSON.parse(sourceStorage[ENERGY_MODEL_INPUTS_KEY]);
+  if(!energyModelInputsStorageIsValid(localInputs))return false;
+  targetStorage[ENERGY_MODEL_INPUTS_KEY]=JSON.stringify(localInputs);
+  targetTimestamps[ENERGY_MODEL_INPUTS_KEY]=updatedAt;
+  return true;
+ }catch{return false;}
+}
 async function joinSharedWorkspace(){
   if(sharedDeviceToken&&sharedWorkspaceKeyRaw){showToast("This device is already connected to a shared space.");return;}
   // A standalone install may contain disconnected local data. Preserve it and
@@ -10537,6 +11042,7 @@ async function joinSharedWorkspace(){
       const joinedProfileNow=new Date().toISOString();
       joiningProfile.storageUpdatedAt=joiningProfile.storageUpdatedAt&&typeof joiningProfile.storageUpdatedAt==="object"?{...joiningProfile.storageUpdatedAt}:{};
       if(!joined.isAdditionalDevice&&preJoinStorage[GOAL_KEY]){migrated[GOAL_KEY]=preJoinStorage[GOAL_KEY];joiningProfile.storageUpdatedAt[GOAL_KEY]=joinedProfileNow;}
+      migrateJoiningProfileEnergyModelInputs(migrated,joiningProfile.storageUpdatedAt,preJoinStorage,joined.isAdditionalDevice,joinedProfileNow);
       for(const key of ["macrotrack_weight_unit_v1","macrotrack_cycle_estimate_refreshed_at_v1"]){
         if(!joined.isAdditionalDevice&&preJoinStorage[key]){migrated[key]=preJoinStorage[key];joiningProfile.storageUpdatedAt[key]=joinedProfileNow;}
       }
