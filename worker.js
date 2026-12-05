@@ -1,7 +1,33 @@
+/*
+ * MacroTrack Worker
+ * Deploy as a Cloudflare Worker. Configure these Secrets:
+ *   GEMINI_API_KEY  = existing Gemini API key for nutrition-label extraction
+ *   TAVILY_API_KEY  = Tavily Search API key for web research sources
+ *   USDA_FDC_API_KEY = optional data.gov key for direct USDA FoodData Central lookups
+ *   APP_TOKEN       = master token for initial workspace creation and legacy access
+ * Configure the Workers AI binding as AI -> AI in wrangler.jsonc.
+ *
+ * Food search uses Tavily Search for source retrieval and Cloudflare Workers AI
+ * (Gemma 4 26B A4B) for source-grounded nutrition analysis. Neither service credential
+ * is exposed to clients. Workers AI uses the Cloudflare binding and needs no API key.
+ * The requesting device's Cloudflare country is the default food market. A
+ * per-device override may be supplied by the app. No IP or precise coordinates
+ * are sent in the model prompt.
+ *   R2 binding     = BACKUPS -> macrotrack-backups
+ *   D1 binding     = USAGE_DB -> macrotrack-usage-meter
+ *   D1 table       = r2_usage_daily (create using macrotrack-usage-schema.sql)
+ *
+ * R2 safety budget over a rolling 32-day window: 5,000 Class A and 50,000
+ * Class B operations. No daily upload cap. An R2 operation is blocked if the
+ * D1 meter is unavailable or the reservation would exceed either ceiling.
+ * The Worker stores only client-encrypted backup blobs in R2. It never receives
+ * the backup encryption password or plaintext nutrition/cycle data. Never put
+ * either secret in index.html or a public GitHub repository.
+ */
 const ALLOWED_ORIGIN = "https://cucumbe.github.io";
 const MODEL = "gemini-3.5-flash-lite"; // Nutrition-label photo extraction only.
 const FOOD_SEARCH_MODEL = "@cf/google/gemma-4-26b-a4b-it";
-const MACROTRACK_VERSION = "2.17.87"
+const MACROTRACK_VERSION = "2.17.86";
 const MAX_IMAGE_BASE64_CHARS = 2_100_000;
 const MAX_TOTAL_IMAGE_BASE64_CHARS = 4_400_000;
 const MAX_EXTRACT_REQUEST_BYTES = 4_700_000;
