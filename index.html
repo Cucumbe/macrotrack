@@ -1447,7 +1447,25 @@
     @media(prefers-reduced-motion:reduce){.macro-fill,.calorie-progress-fill,.calorie-progress-segment,.calorie-ring-segment,.calorie-ring-leading-cap{transition:none!important}}
     .ring-content{position:relative;z-index:2;text-align:center}
     html,body{background:var(--app-surface,#090e18)!important}
-  </style>
+  
+    .logging-quality-panel{display:flex;flex-direction:column;gap:8px;padding:10px 11px;border:1px solid rgba(148,163,184,.22);border-radius:12px;background:rgba(100,116,139,.055)}
+    .logging-quality-fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+    .logging-quality-field{display:flex;min-width:0;flex-direction:column;gap:4px;font-size:11px;color:var(--muted)}
+    .logging-quality-select{width:100%;min-width:0;min-height:36px;padding:6px 26px 6px 8px;font-size:12px}
+    .logging-quality-note{font-size:11px;line-height:1.4;color:var(--muted)}
+    .logging-quality-review{border-top:1px solid rgba(148,163,184,.18);padding-top:7px}
+    .logging-quality-review>summary{cursor:pointer;font-size:11px;font-weight:650;list-style:none}
+    .logging-quality-review>summary::-webkit-details-marker{display:none}
+    .logging-quality-flag{display:flex;flex-direction:column;gap:5px;padding:8px 9px;margin-top:7px;border:1px solid rgba(148,163,184,.2);border-radius:9px}
+    .logging-quality-flag-hard{border-color:rgba(248,113,113,.38)}
+    .logging-quality-flag-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+    .logging-quality-action{font-size:11px;color:var(--link,#60a5fa);text-decoration:underline;text-underline-offset:2px}
+    body[data-color-mode="light"] .logging-quality-panel{background:#f8fafc;border-color:#dbe3ec}
+    body[data-color-mode="light"] .logging-quality-review{border-color:#e2e8f0}
+    body[data-color-mode="light"] .logging-quality-flag{border-color:#dbe3ec}
+    body[data-color-mode="light"] .logging-quality-flag-hard{border-color:#fecaca}
+    @media(max-width:360px){.logging-quality-fields{grid-template-columns:1fr}}
+</style>
 </head>
 <body>
 <div id="macroTrackUpdateBanner" class="macrotrack-update-banner hidden" role="status" aria-live="polite">
@@ -1590,6 +1608,7 @@
       <span class="font-bold text-lg">Food diary <span class="text-xs muted font-normal ml-1">↗</span></span>
       <span class="text-xs muted whitespace-nowrap" id="foodCount">0 items</span>
     </button>
+    <div id="loggingQualityHome" class="mb-3"></div>
     <div class="food-diary-preview-scroll" aria-label="Recent food diary entries">
       <div id="foodList"><div class="text-center muted text-sm py-8">No food logged yet.<br><span class="text-xs">Your entries will appear here.</span></div></div>
     </div>
@@ -1661,6 +1680,7 @@
       </div>
       <span class="text-xs muted">Tap Edit to adjust an entry</span>
     </div>
+    <div id="loggingQualityExpanded" class="mb-3"></div>
     <section class="panel p-4">
       <div id="foodDiaryExpandedList"><div class="text-center muted text-sm py-8">No food logged yet.</div></div>
     </section>
@@ -2745,7 +2765,8 @@
 <div id="toast" class="hidden" role="status" aria-live="polite"></div>
 
 <script>
-const STORAGE_KEY="macrotrack_food_v1",GOAL_KEY="macrotrack_goals_v1",WEIGHT_KEY="macrotrack_weight_entries_v1",CYCLE_KEY="macrotrack_cycle_entries_v1",MEALS_KEY="macrotrack_meals_v1";
+const STORAGE_KEY="macrotrack_food_v1",GOAL_KEY="macrotrack_goals_v1",WEIGHT_KEY="macrotrack_weight_entries_v1",CYCLE_KEY="macrotrack_cycle_entries_v1",MEALS_KEY="macrotrack_meals_v1",LOGGING_QUALITY_KEY="macrotrack_logging_quality_events_v1";
+const LOGGING_QUALITY_RULE_VERSION="logging-quality-r1",LOGGING_QUALITY_ANOMALY_VERSION="daily-intake-mad-v1";
 const WORKOUT_TYPES_KEY="macrotrack_workout_types_v1",WORKOUT_ENTRIES_KEY="macrotrack_workout_entries_v1";
 // Keep these icon IDs stable: existing workout types and backups store the IDs.
 // Only the SVG artwork and picker accessibility labels are being refreshed.
@@ -2852,7 +2873,7 @@ const ANALYTICS_FILTERS_KEY="macrotrack_analytics_custom_filters_v1";
 const RECENT_FOOD_TOMBSTONES_KEY="macrotrack_recent_food_tombstones_v1";
 const defaultOtherNutrientGoals={fiber:38,sugar:75,satFat:22,polyFat:null,monoFat:null,transFat:0,cholesterol:300,sodium:2300,potassium:3500,vitaminA:100,vitaminC:100,calcium:100,iron:100};
 const defaultGoals={calories:2000,protein:150,carbs:200,fat:65,macroMode:"grams",macroPercent:{carbs:40,fat:30,protein:30},otherNutrients:{...defaultOtherNutrientGoals}};
-let goals=loadGoals(),foods=loadFoods(),savedFoods=loadSavedFoods(),recentFoods=loadRecentFoods(),weightEntries=loadWeightEntries(),cycleEntries=loadCycleEntries(),meals=loadMeals(),selectedDate=today(),editingId=null,editingSavedFoodId=null,editingWeightId=null,editingCycleId=null,toastTimer=null,weightCycleView="timeline";
+let goals=loadGoals(),foods=loadFoods(),savedFoods=loadSavedFoods(),recentFoods=loadRecentFoods(),weightEntries=loadWeightEntries(),cycleEntries=loadCycleEntries(),meals=loadMeals(),loggingQualityEvents=loadLoggingQualityEvents(),selectedDate=today(),editingId=null,editingSavedFoodId=null,editingWeightId=null,editingCycleId=null,toastTimer=null,weightCycleView="timeline";
 let workoutTypes=loadWorkoutTypes(),workoutEntries=loadWorkoutEntries(),editingWorkoutTypeId=null,workoutDraftIcon="dumbbell",workoutManagerOpen=false;
 let mealDraft=null,mealDraftOriginal="",mealPickerCandidates=[],mealPickerSelectedKeys=new Set(),mealIngredientCaptureMode=false,mealIngredientTargetId=null,mealEditorReturnTo="meals",mealAmountEaten=1;
 let editingRecentFoodId=null,editingRecentFoodOriginal=null;
@@ -2950,6 +2971,7 @@ function loadRecentFoods(){try{const s=JSON.parse(localStorage.getItem("macrotra
 function loadWeightEntries(){try{const s=JSON.parse(localStorage.getItem(WEIGHT_KEY)||"[]");return Array.isArray(s)?s:[]}catch{return []}}
 function loadCycleEntries(){try{const s=JSON.parse(localStorage.getItem(CYCLE_KEY)||"[]");return Array.isArray(s)?s:[]}catch{return []}}
 function loadMeals(){try{const s=JSON.parse(localStorage.getItem(MEALS_KEY)||"[]");return Array.isArray(s)?s:[]}catch{return []}}
+function loadLoggingQualityEvents(){try{const s=JSON.parse(localStorage.getItem(LOGGING_QUALITY_KEY)||"[]");return Array.isArray(s)?s:[]}catch{return []}}
 function loadWorkoutTypes(){
  try{
   const raw=localStorage.getItem(WORKOUT_TYPES_KEY);if(raw===null)return defaultWorkoutTypes();
@@ -2977,7 +2999,7 @@ function workoutTypeById(id){return workoutTypes.find(x=>x.id===id)||null}
 function workoutForDate(date){const entry=workoutEntries.find(x=>x.date===date);if(!entry)return null;return {...entry,type:workoutTypeById(entry.typeId)}}
 function workoutDateIndicator(date){const workout=workoutForDate(date);if(!workout?.type)return "";return `<span class="home-workout-indicator" title="${escapeHTML(workout.type.name)}">${workoutIconMarkup(workout.type.icon)}</span>`}
 function refreshWorkoutCalendarIndicators(){renderHomeWeekStrip();const panel=document.getElementById("homeMonthCalendar");if(panel&&!panel.classList.contains("hidden"))renderHomeMonthCalendar()}
-function persist(){try{localStorage.setItem(STORAGE_KEY,JSON.stringify(foods));localStorage.setItem(GOAL_KEY,JSON.stringify(goals));localStorage.setItem("macrotrack_saved_foods_v1",JSON.stringify(savedFoods));localStorage.setItem("macrotrack_recent_foods_v1",JSON.stringify(recentFoods));localStorage.setItem(WEIGHT_KEY,JSON.stringify(weightEntries));localStorage.setItem(CYCLE_KEY,JSON.stringify(cycleEntries));localStorage.setItem(MEALS_KEY,JSON.stringify(meals));localStorage.setItem(WORKOUT_TYPES_KEY,JSON.stringify(workoutTypes));localStorage.setItem(WORKOUT_ENTRIES_KEY,JSON.stringify(workoutEntries));scheduleCloudBackup()}catch(e){recordDiagnostic("storage_write_failed");showToast("Storage full. Export your data.")}}
+function persist(){try{localStorage.setItem(STORAGE_KEY,JSON.stringify(foods));localStorage.setItem(GOAL_KEY,JSON.stringify(goals));localStorage.setItem("macrotrack_saved_foods_v1",JSON.stringify(savedFoods));localStorage.setItem("macrotrack_recent_foods_v1",JSON.stringify(recentFoods));localStorage.setItem(WEIGHT_KEY,JSON.stringify(weightEntries));localStorage.setItem(CYCLE_KEY,JSON.stringify(cycleEntries));localStorage.setItem(MEALS_KEY,JSON.stringify(meals));localStorage.setItem(WORKOUT_TYPES_KEY,JSON.stringify(workoutTypes));localStorage.setItem(WORKOUT_ENTRIES_KEY,JSON.stringify(workoutEntries));localStorage.setItem(LOGGING_QUALITY_KEY,JSON.stringify(loggingQualityEvents));scheduleCloudBackup()}catch(e){recordDiagnostic("storage_write_failed");showToast("Storage full. Export your data.")}}
 function number(id){return Math.max(0,parseFloat(document.getElementById(id).value)||0)}
 function fmt(n){return Number(n||0).toLocaleString(undefined,{maximumFractionDigits:1})}
 function fmtWhole(n){return Math.round(Number(n)||0).toLocaleString()}
@@ -3754,7 +3776,206 @@ function renderFoods(){
  const mainList=document.getElementById("foodList"),expandedList=document.getElementById("foodDiaryExpandedList");
  if(mainList)mainList.innerHTML=rows;
  if(expandedList)expandedList.innerHTML=rows;
+ renderLoggingQuality();
 }
+function loggingQualityEventIsValid(row){
+ if(!row||typeof row!=="object"||Array.isArray(row)||typeof row.id!=="string"||!row.id.trim()||row.id.length>160||!validIsoDate(row.date)||!Number.isFinite(Date.parse(row.createdAt||""))||!Number.isFinite(Date.parse(row.updatedAt||"")))return false;
+ if(row.type==="completeness")return ["complete","partial","not_confirmed"].includes(row.status);
+ if(row.type==="calibration_decision")return ["default","include","exclude"].includes(row.decision)&&typeof row.sourceFingerprint==="string"&&/^[a-f0-9]{16}$/.test(row.sourceFingerprint)&&typeof row.ruleVersion==="string"&&row.ruleVersion.length>0&&row.ruleVersion.length<=120;
+ if(row.type==="flag_review")return typeof row.flagKey==="string"&&row.flagKey.length>0&&row.flagKey.length<=500&&typeof row.flagCode==="string"&&row.flagCode.length>0&&row.flagCode.length<=120&&typeof row.ruleVersion==="string"&&row.ruleVersion.length>0&&row.ruleVersion.length<=120&&typeof row.reviewed==="boolean";
+ return false;
+}
+function loggingQualityEventOrder(a,b){
+ const at=Date.parse(a?.updatedAt||a?.createdAt||0)||0,bt=Date.parse(b?.updatedAt||b?.createdAt||0)||0;
+ return at-bt||String(a?.id||"").localeCompare(String(b?.id||""));
+}
+function loggingQualityEventsFor(date,type){
+ return loggingQualityEvents.filter(row=>loggingQualityEventIsValid(row)&&row.date===date&&row.type===type).sort(loggingQualityEventOrder);
+}
+function getLoggingQualityLatestEvent(date,type,predicate=()=>true){
+ const rows=loggingQualityEventsFor(date,type).filter(predicate);
+ return rows.length?rows[rows.length-1]:null;
+}
+function getLoggingCompletenessMap(){
+ const latest=new Map();
+ for(const row of loggingQualityEvents){
+  if(!loggingQualityEventIsValid(row)||row.type!=="completeness")continue;
+  const old=latest.get(row.date);if(!old||loggingQualityEventOrder(old,row)<0)latest.set(row.date,row);
+ }
+ return new Map([...latest].map(([date,row])=>[date,row.status]));
+}
+function getLoggingCompleteness(date){return getLoggingCompletenessMap().get(date)||"not_confirmed"}
+function getLoggingCalibrationDecisionInfo(date){
+ const event=getLoggingQualityLatestEvent(date,"calibration_decision");if(!event)return {decision:"default",stale:false,event:null,reason:""};
+ const reasons=[];
+ if(event.decision!=="default"&&event.ruleVersion!==LOGGING_QUALITY_RULE_VERSION)reasons.push("The logging-quality rules changed after this decision.");
+ if(event.decision!=="default"&&event.sourceFingerprint!==loggingQualityDaySourceFingerprint(date))reasons.push("Diary entries changed after this decision.");
+ if(event.decision==="include"){
+  if(getLoggingCompleteness(date)!=="complete")reasons.push("The day is no longer marked Complete.");
+  if(getLoggingEntryIntegrityFlags(date).length||getLoggingGlobalIntegrityIssues().total)reasons.push("Unresolved diary integrity issues prevent inclusion.");
+ }
+ return {decision:reasons.length?"default":event.decision,stale:reasons.length>0,event,reason:reasons.join(" ")};
+}
+function getLoggingCalibrationDecision(date){return getLoggingCalibrationDecisionInfo(date).decision}
+function getLoggingFlagReviewState(date,flag){
+ const event=getLoggingQualityLatestEvent(date,"flag_review",row=>row.flagKey===flag.key&&row.ruleVersion===flag.ruleVersion);
+ return Boolean(event?.reviewed);
+}
+function appendLoggingQualityEvent(date,type,values={}){
+ if(!validIsoDate(date))return false;
+ const now=new Date().toISOString(),id=crypto.randomUUID?crypto.randomUUID():`lq_${Date.now().toString(36)}_${Math.random().toString(36).slice(2,12)}`;
+ const event={id,date,type,...values,createdAt:now,updatedAt:now};
+ if(!loggingQualityEventIsValid(event))return false;
+ const next=[...loggingQualityEvents,event];
+ // Write the audit record first so a later storage-quota failure in another
+ // collection cannot leave the UI claiming an event was saved when it was not.
+ try{localStorage.setItem(LOGGING_QUALITY_KEY,JSON.stringify(next))}catch{recordDiagnostic("storage_write_failed");showToast("Logging-quality data could not be saved. Export your data and free device storage.");return false}
+ loggingQualityEvents=next;persist();return true;
+}
+function loggingQualityFingerprint(value){
+ let input="";try{input=JSON.stringify(value)}catch{input=String(value)}
+ let hash=2166136261;for(let i=0;i<input.length;i++)hash=Math.imul(hash^input.charCodeAt(i),16777619);
+ return (hash>>>0).toString(16).padStart(8,"0");
+}
+function loggingQualitySourceFingerprint(value){
+ let input="";try{input=JSON.stringify(value)}catch{input=String(value)}
+ let first=2166136261,second=5381;
+ for(let i=0;i<input.length;i++){const code=input.charCodeAt(i);first=Math.imul(first^code,16777619);second=(Math.imul(second,33)^code)|0;}
+ return (first>>>0).toString(16).padStart(8,"0")+(second>>>0).toString(16).padStart(8,"0");
+}
+function loggingQualityDaySourceFingerprint(date){
+ const rows=foods.filter(entry=>entry?.date===date).slice().sort((a,b)=>String(a?.id||"").localeCompare(String(b?.id||""))||JSON.stringify(a).localeCompare(JSON.stringify(b)));
+ return loggingQualitySourceFingerprint(rows);
+}
+function loggingQualityEntryIdentity(entry,index){
+ const id=String(entry?.id??"").trim();return id?`id:${id}`:`row:${loggingQualityFingerprint(entry)}:${index}`;
+}
+function getLoggingEntryIntegrityFlags(date){
+ const rows=foods.map((entry,index)=>({entry,index})).filter(item=>item.entry?.date===date),flags=[];
+ for(const {entry,index} of rows){
+  const identity=loggingQualityEntryIdentity(entry,index),id=String(entry?.id??"").trim(),issues=[];
+  if(!id)issues.push(["missing_id","Missing diary record identifier","This entry has no stable identifier. The original record has been preserved."]);
+  if(!validIsoDate(entry?.date))issues.push(["invalid_date","Invalid diary date","This entry does not contain a valid local calendar date. It cannot be assigned reliably to a day."]);
+  const calories=Number(entry?.calories),calorieBlank=typeof entry?.calories==="string"&&!entry.calories.trim();
+  if(entry?.calories===undefined||entry?.calories===null||calorieBlank||!Number.isFinite(calories)||calories<0)issues.push(["invalid_calories","Invalid calorie value","The calorie value is missing, non-numeric or negative. The original value has not been changed."]);
+  for(const key of ["protein","carbs","fat","fiber","sugar","satFat","cholesterol","addedSugar","potassium","polyFat","monoFat","transFat","salt","sodium","vitaminA","vitaminC","calcium","iron"]){
+   if(!Object.prototype.hasOwnProperty.call(entry||{},key)||entry[key]===undefined||entry[key]===null)continue;
+   const value=Number(entry[key]),blank=typeof entry[key]==="string"&&!entry[key].trim();if(blank||!Number.isFinite(value)||value<0)issues.push([`invalid_${key}`,`Invalid ${key} value`,`The ${key} value is non-numeric or negative. The original value has not been changed.`]);
+  }
+  if(entry?.multiplier!==undefined&&entry?.multiplier!==null){const value=Number(entry.multiplier);if(!Number.isFinite(value)||value<=0)issues.push(["invalid_multiplier","Invalid serving multiplier","The serving multiplier is not a positive finite value."]);}
+  if(entry?.portionAmount!==undefined&&entry?.portionAmount!==null){const value=Number(entry.portionAmount);if(!Number.isFinite(value)||value<=0)issues.push(["invalid_portion_amount","Invalid portion amount","The recorded portion amount is not a positive finite value."]);}
+  if(entry?.servingGrams!==undefined&&entry?.servingGrams!==null){const value=Number(entry.servingGrams),blank=typeof entry.servingGrams==="string"&&!entry.servingGrams.trim();if(blank||!Number.isFinite(value)||value<0)issues.push(["invalid_serving_grams","Invalid serving weight","The source serving weight is non-numeric or negative."]);}
+  for(const [code,title,message] of issues){
+   const key=`integrity:${identity}:${code}`;
+   flags.push({key,code,title,message,severity:"hard",ruleVersion:LOGGING_QUALITY_RULE_VERSION,entryIds:id?[id]:[]});
+  }
+ }
+ const idRows=new Map();for(let index=0;index<foods.length;index++){const entry=foods[index];if(entry?.date!==date||!String(entry?.id??"").trim())continue;const id=String(entry.id);idRows.set(id,[...(idRows.get(id)||[]),index]);}
+ for(const [id,indexes] of idRows){if(indexes.length<2)continue;flags.push({key:`integrity:duplicate-id:${loggingQualityFingerprint(id)}`,code:"duplicate_id",title:"Duplicate diary record identifier",message:"More than one diary entry uses the same identifier. Shared synchronization may treat these records as one item. The entries have been preserved.",severity:"hard",ruleVersion:LOGGING_QUALITY_RULE_VERSION,entryIds:[id]});}
+ return flags;
+}
+function loggingQualityDuplicateSignature(entry){
+ const fields=["name","brand","serving","portionLabel","portionUnit","portionAmount","servingGrams","multiplier","calories","protein","carbs","fat","fiber","sugar","satFat","polyFat","monoFat","transFat","salt","sodium","cholesterol","addedSugar","potassium","vitaminA","vitaminC","calcium","iron"];
+ const normalized={};for(const key of fields){const value=entry?.[key];normalized[key]=typeof value==="string"?value.trim().toLowerCase().replace(/\s+/g," "):value??null;}
+ return JSON.stringify(normalized);
+}
+function getLoggingDuplicateFlags(date){
+ const groups=new Map();
+ foods.forEach((entry,index)=>{if(entry?.date!==date||!entry||typeof entry!=="object")return;const signature=loggingQualityDuplicateSignature(entry),rows=groups.get(signature)||[];rows.push({entry,index});groups.set(signature,rows)});
+ const flags=[];
+ for(const [signature,rows] of groups){
+  if(rows.length<2)continue;
+  const identities=rows.map(({entry,index})=>loggingQualityEntryIdentity(entry,index)).sort(),ids=rows.map(({entry})=>String(entry?.id||"")).filter(Boolean);
+  flags.push({key:`duplicate:${loggingQualityFingerprint(signature)}:${loggingQualityFingerprint(identities.join("|"))}`,code:"possible_duplicate",title:"Possible duplicate food entry",message:`${rows.length} entries have matching food, portion and nutrition details on this date. This may be intentional repeated consumption; inspect before deciding.`,severity:"soft",ruleVersion:LOGGING_QUALITY_RULE_VERSION,entryIds:[...new Set(ids)]});
+ }
+ return flags;
+}
+function getLoggingGlobalIntegrityIssues(){
+ const invalidDates=foods.filter(entry=>!validIsoDate(entry?.date)).length,idCounts=new Map();
+ for(const entry of foods){const id=String(entry?.id??"").trim();if(id)idCounts.set(id,(idCounts.get(id)||0)+1);}
+ const duplicateIds=[...idCounts.values()].filter(count=>count>1).reduce((sum,count)=>sum+count,0);
+ return {invalidDates,duplicateIds,total:invalidDates+duplicateIds};
+}
+function loggingQualityDayTotal(date){
+ if(getLoggingEntryIntegrityFlags(date).length)return null;
+ const rows=foods.filter(entry=>entry?.date===date);
+ const values=rows.map(entry=>Number(entry.calories));
+ if(values.some(value=>!Number.isFinite(value)||value<0))return null;
+ return values.reduce((sum,value)=>sum+value,0);
+}
+function getLoggingDailyAnomaly(date){
+ if(getLoggingCompleteness(date)!=="complete")return null;
+ const currentTotal=loggingQualityDayTotal(date);if(currentTotal===null)return null;
+ const cutoff=homeDateShift(date,-180),completeDates=[...getLoggingCompletenessMap().entries()]
+  .filter(([day,status])=>status==="complete"&&day>=cutoff&&day<date).map(([day])=>day).sort();
+ const values=[];for(const day of completeDates){const total=loggingQualityDayTotal(day);if(total!==null)values.push(total);}
+ // This is a conservative review-only heuristic. Thirty personal reference days
+ // is an implementation guard against tiny samples, not a universal inferential rule.
+ if(values.length<30)return null;
+ const median=medianValue(values),deviations=values.map(value=>Math.abs(value-median)),mad=medianValue(deviations);
+ // A zero MAD cannot provide a stable modified-Z denominator. Do not substitute
+ // an arbitrary scale or manufacture an anomaly decision for a degenerate sample.
+ if(!(mad>0))return null;
+ const score=0.6745*(currentTotal-median)/mad;
+ if(!Number.isFinite(score)||Math.abs(score)<=3.5)return null;
+ const direction=currentTotal>median?"high":"low";
+ const sourceFingerprint=loggingQualityFingerprint(foods.filter(entry=>entry?.date===date).map(entry=>({id:String(entry?.id||""),calories:entry?.calories})).sort((a,b)=>a.id.localeCompare(b.id)));
+ return {key:`anomaly:${LOGGING_QUALITY_ANOMALY_VERSION}:${date}:${sourceFingerprint}`,code:`unusual_daily_total_${direction}`,title:`Unusually ${direction} logged total`,message:`${Math.round(currentTotal).toLocaleString()} kcal differs from the median ${Math.round(median).toLocaleString()} kcal across ${values.length} prior complete days in the previous 180 days. This is a review prompt, not evidence that the intake is incorrect.`,severity:"soft",ruleVersion:LOGGING_QUALITY_ANOMALY_VERSION,entryIds:[],stats:{sampleSize:values.length,median,mad,modifiedZ:score}};
+}
+function getLoggingQualityFlags(date){
+ if(!validIsoDate(date))return [];
+ const flags=[...getLoggingEntryIntegrityFlags(date),...getLoggingDuplicateFlags(date)],anomaly=getLoggingDailyAnomaly(date);
+ if(anomaly)flags.push(anomaly);
+ return flags.map(flag=>({...flag,reviewed:getLoggingFlagReviewState(date,flag)}));
+}
+function setLoggingCompleteness(value){
+ if(!["complete","partial","not_confirmed"].includes(value))return;
+ if(selectedDate>today()){showToast("Logging completeness can only be confirmed for today or an earlier date.");renderLoggingQuality();return;}
+ if(getLoggingCompleteness(selectedDate)===value){renderLoggingQuality();return;}
+ if(!appendLoggingQualityEvent(selectedDate,"completeness",{status:value})){showToast("The logging status could not be saved.");return;}
+ renderLoggingQuality();showToast(value==="complete"?"Day marked complete.":value==="partial"?"Day marked partial.":"Day returned to not confirmed.");
+}
+function setLoggingCalibrationDecision(value){
+ if(!["default","include","exclude"].includes(value))return;
+ if(selectedDate>today()){showToast("Calibration decisions can only be set for today or an earlier date.");renderLoggingQuality();return;}
+ if(value==="include"){
+  if(getLoggingCompleteness(selectedDate)!=="complete"){showToast("Mark the day Complete before including it for future calibration.");renderLoggingQuality();return;}
+  if(getLoggingQualityFlags(selectedDate).some(flag=>flag.severity==="hard")||getLoggingGlobalIntegrityIssues().total){showToast("Resolve diary data-integrity issues before including this day.");renderLoggingQuality();return;}
+ }
+ const current=getLoggingCalibrationDecisionInfo(selectedDate);
+ if(current.decision===value&&!current.stale){renderLoggingQuality();return;}
+ const values={decision:value,sourceFingerprint:loggingQualityDaySourceFingerprint(selectedDate),ruleVersion:LOGGING_QUALITY_RULE_VERSION};
+ if(!appendLoggingQualityEvent(selectedDate,"calibration_decision",values)){showToast("The calibration decision could not be saved.");return;}
+ renderLoggingQuality();showToast(value==="default"?"Calibration decision reset to default.":value==="include"?"Day marked for inclusion in future calibration.":"Day excluded from future calibration.");
+}
+function setLoggingFlagReviewed(button){
+ const flagKey=String(button?.dataset?.flagKey||""),reviewed=button?.dataset?.reviewed!=="true",flag=getLoggingQualityFlags(selectedDate).find(item=>item.key===flagKey);
+ if(!flag)return;
+ if(getLoggingFlagReviewState(selectedDate,flag)===reviewed)return;
+ if(!appendLoggingQualityEvent(selectedDate,"flag_review",{flagKey:flag.key,flagCode:flag.code,ruleVersion:flag.ruleVersion,reviewed})){showToast("The review decision could not be saved.");return;}
+ renderLoggingQuality();
+}
+function openLoggingQualityEntry(button){const id=String(button?.dataset?.entryId||"");if(id)editDiaryFood(id)}
+function loggingQualityMarkup(prefix,date){
+ const completeness=getLoggingCompleteness(date),decisionInfo=getLoggingCalibrationDecisionInfo(date),decision=decisionInfo.decision,flags=getLoggingQualityFlags(date),global=getLoggingGlobalIntegrityIssues(),hardIssue=flags.some(flag=>flag.severity==="hard")||global.total>0;
+ const options=[['not_confirmed','Not confirmed'],['complete','Complete'],['partial','Partial']].map(([value,label])=>`<option value="${value}"${completeness===value?" selected":""}>${label}</option>`).join("");
+ const decisionOptions=[['default','Default'],['include','Include'],['exclude','Exclude']].map(([value,label])=>`<option value="${value}"${decision===value?" selected":""}${value==="include"&&(completeness!=="complete"||hardIssue)?" disabled":""}>${label}</option>`).join("");
+ const flagMarkup=flags.map(flag=>{
+  const entryActions=flag.entryIds?.length===1?`<button type="button" class="logging-quality-action" data-entry-id="${escapeHTML(flag.entryIds[0])}" onclick="openLoggingQualityEntry(this)">Inspect entry</button>`:"";
+  return `<div class="logging-quality-flag ${flag.severity==="hard"?"logging-quality-flag-hard":""}"><div class="flex items-center justify-between gap-2"><span class="text-xs font-semibold">${escapeHTML(flag.title)}</span><span class="text-[10px] muted">${flag.severity==="hard"?"Data issue":"Review"}</span></div><p class="logging-quality-note">${escapeHTML(flag.message)}</p><div class="logging-quality-flag-actions">${entryActions}<button type="button" class="logging-quality-action" data-flag-key="${escapeHTML(flag.key)}" data-reviewed="${flag.reviewed?"true":"false"}" onclick="setLoggingFlagReviewed(this)">${flag.reviewed?"Review again":"Acknowledge"}</button></div></div>`;
+ }).join("");
+ const globalMarkup=global.total?`<div class="logging-quality-flag logging-quality-flag-hard"><span class="text-xs font-semibold">Profile-wide integrity issues</span><p class="logging-quality-note">${global.invalidDates} record(s) have an invalid or missing date; ${global.duplicateIds} record(s) share a duplicate identifier. Invalid dates cannot be assigned reliably, and reused identifiers can affect shared synchronization. Original records are retained.</p></div>`:"";
+ const reviewMarkup=flags.length||global.total?`<details class="logging-quality-review"><summary>Review data quality</summary>${flagMarkup}${globalMarkup}</details>`:`<p class="logging-quality-note">No automated review flags for this date.</p>`;
+ const includeNote=decisionInfo.stale?`Previous decision needs review. ${decisionInfo.reason}`:decision==="include"?"Marked for possible future calibration; a later estimator must recheck current data quality and period coverage.":decision==="exclude"?"Explicitly excluded from future calibration. You can change this decision.":completeness!=="complete"?"Mark the day Complete before selecting Include.":hardIssue?"Resolve diary integrity issues before selecting Include.":"No calibration decision yet. A future estimator must perform its own completeness and data-sufficiency checks.";
+ const syncCompatibility=sharedWorkspaceState?`<details class="logging-quality-review"><summary>Shared-device compatibility</summary><p class="logging-quality-note">Update every device connected to this shared profile to MacroTrack 2.17.96 or later. Older builds may omit newly introduced profile metadata when saving shared state. This app cannot verify the version running on another device.</p></details>`:"";
+ return `<section class="logging-quality-panel" aria-label="Daily logging quality"><div class="logging-quality-fields"><label class="logging-quality-field" for="${prefix}LoggingCompleteness">Logging completeness<select id="${prefix}LoggingCompleteness" class="field logging-quality-select" onchange="setLoggingCompleteness(this.value)">${options}</select></label><label class="logging-quality-field" for="${prefix}CalibrationDecision">Future calibration<select id="${prefix}CalibrationDecision" class="field logging-quality-select" onchange="setLoggingCalibrationDecision(this.value)">${decisionOptions}</select></label></div><p class="logging-quality-note">Complete means you believe all relevant intake is recorded; Partial means you know some intake is missing; Not confirmed means you have not assessed the day. Complete does not verify portion accuracy or rule out consistent under-/over-logging.</p><p class="logging-quality-note">${escapeHTML(includeNote)}</p>${reviewMarkup}${syncCompatibility}</section>`;
+}
+function renderLoggingQuality(){
+ for(const [id,prefix] of [["loggingQualityHome","home"],["loggingQualityExpanded","expanded"]]){
+  const target=document.getElementById(id);if(target)target.innerHTML=loggingQualityMarkup(prefix,selectedDate);
+ }
+}
+
 function openFoodDiaryScreen(){
  const screen=document.getElementById("foodDiaryScreen");
  if(!screen)return;
@@ -7183,7 +7404,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.95";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.96";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -8771,8 +8992,9 @@ function validateFullBackup(backup){
   totalChars+=key.length+value.length;
   if(totalChars>12*1024*1024)throw new Error("The backup is too large to restore safely.");
  }
- const expectArray=[STORAGE_KEY,"macrotrack_saved_foods_v1","macrotrack_recent_foods_v1",WEIGHT_KEY,CYCLE_KEY,WORKOUT_TYPES_KEY,WORKOUT_ENTRIES_KEY,DIAG_KEY];
+ const expectArray=[STORAGE_KEY,"macrotrack_saved_foods_v1","macrotrack_recent_foods_v1",WEIGHT_KEY,CYCLE_KEY,WORKOUT_TYPES_KEY,WORKOUT_ENTRIES_KEY,LOGGING_QUALITY_KEY,DIAG_KEY];
  for(const key of expectArray){if(storage[key]!==undefined){let value;try{value=JSON.parse(storage[key])}catch{throw new Error("The backup contains damaged data ("+key+").")};if(!Array.isArray(value))throw new Error("The backup contains an invalid list ("+key+").")}}
+ if(storage[LOGGING_QUALITY_KEY]!==undefined){const rows=JSON.parse(storage[LOGGING_QUALITY_KEY]),ids=new Set();if(rows.length>100000)throw new Error("The backup contains too many logging-quality events.");for(const row of rows){if(!loggingQualityEventIsValid(row)||ids.has(row.id))throw new Error("The backup contains an invalid or duplicate logging-quality event.");ids.add(row.id)}}
  for(const key of [GOAL_KEY,"macrotrack_online_search_cache_v3","macrotrack_online_search_cache_v5"]){if(storage[key]!==undefined){let value;try{value=JSON.parse(storage[key])}catch{throw new Error("The backup contains damaged settings ("+key+").")};if(!value||typeof value!=="object"||Array.isArray(value))throw new Error("The backup contains invalid settings ("+key+").")}}
  const workoutTypeIds=new Set();
  if(storage[WORKOUT_TYPES_KEY]!==undefined){let rows;try{rows=JSON.parse(storage[WORKOUT_TYPES_KEY])}catch{throw new Error("The backup contains damaged workout types.")};for(const row of rows){if(!row||typeof row.id!=="string"||!row.id||row.id.length>100||typeof row.name!=="string"||!row.name.trim()||row.name.length>32||workoutTypeIds.has(row.id))throw new Error("The backup contains an invalid workout type.");if(!WORKOUT_ICON_OPTIONS.includes(row.icon))row.icon=(row.id==="leg_day"&&row.name.trim().toLowerCase()==="leg day")?"sketch-barbell-squat":"activity";workoutTypeIds.add(row.id)}storage[WORKOUT_TYPES_KEY]=JSON.stringify(rows)}
@@ -9530,26 +9752,28 @@ async function initCloudBackup(){
 }
 
 function exportCSV(){
- if(!foods.length&&!weightEntries.length&&!cycleEntries.length&&!workoutEntries.length){showToast("No nutrition, weight, cycle, or workout history to export.");return}
- const cellDate=(v)=>String(v||"");const sortedDates=new Set([...foods.map(f=>f.date),...weightEntries.map(w=>w.date),...cycleEntries.map(c=>c.date),...workoutEntries.map(w=>w.date)].filter(validIsoDate));
+ if(!foods.length&&!weightEntries.length&&!cycleEntries.length&&!workoutEntries.length&&!loggingQualityEvents.length){showToast("No nutrition, weight, cycle, workout, or logging-quality history to export.");return}
+ const sortedDates=new Set([...foods.map(f=>f.date),...weightEntries.map(w=>w.date),...cycleEntries.map(c=>c.date),...workoutEntries.map(w=>w.date),...loggingQualityEvents.map(row=>row?.date)].filter(validIsoDate));
  const dailyRows=[...sortedDates].sort().map(date=>{
   const dayFoods=foods.filter(f=>f.date===date),w=weightEntries.find(x=>x.date===date),c=cycleEntries.find(x=>x.date===date),workout=workoutForDate(date);
   const hasFood=dayFoods.length>0,sum=key=>hasFood?dayFoods.reduce((n,f)=>n+(Number(f[key])||0),0):"";const sodium=hasFood?dayFoods.reduce((n,f)=>n+(f.sodium!=null?Number(f.sodium)||0:(Number(f.salt)||0)*400),0):"",salt=hasFood?dayFoods.reduce((n,f)=>n+(f.salt!=null?Number(f.salt)||0:(Number(f.sodium)||0)/400),0):"";const starts=cycleStarts().filter(x=>x.date<=date),lastStart=starts[starts.length-1],estimate=getCycleEstimateForDate(date);
-  return [date,sum("calories"),sum("carbs"),sum("fat"),sum("protein"),sum("fiber"),sum("sugar"),sum("satFat"),sum("polyFat"),sum("monoFat"),sum("transFat"),salt,sodium,sum("cholesterol"),sum("addedSugar"),sum("potassium"),sum("vitaminA"),sum("vitaminC"),sum("calcium"),sum("iron"),w?Number(w.kg):"",w?Number(w.kg)/0.45359237:"",c?.flow||"",c?.periodStart?"Yes":"No",lastStart?dayDifference(lastStart.date,date)+1:"",estimate?.phase||"",estimate?.cycleDay??"",estimate?.ovulationDate||"",estimate?.confidence||"",estimate?.source||"",(c?.symptoms||[]).join("; "),c?.notes||"",workout?.type?.name||"",workout?.type?.icon||""];
+  return [date,sum("calories"),sum("carbs"),sum("fat"),sum("protein"),sum("fiber"),sum("sugar"),sum("satFat"),sum("polyFat"),sum("monoFat"),sum("transFat"),salt,sodium,sum("cholesterol"),sum("addedSugar"),sum("potassium"),sum("vitaminA"),sum("vitaminC"),sum("calcium"),sum("iron"),w?Number(w.kg):"",w?Number(w.kg)/0.45359237:"",c?.flow||"",c?.periodStart?"Yes":"No",lastStart?dayDifference(lastStart.date,date)+1:"",estimate?.phase||"",estimate?.cycleDay??"",estimate?.ovulationDate||"",estimate?.confidence||"",estimate?.source||"",(c?.symptoms||[]).join("; "),c?.notes||"",workout?.type?.name||"",workout?.type?.icon||"",getLoggingCompleteness(date),getLoggingCalibrationDecision(date)];
  });
- const dailyHeaders=["Date","Calories (kcal)","Carbs (g)","Fat (g)","Protein (g)","Fiber (g)","Total sugars (g)","Saturated fat (g)","Polyunsaturated fat (g)","Monounsaturated fat (g)","Trans fat (g)","Salt (g)","Sodium (mg)","Cholesterol (mg)","Added sugars (g)","Potassium (mg)","Vitamin A (% DV)","Vitamin C (% DV)","Calcium (% DV)","Iron (% DV)","Weight (kg)","Weight (lb)","Bleeding flow","Period start","Cycle day from last logged start","Estimated cycle phase","Estimated cycle day","Estimated ovulation date","Estimate confidence","Phase basis","Symptoms","Cycle notes","Workout type","Workout icon"];
+ const dailyHeaders=["Date","Calories (kcal)","Carbs (g)","Fat (g)","Protein (g)","Fiber (g)","Total sugars (g)","Saturated fat (g)","Polyunsaturated fat (g)","Monounsaturated fat (g)","Trans fat (g)","Salt (g)","Sodium (mg)","Cholesterol (mg)","Added sugars (g)","Potassium (mg)","Vitamin A (% DV)","Vitamin C (% DV)","Calcium (% DV)","Iron (% DV)","Weight (kg)","Weight (lb)","Bleeding flow","Period start","Cycle day from last logged start","Estimated cycle phase","Estimated cycle day","Estimated ovulation date","Estimate confidence","Phase basis","Symptoms","Cycle notes","Workout type","Workout icon","Diary completeness","Future calibration decision"];
  const foodHeaders=["Date","Food","Brand","Serving size","Portion logged","Calories (kcal)","Carbs (g)","Fat (g)","Protein (g)","Salt (g)","Sodium (mg)","Fiber (g)","Total sugars (g)","Saturated fat (g)","Cholesterol (mg)","Added sugars (g)","Potassium (mg)","Polyunsaturated fat (g)","Monounsaturated fat (g)","Trans fat (g)","Vitamin A (% DV)","Vitamin C (% DV)","Calcium (% DV)","Iron (% DV)"];
  const foodRows=foods.map(f=>[f.date,f.name,f.brand||"",f.serving||"",f.portionLabel||f.multiplier,f.calories,f.carbs,f.fat,f.protein,f.salt??(Number(f.sodium||0)/400),f.sodium??(Number(f.salt||0)*400),f.fiber,f.sugar,f.satFat,f.cholesterol,f.addedSugar,f.potassium,f.polyFat,f.monoFat,f.transFat,f.vitaminA,f.vitaminC,f.calcium,f.iron]);
  const weightRows=[...weightEntries].sort((a,b)=>a.date.localeCompare(b.date)).map(w=>[w.date,w.kg,kgToWeight(w.kg,"lb"),w.valueAtEntry,w.unitAtEntry,w.note||""]);
  const cycleRows=[...cycleEntries].sort((a,b)=>a.date.localeCompare(b.date)).map(c=>[c.date,c.flow||"none",c.periodStart?"Yes":"No",(c.symptoms||[]).join("; "),c.notes||""]);
  const workoutRows=[...workoutEntries].sort((a,b)=>a.date.localeCompare(b.date)).map(w=>{const type=workoutTypeById(w.typeId);return [w.date,type?.name||"Archived workout",type?.icon||""]});
+ const loggingQualityRows=[...loggingQualityEvents].sort((a,b)=>loggingQualityEventOrder(a,b)).map(row=>[row.id,row.date,row.type,row.status||"",row.decision||"",row.sourceFingerprint||"",row.flagCode||"",row.flagKey||"",row.ruleVersion||"",row.reviewed===undefined?"":String(row.reviewed),row.createdAt||"",row.updatedAt||""]);
  const files=[
   {name:"daily-summary.csv",content:makeCsv(dailyHeaders,dailyRows)},
   {name:"food-entries.csv",content:makeCsv(foodHeaders,foodRows)},
   {name:"weight-entries.csv",content:makeCsv(["Date","Weight (kg)","Weight (lb)","Entered value","Entered unit","Note"],weightRows)},
   {name:"cycle-entries.csv",content:makeCsv(["Date","Bleeding","Period start","Symptoms","Notes"],cycleRows)},
   {name:"workout-entries.csv",content:makeCsv(["Date","Workout type","Workout icon"],workoutRows)},
-  {name:"README.txt",content:"MacroTrack complete data export\r\n\r\nAll files are CSV and can be opened in Excel or imported into Google Sheets.\r\n\r\ndaily-summary.csv: one row per date with daily nutrition totals, weight, cycle fields, and workout category.\r\nfood-entries.csv: individual food diary entries.\r\nweight-entries.csv: individual weight measurements in kg and lb.\r\ncycle-entries.csv: cycle day records, bleeding, period-start markers, symptoms, and notes.\r\nworkout-entries.csv: gym attendance dates and the workout category/icon recorded for each date.\r\n\r\nWeight is stored in kilograms internally. Cycle day is counted from the latest period start that you explicitly marked. Nutrition columns are blank on dates with no food entries; an unrecorded nutrient on a day with food entries contributes zero to the app total. Estimated cycle phase and ovulation dates are included in daily-summary.csv when enough period-start history exists. These are calendar estimates only and do not confirm ovulation.\r\n"}
+  {name:"logging-quality.csv",content:makeCsv(["Event ID","Date","Event type","Completeness status","Calibration decision","Diary source fingerprint","Flag code","Flag key","Rule version","Reviewed","Created at","Updated at"],loggingQualityRows)},
+  {name:"README.txt",content:"MacroTrack complete data export\r\n\r\nAll files are CSV and can be opened in Excel or imported into Google Sheets.\r\n\r\ndaily-summary.csv: one row per date with daily nutrition totals, weight, cycle fields, workout category, explicit diary completeness and future calibration decision.\r\nfood-entries.csv: individual food diary entries.\r\nweight-entries.csv: individual weight measurements in kg and lb.\r\ncycle-entries.csv: cycle day records, bleeding, period-start markers, symptoms, and notes.\r\nworkout-entries.csv: gym attendance dates and the workout category/icon recorded for each date.\r\nlogging-quality.csv: append-only audit events for completeness declarations, review acknowledgements and reversible future-calibration decisions. Automated flags are derived from source diary records and are not exported as permanent findings.\r\n\r\nWeight is stored in kilograms internally. Cycle day is counted from the latest period start that you explicitly marked. Nutrition columns are blank on dates with no food entries; an unrecorded nutrient on a day with food entries contributes zero to the app total. Estimated cycle phase and ovulation dates are included in daily-summary.csv when enough period-start history exists. These are calendar estimates only and do not confirm ovulation.\r\n"}
  ];
  const blob=zipCsvFiles(files),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="MacroTrack-Complete-Export-"+today()+".zip";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1600);showToast("Complete data export downloaded.");
 }
@@ -9569,11 +9793,27 @@ const SHARED_DEVICE_ID_KEY = "macrotrack_shared_device_id_v1";
 // profile only. Appearance is intentionally device-local so both profiles use the
 // same light/dark choice on a given installation. Saved/recent foods are shared.
 const SHARED_PROFILE_KEYS = [
- STORAGE_KEY, GOAL_KEY, WEIGHT_KEY, CYCLE_KEY, WORKOUT_TYPES_KEY, WORKOUT_ENTRIES_KEY,
+ STORAGE_KEY, GOAL_KEY, WEIGHT_KEY, CYCLE_KEY, WORKOUT_TYPES_KEY, WORKOUT_ENTRIES_KEY, LOGGING_QUALITY_KEY,
  "macrotrack_weight_unit_v1", "macrotrack_cycle_estimate_refreshed_at_v1",
  "macrotrack_gemini_enabled_v1", "macrotrack_gemini_worker_url_v1", LABEL_READER_MODE_KEY,
  ANALYTICS_FILTERS_KEY
  ];
+// Preserve unknown profile-scoped keys when a newer build reads an older
+// workspace snapshot, but never copy known device-local, credential, cache,
+// recovery, or workspace-control values into encrypted shared profile storage.
+const OPAQUE_PROFILE_STORAGE_EXCLUSIONS = new Set([
+ APPEARANCE_KEY, "macrotrack_active_profile_theme_v1", HOME_PROFILE_SWIPE_KEY, HOME_DATE_EDGE_SWIPE_KEY,
+ "macrotrack_saved_foods_v1", "macrotrack_recent_foods_v1", RECENT_FOOD_TOMBSTONES_KEY, MEALS_KEY,
+ ANALYTICS_VIEW_PREFERENCES_KEY, "macrotrack_weight_chart_unit_v1", "macrotrack_food_search_market_override_v1",
+ "macrotrack_fdc_key_v1", "macrotrack_gemini_app_token_v1", "macrotrack_gemini_connection_test_v1",
+ "macrotrack_gemini_scan_usage_local_v1", "macrotrack_usda_portions_session_v1", FOOD_SEARCH_PENDING_KEY,
+ DIAG_KEY, FOOD_SEARCH_DIAG_KEY, FOOD_SEARCH_TRACE_KEY
+]);
+function isOpaqueProfileStorageKey(key){
+ if(typeof key!=="string"||!key.startsWith("macrotrack_"))return false;
+ if(OPAQUE_PROFILE_STORAGE_EXCLUSIONS.has(key)||SHARED_PROFILE_KEYS.includes(key))return false;
+ return !["macrotrack_cloud_backup_","macrotrack_passkey_recovery_","macrotrack_shared_","macrotrack_device_","macrotrack_home_","macrotrack_online_search_cache_","macrotrack_ai_food_search_","macrotrack_food_search_"].some(prefix=>key.startsWith(prefix));
+}
  // These non-secret preferences are encrypted in the shared workspace and follow
  // the selected profile. Appearance, master tokens, third-party API keys and backup
  // passwords deliberately remain local to each installation.
@@ -9682,7 +9922,7 @@ function getProfileStorageSnapshot() {
   const out={};
   for(const key of SHARED_PROFILE_KEYS){const value=localStorage.getItem(key);if(value!==null)out[key]=value;}
   if(!out[GOAL_KEY])out[GOAL_KEY]=JSON.stringify({...defaultGoals});
-  for(const key of [STORAGE_KEY,WEIGHT_KEY,CYCLE_KEY,WORKOUT_ENTRIES_KEY])if(!out[key])out[key]="[]";
+  for(const key of [STORAGE_KEY,WEIGHT_KEY,CYCLE_KEY,WORKOUT_ENTRIES_KEY,LOGGING_QUALITY_KEY])if(!out[key])out[key]="[]";
   if(!out[WORKOUT_TYPES_KEY])out[WORKOUT_TYPES_KEY]=JSON.stringify(defaultWorkoutTypes());
   return out;
 }
@@ -9691,7 +9931,7 @@ function setProfileStorageSnapshot(storage={}) {
   try {
     for(const key of SHARED_PROFILE_KEYS)localStorage.removeItem(key);
     for(const key of SHARED_PROFILE_KEYS)if(typeof storage[key]==="string")localStorage.setItem(key,storage[key]);
- goals=loadGoals();foods=loadFoods();savedFoods=loadSavedFoods();recentFoods=loadRecentFoods();weightEntries=loadWeightEntries();cycleEntries=loadCycleEntries();workoutTypes=loadWorkoutTypes();workoutEntries=loadWorkoutEntries();
+ goals=loadGoals();foods=loadFoods();savedFoods=loadSavedFoods();recentFoods=loadRecentFoods();weightEntries=loadWeightEntries();cycleEntries=loadCycleEntries();loggingQualityEvents=loadLoggingQualityEvents();workoutTypes=loadWorkoutTypes();workoutEntries=loadWorkoutEntries();
  } finally { sharedProfileLoading=false; }
  renderLabelReaderToggle();
  }
@@ -9701,7 +9941,15 @@ function sharedStorageKeyTimestamp(profile,key){
 }
 function captureActiveProfileToWorkspace() {
   const profile=activeSharedProfile();if(!profile||sharedProfileLoading)return;
-  const snapshot=getProfileStorageSnapshot(),previous=profile.storage&&typeof profile.storage==="object"?profile.storage:{};
+  const previous=profile.storage&&typeof profile.storage==="object"?profile.storage:{};
+  const snapshot={};
+  // Preserve opaque, previously synchronized MacroTrack profile keys. This lets a
+  // newer client retain metadata introduced by a newer build when another client
+  // has not yet learned that key. Device-local and workspace-wide collections stay out.
+  for(const [key,value] of Object.entries(previous)){
+    if(isOpaqueProfileStorageKey(key))snapshot[key]=value;
+  }
+  Object.assign(snapshot,getProfileStorageSnapshot());
   const storageUpdatedAt=profile.storageUpdatedAt&&typeof profile.storageUpdatedAt==="object"?{...profile.storageUpdatedAt}:{};
   const keys=new Set([...SHARED_PROFILE_KEYS,...Object.keys(previous),...Object.keys(snapshot)]),now=new Date().toISOString();
   let storageChanged=false;
@@ -9742,6 +9990,7 @@ function markCurrentProfileChanges() {
     [CYCLE_KEY]:cycleEntries,
     [WORKOUT_TYPES_KEY]:workoutTypes,
     [WORKOUT_ENTRIES_KEY]:workoutEntries,
+    [LOGGING_QUALITY_KEY]:loggingQualityEvents,
     [ANALYTICS_FILTERS_KEY]:loadAnalyticsCustomFilters()
   };
   const now=new Date().toISOString();
@@ -10007,7 +10256,7 @@ async function sharedRequest(path,options={}){
   return sharedFetch(url,path,options,sharedDeviceToken);
 }
 function createEmptySharedProfile(id,name,theme){
-  const now=new Date().toISOString(),storage={[STORAGE_KEY]:"[]",[GOAL_KEY]:JSON.stringify({...defaultGoals}),[WEIGHT_KEY]:"[]",[CYCLE_KEY]:"[]",[WORKOUT_TYPES_KEY]:JSON.stringify(defaultWorkoutTypes()),[WORKOUT_ENTRIES_KEY]:"[]"};
+  const now=new Date().toISOString(),storage={[STORAGE_KEY]:"[]",[GOAL_KEY]:JSON.stringify({...defaultGoals}),[WEIGHT_KEY]:"[]",[CYCLE_KEY]:"[]",[WORKOUT_TYPES_KEY]:JSON.stringify(defaultWorkoutTypes()),[WORKOUT_ENTRIES_KEY]:"[]",[LOGGING_QUALITY_KEY]:"[]"};
   return {id,name,theme,updatedAt:now,storage,storageUpdatedAt:Object.fromEntries(Object.keys(storage).map(key=>[key,now])),tombstones:[]};
 }
 function currentProfileIds(){return sharedWorkspaceState?.profiles?.map(p=>p.id)||[]}
@@ -10116,6 +10365,14 @@ async function createAdditionalDeviceInvitation(){
   catch(error){setSharedWorkspaceMessage(error.message||"Could not create pairing code.",true);showToast(error.message||"Could not create pairing code.")}
 }
 async function copySharedInvitation(){const value=document.getElementById("sharedInviteCodeOutput")?.value||"";if(!value)return;try{await navigator.clipboard.writeText(value);showToast("Pairing code copied. Send it privately to the other device.")}catch{const el=document.getElementById("sharedInviteCodeOutput");el?.select();showToast("Select and copy the pairing code.")}}
+function mergeJoiningProfileStorage(priorStorage={},preJoinStorage={},tombstones=[]){
+ const migrated={...(priorStorage&&typeof priorStorage==="object"?priorStorage:{})};
+ for(const key of [STORAGE_KEY,WEIGHT_KEY,CYCLE_KEY,LOGGING_QUALITY_KEY]){
+  let remote=[],local=[];try{remote=JSON.parse(priorStorage?.[key]||"[]")}catch{}try{local=JSON.parse(preJoinStorage?.[key]||"[]")}catch{}
+  if(Array.isArray(remote)||Array.isArray(local))migrated[key]=JSON.stringify(mergeSharedArray(key,remote,local,tombstones));
+ }
+ return migrated;
+}
 async function joinSharedWorkspace(){
   if(sharedDeviceToken&&sharedWorkspaceKeyRaw){showToast("This device is already connected to a shared space.");return;}
   // A standalone install may contain disconnected local data. Preserve it and
@@ -10142,11 +10399,7 @@ async function joinSharedWorkspace(){
     if(!sharedProfileById(joined.profileId))sharedWorkspaceState.profiles.push(createEmptySharedProfile(joined.profileId,joined.profileName,"pink"));
     const joiningProfile=sharedProfileById(joined.profileId);
     if(joiningProfile){
-      const prior=joiningProfile.storage||{};const migrated={...prior};
-      for(const key of [STORAGE_KEY,WEIGHT_KEY,CYCLE_KEY]){
-        let a=[],b=[];try{a=JSON.parse(prior[key]||"[]")}catch{}try{b=JSON.parse(preJoinStorage[key]||"[]")}catch{}
-        if(Array.isArray(a)||Array.isArray(b))migrated[key]=JSON.stringify(mergeSharedArray(key,a,b,joiningProfile.tombstones||[]));
-      }
+      const prior=joiningProfile.storage||{};const migrated=mergeJoiningProfileStorage(prior,preJoinStorage,joiningProfile.tombstones||[]);
       // For a profile's first installation, import local goals and preferences.
       // When pairing a second installation, the existing cloud profile remains
       // authoritative so stale/default local settings cannot overwrite it.
