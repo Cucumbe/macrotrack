@@ -511,11 +511,28 @@
     /* 2.17.87: unified Analytics workspace and profile-aware tab panels. */
     .analytics-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:4px;margin:0 0 14px;background:#0b1320;border:1px solid #29384d;border-radius:13px}
     .analytics-tabs[data-visible-tabs="4"]{grid-template-columns:repeat(4,minmax(0,1fr))}
+    .analytics-tabs[data-visible-tabs="5"]{grid-template-columns:repeat(5,minmax(0,1fr))}
     .analytics-tab-button{min-width:0;padding:9px 5px;border:1px solid transparent;border-radius:9px;background:transparent;color:#aab8ca;font-size:12px;font-weight:650;line-height:1.2;white-space:nowrap}
     .analytics-tab-button.active{background:#2563eb;border-color:#3b82f6;color:#fff;box-shadow:0 2px 8px #2563eb33}
     .analytics-tab-panel.hidden{display:none!important}
     .analytics-pane-header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 12px;padding:2px 1px}
     .analytics-feature-body{display:block}
+    .analytics-overview-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+    .cycle-period-comparison-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+    @media(max-width:359px){.cycle-period-comparison-grid{grid-template-columns:1fr}}
+    .analytics-overview-card{padding:11px;min-height:88px}
+    .analytics-overview-card .value{font-size:19px;font-weight:750;line-height:1.25;overflow-wrap:anywhere;margin-top:5px}
+    .analytics-overview-card .label{font-size:10px;color:#94a3b8;text-transform:uppercase;letter-spacing:.035em;line-height:1.25}
+    .analytics-overview-card .meta{font-size:10px;color:#94a3b8;line-height:1.35;margin-top:4px}
+    .analytics-overview-comparison{display:grid;gap:0}
+    .analytics-overview-comparison-row{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr) minmax(0,1fr);gap:7px;align-items:center;padding:10px 0;border-bottom:1px solid #273449;font-size:11px}
+    .analytics-overview-comparison-row:last-child{border-bottom:0}
+    .analytics-overview-comparison-row .metric{font-weight:650;min-width:0}
+    .analytics-overview-comparison-row .previous,.analytics-overview-comparison-row .difference{text-align:right;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+    .analytics-overview-comparison-head{color:#94a3b8;font-size:9px;text-transform:uppercase;letter-spacing:.035em;padding:0 0 6px;border-bottom:1px solid #34445c}
+    @media(min-width:520px){.analytics-overview-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+    body[data-color-mode="light"] .analytics-overview-comparison-row{border-color:#d6e2f1}
+    body[data-color-mode="light"] .analytics-overview-comparison-head{border-color:#c5d3e4}
     body[data-profile-theme="pink"] .analytics-tab-button.active{background:#be185d;border-color:#ec4899;box-shadow:0 2px 8px #be185d33}
     body[data-color-mode="light"] .analytics-tabs{background:#edf3fb;border-color:#d6e2f1}
     body[data-color-mode="light"] .analytics-tab-button{color:#53677f}
@@ -1654,13 +1671,34 @@
       </div>
       <p class="text-xs muted mt-2" id="analyticsRangeSummary">Showing all recorded data.</p>
     </section>
-    <div id="analyticsTabList" class="analytics-tabs" role="tablist" aria-label="Analytics sections" data-visible-tabs="3">
-      <button id="analyticsNutritionTabButton" type="button" role="tab" class="analytics-tab-button active" aria-selected="true" aria-controls="analyticsNutritionTab" tabindex="0" onclick="setAnalyticsTab('nutrition')" onkeydown="handleAnalyticsTabKeydown(event)">Nutrition</button>
+    <div id="analyticsTabList" class="analytics-tabs" role="tablist" aria-label="Analytics sections" data-visible-tabs="4">
+      <button id="analyticsOverviewTabButton" type="button" role="tab" class="analytics-tab-button active" aria-selected="true" aria-controls="analyticsOverviewTab" tabindex="0" onclick="setAnalyticsTab('overview')" onkeydown="handleAnalyticsTabKeydown(event)">Overview</button>
+      <button id="analyticsNutritionTabButton" type="button" role="tab" class="analytics-tab-button" aria-selected="false" aria-controls="analyticsNutritionTab" tabindex="-1" onclick="setAnalyticsTab('nutrition')" onkeydown="handleAnalyticsTabKeydown(event)">Nutrition</button>
       <button id="analyticsTrainingTabButton" type="button" role="tab" class="analytics-tab-button" aria-selected="false" aria-controls="workoutScreen" tabindex="-1" onclick="setAnalyticsTab('training')" onkeydown="handleAnalyticsTabKeydown(event)">Training</button>
       <button id="analyticsWeightTabButton" type="button" role="tab" class="analytics-tab-button" aria-selected="false" aria-controls="weightScreen" tabindex="-1" onclick="setAnalyticsTab('weight')" onkeydown="handleAnalyticsTabKeydown(event)">Weight</button>
       <button id="analyticsCycleTabButton" type="button" role="tab" class="analytics-tab-button hidden" aria-selected="false" aria-controls="cycleScreen" tabindex="-1" onclick="setAnalyticsTab('cycle')" onkeydown="handleAnalyticsTabKeydown(event)">Cycle</button>
     </div>
-    <div id="analyticsNutritionTab" class="analytics-tab-panel" role="tabpanel" aria-labelledby="analyticsNutritionTabButton">
+    <div id="analyticsOverviewTab" class="analytics-tab-panel" role="tabpanel" aria-labelledby="analyticsOverviewTabButton">
+      <section class="panel p-4 mb-4" aria-label="Date-range overview">
+        <div class="flex items-center justify-between gap-2 mb-3"><h3 class="font-semibold">Overview</h3><span id="analyticsOverviewCurrentRange" class="text-xs muted text-right"></span></div>
+        <div class="analytics-overview-grid">
+          <div class="tracking-stat analytics-overview-card"><div class="label">Average calories</div><div class="value" id="analyticsOverviewCaloriesValue">—</div><div class="meta" id="analyticsOverviewCaloriesMeta">Per food-logged day</div></div>
+          <div class="tracking-stat analytics-overview-card"><div class="label">Average protein</div><div class="value" id="analyticsOverviewProteinValue">—</div><div class="meta" id="analyticsOverviewProteinMeta">Per food-logged day</div></div>
+          <div class="tracking-stat analytics-overview-card"><div class="label">Food-logging coverage</div><div class="value" id="analyticsOverviewCoverageValue">—</div><div class="meta" id="analyticsOverviewCoverageMeta">Days with food entries</div></div>
+          <div class="tracking-stat analytics-overview-card"><div class="label">Weight change</div><div class="value" id="analyticsOverviewWeightValue">—</div><div class="meta" id="analyticsOverviewWeightMeta">Requires two measurements</div></div>
+          <div class="tracking-stat analytics-overview-card"><div class="label">Workouts</div><div class="value" id="analyticsOverviewWorkoutsValue">—</div><div class="meta" id="analyticsOverviewWorkoutsMeta">Recorded sessions</div></div>
+        </div>
+        <p class="text-xs muted mt-3">Nutrition averages use food-logged days. Coverage uses calendar days. Weight change uses the first and last measurements in the selected range.</p>
+      </section>
+      <section class="panel p-4 mb-4" aria-label="Previous-date-range comparison">
+        <div class="flex items-center justify-between gap-2 mb-3"><h3 class="font-semibold">Previous date range</h3><span id="analyticsOverviewPreviousRange" class="text-xs muted text-right"></span></div>
+        <div class="analytics-overview-comparison">
+          <div class="analytics-overview-comparison-row analytics-overview-comparison-head" role="row"><span role="columnheader">Metric</span><span role="columnheader" class="text-right">Previous</span><span role="columnheader" class="text-right">Difference</span></div>
+          <div id="analyticsOverviewComparisonRows" aria-live="polite"><div class="text-sm muted py-3">Select a valid date range to compare date ranges.</div></div>
+        </div>
+      </section>
+    </div>
+    <div id="analyticsNutritionTab" class="analytics-tab-panel hidden" role="tabpanel" aria-labelledby="analyticsNutritionTabButton">
 <section class="panel p-4 mb-4">
       <div class="flex items-center justify-between mb-2"><h3 class="font-semibold">Compare trends</h3><span id="analyticsCompareUnitLabel" class="text-xs muted">Indexed</span></div>
       <p id="analyticsCompareDescription" class="text-xs muted mb-3">Compatible measures use their actual units; mixed-unit comparisons are normalized to an index.</p>
@@ -1809,6 +1847,11 @@
       <div id="cycleStats" class="grid grid-cols-2 gap-2 mb-3"></div>
       
       <p class="text-xs muted mt-2">Cycle lengths and phase estimates use the period starts you log. Estimates are approximate.</p><button type="button" onclick="setAnalyticsTab('weight')" class="secondary w-full py-2 mt-3 text-sm">View weight trends</button>
+    </section>
+    <section class="panel p-4 mb-4" aria-label="Menstrual-period comparison">
+      <div class="flex items-center justify-between gap-2 mb-3"><h3 class="font-semibold">Menstrual-period comparison</h3><span class="text-xs muted text-right">Latest two completed cycles</span></div>
+      <div id="cyclePeriodComparisonContent" aria-live="polite"><div class="text-sm muted py-3">Log at least three period starts to compare two completed cycles.</div></div>
+      <p class="text-xs muted mt-3">Cycle length runs from one logged period start to the next. Bleeding and symptom counts include explicitly logged days only; unlogged dates are unknown. This comparison uses your latest completed cycles; the charts below follow the selected date range.</p>
     </section>
     <section class="panel p-4 mb-4">
       <div class="flex items-center justify-between mb-2"><h3 class="font-semibold">Cycle length</h3><span class="text-xs muted">days</span></div>
@@ -2609,7 +2652,7 @@ let scannedNutritionBaseline=null;
 const SCANNED_NUTRITION_FIELD_IDS=["foodCalories","foodProtein","foodCarbs","foodFat","foodSalt","foodSodium","foodFiber","foodSugar","foodSatFat","foodCholesterol","foodAddedSugar","foodPotassium","foodPolyFat","foodMonoFat","foodTransFat","foodVitaminA","foodVitaminC","foodCalcium","foodIron"];
 let analyticsWeightView="timeline";
 let analyticsComparePreset="weightCalories";
-let analyticsActiveTab="nutrition",analyticsRangeInitialized=false;
+let analyticsActiveTab="overview",analyticsRangeInitialized=false;
 const analyticsVisibility={};
 const ANALYTICS_COMPARE_SERIES=[
  {source:"weightKg",key:"idx_weight",label:"Weight",unit:"kg",color:"#60a5fa"},
@@ -6903,7 +6946,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.87";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.88";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -7637,11 +7680,11 @@ function deleteSelectedAnalyticsCustomFilter(){
 }
 function analyticsCurrentProfileData(){
  const profile=typeof activeSharedProfile==="function"?activeSharedProfile():null;
- return {profileId:String(profile?.id||"local"),profileName:String(profile?.name||"This device"),foods:Array.isArray(foods)?foods:[],weightEntries:Array.isArray(weightEntries)?weightEntries:[],cycleEntries:Array.isArray(cycleEntries)?cycleEntries:[]};
+ return {profileId:String(profile?.id||"local"),profileName:String(profile?.name||"This device"),foods:Array.isArray(foods)?foods:[],weightEntries:Array.isArray(weightEntries)?weightEntries:[],cycleEntries:Array.isArray(cycleEntries)?cycleEntries:[],workoutEntries:Array.isArray(workoutEntries)?workoutEntries:[]};
 }
 function analyticsAllDates(profileData=analyticsCurrentProfileData()){
- const profileFoods=Array.isArray(profileData?.foods)?profileData.foods:[],profileWeights=Array.isArray(profileData?.weightEntries)?profileData.weightEntries:[],profileCycles=Array.isArray(profileData?.cycleEntries)?profileData.cycleEntries:[];
- return [...new Set([...profileFoods,...profileWeights,...profileCycles].map(e=>e.date).filter(validIsoDate))].sort();
+ const profileFoods=Array.isArray(profileData?.foods)?profileData.foods:[],profileWeights=Array.isArray(profileData?.weightEntries)?profileData.weightEntries:[],profileCycles=Array.isArray(profileData?.cycleEntries)?profileData.cycleEntries:[],profileWorkouts=Array.isArray(profileData?.workoutEntries)?profileData.workoutEntries:[];
+ return [...new Set([...profileFoods,...profileWeights,...profileCycles,...profileWorkouts].map(e=>e.date).filter(validIsoDate))].sort();
 }
 function subtractIsoMonths(iso,months){
  const date=new Date(String(iso)+"T12:00:00"),day=date.getDate();
@@ -7700,7 +7743,7 @@ function updateAnalyticsProfileUI(){
  const cycleButton=document.getElementById("analyticsCycleTabButton"),homeCycle=document.getElementById("homeLogCycleButton"),homeCycleAction=document.getElementById("homeLogCycleAction"),shortcuts=document.getElementById("homeWeightCycleShortcuts"),tabList=document.getElementById("analyticsTabList");
  cycleButton?.classList.toggle("hidden",!pink);homeCycle?.classList.toggle("hidden",!pink);homeCycleAction?.classList.toggle("hidden",!pink);
  if(shortcuts){shortcuts.classList.toggle("grid-cols-2",pink);shortcuts.classList.toggle("grid-cols-1",!pink)}
- if(tabList)tabList.dataset.visibleTabs=pink?"4":"3";
+ if(tabList)tabList.dataset.visibleTabs=pink?"5":"4";
  document.getElementById("analyticsWeightCycleDayTab")?.classList.toggle("hidden",!pink);
  document.getElementById("analyticsWeightPhaseTab")?.classList.toggle("hidden",!pink);
  document.getElementById("analyticsCycleEstimateControls")?.classList.toggle("hidden",!pink);
@@ -7708,10 +7751,10 @@ function updateAnalyticsProfileUI(){
  if(!pink&&analyticsActiveTab==="cycle")setAnalyticsTab("nutrition",{scrollTop:false});
 }
 function setAnalyticsTab(tab,options={}){
- const allowed=["nutrition","training","weight",...(isPinkProfileActive()?["cycle"]:[])];
- const next=allowed.includes(tab)?tab:"nutrition";analyticsActiveTab=next;
- const mapping={nutrition:"analyticsNutritionTab",training:"workoutScreen",weight:"weightScreen",cycle:"cycleScreen"};
- const buttons={nutrition:"analyticsNutritionTabButton",training:"analyticsTrainingTabButton",weight:"analyticsWeightTabButton",cycle:"analyticsCycleTabButton"};
+ const allowed=["overview","nutrition","training","weight",...(isPinkProfileActive()?["cycle"]:[])];
+ const next=allowed.includes(tab)?tab:"overview";analyticsActiveTab=next;
+ const mapping={overview:"analyticsOverviewTab",nutrition:"analyticsNutritionTab",training:"workoutScreen",weight:"weightScreen",cycle:"cycleScreen"};
+ const buttons={overview:"analyticsOverviewTabButton",nutrition:"analyticsNutritionTabButton",training:"analyticsTrainingTabButton",weight:"analyticsWeightTabButton",cycle:"analyticsCycleTabButton"};
  Object.entries(mapping).forEach(([key,id])=>{const panel=document.getElementById(id);if(panel)panel.classList.toggle("hidden",key!==next)});
  Object.entries(buttons).forEach(([key,id])=>{const button=document.getElementById(id);if(!button)return;const active=key===next;button.classList.toggle("active",active);button.setAttribute("aria-selected",String(active));button.tabIndex=active?0:-1});
  document.getElementById("analyticsRangePanel")?.classList.toggle("hidden",next==="training");
@@ -7730,7 +7773,7 @@ function handleAnalyticsTabKeydown(event){
  else if(event.key==="Home")index=0;else index=buttons.length-1;
  event.preventDefault();buttons[index].focus();buttons[index].click();
 }
-function openAnalyticsScreen(tab="nutrition"){
+function openAnalyticsScreen(tab="overview"){
  if(!analyticsRangeInitialized){
   const profileData=analyticsCurrentProfileData(),dates=analyticsAllDates(profileData),start=document.getElementById("analyticsStartDate"),end=document.getElementById("analyticsEndDate");
   if(start)start.value=dates[0]||today();if(end)end.value=dates[dates.length-1]||today();
@@ -7763,6 +7806,61 @@ function analyticsDailyRows(start,end,profileData=analyticsCurrentProfileData())
   return {date,hasFood,calories:sum("calories"),carbs:sum("carbs"),fat:sum("fat"),protein:sum("protein"),fiber:sum("fiber"),sugar:sum("sugar"),satFat:sum("satFat"),addedSugar:sum("addedSugar"),polyFat:sum("polyFat"),monoFat:sum("monoFat"),transFat:sum("transFat"),vitaminA:sum("vitaminA"),vitaminC:sum("vitaminC"),calcium:sum("calcium"),iron:sum("iron"),salt,sodium,cholesterol:sum("cholesterol"),potassium:sum("potassium"),weightKg:w?Number(w.kg):null,cycle:c||null};
  });
 }
+function analyticsPreviousDateRange(start,end){
+ if(!validIsoDate(start)||!validIsoDate(end)||start>end)return null;
+ const days=dayDifference(start,end)+1;if(days<1)return null;
+ const previousEnd=addIsoDays(start,-1);
+ return {start:addIsoDays(previousEnd,-(days-1)),end:previousEnd,days};
+}
+function analyticsDateRangeMetrics(start,end,profileData=analyticsCurrentProfileData()){
+ if(!validIsoDate(start)||!validIsoDate(end)||start>end)return null;
+ const days=dayDifference(start,end)+1,profileFoods=Array.isArray(profileData?.foods)?profileData.foods:[],profileWeights=Array.isArray(profileData?.weightEntries)?profileData.weightEntries:[],profileWorkouts=Array.isArray(profileData?.workoutEntries)?profileData.workoutEntries:[];
+ const foodByDate=new Map();
+ for(const food of profileFoods){
+  const date=food?.date;if(!validIsoDate(date)||date<start||date>end)continue;
+  if(!foodByDate.has(date))foodByDate.set(date,{calories:0,protein:0});
+  const totals=foodByDate.get(date),calories=Number(food.calories),protein=Number(food.protein);
+  totals.calories+=Number.isFinite(calories)?calories:0;totals.protein+=Number.isFinite(protein)?protein:0;
+ }
+ const foodDays=foodByDate.size,calorieTotal=[...foodByDate.values()].reduce((sum,row)=>sum+row.calories,0),proteinTotal=[...foodByDate.values()].reduce((sum,row)=>sum+row.protein,0);
+ const rangedWeights=profileWeights.filter(entry=>validIsoDate(entry?.date)&&entry.date>=start&&entry.date<=end&&Number.isFinite(Number(entry.kg))).slice().sort((a,b)=>a.date.localeCompare(b.date)||String(a.updatedAt||"").localeCompare(String(b.updatedAt||"")));
+ const workoutDates=new Set(profileWorkouts.filter(entry=>validIsoDate(entry?.date)&&entry.date>=start&&entry.date<=end).map(entry=>entry.date));
+ return {start,end,days,foodDays,coveragePct:days?foodDays/days*100:0,avgCalories:foodDays?calorieTotal/foodDays:null,avgProtein:foodDays?proteinTotal/foodDays:null,weightCount:rangedWeights.length,weightChangeKg:rangedWeights.length>=2?Number(rangedWeights[rangedWeights.length-1].kg)-Number(rangedWeights[0].kg):null,workouts:workoutDates.size};
+}
+function analyticsFormatNumber(value,maximumFractionDigits=0){
+ const number=Number(value);return Number.isFinite(number)?number.toLocaleString(undefined,{maximumFractionDigits,minimumFractionDigits:0}):"—";
+}
+function analyticsFormatSigned(value,maximumFractionDigits=1,suffix=""){
+ const number=Number(value);if(!Number.isFinite(number))return "—";
+ const rounded=Number(number.toFixed(maximumFractionDigits)),sign=rounded>0?"+":rounded<0?"−":"";
+ return `${sign}${analyticsFormatNumber(Math.abs(rounded),maximumFractionDigits)}${suffix}`;
+}
+function analyticsFormatDateRange(start,end){
+ const format=value=>new Date(value+"T12:00:00").toLocaleDateString(undefined,{month:"short",day:"numeric",year:"numeric"});
+ return start===end?format(start):`${format(start)} – ${format(end)}`;
+}
+function analyticsOverviewComparisonRows(current,previous,unit){
+ if(!current||!previous)return '<div class="text-sm muted py-3">Select a valid date range to compare date ranges.</div>';
+ const priorCalories=previous.avgCalories===null?"—":`${analyticsFormatNumber(previous.avgCalories)} kcal`,priorProtein=previous.avgProtein===null?"—":`${analyticsFormatNumber(previous.avgProtein,1)} g`,priorCoverage=`${previous.foodDays}/${previous.days} days`,priorWeight=previous.weightChangeKg===null?"—":analyticsFormatSigned(kgToWeight(previous.weightChangeKg,unit),1,` ${weightUnitLabel(unit)}`),priorWorkouts=String(previous.workouts);
+ const calorieDelta=current.avgCalories===null||previous.avgCalories===null?"—":analyticsFormatSigned(current.avgCalories-previous.avgCalories,0," kcal"),proteinDelta=current.avgProtein===null||previous.avgProtein===null?"—":analyticsFormatSigned(current.avgProtein-previous.avgProtein,1," g"),coverageDelta=analyticsFormatSigned(current.foodDays-previous.foodDays,0," days")+` · ${analyticsFormatSigned(current.coveragePct-previous.coveragePct,0," pp")}`,weightDelta=current.weightChangeKg===null||previous.weightChangeKg===null?"—":analyticsFormatSigned(kgToWeight(current.weightChangeKg-previous.weightChangeKg,unit),1,` ${weightUnitLabel(unit)}`),workoutDelta=analyticsFormatSigned(current.workouts-previous.workouts,0," workouts");
+ const rows=[["Average calories",priorCalories,calorieDelta],["Average protein",priorProtein,proteinDelta],["Food coverage",priorCoverage,coverageDelta],["Weight change",priorWeight,weightDelta],["Workouts",priorWorkouts,workoutDelta]];
+ return rows.map(([label,prior,difference])=>`<div class="analytics-overview-comparison-row" role="row"><span class="metric" role="rowheader">${label}</span><span class="previous" role="cell">${prior}</span><span class="difference" role="cell">${difference}</span></div>`).join("");
+}
+function renderAnalyticsOverview(start,end,profileData=analyticsCurrentProfileData(),rangeInvalid=false){
+ const ids={current:"analyticsOverviewCurrentRange",previous:"analyticsOverviewPreviousRange",calories:"analyticsOverviewCaloriesValue",caloriesMeta:"analyticsOverviewCaloriesMeta",protein:"analyticsOverviewProteinValue",proteinMeta:"analyticsOverviewProteinMeta",coverage:"analyticsOverviewCoverageValue",coverageMeta:"analyticsOverviewCoverageMeta",weight:"analyticsOverviewWeightValue",weightMeta:"analyticsOverviewWeightMeta",workouts:"analyticsOverviewWorkoutsValue",workoutsMeta:"analyticsOverviewWorkoutsMeta",comparison:"analyticsOverviewComparisonRows"};
+ const put=(key,value)=>{const element=document.getElementById(ids[key]);if(element)element.textContent=value;};
+ const comparison=document.getElementById(ids.comparison),unit=document.getElementById("weightChartUnit")?.value||"lb";
+ if(rangeInvalid||!validIsoDate(start)||!validIsoDate(end)||start>end){put("current","Invalid date range");put("previous","—");for(const key of ["calories","protein","coverage","weight","workouts"])put(key,"—");put("caloriesMeta","Choose a valid date range");put("proteinMeta","Choose a valid date range");put("coverageMeta","Choose a valid date range");put("weightMeta","Choose a valid date range");put("workoutsMeta","Choose a valid date range");if(comparison)comparison.innerHTML='<div class="text-sm muted py-3">Choose a start date before the end date.</div>';return;}
+ const current=analyticsDateRangeMetrics(start,end,profileData),previousRange=analyticsPreviousDateRange(start,end),previous=previousRange?analyticsDateRangeMetrics(previousRange.start,previousRange.end,profileData):null;
+ put("current",analyticsFormatDateRange(start,end));put("previous",previousRange?`Previous ${previousRange.days} days · ${analyticsFormatDateRange(previousRange.start,previousRange.end)}`:"No earlier date range");
+ put("calories",current.avgCalories===null?"—":`${analyticsFormatNumber(current.avgCalories)} kcal`);put("caloriesMeta",current.foodDays?`Per food-logged day · ${current.foodDays} days logged`:"No food logs in this range");
+ put("protein",current.avgProtein===null?"—":`${analyticsFormatNumber(current.avgProtein,1)} g`);put("proteinMeta",current.foodDays?`Per food-logged day · ${current.foodDays} days logged`:"No food logs in this range");
+ put("coverage",`${current.foodDays}/${current.days} days`);put("coverageMeta",`${analyticsFormatNumber(current.coveragePct)}% of calendar days`);
+ put("weight",current.weightChangeKg===null?"—":analyticsFormatSigned(kgToWeight(current.weightChangeKg,unit),1,` ${weightUnitLabel(unit)}`));put("weightMeta",current.weightCount?`${current.weightCount} measurement${current.weightCount===1?"":"s"} in range`:"No weight measurements in this range");
+ put("workouts",analyticsFormatNumber(current.workouts));put("workoutsMeta",`${current.workouts===1?"workout":"workouts"} in range`);
+ if(comparison){comparison.innerHTML=previous?analyticsOverviewComparisonRows(current,previous,unit):'<div class="text-sm muted py-3">No earlier date range is available for comparison.</div>';}
+}
+
 function analyticsCompareUnit(series,visibleKeys=null){
  const active=series.filter(s=>visibleKeys?visibleKeys.has(s.key):analyticsSeriesOn("compare",s.key)),chosen=active.length?active:series,units=[...new Set(chosen.map(s=>s.unit||"index"))];
  return units.length===1?units[0]:"index";
@@ -7779,6 +7877,7 @@ function renderAnalyticsScreen(){
  const rangeInvalid=start&&end&&start>end,rows=rangeInvalid?[]:analyticsDailyRows(start,end,profileData);
  const summary=document.getElementById("analyticsRangeSummary");if(summary)summary.textContent=rangeInvalid?"Choose a start date before the end date.":`${rows.length} date${rows.length===1?"":"s"} with recorded activity in this profile's range.`;
  const profileContext=document.getElementById("analyticsProfileContext");if(profileContext)profileContext.textContent=`Showing ${profileData.profileName}'s data`;
+ renderAnalyticsOverview(start,end,profileData,rangeInvalid);
  const compareDefs=ANALYTICS_COMPARE_SERIES;
  renderAnalyticsCompareControls();
  const compareUnit=analyticsCompareUnit(compareDefs),unitLabel=document.getElementById("analyticsCompareUnitLabel"),description=document.getElementById("analyticsCompareDescription");
@@ -7799,6 +7898,7 @@ function renderAnalyticsScreen(){
   else renderAnalyticsWeightTimeline(weightHost,weightLegend,rows,rangedWeights,unit,model,start,end);
  }
  if(analyticsActiveTab==="cycle"&&isPinkProfileActive()){
+  renderCyclePeriodComparison(profileData);
   renderAnalyticsCycleLength(rows,start,end,profileData);
   renderAnalyticsBleeding(rows);
   renderAnalyticsSymptoms(rows);
@@ -7839,6 +7939,34 @@ function renderAnalyticsWeightTimeline(host,legend,rows,entries,unit,model,start
  host.innerHTML=`<svg class="tracking-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${includeCycleStages?"Weight with estimated cycle-stage overlays":"Weight trend"}">${bands}${grid}${line}${dots}${ticks}<text x="${W-R}" y="12" text-anchor="end">${unit}</text></svg>`;
  legend.innerHTML=series.map(s=>analyticsLegendButton("weightCycle",s)).join("");
 }
+function analyticsCompletedCycleIntervals(profileData=analyticsCurrentProfileData()){
+ const entries=Array.isArray(profileData?.cycleEntries)?profileData.cycleEntries:[];
+ const starts=[...new Set(cycleStarts(profileData).filter(e=>validIsoDate(e?.date)&&e.date<=today()).map(e=>e.date))].sort();
+ const intervals=[];
+ for(let i=0;i<starts.length-1;i++){
+  const start=starts[i],nextStart=starts[i+1],cycleLength=dayDifference(start,nextStart);
+  if(!Number.isFinite(cycleLength)||cycleLength<=0)continue;
+  const records=entries.filter(e=>validIsoDate(e?.date)&&e.date>=start&&e.date<nextStart);
+  const bleedingDays=new Set(records.filter(e=>e.flow&&e.flow!=='none').map(e=>e.date)).size;
+  const symptomDays=new Set(records.filter(e=>Array.isArray(e.symptoms)&&e.symptoms.length>0).map(e=>e.date)).size;
+  intervals.push({start,nextStart,end:addIsoDays(nextStart,-1),cycleLength,bleedingDays,symptomDays});
+ }
+ return intervals;
+}
+function renderCyclePeriodComparison(profileData=analyticsCurrentProfileData()){
+ const host=document.getElementById('cyclePeriodComparisonContent');if(!host)return;
+ const intervals=analyticsCompletedCycleIntervals(profileData);
+ if(intervals.length<2){
+  host.innerHTML='<div class="text-sm muted py-3">Log three distinct period-start dates to compare two completed cycles.</div>';
+  return;
+ }
+ const previous=intervals[intervals.length-2],latest=intervals[intervals.length-1];
+ const dateRange=cycle=>`${formatShortDate(cycle.start)} – ${formatShortDate(cycle.end)}`;
+ const card=(label,cycle)=>`<div class="tracking-stat min-w-0"><div class="label">${label}</div><div class="value">${cycle.cycleLength} days</div><div class="meta">${dateRange(cycle)}</div><div class="meta mt-1">${cycle.bleedingDays} bleeding days logged · ${cycle.symptomDays} symptom days logged</div></div>`;
+ const change=(current,prior)=>{const delta=current-prior,absolute=Math.abs(delta),sign=delta>0?'+':delta<0?'−':'';return `${sign}${absolute} ${absolute===1?'day':'days'}`};
+ host.innerHTML=`<div class="cycle-period-comparison-grid">${card('Previous completed cycle',previous)}${card('Latest completed cycle',latest)}</div><div class="text-xs muted mt-3" id="cyclePeriodComparisonDelta">Cycle length: ${change(latest.cycleLength,previous.cycleLength)} · Bleeding days logged: ${change(latest.bleedingDays,previous.bleedingDays)} · Symptom days logged: ${change(latest.symptomDays,previous.symptomDays)}</div>`;
+}
+
 function renderAnalyticsCycleLength(rows,start,end,profileData=analyticsCurrentProfileData()){
  const starts=cycleStarts(profileData),vals=[];for(let i=1;i<starts.length;i++){const days=dayDifference(starts[i-1].date,starts[i].date);if(days>=15&&days<=60&&(!start||starts[i].date>=start)&&(!end||starts[i].date<=end))vals.push({date:starts[i].date,cycleLength:days})}
  renderAnalyticsSeriesChart("analyticsCycleLengthChart","analyticsCycleLengthLegend",vals,"cycleLength",[{key:"cycleLength",label:"Cycle length",color:"#a78bfa"}],"days");
@@ -9218,7 +9346,7 @@ function loadActiveProfileFromState(){
 }
 function resetAnalyticsProfileViewState(){
   Object.keys(analyticsVisibility).forEach(key=>delete analyticsVisibility[key]);
-  analyticsWeightView="timeline";weightCycleView="timeline";analyticsComparePreset="weightCalories";analyticsActiveTab="nutrition";analyticsRangeInitialized=false;
+  analyticsWeightView="timeline";weightCycleView="timeline";analyticsComparePreset="weightCalories";analyticsActiveTab="overview";analyticsRangeInitialized=false;
 }
 function refreshAnalyticsForActiveProfile(){
   const screen=document.getElementById("analyticsScreen");if(!screen||screen.classList.contains("hidden"))return;
