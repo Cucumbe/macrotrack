@@ -492,7 +492,12 @@
     .tracking-history-row:last-child{border-bottom:0}
     .tracking-history-actions{display:flex;gap:6px;flex-shrink:0}
     .tracking-history-actions button{padding:6px 8px;border-radius:8px;background:#253247;font-size:11px}
-    .tracking-chart{width:100%;height:auto;display:block;overflow:visible}
+    .tracking-chart{width:100%;max-width:100%;height:auto;display:block;overflow:hidden}
+    #weightChart{width:100%;max-width:100%;min-width:0;overflow:hidden;border-radius:10px;box-sizing:border-box}
+    .weight-timeline-options{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;min-width:0}
+    .weight-timeline-toggles{display:flex;align-items:center;gap:8px 14px;flex:1 1 190px;flex-wrap:wrap;min-width:0}
+    .weight-timeline-toggles label{display:inline-flex;align-items:center;gap:6px;min-width:0;white-space:nowrap;font-size:12px}
+    .weight-timeline-toggles input{margin:0;flex:0 0 auto}
     input[type="date"].field{display:block;width:100%;max-width:100%;min-width:0;min-inline-size:0;box-sizing:border-box;padding:10px 8px;font-size:16px;line-height:1.25;-webkit-appearance:none;appearance:none}
     input[type="date"].field::-webkit-date-and-time-value{min-width:0;text-align:left}
     input[type="date"].field::-webkit-datetime-edit{min-width:0;padding:0}
@@ -1728,8 +1733,11 @@
         <button type="button" id="weightViewTimeline" class="tracking-view-tab active" aria-selected="true" onclick="setWeightCycleView('timeline')">Timeline</button>
         <button type="button" id="weightViewAcrossCycles" class="tracking-view-tab" aria-selected="false" onclick="setWeightCycleView('acrossCycles')">Across cycles</button>
       </div>
-      <div id="weightTimelineOptions" class="flex items-center justify-between gap-2 mb-2">
-        <label class="text-xs muted flex items-center gap-2"><input id="weightPeriodOverlay" type="checkbox" checked onchange="renderWeightCycleAnalysis()"> Show recorded bleeding</label>
+      <div id="weightTimelineOptions" class="weight-timeline-options mb-2">
+        <div class="weight-timeline-toggles">
+          <label class="text-xs muted flex items-center gap-2"><input id="weightMovingAverage" type="checkbox" checked onchange="setWeightMovingAverageVisible(this.checked)"> Show 7-day average</label>
+          <label class="text-xs muted flex items-center gap-2"><input id="weightPeriodOverlay" type="checkbox" checked onchange="renderWeightCycleAnalysis()"> Show recorded bleeding</label>
+        </div>
         <button type="button" class="secondary text-xs px-3 py-2" onclick="openAnalyticsChart('weight','Weight timeline')">Expand graph</button>
       </div>
       <div id="weightAcrossOptions" class="hidden flex items-center justify-between gap-2 mb-2">
@@ -1777,7 +1785,7 @@
 
     <section class="panel p-4 mb-4">
       <div class="flex items-center justify-between gap-2 mb-2"><h3 class="font-semibold">Calories</h3><button type="button" class="secondary text-xs px-3 py-2" onclick="openAnalyticsChart('calories','Calories')">Expand</button></div>
-      <label class="text-xs muted flex items-center gap-2 mb-2"><input id="analyticsShowCalorieAverage" type="checkbox" checked onchange="renderAnalyticsScreen()"> Show 7-day average</label>
+      <label class="text-xs muted flex items-center gap-2 mb-2"><input id="analyticsShowCalorieAverage" type="checkbox" checked onchange="setAnalyticsCalorieAverageVisible(this.checked)"> Show 7-day average</label>
       <div id="analyticsCaloriesChart"></div>
       <div id="analyticsCaloriesDetails" class="chart-selection-panel" aria-live="polite">Select a day or period to inspect calories.</div>
       <p id="analyticsCaloriesCoverage" class="text-xs muted mt-2"></p>
@@ -6923,7 +6931,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.88";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.89";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -11534,6 +11542,9 @@ let expandedChartKey="",expandedChartZoom=1;
 let expandedChartPointers=new Map(),expandedChartGesture=null;
 
 function getWeightDisplayUnit(){try{return localStorage.getItem("macrotrack_weight_unit_v1")==="kg"?"kg":"lb"}catch{return "lb"}}
+const WEIGHT_SHOW_AVERAGE_KEY="macrotrack_weight_show_7day_average_v1";
+function getWeightMovingAverageVisible(){try{return localStorage.getItem(WEIGHT_SHOW_AVERAGE_KEY)!=="false"}catch{return true}}
+function setWeightMovingAverageVisible(visible){try{localStorage.setItem(WEIGHT_SHOW_AVERAGE_KEY,visible?"true":"false")}catch{}const toggle=document.getElementById("weightMovingAverage");if(toggle)toggle.checked=!!visible;renderWeightCycleAnalysis()}
 function setWeightDisplayUnit(unit){
  const next=unit==="kg"?"kg":"lb";
  try{localStorage.setItem("macrotrack_weight_unit_v1",next)}catch{}
@@ -11658,7 +11669,8 @@ function renderWeightScreen(){
 }
 function renderWeightCycleAnalysis(){
  const host=document.getElementById("weightChart");if(!host)return;
- const across=weightCycleView==="acrossCycles",timelineOptions=document.getElementById("weightTimelineOptions"),acrossOptions=document.getElementById("weightAcrossOptions");
+ const across=weightCycleView==="acrossCycles",timelineOptions=document.getElementById("weightTimelineOptions"),acrossOptions=document.getElementById("weightAcrossOptions"),averageToggle=document.getElementById("weightMovingAverage");
+ if(averageToggle)averageToggle.checked=getWeightMovingAverageVisible();
  if(timelineOptions)timelineOptions.classList.toggle("hidden",across);if(acrossOptions)acrossOptions.classList.toggle("hidden",!across);
  const timelineTab=document.getElementById("weightViewTimeline"),acrossTab=document.getElementById("weightViewAcrossCycles");
  [[timelineTab,!across],[acrossTab,across]].forEach(([el,on])=>{if(el){el.classList.toggle("active",on);el.setAttribute("aria-selected",on?"true":"false")}});
@@ -11669,23 +11681,23 @@ function chartGrid(W,H,L,R,T,B,min,max,formatter=value=>fmt(value)){
 }
 function renderWeightTimeline(host){
  const profileData=analyticsCurrentProfileData(),entries=[...profileData.weightEntries].filter(e=>validIsoDate(e.date)&&Number.isFinite(Number(e.kg))).sort((a,b)=>a.date.localeCompare(b.date)),unit=getWeightDisplayUnit(),legend=document.getElementById("weightCycleLegend"),meta=document.getElementById("cycleEstimateMeta"),overlay=document.getElementById("weightPeriodOverlay")?.checked!==false;
- if(legend)legend.innerHTML=`<span class="tracking-legend-item"><i class="tracking-legend-swatch" style="background:#60a5fa"></i>Measured weight</span><span class="tracking-legend-item"><i class="tracking-legend-swatch" style="background:#f8fafc"></i>7-day moving average</span><span class="tracking-legend-item"><i class="tracking-legend-swatch" style="background:#d95783"></i>Recorded bleeding</span>`;
+ if(legend)legend.innerHTML=`<span class="tracking-legend-item"><i class="tracking-legend-swatch" style="background:#60a5fa"></i>Measured weight</span>${getWeightMovingAverageVisible()?'<span class="tracking-legend-item"><i class="tracking-legend-swatch" style="background:#f8fafc"></i>7-day moving average</span>':''}<span class="tracking-legend-item"><i class="tracking-legend-swatch" style="background:#d95783"></i>Recorded bleeding markers</span>`;
  if(!entries.length){host.innerHTML='<div class="text-center muted text-sm py-8">Log weight measurements to see the trend.</div>';if(meta)meta.textContent="No weight measurements recorded in this profile yet.";registerChartInteraction("weight",[],"weightChartDetails",()=>"", "x");return}
- const unitValues=entries.map(e=>kgToWeight(e.kg,unit)),avgPoints=entries.map(e=>{const from=addIsoDays(e.date,-6),samples=entries.filter(x=>x.date>=from&&x.date<=e.date),avg=samples.reduce((n,x)=>n+kgToWeight(x.kg,unit),0)/samples.length;return {date:e.date,value:avg,n:samples.length}}),allValues=[...unitValues,...avgPoints.map(x=>x.value)],scale=trackingYScale(allValues,unit),lo=scale.lo,hi=scale.hi;
+ const unitValues=entries.map(e=>kgToWeight(e.kg,unit)),avgPoints=entries.map(e=>{const from=addIsoDays(e.date,-6),samples=entries.filter(x=>x.date>=from&&x.date<=e.date),avg=samples.reduce((n,x)=>n+kgToWeight(x.kg,unit),0)/samples.length;return {date:e.date,value:avg,n:samples.length}}),showAverage=getWeightMovingAverageVisible(),allValues=showAverage?[...unitValues,...avgPoints.map(x=>x.value)]:unitValues,scale=trackingYScale(allValues,unit),lo=scale.lo,hi=scale.hi;
  const cycles=Array.isArray(profileData.cycleEntries)?profileData.cycleEntries:[],bleed=overlay?cycles.filter(e=>validIsoDate(e.date)&&e.flow&&e.flow!=="none").map(e=>e.date).sort():[];
  const minDate=[entries[0].date,...(bleed.length?[bleed[0]]:[])].sort()[0],maxDate=[entries[entries.length-1].date,...(bleed.length?[bleed[bleed.length-1]]:[])].sort().slice(-1)[0],span=Math.max(1,dayDifference(minDate,maxDate));
  const W=640,H=270,L=55,R=16,T=18,B=46,plotW=W-L-R,plotH=H-T-B,x=date=>L+dayDifference(minDate,date)/span*plotW,y=value=>T+(hi-value)/(hi-lo)*plotH;
- const shading=bleed.map(date=>{const xx=x(date),w=Math.max(2,plotW/span);return `<rect x="${xx-w/2}" y="${T}" width="${w}" height="${plotH}" fill="#d95783" opacity=".20"><title>Recorded bleeding: ${date}</title></rect>`}).join("");
+ const bleedingMarkers=bleed.map(date=>{const xx=x(date),base=T+plotH;return `<line x1="${xx}" y1="${base-8}" x2="${xx}" y2="${base-1}" stroke="#d95783" stroke-width="4" stroke-linecap="round"><title>Recorded bleeding: ${date}</title></line>`}).join("");
  const grid=chartGrid(W,H,L,R,T,B,lo,hi,value=>formatWeightDisplay(value));
- const avgSegments=[];let avgSegment=[];avgPoints.forEach(point=>{const coord={x:x(point.date),y:y(point.value),date:point.date};if(avgSegment.length&&dayDifference(avgSegment[avgSegment.length-1].date,point.date)>7){if(avgSegment.length>1)avgSegments.push(avgSegment);avgSegment=[]}avgSegment.push(coord)});if(avgSegment.length>1)avgSegments.push(avgSegment);const avgLine=avgSegments.map(segment=>`<polyline points="${segment.map(p=>p.x+","+p.y).join(" ")}" fill="none" stroke="#f8fafc" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`).join("");
+ const avgSegments=[];let avgSegment=[];avgPoints.forEach(point=>{const coord={x:x(point.date),y:y(point.value),date:point.date};if(avgSegment.length&&dayDifference(avgSegment[avgSegment.length-1].date,point.date)>7){if(avgSegment.length>1)avgSegments.push(avgSegment);avgSegment=[]}avgSegment.push(coord)});if(avgSegment.length>1)avgSegments.push(avgSegment);const avgLine=showAverage?avgSegments.map(segment=>`<polyline points="${segment.map(p=>p.x+","+p.y).join(" ")}" fill="none" stroke="#f8fafc" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`).join(""):"";
  const dots=entries.map(e=>{const v=kgToWeight(e.kg,unit);return `<circle cx="${x(e.date)}" cy="${y(v)}" r="4.3" fill="#60a5fa" stroke="#0b1320" stroke-width="1.5"><title>${e.date}: ${formatWeightDisplay(v)} ${unit}</title></circle>`}).join("");
  const tickDates=[minDate,addIsoDays(minDate,Math.round(span/2)),maxDate],ticks=[...new Set(tickDates)].map((d,i,a)=>`<text x="${x(d)}" y="${H-13}" text-anchor="${i===0?"start":i===a.length-1?"end":"middle"}">${formatShortDate(d)}</text>`).join("");
- const inner=`${shading}${grid}${avgLine}${dots}${ticks}<text x="${W-R}" y="12" text-anchor="end">${unit}</text>`;
- host.innerHTML=chartSvgShell("weight",inner,"Measured weight with 7-day moving average and explicitly logged bleeding",W,H);
+ const inner=`${grid}${bleedingMarkers}${avgLine}${dots}${ticks}<text x="${W-R}" y="12" text-anchor="end">${unit}</text>`;
+ host.innerHTML=chartSvgShell("weight",inner,`Measured weight${showAverage?" with 7-day moving average":""}${bleed.length?" with recorded bleeding-day markers":""}`,W,H);
  const points=entries.map(e=>{const average=avgPoints.find(a=>a.date===e.date);return {id:e.date,x:x(e.date),y:y(kgToWeight(e.kg,unit)),date:e.date,entry:e,value:kgToWeight(e.kg,unit),average:average?.value??null,averageCount:average?.n??0,cycle:cycles.find(c=>c.date===e.date)||null}});
  registerChartInteraction("weight",points,"weightChartDetails",point=>{
-  const cycle=point.cycle,flow=cycle?.flow&&cycle.flow!=="none"?String(cycle.flow).replace(/^./,c=>c.toUpperCase()):"No bleeding entry";
-  return `<strong>${formatChartDate(point.date)}</strong><div class="chart-selection-grid"><div><span>Measured</span><b>${formatWeightDisplay(point.value)} ${unit}</b></div><div><span>7-day average</span><b>${point.average==null?"—":formatWeightDisplay(point.average)+" "+unit}</b></div><div><span>Measurements in window</span><b>${point.averageCount}</b></div><div><span>Bleeding</span><b>${escapeHTML(flow)}</b></div></div>${cycle?.symptoms?.length?`<div class="text-xs muted mt-2">Symptoms logged: ${escapeHTML(cycle.symptoms.join(", "))}</div>`:""}${point.entry.note?`<div class="text-xs muted mt-1">${escapeHTML(point.entry.note)}</div>`:""}`;
+  const cycle=point.cycle,flow=cycle?.flow&&cycle.flow!=="none"?String(cycle.flow).replace(/^./,c=>c.toUpperCase()):"No bleeding entry",averageDetail=getWeightMovingAverageVisible()?`<div><span>7-day average</span><b>${point.average==null?"—":formatWeightDisplay(point.average)+" "+unit}</b></div><div><span>Measurements in window</span><b>${point.averageCount}</b></div>`:"";
+  return `<strong>${formatChartDate(point.date)}</strong><div class="chart-selection-grid"><div><span>Measured</span><b>${formatWeightDisplay(point.value)} ${unit}</b></div>${averageDetail}<div><span>Bleeding</span><b>${escapeHTML(flow)}</b></div></div>${cycle?.symptoms?.length?`<div class="text-xs muted mt-2">Symptoms logged: ${escapeHTML(cycle.symptoms.join(", "))}</div>`:""}${point.entry.note?`<div class="text-xs muted mt-1">${escapeHTML(point.entry.note)}</div>`:""}`;
  },"x");
  if(meta)meta.textContent=`${entries.length} measurements · ${bleed.length} recorded bleeding days shown${overlay?"":" (overlay hidden)"}. The trend uses only measurements from the previous 7 calendar days; no cycle phases or forecasts are drawn.`;
 }
@@ -11878,16 +11890,19 @@ function renderNutritionChart(hostId,key,buckets,seriesDefs,options={}){
   const legend=document.getElementById("analyticsMacrosLegend");if(legend)legend.innerHTML=seriesDefs.map(s=>`<button type="button" class="analytics-legend-toggle ${analyticsSeriesOn("nutritionMacros",s.key)?"":"off"}" aria-pressed="${analyticsSeriesOn("nutritionMacros",s.key)}" onclick="toggleAnalyticsSeries('nutritionMacros','${s.key}')"><i class="tracking-legend-swatch" style="background:${s.color}"></i>${escapeHTML(s.label)}${s.goal?` · goal ${s.goal}g`:""}</button>`).join("");
  }
 }
+const ANALYTICS_CALORIE_AVERAGE_KEY="macrotrack_insights_show_7day_average_v1";
+function getAnalyticsCalorieAverageVisible(){try{return localStorage.getItem(ANALYTICS_CALORIE_AVERAGE_KEY)!=="false"}catch{return true}}
+function setAnalyticsCalorieAverageVisible(visible){try{localStorage.setItem(ANALYTICS_CALORIE_AVERAGE_KEY,visible?"true":"false")}catch{}const toggle=document.getElementById("analyticsShowCalorieAverage");if(toggle)toggle.checked=!!visible;renderAnalyticsScreen()}
 function renderAnalyticsScreen(){
  const profileData=analyticsCurrentProfileData(),start=document.getElementById("analyticsStartDate")?.value||today(),end=document.getElementById("analyticsEndDate")?.value||today(),preset=document.getElementById("analyticsRangePreset")?.value||"all",rangeInvalid=start>end;
  const profileContext=document.getElementById("analyticsProfileContext");if(profileContext)profileContext.textContent=`Showing ${profileData.profileName}'s logged food data`;
  const summary=document.getElementById("analyticsRangeSummary");if(summary)summary.textContent=rangeInvalid?"Choose a start date before the end date.":`${insightDateRangeLabel(start,end)} · daily view${preset==="1year"?", weekly averages":preset==="all"?", monthly averages":""}`;
  const days=rangeInvalid?[]:analyticsBuildInsightDays(start,end,profileData),granularity=rangeInvalid?"daily":analyticsGranularity(preset,start,end),buckets=rangeInvalid?[]:analyticsMakeBuckets(days,start,end,granularity);
- const averageToggle=document.getElementById("analyticsShowCalorieAverage");if(averageToggle){averageToggle.disabled=granularity!=="daily";averageToggle.title=averageToggle.disabled?"The 7-day average is available in daily reporting ranges.":"Show or hide the 7-day average line."}
+ const averageToggle=document.getElementById("analyticsShowCalorieAverage");if(averageToggle){averageToggle.checked=getAnalyticsCalorieAverageVisible();averageToggle.disabled=false;averageToggle.title=granularity==="daily"?"Show or hide the rolling 7-day average line.":"This preference is saved; the rolling line appears when the selected range uses daily values."}
  renderNutritionOverview(days);
  const calorieGoal=Number(goals.calories)||null;
  renderNutritionChart("analyticsCaloriesChart","calories",buckets,[{key:"calories",label:"Calories",color:"#fbbf24",unit:"kcal",goal:calorieGoal}],{
-  bar:true,goal:calorieGoal,axisLabel:"kcal/day",ariaLabel:"Daily calories logged, with calorie goal",detailPanel:"analyticsCaloriesDetails",movingAverage:document.getElementById("analyticsShowCalorieAverage")?.checked!==false?(date=>analyticsSevenDayAverage(days,"calories",date)):null,
+  bar:true,goal:calorieGoal,axisLabel:"kcal/day",ariaLabel:"Daily calories logged, with calorie goal",detailPanel:"analyticsCaloriesDetails",movingAverage:getAnalyticsCalorieAverageVisible()?(date=>analyticsSevenDayAverage(days,"calories",date)):null,
   detailRenderer:point=>{const b=point.bucket,avg=b.values.calories,goal=calorieGoal;return `<strong>${escapeHTML(b.label)}${b.start!==b.end?` · ${escapeHTML(insightDateRangeLabel(b.start,b.end))}`:""}</strong><div class="chart-selection-grid"><div><span>Average calories</span><b>${avg==null?"—":insightFormat(avg,"kcal")}</b></div><div><span>Configured goal</span><b>${goal?insightFormat(goal,"kcal"):"Not set"}</b></div><div><span>Complete days</span><b>${b.completeCounts.calories}</b></div><div><span>Food-log days</span><b>${b.loggedDays}</b></div></div>${b.start===b.end?`<button type="button" class="secondary text-xs px-3 py-2 mt-2" onclick="openInsightDiaryDate('${b.start}')">Open this date in diary</button>`:""}`}
  });
  const calorieCoverage=document.getElementById("analyticsCaloriesCoverage"),foodDays=days.filter(d=>d.hasFood).length,completeCalories=days.filter(d=>d.hasFood&&Number.isFinite(d.totals.calories)).length;if(calorieCoverage)calorieCoverage.textContent=`Calorie totals available for ${completeCalories} of ${foodDays} food-log days. On yearly and all-time ranges, bars show average kcal per complete logged day in each week or month.`;
