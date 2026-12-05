@@ -1999,15 +1999,15 @@
       <div class="tracking-view-tabs" role="tablist" aria-label="Weight graph view">
         <button type="button" id="analyticsWeightTimelineTab" class="tracking-view-tab active" aria-selected="true" onclick="setAnalyticsWeightView('timeline')">Timeline</button>
         <button type="button" id="analyticsWeightCycleDayTab" class="tracking-view-tab" aria-selected="false" onclick="setAnalyticsWeightView('cycleDay')">Cycle day</button>
-        <button type="button" id="analyticsWeightPhaseTab" class="tracking-view-tab" aria-selected="false" onclick="setAnalyticsWeightView('phase')">By phase</button>
+        <button type="button" id="analyticsWeightPhaseTab" class="tracking-view-tab" aria-selected="false" onclick="setAnalyticsWeightView('cyclePattern')">Cycle pattern</button>
       </div>
-      <div id="analyticsCycleEstimateControls" class="flex items-center justify-between gap-2 mb-2"><div id="analyticsCycleEstimateMeta" class="tracking-estimate-meta flex-1"></div><button type="button" class="secondary text-xs px-3 py-2 shrink-0" onclick="refreshAnalyticsCycleEstimates()">↻ Refresh</button></div>
+      <div id="analyticsCycleEstimateControls" class="mb-2"><div id="analyticsCycleEstimateMeta" class="tracking-estimate-meta"></div></div>
       <div id="weightMovingAverageControls" class="weight-moving-average-control">
         <label for="weightMovingAverageToggle"><input id="weightMovingAverageToggle" type="checkbox" onchange="setAnalyticsWeightMovingAverage(this.checked)"> Show 7-measurement moving average</label>
-        <span id="weightMovingAverageMeta" class="weight-moving-average-meta">Optional smoothing uses the latest seven recorded measurements.</span>
+        <span id="weightMovingAverageMeta" class="weight-moving-average-meta">This optional average is based on seven observations, not seven calendar days.</span>
       </div>
       <div id="analyticsWeightChart"></div><div id="analyticsWeightLegend" class="analytics-legend"></div>
-      <p class="text-xs muted mt-3">Cycle stages are estimates based on logged period starts and recent cycle lengths. They do not confirm ovulation.</p>
+      <p id="analyticsWeightMethodNote" class="text-xs muted mt-3">Points are original scale measurements. The separate robust trend summarizes nearby measurements; missing dates are not filled with invented observations.</p>
     </section>
   </div>
   <div id="weightManagementView" class="analytics-feature-body hidden">
@@ -7404,7 +7404,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.96";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.97";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -8374,7 +8374,7 @@ function openAnalyticsScreen(tab=null,options={}){
 function analyticsScreenBack(){if(analyticsActiveTab==="training"&&workoutManagerOpen){hideWorkoutManager();return}closeAnalyticsScreen()}
 function closeAnalyticsScreen(){document.getElementById("analyticsScreen").classList.add("hidden");if(workoutManagerOpen)hideWorkoutManager() }
 function resetAnalyticsRange(){applyAnalyticsRangePreset("all")}
-function setAnalyticsWeightView(view){if(!["timeline","cycleDay","phase"].includes(view))return;if(!isPinkProfileActive()&&view!=="timeline")return;analyticsWeightView=view;renderAnalyticsScreen()}
+function setAnalyticsWeightView(view){if(!["timeline","cycleDay","cyclePattern"].includes(view))return;if(!isPinkProfileActive()&&view!=="timeline")return;analyticsWeightView=view;renderAnalyticsScreen()}
 function refreshAnalyticsCycleEstimates(){refreshCycleEstimates();renderAnalyticsScreen()}
 function toggleAnalyticsSeries(chartKey,seriesKey){
  if(!analyticsVisibility[chartKey])analyticsVisibility[chartKey]={};
@@ -8578,6 +8578,92 @@ function analyticsWeightMovingAveragePoints(entries,unit="lb",windowSize=7){
  const points=[];for(let i=size-1;i<sorted.length;i++){const window=sorted.slice(i-size+1,i+1),meanKg=window.reduce((sum,entry)=>sum+Number(entry.kg),0)/size;points.push({date:sorted[i].date,value:kgToWeight(meanKg,unit),measurements:size})}
  return points;
 }
+function analyticsUniqueWeightMeasurements(entries){
+ const byDate=new Map();
+ for(const entry of Array.isArray(entries)?entries:[]){
+  if(!validIsoDate(entry?.date)||!Number.isFinite(Number(entry.kg))||Number(entry.kg)<=0)continue;
+  if(!byDate.has(entry.date))byDate.set(entry.date,[]);
+  byDate.get(entry.date).push(Number(entry.kg));
+ }
+ return [...byDate.entries()].sort((a,b)=>a[0].localeCompare(b[0])).map(([date,values])=>({date,kg:medianValue(values),sourceCount:values.length}));
+}
+function analyticsSplitWeightSeries(points,maxGapDays=14){
+ const sorted=(Array.isArray(points)?points:[]).filter(point=>validIsoDate(point?.date)).slice().sort((a,b)=>a.date.localeCompare(b.date)),segments=[];
+ for(const point of sorted){
+  const current=segments[segments.length-1],previous=current?.[current.length-1];
+  if(!current||dayDifference(previous.date,point.date)>maxGapDays)segments.push([point]);
+  else current.push(point);
+ }
+ return segments;
+}
+function analyticsTheilSenFitAtDate(entries,targetDate){
+ const observations=(Array.isArray(entries)?entries:[]).filter(entry=>validIsoDate(entry?.date)&&Number.isFinite(Number(entry.kg))&&Number(entry.kg)>0);
+ if(observations.length<2||!validIsoDate(targetDate))return null;
+ const points=observations.map(entry=>({x:dayDifference(targetDate,entry.date),y:Number(entry.kg)}));
+ const slopes=[];
+ for(let i=0;i<points.length;i++)for(let j=i+1;j<points.length;j++){
+  const dx=points[j].x-points[i].x;if(dx!==0)slopes.push((points[j].y-points[i].y)/dx);
+ }
+ if(!slopes.length)return null;
+ const slope=medianValue(slopes),intercept=medianValue(points.map(point=>point.y-slope*point.x));
+ if(!Number.isFinite(slope)||!Number.isFinite(intercept))return null;
+ return {slopeKgPerDay:slope,interceptKg:intercept};
+}
+function analyticsRobustWeightTrendPoints(entries,unit="lb",options={}){
+ const windowDays=Math.max(14,Number(options.windowDays)||28),minimumMeasurements=Math.max(5,Math.floor(Number(options.minimumMeasurements)||5)),minimumSpanDays=Math.max(7,Number(options.minimumSpanDays)||7),halfWindow=windowDays/2;
+ const measurements=analyticsUniqueWeightMeasurements(entries),points=[];
+ for(const target of measurements){
+  const local=measurements.filter(item=>Math.abs(dayDifference(target.date,item.date))<=halfWindow);
+  if(local.length<minimumMeasurements)continue;
+  const spanDays=dayDifference(local[0].date,local[local.length-1].date);if(spanDays<minimumSpanDays)continue;
+  const fit=analyticsTheilSenFitAtDate(local,target.date);if(!fit)continue;
+  points.push({date:target.date,kg:fit.interceptKg,value:kgToWeight(fit.interceptKg,unit),slopeKgPerWeek:fit.slopeKgPerDay*7,observations:local.length,spanDays});
+ }
+ return points;
+}
+function analyticsObservedPeriodStartDates(profileData=analyticsCurrentProfileData()){
+ const entries=Array.isArray(profileData?.cycleEntries)?profileData.cycleEntries:[];
+ return [...new Set(entries.filter(entry=>entry?.periodStart&&validIsoDate(entry?.date)&&entry.date<=today()).map(entry=>entry.date))].sort();
+}
+function analyticsObservedCycleWeightData(profileData=analyticsCurrentProfileData(),start="",end=""){
+ const weights=analyticsUniqueWeightMeasurements(profileData?.weightEntries),starts=analyticsObservedPeriodStartDates(profileData),intervals=[];
+ for(let i=0;i<starts.length-1;i++){
+  const cycleStart=starts[i],nextStart=starts[i+1],cycleLength=dayDifference(cycleStart,nextStart);
+  if(cycleLength<=0)continue;
+  const allPoints=weights.filter(item=>item.date>=cycleStart&&item.date<nextStart).map(item=>({date:item.date,cycleDay:dayDifference(cycleStart,item.date)+1,kg:item.kg}));
+  const baselineKg=allPoints.length>=2?medianValue(allPoints.map(item=>item.kg)):null;
+  const points=allPoints.filter(item=>(!start||item.date>=start)&&(!end||item.date<=end)).map(item=>({...item,deviationKg:baselineKg===null?null:item.kg-baselineKg}));
+  intervals.push({id:cycleStart,start:cycleStart,nextStart,cycleLength,baselineKg,allMeasurementCount:allPoints.length,observations:allPoints,points});
+ }
+ const inRange=item=>(!start||item.date>=start)&&(!end||item.date<=end);
+ const incompleteStart=starts.length?starts[starts.length-1]:null;
+ const incompleteMeasurements=incompleteStart?weights.filter(item=>item.date>=incompleteStart&&inRange(item)).length:0;
+ const unanchoredMeasurements=weights.filter(item=>(!starts.length||item.date<starts[0])&&inRange(item)).length;
+ const selectedCount=weights.filter(inRange).length;
+ return {starts,intervals,cyclesWithMeasurements:intervals.filter(item=>item.points.length>0),cyclesWithBaseline:intervals.filter(item=>item.baselineKg!==null),incompleteMeasurements,unanchoredMeasurements,selectedCount};
+}
+function analyticsCyclePatternHoldout(cycles){
+ const usable=(Array.isArray(cycles)?cycles:[]).filter(cycle=>cycle.baselineKg!==null&&(Array.isArray(cycle.observations)?cycle.observations.length:cycle.points.length)>=3&&cycle.points.some(point=>Number.isFinite(point.kg)));
+ const heldOutErrors=[],baselineErrors=[],folds=[],heldOutCases=[];
+ for(const held of usable){
+  const errors=[],zeroErrors=[],heldObservations=Array.isArray(held.observations)?held.observations:held.points;
+  for(const point of held.points){
+   // Estimate the held-out cycle's nuisance baseline without using the target measurement.
+   const otherHeldValues=heldObservations.filter(candidate=>candidate.date!==point.date).map(candidate=>candidate.kg).filter(value=>Number.isFinite(value)&&value>0);
+   if(otherHeldValues.length<2)continue;
+   const heldBaselineKg=medianValue(otherHeldValues),observedDeviationKg=point.kg-heldBaselineKg;
+   const training=usable.filter(cycle=>cycle.id!==held.id).flatMap(cycle=>cycle.points.filter(candidate=>candidate.cycleDay===point.cycleDay&&Number.isFinite(candidate.deviationKg)).map(candidate=>candidate.deviationKg));
+   if(training.length<2)continue;
+   const prediction=medianValue(training),error=Math.abs(observedDeviationKg-prediction),zeroError=Math.abs(observedDeviationKg);
+   errors.push(error);zeroErrors.push(zeroError);heldOutErrors.push(error);baselineErrors.push(zeroError);
+   heldOutCases.push({cycleId:held.id,date:point.date,cycleDay:point.cycleDay,observedDeviationKg,predictionDeviationKg:prediction,heldBaselineKg,trainingCycles:usable.length-1});
+  }
+  if(errors.length)folds.push({cycleId:held.id,measurements:errors.length,modelMaeKg:errors.reduce((sum,value)=>sum+value,0)/errors.length,baselineMaeKg:zeroErrors.reduce((sum,value)=>sum+value,0)/zeroErrors.length});
+ }
+ const modelMaeKg=heldOutErrors.length?heldOutErrors.reduce((sum,value)=>sum+value,0)/heldOutErrors.length:null,baselineMaeKg=baselineErrors.length?baselineErrors.reduce((sum,value)=>sum+value,0)/baselineErrors.length:null;
+ const assessable=usable.length>=4&&heldOutErrors.length>=6&&folds.length>=3;
+ return {assessable,cycles:usable.length,heldOutMeasurements:heldOutErrors.length,heldOutCycles:folds.length,modelMaeKg,baselineMaeKg,improvementPct:baselineMaeKg>0&&modelMaeKg!==null?(baselineMaeKg-modelMaeKg)/baselineMaeKg*100:null,folds,heldOutCases};
+}
 function analyticsCycleRangeSummary(start,end,profileData=analyticsCurrentProfileData()){
  const validRange=validIsoDate(start)&&validIsoDate(end)&&start<=end,intervals=validRange?analyticsCompletedCycleIntervals(profileData).filter(item=>item.cycleLength>=15&&item.cycleLength<=60&&item.nextStart>=start&&item.nextStart<=end):[];
  const lengths=intervals.map(item=>item.cycleLength),average=lengths.length?lengths.reduce((sum,value)=>sum+value,0)/lengths.length:null,min=lengths.length?Math.min(...lengths):null,max=lengths.length?Math.max(...lengths):null,sd=lengths.length>1?Math.sqrt(lengths.reduce((sum,value)=>sum+(value-average)**2,0)/(lengths.length-1)):null;
@@ -8620,18 +8706,18 @@ function renderAnalyticsScreen(){
  if(maControls)maControls.classList.toggle("hidden",analyticsWeightView!=="timeline");
  if(maToggle)maToggle.checked=analyticsWeightMovingAverage;
  const rangedWeightsForAverage=profileData.weightEntries.filter(entry=>validIsoDate(entry?.date)&&(!start||entry.date>=start)&&(!end||entry.date<=end)&&Number.isFinite(Number(entry.kg))&&Number(entry.kg)>0);
- if(maMeta)maMeta.textContent=rangedWeightsForAverage.length>=7?"Uses a rolling average of each seven consecutive recorded measurements.":`Available after 7 measurements in this date range · ${rangedWeightsForAverage.length}/7 recorded`;
- const tabs={timeline:"analyticsWeightTimelineTab",cycleDay:"analyticsWeightCycleDayTab",phase:"analyticsWeightPhaseTab"};
+ if(maMeta)maMeta.textContent=rangedWeightsForAverage.length>=7?"Uses seven consecutive measurements; the calendar span varies when logging is irregular.":`Available after 7 measurements in this date range · ${rangedWeightsForAverage.length}/7 recorded`;
+ const methodNote=document.getElementById("analyticsWeightMethodNote");if(methodNote)methodNote.textContent=isPinkProfileActive()?"Raw points are recorded weights. The green line is a robust local trend, not a fat-mass estimate. Cycle comparisons use completed intervals between recorded period starts; unfinished cycles remain on the timeline only.":"Raw points are recorded weights. The green line is a robust local trend, not a fat-mass estimate. Missing dates are not interpolated.";
+ const tabs={timeline:"analyticsWeightTimelineTab",cycleDay:"analyticsWeightCycleDayTab",cyclePattern:"analyticsWeightPhaseTab"};
  Object.entries(tabs).forEach(([view,id])=>{const el=document.getElementById(id),active=view===analyticsWeightView;el.classList.toggle("active",active);el.setAttribute("aria-selected",active?"true":"false")});
  if(analyticsActiveTab==="training")renderWorkoutStats();
  if(analyticsActiveTab==="weight"){
-  const model=getCycleEstimateModel(profileData),meta=document.getElementById("analyticsCycleEstimateMeta");if(meta)meta.textContent=cycleEstimateSummary(model);
+  const meta=document.getElementById("analyticsCycleEstimateMeta");if(meta)meta.textContent=isPinkProfileActive()?"Cycle comparisons use explicitly recorded period starts only. They do not infer ovulation or physiological phases.":"";
   const rangedWeights=[...profileData.weightEntries].filter(w=>validIsoDate(w?.date)&&(!start||w.date>=start)&&(!end||w.date<=end)&&Number.isFinite(Number(w.kg))&&Number(w.kg)>0).sort((a,b)=>a.date.localeCompare(b.date));
   const weightHost=document.getElementById("analyticsWeightChart"),weightLegend=document.getElementById("analyticsWeightLegend");
-  if(analyticsWeightView==="timeline")renderAnalyticsWeightTimeline(weightHost,weightLegend,rows,rangedWeights,unit,model,start,end);
-  else if(analyticsWeightView==="cycleDay"&&isPinkProfileActive())renderWeightByCycleDay(weightHost,rangedWeights,unit,model,weightLegend,"analyticsCycleDay");
-  else if(isPinkProfileActive())renderWeightByPhase(weightHost,rangedWeights,unit,model,weightLegend,"analyticsCyclePhase");
-  else renderAnalyticsWeightTimeline(weightHost,weightLegend,rows,rangedWeights,unit,model,start,end);
+  if(analyticsWeightView==="timeline")renderAnalyticsWeightTimeline(weightHost,weightLegend,rows,rangedWeights,unit,profileData,start,end);
+  else if(isPinkProfileActive())renderAnalyticsCycleWeightChart(weightHost,weightLegend,profileData,unit,start,end,analyticsWeightView==="cycleDay"?"cycleDay":"cyclePattern");
+  else renderAnalyticsWeightTimeline(weightHost,weightLegend,rows,rangedWeights,unit,profileData,start,end);
  }
  if(analyticsActiveTab==="cycle"&&isPinkProfileActive()){
   renderAnalyticsCycleOverview(start,end,profileData);
@@ -8811,19 +8897,64 @@ function renderAnalyticsSeriesChart(hostId,legendId,rows,chartKey,series,unit){
  if(chartKey==="compare")renderAnalyticsMetricPickerStatus();
 }
 function analyticsLegendButton(chartKey,series){const on=analyticsSeriesOn(chartKey,series.key);return `<button type="button" class="analytics-legend-toggle ${on?"":"off"}" data-chart-key="${escapeHTML(chartKey)}" data-series-key="${escapeHTML(series.key)}" aria-pressed="${on}" onclick="toggleAnalyticsSeries('${chartKey}','${series.key}')"><i class="tracking-legend-swatch" style="background:${series.color}"></i>${series.label}</button>`}
-function renderAnalyticsWeightTimeline(host,legend,rows,entries,unit,model,start,end){
- const includeCycleStages=isPinkProfileActive(),series=[{key:"weight",label:"Weight",color:"#60a5fa"},...(includeCycleStages?CYCLE_PHASES.map(p=>({key:p.name,label:p.name,color:p.color})):[])];
- if(!entries.length){host.innerHTML='<div class="text-center muted text-sm py-7">Log weight entries to see this graph.</div>';legend.innerHTML=series.map(s=>analyticsLegendButton("weightCycle",s)).join("");return}
- const dates=rows.length?rows.map(r=>r.date):entries.map(e=>e.date),minD=start||dates[0],maxD=end||dates[dates.length-1],span=Math.max(1,dayDifference(minD,maxD));
- const vals=entries.map(e=>kgToWeight(e.kg,unit)),{lo,hi}=trackingYScale(vals,unit),W=640,H=258,L=54,R=14,T=18,B=44,plotW=W-L-R,plotH=H-T-B,xDay=d=>L+dayDifference(minD,d)/span*plotW,yVal=v=>T+(hi-v)/(hi-lo)*plotH;
- let bands="",seg=null;for(let i=0;i<=span;i++){const date=addIsoDays(minD,i),est=includeCycleStages?getCycleEstimateForDate(date,model):null,phase=est?.phase||null;if(phase!==seg?.phase){if(seg){const k=seg.phase; if(analyticsSeriesOn("weightCycle",k)){const x1=xDay(seg.start),x2=Math.min(W-R,xDay(addIsoDays(seg.end,1))),color=CYCLE_PHASES.find(p=>p.name===k)?.color||"#64748b";bands+=`<rect x="${x1}" y="${T}" width="${Math.max(1,x2-x1)}" height="${plotH}" fill="${color}" opacity="${seg.source==="logged bleeding"?.32:.14}"/>`}}seg=phase?{start:date,end:date,phase,source:est.source}:null}else if(seg){seg.end=date;if(est.source==="logged bleeding")seg.source=est.source}}
- if(seg&&analyticsSeriesOn("weightCycle",seg.phase)){const x1=xDay(seg.start),x2=Math.min(W-R,xDay(addIsoDays(seg.end,1))),color=CYCLE_PHASES.find(p=>p.name===seg.phase)?.color||"#64748b";bands+=`<rect x="${x1}" y="${T}" width="${Math.max(1,x2-x1)}" height="${plotH}" fill="${color}" opacity="${seg.source==="logged bleeding"?.32:.14}"/>`}
- let grid="";for(let i=0;i<=4;i++){const yy=T+i*plotH/4,v=hi-i*(hi-lo)/4;grid+=`<line x1="${L}" y1="${yy}" x2="${W-R}" y2="${yy}" stroke="#2b394e"/><text x="${L-8}" y="${yy+4}" text-anchor="end">${formatWeightDisplay(v)}</text>`}
- let line="",dots="";if(analyticsSeriesOn("weightCycle","weight")){const pts=entries.map(e=>({x:xDay(e.date),y:yVal(kgToWeight(e.kg,unit)),e}));if(pts.length>1)line=`<polyline points="${pts.map(p=>p.x+","+p.y).join(" ")}" fill="none" stroke="#60a5fa" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>`;dots=pts.map(p=>`<circle cx="${p.x}" cy="${p.y}" r="4.2" fill="#60a5fa" stroke="#0b1320" stroke-width="2"><title>${p.e.date}: ${formatWeightDisplay(kgToWeight(p.e.kg,unit))} ${unit}</title></circle>`).join("")}
- const movingPoints=analyticsWeightMovingAverage?analyticsWeightMovingAveragePoints(entries,unit,7):[],movingLine=movingPoints.length>1?`<polyline points="${movingPoints.map(point=>`${xDay(point.date)},${yVal(point.value)}`).join(" ")}" fill="none" stroke="#f59e0b" stroke-width="3" stroke-dasharray="6 4" stroke-linecap="round" stroke-linejoin="round"/>`:"",movingDots=movingPoints.map(point=>`<circle cx="${xDay(point.date)}" cy="${yVal(point.value)}" r="3.1" fill="#f59e0b"><title>${point.date}: ${formatWeightDisplay(point.value)} ${unit} · 7-measurement moving average</title></circle>`).join("");
- const tickDates=[minD,addIsoDays(minD,Math.round(span/2)),maxD],ticks=[...new Set(tickDates)].map((d,i,a)=>`<text x="${xDay(d)}" y="${H-13}" text-anchor="${i===0?"start":i===a.length-1?"end":"middle"}">${formatShortDate(d)}</text>`).join("");
- host.innerHTML=`<svg class="tracking-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${includeCycleStages?"Weight with estimated cycle-stage overlays":"Weight trend"}${movingPoints.length?" and seven-measurement moving average":""}">${bands}${grid}${line}${dots}${movingLine}${movingDots}${ticks}<text x="${W-R}" y="12" text-anchor="end">${unit}</text></svg>`;
- legend.innerHTML=series.map(s=>analyticsLegendButton("weightCycle",s)).join("")+(movingPoints.length?'<span class="tracking-legend-item"><i class="tracking-legend-swatch" style="background:#f59e0b"></i>7-measurement moving avg</span>':"");
+function renderAnalyticsWeightTimeline(host,legend,rows,entries,unit,profileData,start,end){
+ const series=[{key:"weight",label:"Observed weight",color:"#60a5fa"},{key:"trend",label:"Robust local trend",color:"#34d399"},...(isPinkProfileActive()?[{key:"periodStarts",label:"Recorded period starts",color:"#d95783"}]:[])];
+ const rawEntries=(Array.isArray(entries)?entries:[]).filter(entry=>validIsoDate(entry?.date)&&Number.isFinite(Number(entry.kg))&&Number(entry.kg)>0).slice().sort((a,b)=>a.date.localeCompare(b.date)||String(a.updatedAt||"").localeCompare(String(b.updatedAt||""))),uniqueEntries=analyticsUniqueWeightMeasurements(rawEntries);
+ if(!rawEntries.length){host.innerHTML='<div class="text-center muted text-sm py-7">Log weight entries to see this graph.</div>';legend.innerHTML=series.map(item=>analyticsLegendButton("weightCycle",item)).join("");return}
+ const dates=rows.length?rows.map(row=>row.date):uniqueEntries.map(entry=>entry.date),minD=start||dates[0],maxD=end||dates[dates.length-1],span=Math.max(1,dayDifference(minD,maxD));
+ const unitValues=rawEntries.map(entry=>kgToWeight(Number(entry.kg),unit)),trend=analyticsRobustWeightTrendPoints(uniqueEntries,unit),movingPoints=analyticsWeightMovingAverage?analyticsWeightMovingAveragePoints(rawEntries,unit,7):[];
+ const scaleValues=[...unitValues,...trend.map(point=>point.value),...movingPoints.map(point=>point.value)],{lo,hi}=trackingYScale(scaleValues,unit),W=640,H=270,L=54,R=14,T=18,B=48,plotW=W-L-R,plotH=H-T-B,xDay=date=>L+dayDifference(minD,date)/span*plotW,yVal=value=>T+(hi-value)/(hi-lo)*plotH;
+ let grid="";for(let i=0;i<=4;i++){const y=T+i*plotH/4,value=hi-i*(hi-lo)/4;grid+=`<line x1="${L}" y1="${y}" x2="${W-R}" y2="${y}" stroke="#2b394e"/><text x="${L-8}" y="${y+4}" text-anchor="end">${formatWeightDisplay(value)}</text>`}
+ const rawVisible=analyticsSeriesOn("weightCycle","weight"),rawDots=rawVisible?rawEntries.map(entry=>{const value=kgToWeight(Number(entry.kg),unit);return `<circle cx="${xDay(entry.date)}" cy="${yVal(value)}" r="4.2" fill="#60a5fa" stroke="#0b1320" stroke-width="2"><title>${entry.date}: ${formatWeightDisplay(value)} ${unit} · original recorded measurement</title></circle>`}).join(""):"";
+ const trendPoints=trend.filter(point=>analyticsSeriesOn("weightCycle","trend")),trendSegments=analyticsSplitWeightSeries(trendPoints,14),trendLine=trendSegments.filter(segment=>segment.length>1).map(segment=>`<polyline points="${segment.map(point=>`${xDay(point.date)},${yVal(point.value)}`).join(" ")}" fill="none" stroke="#34d399" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`).join(""),trendDots=trendSegments.flatMap(segment=>segment.length===1?segment:[]).map(point=>`<circle cx="${xDay(point.date)}" cy="${yVal(point.value)}" r="4" fill="#34d399"><title>${point.date}: robust local trend</title></circle>`).join("");
+ const movingSegments=analyticsSplitWeightSeries(movingPoints,14),movingLine=movingSegments.filter(segment=>segment.length>1).map(segment=>`<polyline points="${segment.map(point=>`${xDay(point.date)},${yVal(point.value)}`).join(" ")}" fill="none" stroke="#f59e0b" stroke-width="2.6" stroke-dasharray="6 4" stroke-linecap="round" stroke-linejoin="round"/>`).join(""),movingDots=movingPoints.map(point=>`<circle cx="${xDay(point.date)}" cy="${yVal(point.value)}" r="2.8" fill="#f59e0b"><title>${point.date}: ${formatWeightDisplay(point.value)} ${unit} · 7-measurement moving average</title></circle>`).join("");
+ const periodDates=isPinkProfileActive()?analyticsObservedPeriodStartDates(profileData).filter(date=>date>=minD&&date<=maxD):[],periodMarkers=analyticsSeriesOn("weightCycle","periodStarts")?periodDates.map(date=>`<line x1="${xDay(date)}" y1="${T}" x2="${xDay(date)}" y2="${H-B+2}" stroke="#d95783" stroke-width="1.5" stroke-dasharray="3 4" opacity=".8"><title>Recorded period start: ${date}</title></line>`).join(""):"";
+ const tickDates=span<=3?Array.from({length:span+1},(_,i)=>addIsoDays(minD,i)):[minD,addIsoDays(minD,Math.round(span/2)),maxD],ticks=[...new Set(tickDates)].map((date,index,all)=>`<text x="${xDay(date)}" y="${H-13}" text-anchor="${index===0?"start":index===all.length-1?"end":"middle"}">${formatShortDate(date)}</text>`).join("");
+ host.innerHTML=`<svg class="tracking-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Observed weight measurements and robust local trend${periodDates.length?" with recorded period-start markers":""}">${grid}${periodMarkers}${rawDots}${trendLine}${trendDots}${movingLine}${movingDots}${ticks}<text x="${W-R}" y="12" text-anchor="end">${unit}</text></svg>`;
+ legend.innerHTML=series.map(item=>analyticsLegendButton("weightCycle",item)).join("")+(trend.length?'<span class="tracking-legend-item">Theil–Sen local trend · disconnected across gaps over 14 days</span>':'<span class="tracking-legend-item">Trend needs 5 measurements in a 28-day window spanning at least 7 days</span>')+(movingPoints.length?'<span class="tracking-legend-item"><i class="tracking-legend-swatch" style="background:#f59e0b"></i>7-measurement moving avg</span>':"");
+ attachAnalyticsChartInteractions(host);animateAnalyticsChartElements(host);
+}
+function renderAnalyticsCycleWeightChart(host,legend,profileData,unit,start,end,mode="cycleDay"){
+ const data=analyticsObservedCycleWeightData(profileData,start,end),cycles=data.cyclesWithMeasurements,palette=["#60a5fa","#21b981","#d95783","#d6a32b","#a78bfa","#22d3ee","#f97316","#94a3b8"];
+ const meta=document.getElementById("analyticsCycleEstimateMeta");
+ const intervalCount=data.intervals.length,measuredCycleCount=cycles.length,plottedPoints=cycles.reduce((sum,cycle)=>sum+cycle.points.length,0);
+ const incompleteText=data.incompleteMeasurements?` ${data.incompleteMeasurements} weight date${data.incompleteMeasurements===1?" is":"s are"} in the latest incomplete cycle ${data.incompleteMeasurements===1?"is":"are"} shown only on the timeline.`:"";
+ const unanchoredText=data.unanchoredMeasurements?` ${data.unanchoredMeasurements} weight date${data.unanchoredMeasurements===1?" is":"s are"} outside a recorded-start interval ${data.unanchoredMeasurements===1?"is":"are"} not assigned a cycle day.`:"";
+ if(mode==="cycleDay"){
+  if(meta)meta.textContent=`Uses ${intervalCount} completed interval${intervalCount===1?"":"s"} between recorded period starts; ${measuredCycleCount} have weight measurements in this range (${plottedPoints} weight dates). Each date contributes one derived daily median. Day 1 is the entered start date.${incompleteText}${unanchoredText}`;
+  if(!cycles.length){host.innerHTML='<div class="text-center muted text-sm py-7">Cycle-day comparison requires weight measurements between at least two recorded period starts. Ongoing cycles are not projected.</div>';legend.innerHTML="";return}
+  const mapped=cycles.flatMap(cycle=>cycle.points.map(point=>({...point,cycleId:cycle.id,cycleStart:cycle.start}))),maxDay=Math.max(1,...mapped.map(point=>point.cycleDay)),tickStep=Math.max(7,Math.ceil(maxDay/56)*7),values=mapped.map(point=>kgToWeight(point.kg,unit)),{lo,hi}=trackingYScale(values,unit),W=640,H=270,L=48,R=16,T=18,B=48,plotW=W-L-R,plotH=H-T-B,xDay=day=>L+(day-1)/Math.max(1,maxDay-1)*plotW,yVal=value=>T+(hi-value)/(hi-lo)*plotH;
+  let grid="";for(let i=0;i<=4;i++){const y=T+i*plotH/4,value=hi-i*(hi-lo)/4;grid+=`<line x1="${L}" y1="${y}" x2="${W-R}" y2="${y}" stroke="#2b394e"/><text x="${L-8}" y="${y+4}" text-anchor="end">${formatWeightDisplay(value)}</text>`}
+  let dots="",legendHtml="",groupIndex=0;
+  for(const cycle of cycles){const color=palette[groupIndex%palette.length],key=`cycle_${cycle.id}`,label=`Cycle ${groupIndex+1} · ${formatShortDate(cycle.start)}`;if(analyticsSeriesOn("analyticsCycleDay",key))dots+=cycle.points.map(point=>{const value=kgToWeight(point.kg,unit);return `<circle cx="${xDay(point.cycleDay)}" cy="${yVal(value)}" r="4.1" fill="${color}" stroke="#0b1320" stroke-width="1.5"><title>${point.date} · day ${point.cycleDay}: ${formatWeightDisplay(value)} ${unit}</title></circle>`}).join("");legendHtml+=analyticsLegendButton("analyticsCycleDay",{key,label,color});groupIndex++}
+  const byDay=new Map();mapped.forEach(point=>{if(!byDay.has(point.cycleDay))byDay.set(point.cycleDay,[]);byDay.get(point.cycleDay).push({cycleId:point.cycleId,value:kgToWeight(point.kg,unit)})});
+  const medians=[...byDay.entries()].filter(([,items])=>new Set(items.map(item=>item.cycleId)).size>=2).map(([day,items])=>({day,value:medianValue(items.map(item=>item.value)),n:new Set(items.map(item=>item.cycleId)).size}));
+  const medianDots=analyticsSeriesOn("analyticsCycleDay","median")?medians.map(item=>`<circle cx="${xDay(item.day)}" cy="${yVal(item.value)}" r="5.1" fill="#f8fafc" stroke="#111827" stroke-width="1.5"><title>Median across ${item.n} cycles · day ${item.day}: ${formatWeightDisplay(item.value)} ${unit}</title></circle>`).join(""):"";
+  if(medians.length)legendHtml+=analyticsLegendButton("analyticsCycleDay",{key:"median",label:"Median on day (2+ cycles)",color:"#f8fafc"});
+  let ticks="";for(let day=1;day<=maxDay;day+=tickStep)ticks+=`<text x="${xDay(day)}" y="${H-14}" text-anchor="middle">${day}</text>`;
+  host.innerHTML=`<svg class="tracking-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Recorded scale weight by day since explicitly logged period starts">${grid}${dots}${medianDots}${ticks}<text x="${W-R}" y="12" text-anchor="end">${unit}</text><text x="${W/2}" y="${H-1}" text-anchor="middle">Day from recorded period start</text></svg>`;
+  legend.innerHTML=legendHtml+'<span class="tracking-legend-item">Dots are measured values; missing cycle days are not interpolated.</span>';
+ }else{
+  const normalized=cycles.filter(cycle=>cycle.baselineKg!==null).map(cycle=>({...cycle,patternPoints:cycle.points.filter(point=>Number.isFinite(point.deviationKg))})).filter(cycle=>cycle.patternPoints.length);
+  const holdout=analyticsCyclePatternHoldout(normalized);
+  if(meta){
+   let holdoutText=holdout.assessable?` Leave-one-cycle-out MAE: ${formatWeightDisplay(kgToWeight(holdout.modelMaeKg,unit))} ${unit} versus ${formatWeightDisplay(kgToWeight(holdout.baselineMaeKg,unit))} ${unit} for a no-pattern baseline (${holdout.heldOutMeasurements} held-out weight dates across ${holdout.heldOutCycles} cycles). Exploratory predictive comparison only; not a significance test or a TDEE correction. A recurring pattern is not established by this display alone.`:` Holdout comparison is not yet assessable; it currently needs 4 completed cycles with at least 3 full-interval measurements each, 6 held-out weight dates and 3 held-out cycles to run. Held-out cycle baselines omit each target measurement. These are exploratory computation thresholds, not validated biological or correction thresholds.`;
+   meta.textContent=`Each completed cycle is centered on its own median recorded weight to show within-cycle deviations, not absolute weight. No menstrual correction is applied. ${normalized.length} cycles have at least 2 measurements in the full interval.${incompleteText}${unanchoredText}${holdoutText}`;
+  }
+  if(!normalized.length){host.innerHTML='<div class="text-center muted text-sm py-7">Cycle-pattern comparison needs at least two weight measurements within a completed interval. Original measurements remain available on the timeline.</div>';legend.innerHTML="";return}
+  const mapped=normalized.flatMap(cycle=>cycle.patternPoints.map(point=>({...point,cycleId:cycle.id,cycleStart:cycle.start}))),maxDay=Math.max(1,...mapped.map(point=>point.cycleDay)),tickStep=Math.max(7,Math.ceil(maxDay/56)*7),maxAbs=Math.max(.25,...mapped.map(point=>Math.abs(kgToWeight(point.deviationKg,unit)))),limit=Math.ceil(maxAbs*1.25*10)/10||.5,W=640,H=270,L=48,R=16,T=18,B=48,plotW=W-L-R,plotH=H-T-B,xDay=day=>L+(day-1)/Math.max(1,maxDay-1)*plotW,yVal=value=>T+(limit-value)/(2*limit)*plotH;
+  let grid="";for(let i=0;i<=4;i++){const y=T+i*plotH/4,value=limit-i*(2*limit)/4;grid+=`<line x1="${L}" y1="${y}" x2="${W-R}" y2="${y}" stroke="#2b394e"/><text x="${L-8}" y="${y+4}" text-anchor="end">${formatWeightDisplay(value)}</text>`}
+  const zeroY=yVal(0),zeroLine=`<line x1="${L}" y1="${zeroY}" x2="${W-R}" y2="${zeroY}" stroke="#94a3b8" stroke-width="1.3" stroke-dasharray="4 4"/>`;
+  let dots="",legendHtml="",groupIndex=0;
+  for(const cycle of normalized){const color=palette[groupIndex%palette.length],key=`pattern_${cycle.id}`,label=`Cycle ${groupIndex+1} · ${formatShortDate(cycle.start)}`;if(analyticsSeriesOn("analyticsCyclePattern",key))dots+=cycle.patternPoints.map(point=>{const value=kgToWeight(point.deviationKg,unit);return `<circle cx="${xDay(point.cycleDay)}" cy="${yVal(value)}" r="4.1" fill="${color}" stroke="#0b1320" stroke-width="1.5"><title>${point.date} · day ${point.cycleDay}: ${value>=0?"+":""}${formatWeightDisplay(value)} ${unit} from this cycle's median</title></circle>`}).join("");legendHtml+=analyticsLegendButton("analyticsCyclePattern",{key,label,color});groupIndex++}
+  const byDay=new Map();mapped.forEach(point=>{if(!byDay.has(point.cycleDay))byDay.set(point.cycleDay,[]);byDay.get(point.cycleDay).push({cycleId:point.cycleId,value:kgToWeight(point.deviationKg,unit)})});
+  const medians=[...byDay.entries()].filter(([,items])=>new Set(items.map(item=>item.cycleId)).size>=2).map(([day,items])=>({day,value:medianValue(items.map(item=>item.value)),n:new Set(items.map(item=>item.cycleId)).size}));
+  const medianDots=analyticsSeriesOn("analyticsCyclePattern","median")?medians.map(item=>`<circle cx="${xDay(item.day)}" cy="${yVal(item.value)}" r="5.1" fill="#f8fafc" stroke="#111827" stroke-width="1.5"><title>Median deviation across ${item.n} cycles · day ${item.day}: ${item.value>=0?"+":""}${formatWeightDisplay(item.value)} ${unit}</title></circle>`).join(""):"";
+  if(medians.length)legendHtml+=analyticsLegendButton("analyticsCyclePattern",{key:"median",label:"Median deviation (2+ cycles)",color:"#f8fafc"});
+  let ticks="";for(let day=1;day<=maxDay;day+=tickStep)ticks+=`<text x="${xDay(day)}" y="${H-14}" text-anchor="middle">${day}</text>`;
+  host.innerHTML=`<svg class="tracking-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Observed within-cycle weight deviations from each completed cycle median">${grid}${zeroLine}${dots}${medianDots}${ticks}<text x="${W-R}" y="12" text-anchor="end">${unit}</text><text x="${W/2}" y="${H-1}" text-anchor="middle">Day from recorded period start</text></svg>`;
+  legend.innerHTML=legendHtml+'<span class="tracking-legend-item">Zero = that cycle median; no missing days are filled.</span>';
+ }
  attachAnalyticsChartInteractions(host);animateAnalyticsChartElements(host);
 }
 function analyticsCompletedCycleIntervals(profileData=analyticsCurrentProfileData()){
