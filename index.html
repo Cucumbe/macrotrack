@@ -617,6 +617,27 @@
     .analytics-pane-header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 12px;padding:2px 1px}
     .analytics-feature-body{display:block}
     .analytics-overview-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+    .analytics-maintenance-estimate-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+    .analytics-maintenance-estimate{min-width:0;padding:10px}
+    .analytics-maintenance-heading{display:flex;align-items:flex-start;gap:6px;min-width:0;font-size:11px;font-weight:750;line-height:1.3}
+    .analytics-maintenance-heading span:first-child{min-width:0;overflow-wrap:anywhere}
+    .analytics-maintenance-value{margin-top:8px;font-size:21px;font-weight:800;line-height:1.2;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+    .analytics-maintenance-state{display:inline-flex;align-items:center;min-height:23px;margin-top:7px;padding:3px 7px;border:1px solid #475569;border-radius:999px;color:#cbd5e1;font-size:9px;font-weight:700;line-height:1.2}
+    .analytics-maintenance-meta{margin-top:6px;color:#94a3b8;font-size:10px;line-height:1.4;overflow-wrap:anywhere}
+    .analytics-maintenance-caveat{margin-top:8px;padding-top:7px;border-top:1px solid #34445c;color:#cbd5e1;font-size:10px;line-height:1.4;overflow-wrap:anywhere}
+    .analytics-maintenance-support-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:9px}
+    .analytics-maintenance-support-grid .tracking-stat{padding:8px}
+    .analytics-maintenance-support-grid .value{font-size:15px;white-space:normal;overflow-wrap:anywhere;line-height:1.25;margin-top:4px}
+    .analytics-maintenance-stat-label{display:flex;align-items:center;gap:5px;min-width:0;color:#94a3b8;font-size:9px;font-weight:700;line-height:1.25;text-transform:uppercase;letter-spacing:.025em}
+    .analytics-maintenance-info>summary{width:32px;height:32px;flex:0 0 32px;font-size:13px}
+    .analytics-maintenance-period{font-size:10px;color:#94a3b8;line-height:1.4;text-align:right;overflow-wrap:anywhere}
+    .analytics-maintenance-link{display:inline-flex;align-items:center;min-height:34px;margin-top:8px;padding:6px 9px;border:1px solid #34445c;border-radius:9px;color:#93c5fd;font-size:10px;font-weight:700}
+    body[data-profile-theme="pink"] .analytics-maintenance-link{color:#f9a8d4;border-color:#71304f}
+    body[data-color-mode="light"] .analytics-maintenance-state{color:#334155;border-color:#cbd5e1}
+    body[data-color-mode="light"] .analytics-maintenance-caveat{color:#475569;border-color:#d6e2f1}
+    body[data-color-mode="light"] .analytics-maintenance-link{color:#2563eb;border-color:#cbd5e1}
+    @media(max-width:359px){.analytics-maintenance-estimate-grid{grid-template-columns:1fr}.analytics-maintenance-value{font-size:20px}}
+    @media(min-width:520px){.analytics-maintenance-estimate-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.analytics-maintenance-support-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
     .cycle-period-comparison-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
     .weight-range-summary-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
     .cycle-range-summary-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
@@ -1849,6 +1870,57 @@
         </div>
         <p class="text-xs muted mt-3">Calorie and protein averages use food-logged days and are compared with your daily goals. Coverage uses calendar days. Weight change uses the first and last measurements in the selected range.</p>
       </section>
+      <section id="analyticsMaintenanceTdeePanel" class="panel p-4 mb-4" aria-label="Maintenance and dynamic TDEE estimates">
+        <div class="flex items-start justify-between gap-2 mb-3">
+          <div class="min-w-0"><h3 class="font-semibold">Maintenance &amp; TDEE</h3><p class="text-xs muted mt-1">Separate estimates from your recorded intake and observed weight.</p></div>
+          <span id="analyticsMaintenanceRange" class="analytics-maintenance-period"></span>
+        </div>
+        <div class="analytics-maintenance-estimate-grid">
+          <article class="tracking-stat analytics-maintenance-estimate" aria-label="Stable-weight recorded-intake maintenance estimate">
+            <div class="analytics-maintenance-heading"><span>Stable-weight maintenance</span><details class="info-tip analytics-maintenance-info"><summary aria-label="Stable-weight maintenance information" title="Information">i</summary><div class="info-tip-popover">This estimate is the average calorie intake recorded on explicitly Complete, eligible days during a period whose measured weight trend passes the estimator's stability-equivalence test. It describes recorded intake during that period; it is not a direct measurement of metabolism or total daily energy expenditure. Complete is your declaration that logging is finished, not verification that portions or intake are accurate. Systematic under-reporting and differences between logged and unlogged days are not corrected.</div></details></div>
+            <div id="analyticsMaintenanceD1Value" class="analytics-maintenance-value">—</div>
+            <div id="analyticsMaintenanceD1State" class="analytics-maintenance-state" aria-live="polite">Not calculated</div>
+            <p id="analyticsMaintenanceD1Interval" class="analytics-maintenance-meta">A 95% interval appears when the evidence supports an estimate.</p>
+            <p id="analyticsMaintenanceD1Period" class="analytics-maintenance-meta"></p>
+            <p class="analytics-maintenance-caveat">Recorded intake only. Under-reporting and differences on unlogged days are not identified.</p>
+          </article>
+          <article class="tracking-stat analytics-maintenance-estimate" aria-label="Dynamic model-calibrated TDEE estimate">
+            <div class="analytics-maintenance-heading"><span>Dynamic TDEE · Hall model</span><details class="info-tip analytics-maintenance-info"><summary aria-label="Dynamic TDEE information" title="Information">i</summary><div class="info-tip-popover">This conditional estimate fits one baseline physical-activity parameter to your dated weight observations and explicitly Complete, eligible recorded intake using the Hall 2011 dynamic body-weight model. Physiological inputs are held fixed. Missing-day scenarios use 80%, 100% and 120% of the observed eligible-day mean; reporting-bias scenarios scale logged intake by 100%, 110% and 120%. These are hypothetical sensitivity checks, not personal under-reporting estimates or reconstructed diary entries. The fitted value is baseline expenditure on the initial-weight date; the model also calculates an expenditure trajectory as body weight changes. Actual expenditure, systematic food under-reporting and unobserved activity changes cannot be separated using diary and scale records alone. It is not a direct metabolic measurement.</div></details></div>
+            <div id="analyticsMaintenanceD2Value" class="analytics-maintenance-value">—</div>
+            <div id="analyticsMaintenanceD2State" class="analytics-maintenance-state" aria-live="polite">Not calculated</div>
+            <p id="analyticsMaintenanceD2Interval" class="analytics-maintenance-meta">A conditional 95% baseline interval appears when calibration is supported.</p>
+            <p id="analyticsMaintenanceD2Period" class="analytics-maintenance-meta"></p>
+            <p id="analyticsMaintenanceD2Trajectory" class="analytics-maintenance-meta"></p>
+            <p id="analyticsMaintenanceD2Inputs" class="analytics-maintenance-meta"></p>
+            <p id="analyticsMaintenanceD2Sensitivity" class="analytics-maintenance-meta"></p>
+            <p class="analytics-maintenance-caveat">Conditional on recorded-intake accuracy, fixed physiology and the model assumptions. Reporting bias and activity changes remain confounded.</p>
+          </article>
+        </div>
+        <div class="analytics-maintenance-support-grid">
+          <div class="tracking-stat">
+            <div class="analytics-maintenance-stat-label">Weight trend <details class="info-tip analytics-maintenance-info"><summary aria-label="Weight trend information" title="Information">i</summary><div class="info-tip-popover">Raw dots are your original dated scale measurements. In Weight analytics, the green line is a robust local trend that summarizes nearby observations on their actual dates; it does not replace raw records or measure fat mass. Hydration, glycogen, food and fluid in the digestive tract, timing and ordinary scale variation can move short-term readings. Missing dates are not interpolated.</div></details></div>
+            <div id="analyticsMaintenanceWeightTrend" class="value">—</div><p id="analyticsMaintenanceWeightMeta" class="analytics-maintenance-meta">Uses dated scale observations.</p>
+            <button type="button" class="analytics-maintenance-link" onclick="setAnalyticsTab('weight')">Open Weight analytics</button>
+          </div>
+          <div class="tracking-stat">
+            <div class="analytics-maintenance-stat-label">Diary completeness <details class="info-tip analytics-maintenance-info"><summary aria-label="Logging completeness information" title="Information">i</summary><div class="info-tip-popover">Complete means you explicitly marked the day as fully logged. MacroTrack does not infer completeness from food entries, timestamps or calorie totals. The declaration cannot verify portion sizes or reveal systematic under- or over-reporting.</div></details></div>
+            <div id="analyticsMaintenanceCompleteness" class="value">—</div><p id="analyticsMaintenanceCompletenessMeta" class="analytics-maintenance-meta">Complete declarations and eligible days are shown separately.</p>
+          </div>
+          <div class="tracking-stat">
+            <div class="analytics-maintenance-stat-label">Eligible day coverage <details class="info-tip analytics-maintenance-info"><summary aria-label="Data coverage information" title="Information">i</summary><div class="info-tip-popover">Coverage is the proportion of calendar dates in the stated calibration interval that meet the estimator's explicit Complete, integrity and inclusion requirements. Partial, Not confirmed, excluded and integrity-blocked dates are not treated as zero intake. Missing days can cluster or occur during unusual routines and meals, so a high percentage alone does not prove that recorded days represent the full interval.</div></details></div>
+            <div id="analyticsMaintenanceCoverage" class="value">—</div><p id="analyticsMaintenanceCoverageMeta" class="analytics-maintenance-meta">The D1 and D2 intervals can differ.</p>
+          </div>
+          <div class="tracking-stat">
+            <div class="analytics-maintenance-stat-label">Exclusions &amp; reviews <details class="info-tip analytics-maintenance-info"><summary aria-label="Exclusions information" title="Information">i</summary><div class="info-tip-popover">Only an effective, current Exclude decision removes an otherwise eligible date from an estimator. Partial and Not confirmed dates are unobserved; they are not zero-intake days. Exclusions affect calculations only: the original food diary and weight records remain. You can reverse a future-calibration decision from that date's Diary logging-quality controls. Review acknowledgements record that you inspected a flag; they do not prove an entry was wrong or that every concern was corrected.</div></details><details class="info-tip analytics-maintenance-info"><summary aria-label="Review flags information" title="Information">i</summary><div class="info-tip-popover">Review flags identify unusual totals, possible duplicates or data-integrity concerns for inspection. A high or low day may be genuine consumption; a possible duplicate may also be a repeated food. A soft flag is a prompt, not proof of error, and does not automatically remove a day. Hard integrity issues can block an estimator until the underlying record issue is resolved.</div></details></div>
+            <div id="analyticsMaintenanceExclusions" class="value">—</div><p id="analyticsMaintenanceReviewMeta" class="analytics-maintenance-meta">Counts are specific to the displayed intervals.</p>
+          </div>
+        </div>
+        <div id="analyticsMaintenanceCycleContext" class="analytics-maintenance-meta mt-3 hidden" aria-label="Optional cycle-relative weight context">
+          <div class="analytics-maintenance-stat-label mb-1">Optional cycle-relative context <details class="info-tip analytics-maintenance-info"><summary aria-label="Cycle analysis information" title="Information">i</summary><div class="info-tip-popover">Cycle context uses explicitly recorded period-start dates and observed weight measurements to describe patterns within completed intervals. It is individualized and exploratory; missing cycle days are not inferred. Calendar-derived ovulation dates are estimates based on recorded dates and assumptions, not confirmation that ovulation occurred. Neither D1 nor D2 applies a generic menstrual correction, and cycle tracking is not required for either estimate.</div></details></div>
+          <span id="analyticsMaintenanceCycleSummary"></span>
+        </div>
+        <p class="analytics-maintenance-meta mt-3">Uncertainty <details class="info-tip analytics-maintenance-info"><summary aria-label="Uncertainty interval information" title="Information">i</summary><div class="info-tip-popover">D1's 95% interval describes uncertainty in the mean recorded intake for eligible, observed days, using a calendar-gap-aware serial-dependence method. It does not include systematic reporting error or unknown intake on missing days. D2's 90% and 95% intervals describe fitted baseline PAL/expenditure uncertainty under the fixed Hall model inputs and its serial residual-bootstrap assumptions. They do not include all uncertainty in physiology, intake accuracy, model structure or unobserved activity. The displayed intervals are conditional, not guarantees that actual TDEE lies within them.</div></details> · Estimates never change your calorie goals.</p>
+      </section>
       <section class="panel p-4 mb-4" aria-label="Progress highlights">
         <div class="flex items-center justify-between gap-2 mb-2"><h3 class="font-semibold">Progress highlights</h3><span class="text-xs muted">From recorded data</span></div>
         <div id="analyticsOverviewHighlights" class="analytics-overview-highlights" aria-live="polite"><div class="text-sm muted py-2">Highlights will appear when you have recorded data.</div></div>
@@ -2932,6 +3004,7 @@ let analyticsActiveTab="overview",analyticsRangeInitialized=false,analyticsRange
 let workoutManagementOpen=false,weightManagementOpen=false,cycleManagementOpen=false;
 let analyticsMetricPickerOpen=false,analyticsExpandedChartOpen=false,analyticsOverlayReturnFocus=null,analyticsModalPreviousOverflow="",analyticsSelectedChartPoint=null;
 const analyticsLastAnimatedValues=new Map();
+const analyticsMaintenanceTdeeResultsCache=new Map();
 const ANALYTICS_VIEW_PREFERENCES_KEY="macrotrack_analytics_view_preferences_v1";
 const ANALYTICS_RANGE_PRESETS=new Set(["1week","1month","2months","3months","6months","1year","sinceStartingWeight","all","custom"]);
 const analyticsVisibility={};
@@ -3178,7 +3251,7 @@ function simulateHall2011AdultForward({modelInputs,initialWeightKg,initialWeight
  const K=baselineEnergyIntakeKcal-gammaF*initial.fatMassKg-gammaL*initial.leanMassKg-deltaActivity*initialWeightKg;
  const C=c.initialFatPartitionReferenceKg*rhoL/rhoF;
  const kG=baselineCarbohydrateEnergyKcal/(c.initialGlycogenKg*c.initialGlycogenKg);
- const derivatives=(state,day)=>{
+ const energyTerms=(state,day)=>{
   const [fat,lean,glycogen,ecf,adaptive]=state;
   if(!state.every(Number.isFinite)||fat<=0||lean<=0||glycogen<=0||ecf<=0)throw new Error(`The Hall model reached a non-admissible physiological compartment on day ${day}. The trajectory was stopped without clipping.`);
   const intake=baselineEnergyIntakeKcal+energyChanges[day];
@@ -3190,16 +3263,21 @@ function simulateHall2011AdultForward({modelInputs,initialWeightKg,initialWeight
   const q=p*etaL/rhoL+(1-p)*etaF/rhoF;
   const bodyWeight=fat+lean+c.glycogenWaterKgPerKg*glycogen+ecf;
   const expenditure=(K+gammaF*fat+gammaL*lean+deltaActivity*bodyWeight+tef+adaptive+(intake-rhoG*dG)*q)/(1+q);
-  const netEnergy=intake-expenditure-rhoG*dG;
-  const dFat=(1-p)*netEnergy/rhoF;
-  const dLean=p*netEnergy/rhoL;
+  return {intake,carbohydrateIntake,dG,dECF,p,tef,q,bodyWeight,expenditure};
+ };
+ const derivatives=(state,day)=>{
+  const [fat,lean,glycogen,ecf,adaptive]=state;
+  const terms=energyTerms(state,day);
+  const netEnergy=terms.intake-terms.expenditure-rhoG*terms.dG;
+  const dFat=(1-terms.p)*netEnergy/rhoF;
+  const dLean=terms.p*netEnergy/rhoL;
   const dAdaptive=(c.betaAT*energyChanges[day]-adaptive)/c.tauAT_Days;
-  return [dFat,dLean,dG,dECF,dAdaptive];
+  return [dFat,dLean,terms.dG,terms.dECF,dAdaptive];
  };
  const add=(a,b,factor)=>a.map((v,i)=>v+factor*b[i]);
  const trajectory=[];
- const snapshot=(day,state)=>({day,bodyWeightKg:state[0]+state[1]+c.glycogenWaterKgPerKg*state[2]+state[3],fatMassKg:state[0],leanMassKg:state[1],glycogenKg:state[2],extracellularFluidL:state[3],adaptiveThermogenesisKcalPerDay:state[4]});
- let state=initialState.slice();trajectory.push(snapshot(0,state));
+ const snapshot=(day,state,inputDay)=>{const terms=energyTerms(state,inputDay);return {day,bodyWeightKg:terms.bodyWeight,fatMassKg:state[0],leanMassKg:state[1],glycogenKg:state[2],extracellularFluidL:state[3],adaptiveThermogenesisKcalPerDay:state[4],energyExpenditureKcalPerDay:terms.expenditure}};
+ let state=initialState.slice();trajectory.push(snapshot(0,state,0));
  for(let day=0;day<days;day++){
   const h=1/integrationStepsPerDay;
   for(let step=0;step<integrationStepsPerDay;step++){
@@ -3210,7 +3288,7 @@ function simulateHall2011AdultForward({modelInputs,initialWeightKg,initialWeight
    state=state.map((v,i)=>v+h*(k1[i]+2*k2[i]+2*k3[i]+k4[i])/6);
    if(!state.every(Number.isFinite)||state[0]<=0||state[1]<=0||state[2]<=0||state[3]<=0)throw new Error(`The Hall model reached a non-admissible physiological compartment on day ${day+1}. The trajectory was stopped without clipping.`);
   }
-  trajectory.push(snapshot(day+1,state));
+  trajectory.push(snapshot(day+1,state,day));
  }
  return {
   modelId:"hall-2011-adult-forward-v1",
@@ -7654,7 +7732,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.99";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.18.01";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -8543,7 +8621,7 @@ function initializeAnalyticsViewForActiveProfile(force=false){
 }
 function analyticsCurrentProfileData(){
  const profile=typeof activeSharedProfile==="function"?activeSharedProfile():null;
- return {profileId:String(profile?.id||"local"),profileName:String(profile?.name||"This device"),foods:Array.isArray(foods)?foods:[],weightEntries:Array.isArray(weightEntries)?weightEntries:[],cycleEntries:Array.isArray(cycleEntries)?cycleEntries:[],workoutEntries:Array.isArray(workoutEntries)?workoutEntries:[],loggingQualityEvents:Array.isArray(loggingQualityEvents)?loggingQualityEvents:[]};
+ return {profileId:String(profile?.id||"local"),profileName:String(profile?.name||"This device"),foods:Array.isArray(foods)?foods:[],weightEntries:Array.isArray(weightEntries)?weightEntries:[],cycleEntries:Array.isArray(cycleEntries)?cycleEntries:[],workoutEntries:Array.isArray(workoutEntries)?workoutEntries:[],loggingQualityEvents:Array.isArray(loggingQualityEvents)?loggingQualityEvents:[],energyModelInputs:normalizeEnergyModelInputs(energyModelInputs)};
 }
 // Phase D1: deterministic, on-demand stable-weight maintenance estimate.
 // This consumes only the active profile's supplied raw records and Phase A audit events.
@@ -8747,6 +8825,245 @@ function estimateStableWeightMaintenance(profileData,startDate,endDate){
  }
  result.weightUncertaintyMethod='Theil–Sen period slope with deterministic circular moving-block residual bootstrap (3-measurement blocks, 399 replicates), simulation-calibrated interval expansion; raw observations remain unchanged';
  result.observationDates={start:startDate,end:endDate};
+ return result;
+}
+
+// Phase D2: inverse calibration of one baseline activity parameter against
+// the validated Hall forward model. This is on-demand and writes no state.
+const DYNAMIC_TDEE_D2_RULES=Object.freeze({
+ minimumCalendarDays:365,
+ minimumEligibleDiaryCoverage:0.85,
+ minimumWeekdayCoverage:0.75,
+ minimumWeekendCoverage:0.75,
+ maximumWeekdayWeekendCoverageDifference:0.15,
+ maximumMissingRunDays:7,
+ minimumWeightMeasurementDays:30,
+ minimumWeightObservationSpanDays:330,
+ maximumWeightMeasurementGapDays:14,
+ maximumEndpointWeightGapDays:14,
+ trainingFraction:0.75,
+ minimumHeldOutWeightMeasurements:6,
+ palMinimum:1,
+ palMaximum:4,
+ robustScaleFloorKg:0.25,
+ robustScaleCeilingKg:2.5,
+ huberK:1.345,
+ optimizerIterations:24,
+ optimizerGridSteps:30,
+ optimizerLocalSearchRadius:0.5,
+ bootstrapReplicates:199,
+ bootstrapMinimumSuccessFraction:0.95,
+ bootstrapIntervalExpansionFactor:1.5,
+ minimumBootstrapReplicates:99,
+ maximumBootstrapReplicates:399,
+ maximumHeldOutRmseKg:2.25,
+ maximumHeldOutAbsoluteBiasKg:1.25,
+ maximumResidualDriftKgPerDay:0.0025,
+ maximumMissingScenarioSpreadPercent:15,
+ missingDayMultipliers:[0.8,1,1.2],
+ reportedIntakeMultipliers:[1,1.1,1.2]
+});
+function dynamicTdeeRobustScale(observations){
+ const fit=analyticsTheilSenFitAtDate(observations,observations[0]?.date);if(!fit)return DYNAMIC_TDEE_D2_RULES.robustScaleFloorKg;
+ const residuals=observations.map(point=>point.kg-(fit.interceptKg+fit.slopeKgPerDay*dayDifference(observations[0].date,point.date)));
+ const center=medianValue(residuals),mad=medianValue(residuals.map(value=>Math.abs(value-center)));
+ return Math.max(DYNAMIC_TDEE_D2_RULES.robustScaleFloorKg,Math.min(DYNAMIC_TDEE_D2_RULES.robustScaleCeilingKg,1.4826*(mad||0)));
+}
+function dynamicTdeeHuberLoss(residual,scale){
+ const value=Math.abs(residual)/scale,k=DYNAMIC_TDEE_D2_RULES.huberK;
+ return value<=k?0.5*value*value:k*value-0.5*k*k;
+}
+function dynamicTdeeSimulateAtPal(modelInputs,initialWeightKg,initialWeightDate,dailyIntakes,pal){
+ const config={...normalizeEnergyModelInputs(modelInputs),physicalActivityLevel:pal};
+ const rmr=config.measuredRestingMetabolicRateKcalPerDay??hall2011MifflinRmrKcalPerDay(initialWeightKg,config.heightCm,config.ageYears,config.modelSexParameterization);
+ const baseline=rmr*pal;
+ const changes=dailyIntakes.map(value=>value-baseline);
+ const simulation=simulateHall2011AdultForward({modelInputs:config,initialWeightKg,initialWeightDate,dailyEnergyIntakeChangeKcal:changes,dailySodiumChangeMg:Array(dailyIntakes.length).fill(0),dailyCarbohydrateEnergyFractions:Array(dailyIntakes.length).fill(config.baselineCarbohydrateEnergyFraction),integrationStepsPerDay:1});
+ return {simulation,rmr,baseline};
+}
+function dynamicTdeeFitPal(modelInputs,initialWeight,initialDate,dailyIntakes,observations,indices,scale,searchOptions={}){
+ const rules=DYNAMIC_TDEE_D2_RULES,loBound=rules.palMinimum,hiBound=rules.palMaximum;
+ const evaluate=pal=>{
+  if(!Number.isFinite(pal)||pal<loBound||pal>hiBound)return {loss:Infinity,pal,simulation:null};
+  try{
+   const {simulation,rmr,baseline}=dynamicTdeeSimulateAtPal(modelInputs,initialWeight,initialDate,dailyIntakes,pal);
+   let loss=0;
+   for(const index of indices){const point=observations[index],day=dayDifference(initialDate,point.date),predicted=simulation.trajectory[day]?.bodyWeightKg;if(!Number.isFinite(predicted))return {loss:Infinity,pal,simulation:null};loss+=dynamicTdeeHuberLoss(point.kg-predicted,scale)}
+   return {loss,pal,simulation,rmr,baseline};
+  }catch{return {loss:Infinity,pal,simulation:null};}
+ };
+ let left,right,gridBest=null;
+ if(Number.isFinite(searchOptions.center)){
+  const radius=Number.isFinite(searchOptions.radius)?searchOptions.radius:rules.optimizerLocalSearchRadius;
+  left=Math.max(loBound,searchOptions.center-radius);right=Math.min(hiBound,searchOptions.center+radius);
+ }else{
+  const steps=rules.optimizerGridSteps;
+  for(let step=0;step<=steps;step++){const candidate=evaluate(loBound+(hiBound-loBound)*step/steps);if(!gridBest||candidate.loss<gridBest.loss)gridBest=candidate}
+  const stepSize=(hiBound-loBound)/steps;left=Math.max(loBound,gridBest.pal-stepSize);right=Math.min(hiBound,gridBest.pal+stepSize);
+ }
+ const ratio=(Math.sqrt(5)-1)/2,iterations=Number.isInteger(searchOptions.iterations)?Math.max(8,Math.min(rules.optimizerIterations,searchOptions.iterations)):rules.optimizerIterations;let x1=right-ratio*(right-left),x2=left+ratio*(right-left),f1=evaluate(x1),f2=evaluate(x2);
+ for(let iteration=0;iteration<iterations;iteration++){
+  if(f1.loss<=f2.loss){right=x2;x2=x1;f2=f1;x1=right-ratio*(right-left);f1=evaluate(x1)}
+  else{left=x1;x1=x2;f1=f2;x2=left+ratio*(right-left);f2=evaluate(x2)}
+ }
+ const candidates=[gridBest,evaluate(left),evaluate(right),f1,f2,evaluate((left+right)/2)].filter(item=>item&&Number.isFinite(item.loss)).sort((a,b)=>a.loss-b.loss);
+ return candidates[0]||{loss:Infinity,pal:null,simulation:null};
+}
+function dynamicTdeeStandardNormal(random){
+ const u=Math.max(1e-12,random()),v=random();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v);
+}
+function dynamicTdeeBootstrapIntervals(modelInputs,initialWeight,initialDate,dailyIntakes,observations,fit,scale,seed,replicates){
+ const rules=DYNAMIC_TDEE_D2_RULES,random=maintenanceRandom(seed),residuals=observations.slice(1).map(point=>point.kg-fit.simulation.trajectory[dayDifference(initialDate,point.date)].bodyWeightKg),center=medianValue(residuals),rhoRaw=maintenancePearsonLagOne(residuals),rho=Math.max(-0.25,Math.min(0.9,Number.isFinite(rhoRaw)?rhoRaw:0));
+ if(residuals.length<8||!(residuals.some(value=>Math.abs(value-center)>1e-8)))return {available:false,reason:'weight_residual_variation_unavailable',successful:0,requested:replicates};
+ // Parametric AR(1) residual bootstrap preserves the observed short-lag dependence.
+ // It is conditional on the fitted Hall trajectory, robust residual scale and AR(1) working model.
+ const gaps=observations.slice(1).map((point,index)=>dayDifference(observations[index].date,point.date)),typicalGapDays=medianValue(gaps)||7,innovationScale=scale*Math.sqrt(Math.max(0.05,1-rho*rho)),estimates=[];
+ for(let replicate=0;replicate<replicates;replicate++){
+  const synthetic=[observations[0]];let error=dynamicTdeeStandardNormal(random)*scale;
+  for(let index=1;index<observations.length;index++){
+   const gapDays=gaps[index-1],transition=rho>=0?Math.pow(rho,gapDays/typicalGapDays):(gapDays===typicalGapDays?rho:0),gapInnovationScale=scale*Math.sqrt(Math.max(0.05,1-transition*transition));
+   error=transition*error+dynamicTdeeStandardNormal(random)*gapInnovationScale;
+   const point=observations[index],predicted=fit.simulation.trajectory[dayDifference(initialDate,point.date)]?.bodyWeightKg;
+   synthetic.push({date:point.date,kg:predicted+error});
+  }
+  if(synthetic.some(point=>!Number.isFinite(point.kg)||point.kg<=0))continue;
+  const indices=synthetic.map((_,index)=>index),replicateFit=dynamicTdeeFitPal(modelInputs,initialWeight,initialDate,dailyIntakes,synthetic,indices,scale,{center:fit.pal,radius:0.5,iterations:12});
+  if(Number.isFinite(replicateFit.pal)&&replicateFit.pal>rules.palMinimum&&replicateFit.pal<rules.palMaximum)estimates.push(replicateFit.pal);
+ }
+ if(estimates.length<Math.floor(replicates*rules.bootstrapMinimumSuccessFraction))return {available:false,reason:'weight_parameter_bootstrap_failed',successful:estimates.length,requested:replicates};
+ estimates.sort((a,b)=>a-b);
+ const bootstrapMedian=medianValue(estimates),expand=rules.bootstrapIntervalExpansionFactor,interval=(lowerProbability,upperProbability)=>{const lower=maintenanceQuantile(estimates,lowerProbability),upper=maintenanceQuantile(estimates,upperProbability);return {lower:Math.max(rules.palMinimum,fit.pal-expand*(bootstrapMedian-lower)),upper:Math.min(rules.palMaximum,fit.pal+expand*(upper-bootstrapMedian))}};
+ const i90=interval(0.05,0.95),i95=interval(0.025,0.975);
+ return {available:true,successful:estimates.length,requested:replicates,dependenceModel:'Calendar-gap-scaled AR(1) parametric residual bootstrap',estimatedLagOneCorrelation:rho,typicalMeasurementGapDays:typicalGapDays,innovationScaleKg:innovationScale,intervalExpansionFactor:expand,lower90:i90.lower,upper90:i90.upper,lower95:i95.lower,upper95:i95.upper};
+}
+function dynamicTdeeTrendDiagnostics(points){
+ const rows=Array.isArray(points)?points.filter(point=>validIsoDate(point?.date)&&Number.isFinite(point?.kg)):[];if(rows.length<8)return {slopeKgPerDay:null,standardErrorKgPerDay:null,tStatistic:null,observations:rows.length};
+ const x=rows.map(point=>dayDifference(rows[0].date,point.date)),y=rows.map(point=>point.kg),xm=x.reduce((sum,value)=>sum+value,0)/x.length,ym=y.reduce((sum,value)=>sum+value,0)/y.length,z=x.map(value=>value-xm),sxx=z.reduce((sum,value)=>sum+value*value,0);if(!sxx)return {slopeKgPerDay:null,standardErrorKgPerDay:null,tStatistic:null,observations:rows.length};
+ const slope=z.reduce((sum,value,index)=>sum+value*(y[index]-ym),0)/sxx,intercept=ym-slope*xm,residual=y.map((value,index)=>value-(intercept+slope*x[index])),n=rows.length,lagLimit=Math.min(5,Math.max(1,Math.floor(Math.pow(n,1/3)))),meat=residual.reduce((sum,value,index)=>sum+z[index]*z[index]*value*value,0);
+ let robustMeat=meat;
+ for(let lag=1;lag<=lagLimit;lag++){const weight=1-lag/(lagLimit+1);let cross=0;for(let index=lag;index<n;index++)cross+=z[index]*residual[index]*z[index-lag]*residual[index-lag];robustMeat+=2*weight*cross}
+ const variance=Math.max(0,robustMeat*(n/(n-2))/(sxx*sxx)),se=Math.sqrt(variance);return {slopeKgPerDay:slope,standardErrorKgPerDay:se,tStatistic:se>0?slope/se:null,observations:n,lagLimit};
+}
+function dynamicTdeeMissingRunSummary(dailyRows){
+ const missing=dailyRows.filter(day=>!day.eligible),runs=[];let current=0;
+ for(const day of dailyRows){if(!day.eligible)current++;else if(current){runs.push(current);current=0}}
+ if(current)runs.push(current);
+ return {missingDays:missing.length,runCount:runs.length,oneDayRuns:runs.filter(value=>value===1).length,twoToThreeDayRuns:runs.filter(value=>value>=2&&value<=3).length,fourToSevenDayRuns:runs.filter(value=>value>=4&&value<=7).length,eightToFourteenDayRuns:runs.filter(value=>value>=8&&value<=14).length,overFourteenDayRuns:runs.filter(value=>value>14).length,longestRunDays:runs.length?Math.max(...runs):0};
+}
+function dynamicTdeeScenarioIntakes(dailyRows,observedMean,missingMultiplier,reportedMultiplier){
+ return dailyRows.map(day=>(day.eligible?day.kcal:observedMean*missingMultiplier)*reportedMultiplier);
+}
+function dynamicTdeeFitResidualDiagnostics(observations,simulation,initialDate){
+ const residuals=observations.map(point=>point.kg-simulation.trajectory[dayDifference(initialDate,point.date)].bodyWeightKg),x=observations.map(point=>dayDifference(initialDate,point.date)),xm=x.reduce((sum,value)=>sum+value,0)/x.length,ym=residuals.reduce((sum,value)=>sum+value,0)/residuals.length;
+ const denominator=x.reduce((sum,value)=>sum+Math.pow(value-xm,2),0),slope=denominator?x.reduce((sum,value,index)=>sum+(value-xm)*(residuals[index]-ym),0)/denominator:0;
+ const squared=residuals.reduce((sum,value)=>sum+value*value,0),rmse=Math.sqrt(squared/residuals.length),bias=ym,mae=residuals.reduce((sum,value)=>sum+Math.abs(value),0)/residuals.length,trend=dynamicTdeeTrendDiagnostics(observations.map((point,index)=>({date:point.date,kg:residuals[index]})));
+ return {residuals,rmseKg:rmse,meanBiasKg:bias,meanAbsoluteErrorKg:mae,linearResidualDriftKgPerDay:slope,linearResidualDriftStandardErrorKgPerDay:trend.standardErrorKgPerDay,linearResidualDriftTStatistic:trend.tStatistic,lagOneResidualCorrelation:maintenancePearsonLagOne(residuals)};
+}
+function calibrateDynamicTDEE(profileData,modelInputs,startDate,endDate,options={}){
+ const source=profileData&&typeof profileData==='object'?profileData:{},foods=Array.isArray(source.foods)?source.foods:[],weights=Array.isArray(source.weightEntries)?source.weightEntries:[],events=Array.isArray(source.loggingQualityEvents)?source.loggingQualityEvents:[],config=normalizeEnergyModelInputs(modelInputs),profileId=String(source.profileId||'unknown-profile'),rules=DYNAMIC_TDEE_D2_RULES;
+ const calendarDays=validIsoDate(startDate)&&validIsoDate(endDate)&&startDate<=endDate?dayDifference(startDate,endDate)+1:0;
+ const result={estimator:'D2-hall2011-dynamic-tdee-v1',modelId:'hall-2011-adult-forward-v1',profileId,readinessState:'insufficient',confidenceState:'not_estimated',estimate:null,baselineParameter:{name:'physicalActivityLevel',fittedPAL:null,configuredPAL:config.physicalActivityLevel},baselineExpenditure:null,intervals:{90:null,95:null},dynamicExpenditureTrajectory:null,observedWeightTrajectory:[],baselineMissingDayScenario:null,observationDates:{requestedStart:validIsoDate(startDate)?startDate:null,requestedEnd:validIsoDate(endDate)?endDate:null,calibrationStart:null,calibrationEnd:validIsoDate(endDate)?endDate:null},diaryCoverage:null,weightFit:null,counts:null,missingDaySensitivity:[],reportedIntakeSensitivity:[],cycleAdjustment:{applied:false,reason:'Phase B cycle-pattern analysis is exploratory and is not a validated fluid-weight correction. No cycle-derived adjustment is applied.'},thresholds:{...rules},reasonCodes:[],assumptions:[
+  'Only one unknown model parameter is fitted: the baseline physical activity level (PAL). Age, height, model equation parameterization, resting metabolic rate and initial body composition remain fixed at the supplied Phase C inputs or its documented initialization equations.',
+  'The base-case estimate assumes that recorded calories on explicitly Complete eligible days equal actual intake. This assumption cannot be tested from these records.',
+  'Unobserved, Partial, Not confirmed, explicitly excluded and integrity-blocked dates are never treated as observed zero intake. They appear only in explicitly labelled missing-day sensitivity scenarios.',
+  'Missing-day scenarios use 80%, 100% and 120% of the observed eligible-day mean. These are engineering sensitivity perturbations, not empirical bounds or imputed diary entries.',
+  'Reported-intake sensitivity uses 100%, 110% and 120% of recorded intake. These are hypothetical reporting-bias scenarios, not estimates of an individual under-reporting rate.',
+  'Daily sodium deviations are held at zero and carbohydrate energy fraction at the configured Phase C baseline because the existing food records do not distinguish absent nutrient detail from an entered zero. Transient water variation is handled as correlated robust weight-observation residuals.',
+  'No activity-change parameter, reporting-bias parameter, or body-composition parameter is fitted. Changes in activity, reporting accuracy and model misspecification can produce similar weight trajectories.',
+  'The reported baseline expenditure is conditional on the single-PAL Hall model and the fixed physiological inputs. It is not a direct measurement of actual TDEE.'
+ ],caveats:[
+  'Diary completeness is not diary accuracy. Systematic under-reporting is not identifiable separately from baseline expenditure using diary intake and scale weight alone.',
+  'Unobserved activity changes are not measured by the current workout records. A single constant PAL cannot reconstruct activity changes; held-out prediction and residual-drift checks can reject some but not all such cases.',
+  'Body composition and resting metabolic rate are fixed inputs or population-regression estimates. Their individual uncertainty, and error in the initial weight anchor used to initialize the forward model, are not included in the reported weight-observation interval.',
+  'Sodium and carbohydrate changes can move scale weight through fluid compartments in the Hall model, but the existing diary fields do not reliably indicate whether nutrient zeros mean absent data. Their daily variation is therefore not inferred.',
+  'The model response to sustained energy imbalance is slow; Hall et al. report a roughly one-year half-time for the adult body-weight response. Short records cannot reliably identify baseline expenditure.',
+  'An uncertainty interval captures the fitted parameter uncertainty under this model and residual process. It does not include systematic reporting bias, unobserved activity changes, or all physiological model uncertainty.'
+ ]};
+ const refuse=code=>{if(!result.reasonCodes.includes(code))result.reasonCodes.push(code);return result};
+ if(!calendarDays||calendarDays>3650)return refuse('valid_observation_period_of_365_to_3650_days_required');
+ if(endDate>today())return refuse('observation_period_cannot_end_in_future');
+ if(calendarDays<rules.minimumCalendarDays)return refuse('observation_period_too_short');
+ const inputErrors=energyModelInputValidationErrors(modelInputs);if(inputErrors.length)return refuse('invalid_or_incomplete_phase_c_inputs');
+ const modelMissing=energyModelRequiredInputsMissing(config);if(modelMissing.length)return refuse('missing_phase_c_physiological_or_activity_inputs');
+ const eventsByDate=maintenanceLatestEvents(events),globalIntegrity=getLoggingGlobalIntegrityIssues(foods),validWeights=weights.filter(row=>validIsoDate(row?.date)&&row.date>=startDate&&row.date<=endDate&&row?.kg!==null&&row?.kg!==undefined&&row?.kg!==''&&Number.isFinite(Number(row.kg))&&Number(row.kg)>0),invalidWeightRows=weights.filter(row=>validIsoDate(row?.date)&&row.date>=startDate&&row.date<=endDate&&!((row?.kg!==null&&row?.kg!==undefined&&row?.kg!==''&&Number.isFinite(Number(row.kg))&&Number(row.kg)>0))).length,invalidWeightDateRows=weights.filter(row=>!validIsoDate(row?.date)).length;
+ const weightObservations=analyticsUniqueWeightMeasurements(validWeights),weightSpan=weightObservations.length>1?dayDifference(weightObservations[0].date,weightObservations[weightObservations.length-1].date):0,weightGaps=weightObservations.slice(1).map((point,index)=>dayDifference(weightObservations[index].date,point.date)),maximumWeightGap=weightGaps.length?Math.max(...weightGaps):null;
+ result.observedWeightTrajectory=weightObservations.map(point=>({date:point.date,observedWeightKg:point.kg,sourceMeasurementCount:point.sourceCount}));
+ result.counts={calendarDays,weightMeasurementDays:weightObservations.length,rawWeightRecords:validWeights.length,collapsedSameDayWeightRecords:validWeights.length-weightObservations.length,weightObservationSpanDays:weightSpan,maximumWeightGapDays:maximumWeightGap,invalidWeightRows,weightRowsWithInvalidDates:invalidWeightDateRows,globalFoodIntegrityIssues:globalIntegrity.total};
+ if(invalidWeightRows||invalidWeightDateRows)return refuse('invalid_weight_records_in_profile_or_period');
+ if(globalIntegrity.total)return refuse('profile_food_integrity_issues');
+ if(weightObservations.length<rules.minimumWeightMeasurementDays)return refuse('insufficient_weight_measurement_days');
+ if(weightSpan<rules.minimumWeightObservationSpanDays)return refuse('insufficient_weight_observation_span');
+ if(maximumWeightGap===null||maximumWeightGap>rules.maximumWeightMeasurementGapDays)return refuse('weight_measurement_gap_too_long');
+ const initialWeight=weightObservations[0],initialDate=initialWeight.date;
+ if(dayDifference(startDate,initialDate)>rules.maximumEndpointWeightGapDays||dayDifference(weightObservations[weightObservations.length-1].date,endDate)>rules.maximumEndpointWeightGapDays)return refuse('weight_measurements_do_not_cover_interval_endpoints');
+ result.observationDates.calibrationStart=initialDate;
+ const effectiveCalendarDays=dayDifference(initialDate,endDate)+1;if(effectiveCalendarDays<rules.minimumCalendarDays)return refuse('effective_calibration_period_too_short');
+ let eligible=[],complete=0,partial=0,notConfirmed=0,excluded=0,hardIssueDays=0,softFlagDays=0,weekdayEligible=0,weekendEligible=0,weekdayTotal=0,weekendTotal=0,zeroIntakeDays=0;
+ const dailyRows=[];
+ for(let offset=0;offset<effectiveCalendarDays;offset++){
+  const date=addIsoDays(initialDate,offset),day=maintenanceDayDecision(date,foods,eventsByDate,globalIntegrity),weekend=[0,6].includes(new Date(date+'T12:00:00').getDay());
+  if(weekend)weekendTotal++;else weekdayTotal++;
+  if(day.status==='complete')complete++;else if(day.status==='partial')partial++;else notConfirmed++;
+  if(day.decision==='exclude')excluded++;
+  const hard=getLoggingEntryIntegrityFlags(date,foods),total=day.status==='complete'&&day.decision!=='exclude'&&!hard.length?loggingQualityDayTotal(date,foods):null;
+  const isEligible=day.status==='complete'&&day.decision!=='exclude'&&!hard.length&&total!==null;
+  if(hard.length)hardIssueDays++;
+  if(isEligible){
+   if(total<=0)zeroIntakeDays++;
+   eligible.push({date,kcal:total,decision:day.decision});if(weekend)weekendEligible++;else weekdayEligible++;
+   const rows=foods.filter(row=>row?.date===date);if(rows.length>1&&(()=>{const signatures=new Set(rows.map(loggingQualityDuplicateSignature));return signatures.size<rows.length})())softFlagDays++;
+  }
+  dailyRows.push({date,eligible:isEligible,kcal:isEligible?total:null,status:day.status,decision:day.decision,hardIntegrity:hard.length>0});
+ }
+ const coverage=eligible.length/effectiveCalendarDays,weekdayCoverage=weekdayTotal?weekdayEligible/weekdayTotal:0,weekendCoverage=weekendTotal?weekendEligible/weekendTotal:0,coverageDifference=Math.abs(weekdayCoverage-weekendCoverage),missingRuns=dynamicTdeeMissingRunSummary(dailyRows),observedMean=eligible.length?eligible.reduce((sum,item)=>sum+item.kcal,0)/eligible.length:null;
+ result.counts={...result.counts,effectiveCalendarDays,completeDiaryDays:complete,completeDiaryDayPercent:complete/effectiveCalendarDays*100,eligibleCompleteDays:eligible.length,eligibleDayPercent:coverage*100,partialDays:partial,notConfirmedDays:notConfirmed,unconfirmedDays:partial+notConfirmed,explicitlyExcludedDays:excluded,hardIntegrityDays:hardIssueDays,softDuplicateFlaggedEligibleDays:softFlagDays,weekdayCoveragePercent:weekdayCoverage*100,weekendCoveragePercent:weekendCoverage*100,maximumConsecutiveNonEligibleDays:missingRuns.longestRunDays,missingRunDistribution:missingRuns,zeroCalorieCompleteDays:zeroIntakeDays};
+ result.diaryCoverage={eligibleDayPercent:coverage*100,completeDayPercent:complete/effectiveCalendarDays*100,weekdayCoveragePercent:weekdayCoverage*100,weekendCoveragePercent:weekendCoverage*100,weekdayWeekendDifferencePercentagePoints:coverageDifference*100,missingRunDistribution:missingRuns};
+ result.baselineMissingDayScenario={applied:missingRuns.missingDays>0,missingDays:missingRuns.missingDays,assumedDailyIntakeKcal:missingRuns.missingDays>0?observedMean:null,assumption:missingRuns.missingDays>0?'For the central conditional fit only, each unobserved day is assigned 100% of the observed eligible-day mean as an explicitly labelled scenario. This is not an imputed diary record or a claim about actual intake.': 'No missing-day intake assumption was needed.'};
+ const sufficiency=[[coverage>=rules.minimumEligibleDiaryCoverage,'insufficient_complete_diary_coverage'],[weekdayCoverage>=rules.minimumWeekdayCoverage,'insufficient_weekday_coverage'],[weekendCoverage>=rules.minimumWeekendCoverage,'insufficient_weekend_coverage'],[coverageDifference<=rules.maximumWeekdayWeekendCoverageDifference,'weekday_weekend_coverage_imbalance'],[missingRuns.longestRunDays<=rules.maximumMissingRunDays,'missing_diary_run_too_long'],[zeroIntakeDays===0,'zero_recorded_intake_day_not_supported_by_forward_model']];
+ for(const [ok,code] of sufficiency)if(!ok)result.reasonCodes.push(code);
+ if(!eligible.length||!Number.isFinite(observedMean)||observedMean<=0)return refuse('no_usable_complete_diary_intake');
+ if(result.reasonCodes.length)return result;
+ let applicability=[];try{applicability=hall2011ModelApplicabilityErrors(config,initialWeight.kg)}catch{};if(applicability.length)return refuse('phase_c_model_not_applicable_to_initial_measurement');
+ if((config.initialBodyFatPercent!==null&&config.initialBodyFatMeasurementDate!==initialDate)||(config.measuredRestingMetabolicRateKcalPerDay!==null&&config.measuredRestingMetabolicRateDate!==initialDate))return refuse('manual_physiological_measurements_do_not_match_initial_weight_date');
+ const allIndices=weightObservations.map((_,index)=>index),trainCount=Math.max(2,Math.floor(weightObservations.length*rules.trainingFraction)),holdoutIndices=allIndices.slice(trainCount),trainingObservations=weightObservations.slice(0,trainCount),trainingScale=dynamicTdeeRobustScale(trainingObservations),scale=dynamicTdeeRobustScale(weightObservations);
+ result.weightFit={trainingRobustObservationScaleKg:trainingScale,robustObservationScaleKg:scale,method:'Huber robust loss with deterministic calendar-gap-scaled AR(1) parametric residual bootstrap; the initial training fit estimates its robust scale from training weights only; original dated weights are retained and same-date records are median-aggregated for model fitting only'};
+ if(trainingScale>=rules.robustScaleCeilingKg||scale>=rules.robustScaleCeilingKg)return refuse('weight_observation_variability_too_high_for_calibration');
+ if(holdoutIndices.length<rules.minimumHeldOutWeightMeasurements)return refuse('insufficient_held_out_weight_measurements');
+ const centralIntakes=dynamicTdeeScenarioIntakes(dailyRows,observedMean,1,1),trainFit=dynamicTdeeFitPal(config,initialWeight.kg,initialDate,centralIntakes,weightObservations,allIndices.slice(0,trainCount),trainingScale);
+ if(!Number.isFinite(trainFit.pal)||trainFit.pal<=rules.palMinimum+0.03||trainFit.pal>=rules.palMaximum-0.03)return refuse('baseline_activity_parameter_not_identified_within_supported_range');
+ // Held-out observations are evaluated against the forward trajectory without refitting.
+ const heldOutResiduals=holdoutIndices.map(index=>weightObservations[index].kg-trainFit.simulation.trajectory[dayDifference(initialDate,weightObservations[index].date)].bodyWeightKg),heldOutRmse=Math.sqrt(heldOutResiduals.reduce((sum,value)=>sum+value*value,0)/heldOutResiduals.length),heldOutBias=heldOutResiduals.reduce((sum,value)=>sum+value,0)/heldOutResiduals.length,heldOutMae=heldOutResiduals.reduce((sum,value)=>sum+Math.abs(value),0)/heldOutResiduals.length,heldOutTrend=dynamicTdeeTrendDiagnostics(holdoutIndices.map((index,i)=>({date:weightObservations[index].date,kg:heldOutResiduals[i]})));
+ result.weightFit.heldOut={trainingMeasurements:trainCount,heldOutMeasurements:holdoutIndices.length,rmseKg:heldOutRmse,meanBiasKg:heldOutBias,meanAbsoluteErrorKg:heldOutMae,trainingPAL:trainFit.pal,residualDriftKgPerDay:heldOutTrend.slopeKgPerDay,residualDriftStandardErrorKgPerDay:heldOutTrend.standardErrorKgPerDay,residualDriftTStatistic:heldOutTrend.tStatistic};
+ if(heldOutRmse>rules.maximumHeldOutRmseKg||Math.abs(heldOutBias)>rules.maximumHeldOutAbsoluteBiasKg)return refuse('held_out_trajectory_prediction_failed');
+ if(Number.isFinite(heldOutTrend.tStatistic)&&Math.abs(heldOutTrend.tStatistic)>3.2&&Math.abs(heldOutTrend.slopeKgPerDay)>rules.maximumResidualDriftKgPerDay)return refuse('held_out_residual_trend_suggests_activity_change_or_model_mismatch');
+ const fullFit=dynamicTdeeFitPal(config,initialWeight.kg,initialDate,centralIntakes,weightObservations,allIndices,scale);
+ if(!Number.isFinite(fullFit.pal)||fullFit.pal<=rules.palMinimum+0.03||fullFit.pal>=rules.palMaximum-0.03)return refuse('baseline_activity_parameter_at_boundary');
+ const fullDiagnostics=dynamicTdeeFitResidualDiagnostics(weightObservations,fullFit.simulation,initialDate);
+ result.weightFit={...result.weightFit,fullFitRmseKg:fullDiagnostics.rmseKg,fullFitMeanBiasKg:fullDiagnostics.meanBiasKg,fullFitMeanAbsoluteErrorKg:fullDiagnostics.meanAbsoluteErrorKg,residualDriftKgPerDay:fullDiagnostics.linearResidualDriftKgPerDay,lagOneResidualCorrelation:fullDiagnostics.lagOneResidualCorrelation};
+ if(Number.isFinite(fullDiagnostics.linearResidualDriftTStatistic)&&Math.abs(fullDiagnostics.linearResidualDriftTStatistic)>3.2&&Math.abs(fullDiagnostics.linearResidualDriftKgPerDay)>rules.maximumResidualDriftKgPerDay)return refuse('systematic_weight_residual_drift_suggests_model_mismatch_or_activity_change');
+ const sensitivity=[];
+ for(const missingMultiplier of rules.missingDayMultipliers){const intakes=dynamicTdeeScenarioIntakes(dailyRows,observedMean,missingMultiplier,1),fit=dynamicTdeeFitPal(config,initialWeight.kg,initialDate,intakes,weightObservations,allIndices,scale);sensitivity.push({missingDayIntakeMultiplier:missingMultiplier,reportedIntakeMultiplier:1,assumption:`Unobserved dates use ${Math.round(missingMultiplier*100)}% of observed eligible-day mean as an explicit sensitivity scenario`,baselinePAL:fit.pal,baselineExpenditureKcalPerDay:Number.isFinite(fit.pal)?fit.rmr*fit.pal:null})}
+ result.missingDaySensitivity=sensitivity;
+ const estimates=sensitivity.map(item=>item.baselineExpenditureKcalPerDay).filter(Number.isFinite),scenarioSpread=estimates.length>1?((Math.max(...estimates)-Math.min(...estimates))/(fullFit.rmr*fullFit.pal))*100:0;
+ result.missingDaySensitivitySpreadPercent=scenarioSpread;
+ for(const multiplier of rules.reportedIntakeMultipliers){const intakes=dynamicTdeeScenarioIntakes(dailyRows,observedMean,1,multiplier),fit=dynamicTdeeFitPal(config,initialWeight.kg,initialDate,intakes,weightObservations,allIndices,scale);result.reportedIntakeSensitivity.push({assumedReportedIntakeMultiplier:multiplier,baselinePAL:fit.pal,baselineExpenditureKcalPerDay:Number.isFinite(fit.pal)?fit.rmr*fit.pal:null,interpretation:multiplier===1?'Recorded calories are treated as accurate':`Recorded calories are hypothetically scaled by ${Math.round((multiplier-1)*100)}%; this does not estimate the user's reporting bias`})}
+ if(scenarioSpread>rules.maximumMissingScenarioSpreadPercent)return refuse('missing_day_assumptions_change_estimate_too_much');
+ const requestedReplicates=options&&Number.isInteger(options.bootstrapReplicates)?options.bootstrapReplicates:rules.bootstrapReplicates,replicates=Math.max(rules.minimumBootstrapReplicates,Math.min(rules.maximumBootstrapReplicates,requestedReplicates)),seed=maintenanceSeed(profileId,initialDate,endDate,weightObservations.map(point=>({date:point.date,kg:point.kg}))),intervals=dynamicTdeeBootstrapIntervals(config,initialWeight.kg,initialDate,centralIntakes,weightObservations,fullFit,scale,seed,replicates);
+ result.weightFit.bootstrap={available:intervals.available,successful:intervals.successful,requested:intervals.requested,dependenceModel:intervals.dependenceModel,estimatedLagOneCorrelation:intervals.estimatedLagOneCorrelation,typicalMeasurementGapDays:intervals.typicalMeasurementGapDays,innovationScaleKg:intervals.innovationScaleKg,intervalExpansionFactor:intervals.intervalExpansionFactor};
+ if(!intervals.available)return refuse(intervals.reason);
+ const baseline=fullFit.rmr*fullFit.pal,convert=pal=>pal*fullFit.rmr,ci90={lowerPAL:intervals.lower90,upperPAL:intervals.upper90,lowerKcalPerDay:convert(intervals.lower90),upperKcalPerDay:convert(intervals.upper90)},ci95={lowerPAL:intervals.lower95,upperPAL:intervals.upper95,lowerKcalPerDay:convert(intervals.lower95),upperKcalPerDay:convert(intervals.upper95)};
+ if(ci95.lowerPAL<=rules.palMinimum||ci95.upperPAL>=rules.palMaximum)return refuse('baseline_activity_parameter_interval_reaches_bounds');
+ if((ci95.upperKcalPerDay-ci95.lowerKcalPerDay)/baseline>0.25)return refuse('baseline_expenditure_interval_too_wide_for_reliable_estimate');
+ result.baselineParameter={name:'physicalActivityLevel',fittedPAL:fullFit.pal,configuredPAL:config.physicalActivityLevel,lower90PAL:ci90.lowerPAL,upper90PAL:ci90.upperPAL,lower95PAL:ci95.lowerPAL,upper95PAL:ci95.upperPAL};
+ result.baselineExpenditure={label:'Model-calibrated baseline expenditure at the initial-weight date',kcalPerDay:baseline,lower90KcalPerDay:ci90.lowerKcalPerDay,upper90KcalPerDay:ci90.upperKcalPerDay,lower95KcalPerDay:ci95.lowerKcalPerDay,upper95KcalPerDay:ci95.upperKcalPerDay,restingMetabolicRateKcalPerDay:fullFit.rmr,method:'Single-parameter PAL calibration against the Hall 2011 adult forward model; conditional on recorded intake, fixed physiological inputs and constant activity'};
+ result.intervals={90:ci90,95:ci95,method:'Deterministic calendar-gap-scaled parametric AR(1) residual bootstrap fitted to ordered weight-measurement residuals; same-date raw measurements are only median-aggregated for fitting'};
+ result.observedWeightTrajectory=weightObservations.map(point=>{const modelled=fullFit.simulation.trajectory[dayDifference(initialDate,point.date)];return {date:point.date,observedWeightKg:point.kg,modelledWeightKg:modelled.bodyWeightKg,residualKg:point.kg-modelled.bodyWeightKg,sourceMeasurementCount:point.sourceCount}});
+ result.dynamicExpenditureTrajectory=fullFit.simulation.trajectory.slice(1).map((point,index)=>({date:addIsoDays(initialDate,index),day:index,modelledWeightKg:point.bodyWeightKg,modelledExpenditureKcalPerDay:point.energyExpenditureKcalPerDay}));
+ result.weightFit.fullFitPal=fullFit.pal;
+ result.weightFit.bootstrapDependenceModel=intervals.dependenceModel;
+ result.weightFit.bootstrapReplicates=intervals.successful;
+ result.modelInputsUsed={ageYears:config.ageYears,heightCm:config.heightCm,modelSexParameterization:config.modelSexParameterization,initialBodyFatPercent:fullFit.simulation.initialization.initialBodyFatPercent,initialBodyFatSource:fullFit.simulation.initialization.initialBodyFatSource,measuredRestingMetabolicRate:config.measuredRestingMetabolicRateKcalPerDay!==null,baselineCarbohydrateEnergyFraction:config.baselineCarbohydrateEnergyFraction};
+ result.readinessState='ready';result.confidenceState='conditional';result.estimate={baselinePAL:fullFit.pal,baselineExpenditureKcalPerDay:baseline,interpretation:'Conditional model estimate, not a direct metabolic measurement',missingDayScenario:result.baselineMissingDayScenario,recordedIntakeAccuracyAssumed:true,systematicUnderReportingEstimated:false};
  return result;
 }
 
@@ -9176,12 +9493,184 @@ function renderAnalyticsCycleOverview(start,end,profileData=analyticsCurrentProf
  host.innerHTML=`<div class="tracking-stat"><div class="label">Completed cycles</div><div class="value" data-analytics-value-key="cycle-completed">${summary.completedCycles}</div><div class="text-xs muted">Ending in selected date range</div></div><div class="tracking-stat"><div class="label">Average cycle</div><div class="value" data-analytics-value-key="cycle-average">${average}</div><div class="text-xs muted">15–60 day completed intervals</div></div><div class="tracking-stat"><div class="label">Cycle variability</div><div class="value" data-analytics-value-key="cycle-variability">${variation}</div><div class="text-xs muted">${variationMeta}</div></div><div class="tracking-stat"><div class="label">Avg. bleeding days logged</div><div class="value" data-analytics-value-key="cycle-bleeding-average">${bleedingValue}</div><div class="text-xs muted">${bleedingMeta}</div></div>`;
 }
 
+function analyticsMaintenanceTdeeResults(profileData,start,end){
+ const source=profileData&&typeof profileData==="object"?profileData:{},config=normalizeEnergyModelInputs(source.energyModelInputs),foodsForProfile=Array.isArray(source.foods)?source.foods:[],weightsForProfile=Array.isArray(source.weightEntries)?source.weightEntries:[],events=Array.isArray(source.loggingQualityEvents)?source.loggingQualityEvents:[],profileId=String(source.profileId||"unknown-profile");
+ const signature=loggingQualitySourceFingerprint({profileId,start,end,foods:foodsForProfile,weightEntries:weightsForProfile,loggingQualityEvents:events,energyModelInputs:config});
+ if(analyticsMaintenanceTdeeResultsCache.has(signature))return analyticsMaintenanceTdeeResultsCache.get(signature);
+ const results={d1:estimateStableWeightMaintenance(source,start,end),d2:calibrateDynamicTDEE(source,config,start,end)};
+ analyticsMaintenanceTdeeResultsCache.set(signature,results);
+ while(analyticsMaintenanceTdeeResultsCache.size>3)analyticsMaintenanceTdeeResultsCache.delete(analyticsMaintenanceTdeeResultsCache.keys().next().value);
+ return results;
+}
+function analyticsMaintenanceReasonText(code){
+ const messages={
+  valid_explicit_observation_dates_required:"Choose valid start and end dates.",
+  observation_period_cannot_end_in_future:"The observation period cannot end in the future.",
+  observation_period_too_short:"The selected period is shorter than the estimator's minimum observation period.",
+  insufficient_complete_diary_days:"There are too few eligible Complete diary days.",
+  insufficient_calendar_coverage:"Eligible diary days do not cover enough of the calendar interval.",
+  insufficient_complete_diary_coverage:"Eligible Complete days do not cover enough of the calibration interval.",
+  insufficient_weekday_coverage:"Weekday diary coverage is too low.",
+  insufficient_weekend_coverage:"Weekend diary coverage is too low.",
+  weekday_weekend_coverage_imbalance:"Weekday and weekend coverage differ too much.",
+  missing_day_run_too_long:"A consecutive run of unobserved days is too long.",
+  missing_diary_run_too_long:"A consecutive run of unobserved diary days is too long.",
+  insufficient_weight_measurement_days:"There are too few distinct weight-measurement dates.",
+  insufficient_weight_observation_span:"The weight measurements do not span enough of the interval.",
+  weight_measurement_gap_too_long:"There is a gap between weight measurements that exceeds the allowed interval.",
+  weight_measurements_do_not_cover_period_start:"A weight measurement is missing near the start of the selected period.",
+  weight_measurements_do_not_cover_period_end:"A weight measurement is missing near the end of the selected period.",
+  weight_measurements_do_not_cover_interval_endpoints:"Weight measurements do not cover both ends of the calibration interval.",
+  effective_calibration_period_too_short:"The effective period beginning at the initial weight measurement is too short.",
+  weight_trend_uncertainty_unavailable:"Weight-trend uncertainty could not be estimated reliably.",
+  weight_trend_serial_dependence_too_high:"Weight residuals show serial dependence beyond the estimator's supported range.",
+  weight_change_outside_equivalence_margin:"The observed weight trend falls outside the predefined stability margin; no stable-weight estimate is shown.",
+  weight_stability_equivalence_inconclusive:"The weight trend is too uncertain to establish practical stability.",
+  weight_residual_variation_unavailable:"There is insufficient variation to calculate a defensible uncertainty interval.",
+  invalid_weight_records_in_period:"One or more weight records in this period are invalid.",
+  invalid_weight_records_in_profile_or_period:"One or more weight records in this profile or period are invalid.",
+  weight_records_with_unassigned_dates:"A weight record has no valid date and cannot be assigned to this interval.",
+  profile_diary_integrity_issues:"Profile-wide diary integrity issues prevent calibration.",
+  profile_food_integrity_issues:"Profile-wide diary integrity issues prevent calibration.",
+  insufficient_weight_measurement_span:"Weight measurements do not span enough of the interval.",
+  insufficient_held_out_weight_measurements:"There are too few held-out weight measurements to check trajectory prediction.",
+  baseline_activity_parameter_not_identified_within_supported_range:"The baseline activity parameter is not identifiable within the supported range.",
+  baseline_activity_parameter_at_boundary:"The fitted baseline activity parameter is too close to a model boundary.",
+  baseline_activity_parameter_interval_reaches_bounds:"The uncertainty interval reaches a supported parameter boundary.",
+  baseline_expenditure_interval_too_wide_for_reliable_estimate:"The baseline expenditure interval is too wide for a reliable estimate.",
+  held_out_trajectory_prediction_failed:"The fitted model does not predict the held-out weight observations accurately enough.",
+  held_out_residual_trend_suggests_activity_change_or_model_mismatch:"The held-out weights show a trend the fitted constant-activity model does not explain.",
+  systematic_weight_residual_drift_suggests_model_mismatch_or_activity_change:"The full-period residuals show a trend consistent with model mismatch or activity change.",
+  missing_day_assumptions_change_estimate_too_much:"Plausible missing-day intake scenarios change the estimate too much.",
+  zero_recorded_intake_day_not_supported_by_forward_model:"A zero-calorie Complete day is not supported by this forward model.",
+  no_usable_complete_diary_intake:"There are no usable, explicitly Complete eligible intake days.",
+  phase_c_model_not_applicable_to_initial_measurement:"The initial body measurements are outside the published model's supported applicability range.",
+  manual_physiological_measurements_do_not_match_initial_weight_date:"A manually measured physiological input does not match the date of the initial weight measurement.",
+  invalid_or_incomplete_phase_c_inputs:"The Phase C physiological inputs need to be corrected in Settings.",
+  invalid_or_incomplete_model_inputs:"The Phase C model inputs need to be corrected in Settings.",
+  missing_phase_c_physiological_or_activity_inputs:"Required Phase C inputs are missing.",
+  weight_observation_variability_too_high_for_calibration:"Scale-weight variation is too high for this calibration method.",
+  weight_parameter_bootstrap_failed:"The repeated uncertainty refits did not produce enough valid estimates.",
+  weight_residual_variation_unavailable:"There is insufficient weight residual variation to calculate an interval."
+ };
+ return messages[code]||"The available records do not meet all estimator requirements.";
+}
+function analyticsMaintenanceReviewCounts(events,start,end){
+ const latest=new Map();
+ for(const event of Array.isArray(events)?events:[]){
+  if(!loggingQualityEventIsValid(event)||event.type!=="flag_review"||event.date<start||event.date>end)continue;
+  const key=`${event.date}\u001f${event.flagKey}\u001f${event.ruleVersion}`,previous=latest.get(key);
+  if(!previous||loggingQualityEventOrder(previous,event)<0)latest.set(key,event);
+ }
+ const reviewed=[...latest.values()].filter(event=>event.reviewed);
+ return {reviewedAcknowledgements:reviewed.length,reviewedDays:new Set(reviewed.map(event=>event.date)).size};
+}
+function analyticsMaintenanceRoundedKcal(value){return Number.isFinite(Number(value))?Math.round(Number(value)/25)*25:null}
+function analyticsMaintenanceKcalText(value){const rounded=analyticsMaintenanceRoundedKcal(value);return rounded===null?"—":`${analyticsFormatNumber(rounded)} kcal/day`}
+function analyticsMaintenanceIntervalText(lower,upper){
+ if(!Number.isFinite(Number(lower))||!Number.isFinite(Number(upper)))return "95% interval unavailable";
+ const lowerRounded=Math.floor(Number(lower)/25)*25,upperRounded=Math.ceil(Number(upper)/25)*25;
+ return `95% interval: ${analyticsFormatNumber(lowerRounded)} to ${analyticsFormatNumber(upperRounded)} kcal/day`;
+}
+function analyticsMaintenanceCoverageText(result,isD2=false){
+ const counts=result?.counts;if(!counts)return "Coverage unavailable";
+ const total=Number(isD2?counts.effectiveCalendarDays:counts.calendarDays),complete=Number(counts.completeDiaryDays),eligible=Number(counts.eligibleCompleteDays);
+ if(!(total>0))return "Coverage unavailable";
+ const completePct=Number.isFinite(Number(counts.completeDiaryDayPercent))?Number(counts.completeDiaryDayPercent):Number(counts.completeDayPercent);
+ const eligiblePct=Number(counts.eligibleDayPercent);
+ return `Complete ${complete}/${total} (${analyticsFormatNumber(completePct,1)}%) · eligible ${eligible}/${total} (${analyticsFormatNumber(eligiblePct,1)}%)`;
+}
+function analyticsMaintenanceExclusionText(result){
+ const counts=result?.counts;if(!counts)return "Exclusion counts unavailable";
+ return `${Number(counts.explicitlyExcludedDays)||0} excluded · ${Number(counts.partialDays)||0} Partial · ${Number(counts.notConfirmedDays)||0} Not confirmed`;
+}
+function analyticsMaintenanceEstimateState(result,kind){
+ if(result?.readinessState==="ready")return "Ready · conditional";
+ if(kind==="d1"&&result?.readinessState==="not_stable")return "Period not weight-stable";
+ return "Insufficient evidence";
+}
+function renderAnalyticsMaintenanceTdee(start,end,profileData=analyticsCurrentProfileData(),rangeInvalid=false){
+ const put=(id,value)=>{const node=document.getElementById(id);if(node)node.textContent=value;};
+ const d1Value=document.getElementById("analyticsMaintenanceD1Value"),d2Value=document.getElementById("analyticsMaintenanceD2Value"),d1State=document.getElementById("analyticsMaintenanceD1State"),d2State=document.getElementById("analyticsMaintenanceD2State");
+ const setValue=(node,value)=>{if(node)node.textContent=value;};
+ const d1Period=document.getElementById("analyticsMaintenanceD1Period"),d2Period=document.getElementById("analyticsMaintenanceD2Period"),d2Trajectory=document.getElementById("analyticsMaintenanceD2Trajectory");
+ if(rangeInvalid||!validIsoDate(start)||!validIsoDate(end)||start>end){
+  put("analyticsMaintenanceRange","Invalid date range");setValue(d1Value,"—");setValue(d2Value,"—");setValue(d1State,"Choose valid dates");setValue(d2State,"Choose valid dates");put("analyticsMaintenanceD1Interval","No estimate for an invalid range.");put("analyticsMaintenanceD2Interval","No estimate for an invalid range.");setValue(d1Period,"");setValue(d2Period,"");setValue(d2Trajectory,"");put("analyticsMaintenanceD2Inputs","");put("analyticsMaintenanceD2Sensitivity","");put("analyticsMaintenanceWeightTrend","—");put("analyticsMaintenanceWeightMeta","Choose a valid date range.");put("analyticsMaintenanceCompleteness","—");put("analyticsMaintenanceCompletenessMeta","");put("analyticsMaintenanceCoverage","—");put("analyticsMaintenanceCoverageMeta","");put("analyticsMaintenanceExclusions","—");put("analyticsMaintenanceReviewMeta","");document.getElementById("analyticsMaintenanceCycleContext")?.classList.add("hidden");return;
+ }
+ const profileDataForAnalysis={...(profileData||{}),energyModelInputs:normalizeEnergyModelInputs(profileData?.energyModelInputs)},results=analyticsMaintenanceTdeeResults(profileDataForAnalysis,start,end),d1=results.d1,d2=results.d2,unit=document.getElementById("weightChartUnit")?.value||"lb";
+ put("analyticsMaintenanceRange",analyticsFormatDateRange(start,end));
+ setValue(d1State,analyticsMaintenanceEstimateState(d1,"d1"));setValue(d2State,analyticsMaintenanceEstimateState(d2,"d2"));
+ if(d1.readinessState==="ready"&&d1.maintenanceIntake){
+  setValue(d1Value,analyticsMaintenanceKcalText(d1.maintenanceIntake.kcalPerDay));
+  put("analyticsMaintenanceD1Interval",analyticsMaintenanceIntervalText(d1.maintenanceIntake.lower95KcalPerDay,d1.maintenanceIntake.upper95KcalPerDay));
+ }else{
+  setValue(d1Value,"—");
+  const reason=d1.reasonCodes?.[0];put("analyticsMaintenanceD1Interval",reason?analyticsMaintenanceReasonText(reason):"Not enough reliable data to estimate recorded-intake maintenance.");
+ }
+ const d1Start=d1.observationDates?.start||start,d1End=d1.observationDates?.end||end;
+ setValue(d1Period,`D1 observation period: ${analyticsFormatDateRange(d1Start,d1End)} · ${d1.counts?.calendarDays||d1.calendarDays||0} calendar days`);
+ if(d2.readinessState==="ready"&&d2.baselineExpenditure){
+  setValue(d2Value,analyticsMaintenanceKcalText(d2.baselineExpenditure.kcalPerDay));
+  put("analyticsMaintenanceD2Interval",analyticsMaintenanceIntervalText(d2.baselineExpenditure.lower95KcalPerDay,d2.baselineExpenditure.upper95KcalPerDay));
+  const pal=d2.baselineParameter?.fittedPAL,initialDate=d2.observationDates?.calibrationStart||d2.observationDates?.requestedStart;
+  setValue(d2Period,`Calibration period: ${initialDate?analyticsFormatDateRange(initialDate,end):analyticsFormatDateRange(start,end)} · baseline fitted PAL ${Number.isFinite(pal)?pal.toFixed(2):"—"}`);
+  const trajectory=Array.isArray(d2.dynamicExpenditureTrajectory)?d2.dynamicExpenditureTrajectory:[],last=trajectory[trajectory.length-1];
+  setValue(d2Trajectory,last?`Modelled at period end (${last.date}): ${analyticsMaintenanceKcalText(last.modelledExpenditureKcalPerDay)} · no separate endpoint interval` : "No end-date model trajectory is available.");
+  const inputs=d2.modelInputsUsed||{},equation=inputs.modelSexParameterization?`${inputs.modelSexParameterization} equation parameterization`:"equation parameterization unavailable",rmrSource=inputs.measuredRestingMetabolicRate?"measured RMR":"Mifflin–St Jeor RMR equation",rmrValue=Number(d2.baselineExpenditure.restingMetabolicRateKcalPerDay),bodyFatSource=inputs.initialBodyFatSource==="user_supplied"?"dated user-supplied measurement":inputs.initialBodyFatSource==="jackson_regression_estimate"?"Jackson regression estimate":"initialization source unavailable",bodyFatValue=Number(inputs.initialBodyFatPercent);
+  const rmrText=Number.isFinite(rmrValue)?`RMR ${analyticsFormatNumber(rmrValue)} kcal/day (${rmrSource})`:`RMR source: ${rmrSource}`,bodyFatText=Number.isFinite(bodyFatValue)?`initial body fat ${analyticsFormatNumber(bodyFatValue,1)}% (${bodyFatSource})`:bodyFatSource;
+  setValue(document.getElementById("analyticsMaintenanceD2Inputs"),`Fixed inputs: age ${inputs.ageYears??"—"} · height ${inputs.heightCm??"—"} cm · ${equation} · ${rmrText} · ${bodyFatText} · baseline carbohydrate fraction ${analyticsFormatNumber((inputs.baselineCarbohydrateEnergyFraction??0.5)*100,0)}%`);
+  const missingRows=d2.missingDaySensitivity||[],reportingRows=d2.reportedIntakeSensitivity||[],missingScenarios=missingRows.map(item=>item.baselineExpenditureKcalPerDay).filter(Number.isFinite),reportingScenarios=reportingRows.map(item=>item.baselineExpenditureKcalPerDay).filter(Number.isFinite),missingFactors=missingRows.map(item=>Number(item.missingDayIntakeMultiplier)).filter(Number.isFinite),reportingFactors=reportingRows.map(item=>Number(item.assumedReportedIntakeMultiplier)).filter(Number.isFinite),heldOut=d2.weightFit?.heldOut,scenarioRange=values=>values.length?`${analyticsFormatNumber(Math.round(Math.min(...values)))}–${analyticsFormatNumber(Math.round(Math.max(...values)))} kcal/day`:"unavailable",factorRange=values=>values.length?`${Math.round(Math.min(...values)*100)}–${Math.round(Math.max(...values)*100)}%`:"unavailable";
+  const missingText=d2.baselineMissingDayScenario?.missingDays?`${d2.baselineMissingDayScenario.missingDays} unobserved dates; missing-day scenarios (${factorRange(missingFactors)} of observed-day mean): ${scenarioRange(missingScenarios)}`:"No unobserved dates in the central calibration interval";
+  const reportingText=`reported-intake scenarios (${factorRange(reportingFactors)} of logged intake): ${scenarioRange(reportingScenarios)}`;
+  const holdoutText=heldOut?`Held-out prediction: ${heldOut.heldOutMeasurements} weights · RMSE ${analyticsFormatNumber(heldOut.rmseKg,2)} kg · bias ${analyticsFormatSigned(heldOut.meanBiasKg,2," kg")}`:"Held-out prediction diagnostics unavailable";
+  setValue(document.getElementById("analyticsMaintenanceD2Sensitivity"),`${missingText} · ${reportingText} · ${holdoutText}`);
+ }else{
+  setValue(d2Value,"—");
+  const reasons=Array.isArray(d2.reasonCodes)?d2.reasonCodes:[],missing=energyModelRequiredInputsMissing(profileDataForAnalysis.energyModelInputs),inputErrors=energyModelInputValidationErrors(profileDataForAnalysis.energyModelInputs);
+  const primary=reasons[0]?analyticsMaintenanceReasonText(reasons[0]):"Not enough reliable data for dynamic calibration.";
+  const inputMessage=inputErrors.length?"Correct the Phase C model inputs in Settings before calibration.":missing.length?`Add ${missing.join(", ")} in Settings > Energy model inputs before calibration.`:"";
+  put("analyticsMaintenanceD2Interval",[primary,inputMessage].filter(Boolean).join(" "));
+  const calibrationStart=d2.observationDates?.calibrationStart;
+  setValue(d2Period,`Requested period: ${analyticsFormatDateRange(start,end)}${calibrationStart?` · initial weight ${calibrationStart}`:""}`);
+  setValue(d2Trajectory,"");put("analyticsMaintenanceD2Inputs","");put("analyticsMaintenanceD2Sensitivity","");
+ }
+ const wt=d1.weightTrend;
+ if(wt&&Number.isFinite(wt.estimatedChangePercent)){
+  put("analyticsMaintenanceWeightTrend",`${analyticsFormatSigned(wt.estimatedChangePercent,1,"%")} · ${analyticsFormatSigned(kgToWeight(wt.estimatedChangeKg,unit),1,` ${weightUnitLabel(unit)}`)}`);
+  const lower=Number.isFinite(wt.lower95ChangePercent)?analyticsFormatSigned(wt.lower95ChangePercent,1,"%"):"—",upper=Number.isFinite(wt.upper95ChangePercent)?analyticsFormatSigned(wt.upper95ChangePercent,1,"%"):"—",state=wt.stability==="stable"?"inside":wt.stability==="not_stable"?"outside":"not established";
+  put("analyticsMaintenanceWeightMeta",`95% trend interval ${lower} to ${upper} · stability ${state} (±${wt.equivalenceMarginPercent??3}%) · ${wt.measurementDays||0} measurement dates`);
+ }else{
+  put("analyticsMaintenanceWeightTrend",wt?.measurementDays?`${wt.measurementDays} dates`:"—");put("analyticsMaintenanceWeightMeta",wt?.reason?analyticsMaintenanceReasonText(wt.reason):"Not enough dated measurements to estimate a trend.");
+ }
+ const d1Counts=d1.counts,d2Counts=d2.counts,completeRows=[];
+ if(d1Counts)completeRows.push(`D1 ${analyticsFormatNumber(d1Counts.completeDiaryDayPercent,1)}%`);
+ if(d2Counts)completeRows.push(`D2 ${analyticsFormatNumber(d2Counts.completeDiaryDayPercent,1)}%`);
+ put("analyticsMaintenanceCompleteness",completeRows.length?completeRows.join(" · "):"—");
+ put("analyticsMaintenanceCompletenessMeta",`${d1Counts?`D1 ${d1Counts.completeDiaryDays}/${d1Counts.calendarDays} days`:"D1 unavailable"}${d2Counts?` · D2 ${d2Counts.completeDiaryDays}/${d2Counts.effectiveCalendarDays} days`:" · D2 unavailable"} declared Complete`);
+ const coverageRows=[];
+ if(d1Counts)coverageRows.push(`D1 ${analyticsFormatNumber(d1Counts.eligibleDayPercent,1)}% (${d1Counts.eligibleCompleteDays}/${d1Counts.calendarDays})`);
+ if(d2Counts)coverageRows.push(`D2 ${analyticsFormatNumber(d2Counts.eligibleDayPercent,1)}% (${d2Counts.eligibleCompleteDays}/${d2Counts.effectiveCalendarDays})`);
+ put("analyticsMaintenanceCoverage",coverageRows.length?coverageRows.join(" · "):"—");put("analyticsMaintenanceCoverageMeta",`${d1Counts?"D1 " + analyticsFormatDateRange(d1.observationStart,d1.observationEnd):""}${d1Counts&&d2Counts?" · ":""}${d2Counts?"D2 " + analyticsFormatDateRange(d2.observationDates.calibrationStart||d2.observationDates.requestedStart,d2.observationDates.calibrationEnd||d2.observationDates.requestedEnd):""}`||"Coverage unavailable until dates and records are available.");
+ const d1Excluded=d1Counts?analyticsMaintenanceExclusionText(d1):"D1 —",d2Excluded=d2Counts?analyticsMaintenanceExclusionText(d2):"D2 —";
+ put("analyticsMaintenanceExclusions",`${d1Counts?`D1 ${d1Excluded}`:"D1 —"}${d2Counts?` · D2 ${d2Excluded}`:""}`);
+ const review=analyticsMaintenanceReviewCounts(profileDataForAnalysis.loggingQualityEvents,start,end);
+ const d1Soft=d1Counts?Number(d1Counts.softDuplicateFlaggedEligibleDays)||0:0,d2Soft=d2Counts?Number(d2Counts.softDuplicateFlaggedEligibleDays)||0:0;
+ put("analyticsMaintenanceReviewMeta",`${review.reviewedDays} dates with review acknowledgements · soft-flagged eligible days: D1 ${d1Soft}${d2Counts?`, D2 ${d2Soft}`:""}`);
+ const pink=isPinkProfileActive(),cycleHost=document.getElementById("analyticsMaintenanceCycleContext");
+ if(cycleHost){cycleHost.classList.toggle("hidden",!pink);if(pink){
+  const summary=analyticsCycleRangeSummary(start,end,profileDataForAnalysis),cycleWeights=analyticsObservedCycleWeightData(profileDataForAnalysis,start,end),anchored=cycleWeights.cyclesWithMeasurements.reduce((sum,item)=>sum+item.points.length,0);
+  const cycleText=summary.periodStarts||cycleWeights.starts.length?`${summary.periodStarts} recorded period starts in range · ${summary.completedCycles} completed intervals · ${anchored} weight observations in completed intervals · ${cycleWeights.incompleteMeasurements} in latest incomplete interval · ${cycleWeights.unanchoredMeasurements} before first recorded start`:"No recorded period starts in this range. Cycle tracking is optional and is not required for either estimate.";
+  put("analyticsMaintenanceCycleSummary",cycleText);
+ }}
+}
+
 function renderAnalyticsScreen(){
  const profileData=analyticsCurrentProfileData(),start=document.getElementById("analyticsStartDate")?.value||"",end=document.getElementById("analyticsEndDate")?.value||"";
  const rangeInvalid=start&&end&&start>end,rows=rangeInvalid?[]:analyticsDailyRows(start,end,profileData);
  const summary=document.getElementById("analyticsRangeSummary");if(summary)summary.textContent=rangeInvalid?"Choose a start date before the end date.":`${rows.length} date${rows.length===1?"":"s"} with recorded activity in this profile's range.`;
  const profileContext=document.getElementById("analyticsProfileContext");if(profileContext)profileContext.textContent=`Showing ${profileData.profileName}'s data`;
  renderAnalyticsOverview(start,end,profileData,rangeInvalid);
+ if(analyticsActiveTab==="overview")renderAnalyticsMaintenanceTdee(start,end,profileData,rangeInvalid);
  renderAnalyticsFoodSources(start,end,profileData,rangeInvalid);
  const compareDefs=ANALYTICS_COMPARE_SERIES;
  renderAnalyticsCompareControls();
