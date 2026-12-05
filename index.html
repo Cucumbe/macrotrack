@@ -572,6 +572,7 @@
     .analytics-chart-expand-content{min-height:160px;overflow:auto;overscroll-behavior:contain;padding:12px 14px 16px}
     .analytics-chart-expand-content .tracking-chart{width:100%;height:auto;min-height:220px}
     .analytics-chart-expand-content .workout-weekly-chart{min-width:max(100%,calc(var(--week-count,1)*54px));height:210px}
+    #analyticsChartExpandLegend:empty{display:none}
     .analytics-chart-tooltip{position:fixed;z-index:1905;max-width:min(270px,calc(100vw - 24px));padding:9px 11px;border:1px solid #526783;border-radius:10px;background:#172438;color:#f8fafc;box-shadow:0 8px 26px #0009;font-size:11px;line-height:1.4;white-space:pre-line;pointer-events:none;opacity:1;transform:translateY(0);transition:opacity .1s ease,transform .1s ease}
     .analytics-chart-tooltip.hidden{display:none!important}
     .analytics-chart-point{cursor:pointer;outline:none;touch-action:manipulation}
@@ -1873,7 +1874,7 @@
       <p class="text-xs muted mt-2">Each bar covers Monday–Sunday, limited to dates inside the selected range. Scroll horizontally for longer histories.</p>
     </section>
     <section class="panel p-4 mb-4" aria-label="Workout type distribution">
-      <div class="flex items-center justify-between gap-3 mb-3"><h3 class="font-semibold">Workout distribution</h3><span id="workoutDistributionTotal" class="text-xs muted text-right"></span></div>
+      <div class="flex items-center justify-between gap-3 mb-3"><h3 class="font-semibold">Workout distribution</h3><div class="flex items-center gap-2"><span id="workoutDistributionTotal" class="text-xs muted text-right"></span><button type="button" class="analytics-expand-button" onclick="expandAnalyticsChart('workoutDistribution','Workout distribution','',this)" aria-label="Expand workout distribution">Expand</button></div></div>
       <div id="workoutDistribution" aria-live="polite"><div class="text-sm muted py-3">No workouts recorded in this date range.</div></div>
       <p class="text-xs muted mt-3">Percentages show each workout type's share of recorded workout days in this range.</p>
     </section>
@@ -7149,7 +7150,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.93";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.17.94";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -8372,13 +8373,19 @@ function closeAnalyticsMetricPicker(){
  const focus=analyticsOverlayReturnFocus;analyticsOverlayReturnFocus=null;if(focus?.isConnected)requestAnimationFrame(()=>focus.focus());
 }
 function handleAnalyticsMetricSheetBackdrop(event){if(event.target===event.currentTarget)closeAnalyticsMetricPicker()}
+function analyticsCompareExpandedLegendMarkup(source){
+ const keys=[...new Set([...source.querySelectorAll("[data-series-key]")].map(node=>node.getAttribute("data-series-key")).filter(Boolean))];
+ const visible=ANALYTICS_COMPARE_SERIES.filter(series=>keys.includes(series.key));
+ return visible.map(series=>`<span class="tracking-legend-item"><i class="tracking-legend-swatch" style="background:${series.color}"></i>${escapeHTML(series.label)}</span>`).join("");
+}
 function expandAnalyticsChart(hostId,title,legendId="",trigger=null){
  const overlay=document.getElementById("analyticsChartExpandOverlay"),content=document.getElementById("analyticsChartExpandContent"),legendHost=document.getElementById("analyticsChartExpandLegend"),source=document.getElementById(hostId);if(!overlay||!content||!source)return;
  hideAnalyticsChartTooltip();analyticsOverlayReturnFocus=trigger||document.activeElement;analyticsExpandedChartOpen=true;
  document.getElementById("analyticsChartExpandTitle").textContent=title||"Chart";content.replaceChildren();legendHost.replaceChildren();
  const clone=source.cloneNode(true);clone.removeAttribute("id");clone.querySelectorAll("[id]").forEach(node=>node.removeAttribute("id"));clone.querySelectorAll("[data-analytics-interactions]").forEach(node=>node.removeAttribute("data-analytics-interactions"));clone.querySelectorAll(".analytics-chart-hit-target,.analytics-chart-crosshair").forEach(node=>node.remove());
  clone.classList.add("analytics-expanded-chart-copy");content.appendChild(clone);
- const legend=legendId?document.getElementById(legendId):null;if(legend?.children.length){const copy=legend.cloneNode(true);copy.removeAttribute("id");copy.querySelectorAll("[id]").forEach(node=>node.removeAttribute("id"));legendHost.appendChild(copy)}
+ if(hostId==="analyticsCompareChart"){legendHost.innerHTML=analyticsCompareExpandedLegendMarkup(source)}
+ else{const legend=legendId?document.getElementById(legendId):null;if(legend?.children.length){const copy=legend.cloneNode(true);copy.removeAttribute("id");copy.querySelectorAll("[id]").forEach(node=>node.removeAttribute("id"));legendHost.appendChild(copy)}}
  overlay.hidden=false;analyticsLockModal();attachAnalyticsChartInteractions(content);animateAnalyticsChartElements(content);
  requestAnimationFrame(()=>document.getElementById("analyticsChartExpandClose")?.focus());
 }
@@ -8495,7 +8502,7 @@ function renderAnalyticsSeriesChart(hostId,legendId,rows,chartKey,series,unit){
  let grid="";for(let i=0;i<=4;i++){const yy=T+i*plotH/4,v=max-i*(max-min)/4;grid+=`<line x1="${L}" y1="${yy}" x2="${W-R}" y2="${yy}" stroke="#2b394e"/><text x="${L-8}" y="${yy+4}" text-anchor="end">${fmt(v)}</text>`}
  let paths="";
  active.forEach(s=>{
-  let chunk=[];const flush=()=>{if(!chunk.length)return;if(chunk.length>1)paths+=`<polyline points="${chunk.map(p=>p.x+","+p.y).join(" ")}" fill="none" stroke="${s.color}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>`;paths+=chunk.map(p=>`<circle cx="${p.x}" cy="${p.y}" r="3.8" fill="${s.color}"><title>${p.date} · ${s.label}: ${fmt(p.value)} ${unit}</title></circle>`).join("");chunk=[]};
+  let chunk=[];const flush=()=>{if(!chunk.length)return;if(chunk.length>1)paths+=`<polyline data-series-key="${escapeHTML(s.key)}" points="${chunk.map(p=>p.x+","+p.y).join(" ")}" fill="none" stroke="${s.color}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>`;paths+=chunk.map(p=>`<circle data-series-key="${escapeHTML(s.key)}" cx="${p.x}" cy="${p.y}" r="3.8" fill="${s.color}"><title>${p.date} · ${s.label}: ${fmt(p.value)} ${unit}</title></circle>`).join("");chunk=[]};
   rows.forEach((r,i)=>{const v=r[s.key];if(Number.isFinite(v))chunk.push({x:x(r.date),y:y(v),date:r.date,value:v});else flush()});flush();
  });
  const validRows=rows.map(r=>({date:r.date,x:x(r.date),valid:active.some(s=>Number.isFinite(r[s.key]))})).filter(p=>p.valid);
