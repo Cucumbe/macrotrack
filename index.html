@@ -3005,6 +3005,8 @@ let workoutManagementOpen=false,weightManagementOpen=false,cycleManagementOpen=f
 let analyticsMetricPickerOpen=false,analyticsExpandedChartOpen=false,analyticsOverlayReturnFocus=null,analyticsModalPreviousOverflow="",analyticsSelectedChartPoint=null;
 const analyticsLastAnimatedValues=new Map();
 const analyticsMaintenanceTdeeResultsCache=new Map();
+const analyticsMaintenanceTdeeResultsPending=new Map();
+let analyticsMaintenanceTdeeWorkerSourceCache="";
 const ANALYTICS_VIEW_PREFERENCES_KEY="macrotrack_analytics_view_preferences_v1";
 const ANALYTICS_RANGE_PRESETS=new Set(["1week","1month","2months","3months","6months","1year","sinceStartingWeight","all","custom"]);
 const analyticsVisibility={};
@@ -7732,7 +7734,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.18.01";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.18.02";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -9493,14 +9495,63 @@ function renderAnalyticsCycleOverview(start,end,profileData=analyticsCurrentProf
  host.innerHTML=`<div class="tracking-stat"><div class="label">Completed cycles</div><div class="value" data-analytics-value-key="cycle-completed">${summary.completedCycles}</div><div class="text-xs muted">Ending in selected date range</div></div><div class="tracking-stat"><div class="label">Average cycle</div><div class="value" data-analytics-value-key="cycle-average">${average}</div><div class="text-xs muted">15–60 day completed intervals</div></div><div class="tracking-stat"><div class="label">Cycle variability</div><div class="value" data-analytics-value-key="cycle-variability">${variation}</div><div class="text-xs muted">${variationMeta}</div></div><div class="tracking-stat"><div class="label">Avg. bleeding days logged</div><div class="value" data-analytics-value-key="cycle-bleeding-average">${bleedingValue}</div><div class="text-xs muted">${bleedingMeta}</div></div>`;
 }
 
-function analyticsMaintenanceTdeeResults(profileData,start,end){
+// Phase F performance: a page-owned Blob Web Worker executes the existing pure D1/D2 functions off the UI thread. This is separate from app/worker.js (the unchanged Cloudflare Worker).
+const ANALYTICS_MAINTENANCE_TDEE_WORKER_FUNCTIONS=[
+ "dateString","today","validIsoDate","dayDifference","addIsoDays","medianValue",
+ "defaultEnergyModelInputs","normalizeEnergyModelInputs","isEnergyModelCalendarDate","energyModelInputValidationErrors","energyModelRequiredInputsMissing",
+ "hall2011MifflinRmrKcalPerDay","hall2011InitialComposition","hall2011ModelApplicabilityErrors","simulateHall2011AdultForward",
+ "loggingQualityEventIsValid","loggingQualityEventOrder","loggingQualityFingerprint","loggingQualitySourceFingerprint","loggingQualityDaySourceFingerprint","loggingQualityEntryIdentity","loggingQualityDuplicateSignature","loggingQualityDayTotal","getLoggingEntryIntegrityFlags","getLoggingGlobalIntegrityIssues",
+ "analyticsUniqueWeightMeasurements","analyticsTheilSenFitAtDate",
+ "maintenanceT95","maintenanceQuantile","maintenancePearsonLagOne","maintenanceCalendarLagOne","maintenanceLatestEvents","maintenanceDayDecision","maintenanceSeed","maintenanceRandom","maintenanceTheilSenBootstrapInterval","maintenanceIntakeHacInterval","estimateStableWeightMaintenance",
+ "dynamicTdeeRobustScale","dynamicTdeeHuberLoss","dynamicTdeeSimulateAtPal","dynamicTdeeFitPal","dynamicTdeeStandardNormal","dynamicTdeeBootstrapIntervals","dynamicTdeeTrendDiagnostics","dynamicTdeeMissingRunSummary","dynamicTdeeScenarioIntakes","dynamicTdeeFitResidualDiagnostics","calibrateDynamicTDEE"
+];
+function analyticsMaintenanceTdeeSignature(profileData,start,end,options={}){
  const source=profileData&&typeof profileData==="object"?profileData:{},config=normalizeEnergyModelInputs(source.energyModelInputs),foodsForProfile=Array.isArray(source.foods)?source.foods:[],weightsForProfile=Array.isArray(source.weightEntries)?source.weightEntries:[],events=Array.isArray(source.loggingQualityEvents)?source.loggingQualityEvents:[],profileId=String(source.profileId||"unknown-profile");
- const signature=loggingQualitySourceFingerprint({profileId,start,end,foods:foodsForProfile,weightEntries:weightsForProfile,loggingQualityEvents:events,energyModelInputs:config});
- if(analyticsMaintenanceTdeeResultsCache.has(signature))return analyticsMaintenanceTdeeResultsCache.get(signature);
- const results={d1:estimateStableWeightMaintenance(source,start,end),d2:calibrateDynamicTDEE(source,config,start,end)};
+ const bootstrapReplicates=Number.isInteger(options?.bootstrapReplicates)?options.bootstrapReplicates:null;
+ return loggingQualitySourceFingerprint({profileId,start,end,foods:foodsForProfile,weightEntries:weightsForProfile,loggingQualityEvents:events,energyModelInputs:config,bootstrapReplicates});
+}
+function analyticsMaintenanceTdeeRememberResults(signature,results){
  analyticsMaintenanceTdeeResultsCache.set(signature,results);
  while(analyticsMaintenanceTdeeResultsCache.size>3)analyticsMaintenanceTdeeResultsCache.delete(analyticsMaintenanceTdeeResultsCache.keys().next().value);
  return results;
+}
+function analyticsMaintenanceTdeeResults(profileData,start,end,options={}){
+ const source=profileData&&typeof profileData==="object"?profileData:{},config=normalizeEnergyModelInputs(source.energyModelInputs),signature=analyticsMaintenanceTdeeSignature(source,start,end,options);
+ if(analyticsMaintenanceTdeeResultsCache.has(signature))return analyticsMaintenanceTdeeResultsCache.get(signature);
+ return analyticsMaintenanceTdeeRememberResults(signature,{d1:estimateStableWeightMaintenance(source,start,end),d2:calibrateDynamicTDEE(source,config,start,end,options)});
+}
+function analyticsMaintenanceTdeeWorkerSource(){
+ if(analyticsMaintenanceTdeeWorkerSourceCache)return analyticsMaintenanceTdeeWorkerSourceCache;
+ const constants=`const LOGGING_QUALITY_RULE_VERSION=${JSON.stringify(LOGGING_QUALITY_RULE_VERSION)};\nconst HALL2011_CONSTANTS=${JSON.stringify(HALL2011_CONSTANTS)};\nconst MAINTENANCE_D1_RULES=${JSON.stringify(MAINTENANCE_D1_RULES)};\nconst DYNAMIC_TDEE_D2_RULES=${JSON.stringify(DYNAMIC_TDEE_D2_RULES)};\nconst foods=[];`;
+ const functions=ANALYTICS_MAINTENANCE_TDEE_WORKER_FUNCTIONS.map(name=>{
+  const fn=window[name];if(typeof fn!=="function")throw new Error(`Background estimator dependency is unavailable: ${name}`);
+  return fn.toString();
+ }).join("\n");
+ const handler=`\nself.onmessage=event=>{const data=event.data||{};try{const profile=data.profile||{},config=data.config||{};const d1=estimateStableWeightMaintenance(profile,data.start,data.end);const d2=calibrateDynamicTDEE(profile,config,data.start,data.end,data.options||{});self.postMessage({results:{d1,d2}})}catch(error){self.postMessage({error:{message:String(error?.message||error),stack:String(error?.stack||"")}})}};`;
+ analyticsMaintenanceTdeeWorkerSourceCache=constants+"\n"+functions+handler;
+ return analyticsMaintenanceTdeeWorkerSourceCache;
+}
+function analyticsMaintenanceTdeeResultsAsync(profileData,start,end,options={}){
+ const source=profileData&&typeof profileData==="object"?profileData:{},config=normalizeEnergyModelInputs(source.energyModelInputs),signature=analyticsMaintenanceTdeeSignature(source,start,end,options);
+ if(analyticsMaintenanceTdeeResultsCache.has(signature))return Promise.resolve(analyticsMaintenanceTdeeResultsCache.get(signature));
+ if(analyticsMaintenanceTdeeResultsPending.has(signature))return analyticsMaintenanceTdeeResultsPending.get(signature);
+ if(typeof Worker!=="function"||typeof Blob!=="function"||typeof URL?.createObjectURL!=="function")return Promise.reject(new Error("Background calculation is unavailable in this browser."));
+ let worker=null,objectUrl="",timeoutId=null;
+ const payload={profile:{profileId:String(source.profileId||"unknown-profile"),foods:Array.isArray(source.foods)?source.foods:[],weightEntries:Array.isArray(source.weightEntries)?source.weightEntries:[],loggingQualityEvents:Array.isArray(source.loggingQualityEvents)?source.loggingQualityEvents:[]},config,start,end,options};
+ const task=new Promise((resolve,reject)=>{
+  try{
+   objectUrl=URL.createObjectURL(new Blob([analyticsMaintenanceTdeeWorkerSource()],{type:"text/javascript"}));worker=new Worker(objectUrl);
+   timeoutId=setTimeout(()=>reject(new Error("Background calculation exceeded its time limit.")),120000);
+   worker.onmessage=event=>{const data=event.data||{};if(data.error){reject(new Error(data.error.message||"Background calculation failed."));return}if(!data.results?.d1||!data.results?.d2){reject(new Error("Background calculation returned an incomplete result."));return}resolve(data.results)};
+   worker.onerror=event=>reject(new Error(event.message||"Background calculation failed to start."));
+   worker.onmessageerror=()=>reject(new Error("Background calculation returned data the page could not read."));
+   worker.postMessage(payload);
+  }catch(error){reject(error)}
+ }).then(results=>analyticsMaintenanceTdeeRememberResults(signature,results)).finally(()=>{
+  if(timeoutId!==null)clearTimeout(timeoutId);if(worker)worker.terminate();if(objectUrl)URL.revokeObjectURL(objectUrl);analyticsMaintenanceTdeeResultsPending.delete(signature);
+ });
+ analyticsMaintenanceTdeeResultsPending.set(signature,task);
+ return task;
 }
 function analyticsMaintenanceReasonText(code){
  const messages={
@@ -9597,8 +9648,28 @@ function renderAnalyticsMaintenanceTdee(start,end,profileData=analyticsCurrentPr
  if(rangeInvalid||!validIsoDate(start)||!validIsoDate(end)||start>end){
   put("analyticsMaintenanceRange","Invalid date range");setValue(d1Value,"—");setValue(d2Value,"—");setValue(d1State,"Choose valid dates");setValue(d2State,"Choose valid dates");put("analyticsMaintenanceD1Interval","No estimate for an invalid range.");put("analyticsMaintenanceD2Interval","No estimate for an invalid range.");setValue(d1Period,"");setValue(d2Period,"");setValue(d2Trajectory,"");put("analyticsMaintenanceD2Inputs","");put("analyticsMaintenanceD2Sensitivity","");put("analyticsMaintenanceWeightTrend","—");put("analyticsMaintenanceWeightMeta","Choose a valid date range.");put("analyticsMaintenanceCompleteness","—");put("analyticsMaintenanceCompletenessMeta","");put("analyticsMaintenanceCoverage","—");put("analyticsMaintenanceCoverageMeta","");put("analyticsMaintenanceExclusions","—");put("analyticsMaintenanceReviewMeta","");document.getElementById("analyticsMaintenanceCycleContext")?.classList.add("hidden");return;
  }
- const profileDataForAnalysis={...(profileData||{}),energyModelInputs:normalizeEnergyModelInputs(profileData?.energyModelInputs)},results=analyticsMaintenanceTdeeResults(profileDataForAnalysis,start,end),d1=results.d1,d2=results.d2,unit=document.getElementById("weightChartUnit")?.value||"lb";
+ const profileDataForAnalysis={...(profileData||{}),energyModelInputs:normalizeEnergyModelInputs(profileData?.energyModelInputs)},signature=analyticsMaintenanceTdeeSignature(profileDataForAnalysis,start,end),results=analyticsMaintenanceTdeeResultsCache.get(signature),unit=document.getElementById("weightChartUnit")?.value||"lb";
  put("analyticsMaintenanceRange",analyticsFormatDateRange(start,end));
+ if(!results){
+  setValue(d1Value,"—");setValue(d2Value,"—");setValue(d1State,"Calculating in background");setValue(d2State,"Calculating in background");
+  put("analyticsMaintenanceD1Interval","Analysis is running separately from the interface. No estimate is shown until it finishes.");put("analyticsMaintenanceD2Interval","Analysis is running separately from the interface. No estimate is shown until it finishes.");
+  setValue(d1Period,`D1 observation period: ${analyticsFormatDateRange(start,end)}`);setValue(d2Period,`Requested period: ${analyticsFormatDateRange(start,end)}`);setValue(d2Trajectory,"");put("analyticsMaintenanceD2Inputs","");put("analyticsMaintenanceD2Sensitivity","");
+  put("analyticsMaintenanceWeightTrend","Calculating…");put("analyticsMaintenanceWeightMeta","Weight trend and diary coverage will appear with the estimator results.");
+  put("analyticsMaintenanceCompleteness","Calculating…");put("analyticsMaintenanceCompletenessMeta","");put("analyticsMaintenanceCoverage","Calculating…");put("analyticsMaintenanceCoverageMeta","");put("analyticsMaintenanceExclusions","Calculating…");put("analyticsMaintenanceReviewMeta","");
+  const pendingCycleHost=document.getElementById("analyticsMaintenanceCycleContext"),pink=isPinkProfileActive();if(pendingCycleHost){pendingCycleHost.classList.toggle("hidden",!pink);if(pink){const summary=analyticsCycleRangeSummary(start,end,profileDataForAnalysis);put("analyticsMaintenanceCycleSummary",summary.periodStarts?`${summary.periodStarts} recorded period starts in range · ${summary.completedCycles} completed intervals · cycle tracking remains optional` : "No recorded period starts in this range. Cycle tracking is optional.");}}
+  analyticsMaintenanceTdeeResultsAsync(profileDataForAnalysis,start,end).then(()=>{
+   const current=analyticsCurrentProfileData(),currentStart=document.getElementById("analyticsStartDate")?.value||"",currentEnd=document.getElementById("analyticsEndDate")?.value||"";
+   if(analyticsActiveTab==="overview"&&currentStart===start&&currentEnd===end&&analyticsMaintenanceTdeeSignature(current,currentStart,currentEnd)===signature)renderAnalyticsMaintenanceTdee(start,end,current,false);
+  }).catch(error=>{
+   const current=analyticsCurrentProfileData(),currentStart=document.getElementById("analyticsStartDate")?.value||"",currentEnd=document.getElementById("analyticsEndDate")?.value||"";
+   if(analyticsActiveTab!=="overview"||currentStart!==start||currentEnd!==end||analyticsMaintenanceTdeeSignature(current,currentStart,currentEnd)!==signature)return;
+   setValue(d1Value,"—");setValue(d2Value,"—");setValue(d1State,"Background calculation unavailable");setValue(d2State,"Background calculation unavailable");
+   const message=`The browser could not complete background analysis. No estimate is displayed. ${String(error?.message||"Try a browser with background calculation support.")}`;
+   put("analyticsMaintenanceD1Interval",message);put("analyticsMaintenanceD2Interval",message);
+  });
+  return;
+ }
+ const d1=results.d1,d2=results.d2;
  setValue(d1State,analyticsMaintenanceEstimateState(d1,"d1"));setValue(d2State,analyticsMaintenanceEstimateState(d2,"d2"));
  if(d1.readinessState==="ready"&&d1.maintenanceIntake){
   setValue(d1Value,analyticsMaintenanceKcalText(d1.maintenanceIntake.kcalPerDay));
