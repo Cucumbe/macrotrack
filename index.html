@@ -288,7 +288,9 @@
     .quick-log-section{margin-top:22px}
     .quick-log-section-title{margin:0 0 10px;font-size:19px;font-weight:800;letter-spacing:-.005em;line-height:1.2}
     .quick-log-sheet.is-searching :is(.quick-log-recent,.quick-log-add,.quick-log-library,.quick-log-track){display:none}
-    .quick-log-recent-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+    .quick-log-recent-grid{display:flex;gap:10px;margin:0 -20px;padding:0 20px 4px;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;scroll-snap-type:x proximity;scroll-padding-inline:20px;-webkit-overflow-scrolling:touch;scrollbar-width:none;touch-action:pan-x pan-y}
+    .quick-log-recent-grid::-webkit-scrollbar{display:none}
+    .quick-log-recent-grid>.quick-log-recent-card{flex:0 0 clamp(138px,40vw,172px);scroll-snap-align:start}
     .quick-log-recent-card{display:flex;flex-direction:column;align-items:flex-start;gap:3px;min-width:0;padding:14px 14px 13px;border-radius:18px;background:var(--mt-inset);text-align:left;color:inherit;touch-action:manipulation;transition:transform .14s ease}
     .quick-log-recent-name{max-width:100%;overflow:hidden;font-size:16px;font-weight:650;white-space:nowrap;text-overflow:ellipsis}
     .quick-log-recent-kcal{max-width:100%;overflow:hidden;font-size:13px;color:var(--mt-muted);white-space:nowrap;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
@@ -311,6 +313,7 @@
     .quick-log-more{display:block;margin:6px 0 0 auto;padding:8px 0;font-size:13px;font-weight:700;color:var(--mt-accent-text)}
     .quick-log-sheet .meal-preview-create-button{min-width:0;width:100%;padding-left:10px;padding-right:10px}
     .quick-log-track-row{display:flex;gap:8px}
+    .quick-log-section.quick-log-track{margin-top:16px}
     .quick-log-chip{display:flex;flex:1 1 0;align-items:center;justify-content:center;gap:8px;min-width:0;min-height:50px;padding:8px 10px;border-radius:16px;background:var(--mt-inset);font-size:15px;font-weight:700;color:inherit;touch-action:manipulation;transition:transform .14s ease}
     .quick-log-chip .home-icon svg{width:20px;height:20px}
     .quick-log-panel-enter{animation:analyticsPanelEnter .2s ease-out both}
@@ -485,6 +488,14 @@
     .home-month-calendar-content{position:absolute;top:1px;left:1px;right:1px;display:flex;flex-direction:column;box-sizing:border-box;width:auto;height:var(--home-month-calendar-content-height,498px);padding:10px 12px 5px;overflow:hidden;}
     .home-month-calendar.is-transitioning .home-month-calendar-content{pointer-events:none;}
     .home-month-calendar.hidden{display:none!important}
+    /* The week strip folds away while the month calendar opens in its place, so the
+       strip itself appears to expand into the calendar instead of a second card. */
+    .home-week-view.is-calendar-expanded{border-bottom-color:transparent!important;}
+    .home-month-calendar{margin:-1rem -16px 1rem;width:auto;background:transparent!important;border:0;border-bottom:1px solid #253247;border-radius:0;box-shadow:none!important;}
+    .home-month-calendar .home-month-calendar-content{left:0;right:0;padding:4px 16px 5px;}
+    body[data-profile-theme="pink"] .home-month-calendar{border-bottom-color:#4b293d;}
+    body[data-color-mode="light"][data-profile-theme="blue"] .home-month-calendar{border-bottom-color:#d7e6fa;}
+    body[data-color-mode="light"][data-profile-theme="pink"] .home-month-calendar{border-bottom-color:#efcddd;}
     .home-month-calendar-header{display:flex;align-items:center;justify-content:space-between;gap:8px;flex:0 0 auto;margin-bottom:7px;}
     .home-month-calendar-title{min-width:0;font-size:16px;font-weight:750;letter-spacing:-.015em;white-space:nowrap;}
     .home-month-calendar-actions{display:flex;align-items:center;gap:5px;flex-shrink:0;}
@@ -780,7 +791,22 @@
     .analytics-pane-header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 12px;padding:2px 1px}
     .analytics-feature-body{display:block}
     .analytics-overview-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-    .analytics-maintenance-estimate-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+    .analytics-maintenance-header{display:flex;flex-direction:column;gap:4px;margin-bottom:12px;min-width:0}
+    .analytics-maintenance-intro{color:#94a3b8;font-size:13px;line-height:1.45}
+    .analytics-maintenance-header .analytics-maintenance-period{align-self:flex-start;margin-top:2px;padding:3px 9px;border:1px solid #34445c;border-radius:999px;text-align:left}
+    .analytics-maintenance-what{margin-top:4px;color:#94a3b8;font-size:12px;line-height:1.4}
+    .analytics-maintenance-message{margin-top:8px;font-size:12.5px;line-height:1.45;color:#cbd5e1;overflow-wrap:anywhere}
+    .analytics-maintenance-more{margin-top:8px;min-width:0}
+    .analytics-maintenance-more>summary{display:inline-flex;align-items:center;min-height:32px;cursor:pointer;color:#94a3b8;font-size:12px;font-weight:700}
+    .analytics-maintenance-tip{margin-top:10px;color:#94a3b8;font-size:12px;line-height:1.45}
+    .analytics-maintenance-subtitle{margin-top:16px;font-size:14px;font-weight:750}
+    .analytics-maintenance-row{display:flex;flex-direction:column;gap:2px;min-width:0;padding:10px 0;border-top:1px solid #34445c}
+    .analytics-maintenance-row:first-child{border-top:0}
+    .analytics-maintenance-row .analytics-maintenance-stat-label{text-transform:none;letter-spacing:0;font-size:13px;color:inherit;font-weight:700}
+    .analytics-maintenance-row .value{font-size:15px;font-weight:700;line-height:1.3;white-space:normal;overflow-wrap:anywhere}
+    body[data-color-mode="light"] .analytics-maintenance-message{color:#334155}
+    body[data-color-mode="light"] .analytics-maintenance-row,body[data-color-mode="light"] .analytics-maintenance-header .analytics-maintenance-period{border-color:#d6e2f1}
+    .analytics-maintenance-estimate-grid{display:grid;grid-template-columns:1fr;gap:8px}
     .analytics-maintenance-estimate{min-width:0;padding:10px}
     .analytics-maintenance-heading{display:flex;align-items:flex-start;gap:6px;min-width:0;font-size:11px;font-weight:750;line-height:1.3}
     .analytics-maintenance-heading span:first-child{min-width:0;overflow-wrap:anywhere}
@@ -788,7 +814,7 @@
     .analytics-maintenance-state{display:inline-flex;align-items:center;min-height:23px;margin-top:7px;padding:3px 7px;border:1px solid #475569;border-radius:999px;color:#cbd5e1;font-size:9px;font-weight:700;line-height:1.2}
     .analytics-maintenance-meta{margin-top:6px;color:#94a3b8;font-size:10px;line-height:1.4;overflow-wrap:anywhere}
     .analytics-maintenance-caveat{margin-top:8px;padding-top:7px;border-top:1px solid #34445c;color:#cbd5e1;font-size:10px;line-height:1.4;overflow-wrap:anywhere}
-    .analytics-maintenance-support-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:9px}
+    .analytics-maintenance-support-grid{display:block;margin-top:4px}
     .analytics-maintenance-support-grid .tracking-stat{padding:8px}
     .analytics-maintenance-support-grid .value{font-size:15px;white-space:normal;overflow-wrap:anywhere;line-height:1.25;margin-top:4px}
     .analytics-maintenance-stat-label{display:flex;align-items:center;gap:5px;min-width:0;color:#94a3b8;font-size:9px;font-weight:700;line-height:1.25;text-transform:uppercase;letter-spacing:.025em}
@@ -815,7 +841,7 @@
     .analytics-maintenance-unused-row .analytics-maintenance-link{flex:0 0 auto;margin-top:0}
     body[data-color-mode="light"] .analytics-maintenance-unused,body[data-color-mode="light"] .analytics-maintenance-unused-row{border-color:#cbd5e1}
     @media(max-width:359px){.analytics-maintenance-estimate-grid{grid-template-columns:1fr}.analytics-maintenance-value{font-size:20px}}
-    @media(min-width:520px){.analytics-maintenance-estimate-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.analytics-maintenance-support-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+    @media(min-width:520px){.analytics-maintenance-estimate-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
     .cycle-period-comparison-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
     .weight-range-summary-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
     .cycle-range-summary-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
@@ -1842,9 +1868,17 @@
         <div id="foodSearchLocal"></div>
         <div id="foodSearchOnline"></div>
       </div>
+      <section class="quick-log-section quick-log-track" aria-labelledby="quickLogTrackTitle">
+        <h3 id="quickLogTrackTitle" class="quick-log-section-title">Other tracking</h3>
+        <div class="quick-log-track-row">
+          <button type="button" class="quick-log-chip" onclick="runHomeAction('logWeight')" aria-label="Log weight"><span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="4.5" width="16" height="16" rx="2.5"/><path d="M8.5 10a3.5 3.5 0 0 1 7 0M12 10l1.5-1.5"/></svg></span><span>Weight</span></button>
+          <button type="button" class="quick-log-chip" onclick="runHomeAction('logWorkout')" aria-label="Log workout"><span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6.5 7v10M3.5 9v6M17.5 7v10M20.5 9v6M6.5 12h11"/></svg></span><span>Workout</span></button>
+          <button type="button" class="quick-log-chip" id="homeLogCycleAction" onclick="runHomeAction('logCycle')" aria-label="Log cycle"><span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="16" rx="2.5"/><path d="M8 3v4M16 3v4M3.5 9.5h17M8 13h.01M12 13h.01M16 13h.01M8 17h.01M12 17h.01"/></svg></span><span>Cycle</span></button>
+        </div>
+      </section>
       <section id="quickLogRecentSection" class="quick-log-section quick-log-recent hidden" aria-labelledby="quickLogRecentTitle">
         <h3 id="quickLogRecentTitle" class="quick-log-section-title">Recently logged</h3>
-        <div id="quickLogRecentList" class="quick-log-recent-grid"></div>
+        <div id="quickLogRecentList" class="quick-log-recent-grid" role="group" aria-label="Recently logged foods, scroll sideways for more" data-horizontal-scroll="true"></div>
       </section>
       <section class="quick-log-section quick-log-add" aria-labelledby="quickLogAddTitle">
         <h3 id="quickLogAddTitle" class="quick-log-section-title">Add something</h3>
@@ -1888,14 +1922,6 @@
             <button type="button" class="meal-preview-create-button primary" onclick="closeQuickLog({restoreFocus:false});openMealEditor()" aria-label="Create a new meal">＋ New meal</button>
             <button type="button" class="secondary meal-preview-create-button" onclick="runHomeAction('logMeal')">All meals ›</button>
           </div>
-        </div>
-      </section>
-      <section class="quick-log-section quick-log-track" aria-labelledby="quickLogTrackTitle">
-        <h3 id="quickLogTrackTitle" class="quick-log-section-title">Other tracking</h3>
-        <div class="quick-log-track-row">
-          <button type="button" class="quick-log-chip" onclick="runHomeAction('logWeight')" aria-label="Log weight"><span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="4.5" width="16" height="16" rx="2.5"/><path d="M8.5 10a3.5 3.5 0 0 1 7 0M12 10l1.5-1.5"/></svg></span><span>Weight</span></button>
-          <button type="button" class="quick-log-chip" onclick="runHomeAction('logWorkout')" aria-label="Log workout"><span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6.5 7v10M3.5 9v6M17.5 7v10M20.5 9v6M6.5 12h11"/></svg></span><span>Workout</span></button>
-          <button type="button" class="quick-log-chip" id="homeLogCycleAction" onclick="runHomeAction('logCycle')" aria-label="Log cycle"><span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="16" rx="2.5"/><path d="M8 3v4M16 3v4M3.5 9.5h17M8 13h.01M12 13h.01M16 13h.01M8 17h.01M12 17h.01"/></svg></span><span>Cycle</span></button>
         </div>
       </section>
     </div>
@@ -2088,53 +2114,62 @@
         <p class="text-xs muted mt-3">Calorie and protein averages use food-logged days and are compared with your daily goals. Coverage uses calendar days. Weight change uses the first and last measurements in the selected range.</p>
       </section>
       <section id="analyticsMaintenanceTdeePanel" class="panel p-4 mb-4" aria-label="Maintenance and dynamic TDEE estimates">
-        <div class="flex items-start justify-between gap-2 mb-3">
-          <div class="min-w-0"><h3 class="font-semibold">Maintenance &amp; TDEE</h3><p class="text-xs muted mt-1">Separate estimates from your recorded intake and observed weight.</p></div>
+        <div class="analytics-maintenance-header">
+          <h3 class="font-semibold">Maintenance &amp; TDEE</h3>
+          <p class="analytics-maintenance-intro">How many calories a day keep your weight steady, estimated two ways from the food you log and your weigh-ins. These estimates never change your calorie goals.</p>
           <span id="analyticsMaintenanceRange" class="analytics-maintenance-period"></span>
         </div>
         <div class="analytics-maintenance-estimate-grid">
           <article class="tracking-stat analytics-maintenance-estimate" aria-label="Stable-weight recorded-intake maintenance estimate">
-            <div class="analytics-maintenance-heading"><span>Stable-weight maintenance</span><details class="info-tip analytics-maintenance-info"><summary aria-label="Stable-weight maintenance information" title="Information">i</summary><div class="info-tip-popover">This estimate is the average calorie intake recorded on explicitly Complete, eligible days during a period whose measured weight trend passes the estimator's stability-equivalence test. It describes recorded intake during that period; it is not a direct measurement of metabolism or total daily energy expenditure. Complete is your declaration that logging is finished, not verification that portions or intake are accurate. Systematic under-reporting or over-reporting and differences between logged and unlogged days are not corrected.</div></details></div>
+            <div class="analytics-maintenance-heading"><span>Steady-weight average</span><details class="info-tip analytics-maintenance-info"><summary aria-label="Stable-weight maintenance information" title="Information">i</summary><div class="info-tip-popover">This estimate is the average calorie intake recorded on explicitly Complete, eligible days during a period whose measured weight trend passes the estimator's stability-equivalence test. It describes recorded intake during that period; it is not a direct measurement of metabolism or total daily energy expenditure. Complete is your declaration that logging is finished, not verification that portions or intake are accurate. Systematic under-reporting or over-reporting and differences between logged and unlogged days are not corrected.</div></details></div>
+            <p class="analytics-maintenance-what">Average of the calories you recorded while your weight held steady.</p>
             <div id="analyticsMaintenanceD1Value" class="analytics-maintenance-value">—</div>
             <div id="analyticsMaintenanceD1State" class="analytics-maintenance-state" aria-live="polite">Not calculated</div>
-            <p id="analyticsMaintenanceD1Interval" class="analytics-maintenance-meta">A 95% interval appears when the evidence supports an estimate.</p>
-            <p id="analyticsMaintenanceD1Period" class="analytics-maintenance-meta"></p>
-            <p class="analytics-maintenance-caveat">Recorded intake only. Under-reporting and differences on unlogged days are not identified.</p>
+            <p id="analyticsMaintenanceD1Interval" class="analytics-maintenance-message">A 95% interval appears when the evidence supports an estimate.</p>
+            <details class="analytics-maintenance-more"><summary>Details</summary>
+              <p id="analyticsMaintenanceD1Period" class="analytics-maintenance-meta"></p>
+              <p class="analytics-maintenance-caveat">Recorded intake only. Under-reporting and differences on unlogged days are not identified.</p>
+            </details>
           </article>
           <article class="tracking-stat analytics-maintenance-estimate" aria-label="Dynamic model-calibrated TDEE estimate">
-            <div class="analytics-maintenance-heading"><span>Dynamic TDEE · Hall model</span><details class="info-tip analytics-maintenance-info"><summary aria-label="Dynamic TDEE information" title="Information">i</summary><div class="info-tip-popover">This conditional estimate fits baseline physical-activity level (PAL) to your dated weight observations and explicitly Complete, eligible recorded intake using the Hall 2011 dynamic body-weight model. You do not need to enter PAL in Settings for D2; a configured PAL is used only by standalone forward simulation. Physiological inputs are held fixed. Reporting-bias scenarios test hypothetical actual intake at 80%, 90%, 100%, 110% and 120% of logged intake: below 100% explores possible over-reporting, while above 100% explores possible under-reporting. These scenarios do not measure your personal reporting error or reconstruct diary entries. Recorded zero-intake days are passed to the model unchanged, not clipped or silently excluded. This is not a prolonged-fasting model: a long sequence can drive modeled compartments outside the admissible physiological domain, in which case the estimate is withheld. The fitted value is baseline expenditure on the initial-weight date; the model also calculates an expenditure trajectory as body weight changes. Actual expenditure, reporting bias and unobserved activity changes cannot be separated using diary and scale records alone. The interval is conditional on the specified model and inputs, not a guarantee of actual physiological TDEE.</div></details></div>
+            <div class="analytics-maintenance-heading"><span>Metabolism model</span><details class="info-tip analytics-maintenance-info"><summary aria-label="Dynamic TDEE information" title="Information">i</summary><div class="info-tip-popover">This conditional estimate fits baseline physical-activity level (PAL) to your dated weight observations and explicitly Complete, eligible recorded intake using the Hall 2011 dynamic body-weight model. You do not need to enter PAL in Settings for D2; a configured PAL is used only by standalone forward simulation. Physiological inputs are held fixed. Reporting-bias scenarios test hypothetical actual intake at 80%, 90%, 100%, 110% and 120% of logged intake: below 100% explores possible over-reporting, while above 100% explores possible under-reporting. These scenarios do not measure your personal reporting error or reconstruct diary entries. Recorded zero-intake days are passed to the model unchanged, not clipped or silently excluded. This is not a prolonged-fasting model: a long sequence can drive modeled compartments outside the admissible physiological domain, in which case the estimate is withheld. The fitted value is baseline expenditure on the initial-weight date; the model also calculates an expenditure trajectory as body weight changes. Actual expenditure, reporting bias and unobserved activity changes cannot be separated using diary and scale records alone. The interval is conditional on the specified model and inputs, not a guarantee of actual physiological TDEE.</div></details></div>
+            <p class="analytics-maintenance-what">Daily calories burned, fitted to how your weight changed (Hall model).</p>
             <div id="analyticsMaintenanceD2Value" class="analytics-maintenance-value">—</div>
             <div id="analyticsMaintenanceD2State" class="analytics-maintenance-state" aria-live="polite">Not calculated</div>
-            <p id="analyticsMaintenanceD2Interval" class="analytics-maintenance-meta">A conditional 95% baseline interval appears when calibration is supported.</p>
+            <p id="analyticsMaintenanceD2Interval" class="analytics-maintenance-message">A conditional 95% baseline interval appears when calibration is supported.</p>
             <div id="analyticsMaintenanceD2SettingsAction" class="hidden"><button id="analyticsMaintenanceD2SettingsButton" type="button" class="analytics-maintenance-link" onclick="openAnalyticsEnergyModelSettings()">Review Energy Model inputs</button></div>
-            <p id="analyticsMaintenanceD2Period" class="analytics-maintenance-meta"></p>
-            <p id="analyticsMaintenanceD2Trajectory" class="analytics-maintenance-meta"></p>
-            <p id="analyticsMaintenanceD2Inputs" class="analytics-maintenance-meta"></p>
-            <p id="analyticsMaintenanceD2Sensitivity" class="analytics-maintenance-meta"></p>
-            <p class="analytics-maintenance-caveat">Conditional on recorded-intake accuracy, fixed physiology and the model assumptions. Reporting bias and activity changes remain confounded.</p>
+            <details class="analytics-maintenance-more"><summary>Details</summary>
+              <p id="analyticsMaintenanceD2Period" class="analytics-maintenance-meta"></p>
+              <p id="analyticsMaintenanceD2Trajectory" class="analytics-maintenance-meta"></p>
+              <p id="analyticsMaintenanceD2Inputs" class="analytics-maintenance-meta"></p>
+              <p id="analyticsMaintenanceD2Sensitivity" class="analytics-maintenance-meta"></p>
+              <p class="analytics-maintenance-caveat">Conditional on recorded-intake accuracy, fixed physiology and the model assumptions. Reporting bias and activity changes remain confounded.</p>
+            </details>
           </article>
         </div>
+        <p class="analytics-maintenance-tip">Both estimates rely on accurate logging. If you under-log, they will read low.</p>
+        <h4 class="analytics-maintenance-subtitle">Data behind the estimates</h4>
         <div class="analytics-maintenance-support-grid">
-          <div class="tracking-stat">
-            <div class="analytics-maintenance-stat-label">Weight trend <details class="info-tip analytics-maintenance-info"><summary aria-label="Weight trend information" title="Information">i</summary><div class="info-tip-popover">Raw dots are your original dated scale measurements. In Weight analytics, the green line is a robust local trend that summarizes nearby observations on their actual dates; it does not replace raw records or measure fat mass. Hydration, glycogen, food and fluid in the digestive tract, timing and ordinary scale variation can move short-term readings. Missing dates are not interpolated.</div></details></div>
-            <div id="analyticsMaintenanceWeightTrend" class="value">—</div><p id="analyticsMaintenanceWeightMeta" class="analytics-maintenance-meta">Uses dated scale observations.</p>
-            <button type="button" class="analytics-maintenance-link" onclick="setAnalyticsTab('weight')">Open Weight analytics</button>
+          <div class="analytics-maintenance-row">
+            <div class="analytics-maintenance-stat-label">Weigh-ins <details class="info-tip analytics-maintenance-info"><summary aria-label="Weight trend information" title="Information">i</summary><div class="info-tip-popover">Raw dots are your original dated scale measurements. In Weight analytics, the green line is a robust local trend that summarizes nearby observations on their actual dates; it does not replace raw records or measure fat mass. Hydration, glycogen, food and fluid in the digestive tract, timing and ordinary scale variation can move short-term readings. Missing dates are not interpolated.</div></details></div>
+            <div class="analytics-maintenance-row-body"><div id="analyticsMaintenanceWeightTrend" class="value">—</div><p id="analyticsMaintenanceWeightMeta" class="analytics-maintenance-meta">Uses dated scale observations.</p>
+            <button type="button" class="analytics-maintenance-link" onclick="setAnalyticsTab('weight')">Open Weight analytics</button></div>
           </div>
-          <div class="tracking-stat">
-            <div class="analytics-maintenance-stat-label">Diary completeness <details class="info-tip analytics-maintenance-info"><summary aria-label="Logging completeness information" title="Information">i</summary><div class="info-tip-popover">Complete means you explicitly marked the day as fully logged. MacroTrack does not infer completeness from food entries, timestamps or calorie totals. The declaration cannot verify portion sizes or reveal systematic under- or over-reporting.</div></details></div>
-            <div id="analyticsMaintenanceCompleteness" class="value">—</div><p id="analyticsMaintenanceCompletenessMeta" class="analytics-maintenance-meta">Complete declarations and eligible days are shown separately.</p>
+          <div class="analytics-maintenance-row">
+            <div class="analytics-maintenance-stat-label">Days marked Complete <details class="info-tip analytics-maintenance-info"><summary aria-label="Logging completeness information" title="Information">i</summary><div class="info-tip-popover">Complete means you explicitly marked the day as fully logged. MacroTrack does not infer completeness from food entries, timestamps or calorie totals. The declaration cannot verify portion sizes or reveal systematic under- or over-reporting.</div></details></div>
+            <div class="analytics-maintenance-row-body"><div id="analyticsMaintenanceCompleteness" class="value">—</div><p id="analyticsMaintenanceCompletenessMeta" class="analytics-maintenance-meta">Complete declarations and eligible days are shown separately.</p></div>
           </div>
-          <div class="tracking-stat">
-            <div class="analytics-maintenance-stat-label">Eligible day coverage <details class="info-tip analytics-maintenance-info"><summary aria-label="Data coverage information" title="Information">i</summary><div class="info-tip-popover">Coverage is the proportion of calendar dates in the stated calibration interval that meet the estimator's explicit Complete, integrity and inclusion requirements. Partial, Not confirmed, excluded and integrity-blocked dates are not treated as zero intake. Missing days can cluster or occur during unusual routines and meals, so a high percentage alone does not prove that recorded days represent the full interval.</div></details></div>
-            <div id="analyticsMaintenanceCoverage" class="value">—</div><p id="analyticsMaintenanceCoverageMeta" class="analytics-maintenance-meta">The D1 and D2 intervals can differ.</p>
+          <div class="analytics-maintenance-row">
+            <div class="analytics-maintenance-stat-label">Days used <details class="info-tip analytics-maintenance-info"><summary aria-label="Data coverage information" title="Information">i</summary><div class="info-tip-popover">Coverage is the proportion of calendar dates in the stated calibration interval that meet the estimator's explicit Complete, integrity and inclusion requirements. Partial, Not confirmed, excluded and integrity-blocked dates are not treated as zero intake. Missing days can cluster or occur during unusual routines and meals, so a high percentage alone does not prove that recorded days represent the full interval.</div></details></div>
+            <div class="analytics-maintenance-row-body"><div id="analyticsMaintenanceCoverage" class="value">—</div><p id="analyticsMaintenanceCoverageMeta" class="analytics-maintenance-meta">The two estimates can use different date ranges.</p></div>
           </div>
-          <div class="tracking-stat">
-            <div class="analytics-maintenance-stat-label">Exclusions &amp; reviews <details class="info-tip analytics-maintenance-info"><summary aria-label="Exclusions information" title="Information">i</summary><div class="info-tip-popover">Only an effective, current Exclude decision removes an otherwise eligible date from an estimator. Partial and Not confirmed dates are unobserved; they are not zero-intake days. Exclusions affect calculations only: the original food diary and weight records remain. You can reverse a future-calibration decision from that date's Diary logging-quality controls. Review acknowledgements record that you inspected a flag; they do not prove an entry was wrong or that every concern was corrected.</div></details><details class="info-tip analytics-maintenance-info"><summary aria-label="Review flags information" title="Information">i</summary><div class="info-tip-popover">Review flags identify unusual totals, possible duplicates or data-integrity concerns for inspection. A high or low day may be genuine consumption; a possible duplicate may also be a repeated food. A soft flag is a prompt, not proof of error, and does not automatically remove a day. Hard integrity issues can block an estimator until the underlying record issue is resolved.</div></details></div>
-            <div id="analyticsMaintenanceExclusions" class="value">—</div><p id="analyticsMaintenanceReviewMeta" class="analytics-maintenance-meta">Counts are specific to the displayed intervals.</p>
+          <div class="analytics-maintenance-row">
+            <div class="analytics-maintenance-stat-label">Days left out <details class="info-tip analytics-maintenance-info"><summary aria-label="Exclusions information" title="Information">i</summary><div class="info-tip-popover">Only an effective, current Exclude decision removes an otherwise eligible date from an estimator. Partial and Not confirmed dates are unobserved; they are not zero-intake days. Exclusions affect calculations only: the original food diary and weight records remain. You can reverse a future-calibration decision from that date's Diary logging-quality controls. Review acknowledgements record that you inspected a flag; they do not prove an entry was wrong or that every concern was corrected.</div></details><details class="info-tip analytics-maintenance-info"><summary aria-label="Review flags information" title="Information">i</summary><div class="info-tip-popover">Review flags identify unusual totals, possible duplicates or data-integrity concerns for inspection. A high or low day may be genuine consumption; a possible duplicate may also be a repeated food. A soft flag is a prompt, not proof of error, and does not automatically remove a day. Hard integrity issues can block an estimator until the underlying record issue is resolved.</div></details></div>
+            <div class="analytics-maintenance-row-body"><div id="analyticsMaintenanceExclusions" class="value">—</div><p id="analyticsMaintenanceReviewMeta" class="analytics-maintenance-meta">Counts are specific to the displayed intervals.</p></div>
           </div>
         </div>
         <details id="analyticsMaintenanceUnusedDays" class="analytics-maintenance-unused hidden" ontoggle="handleAnalyticsMaintenanceUnusedDaysToggle()">
-          <summary><span>Days without eligible observed intake</span><span id="analyticsMaintenanceUnusedDayCount" class="analytics-maintenance-unused-count"></span></summary>
+          <summary><span>Days not used in the estimates</span><span id="analyticsMaintenanceUnusedDayCount" class="analytics-maintenance-unused-count"></span></summary>
           <div class="analytics-maintenance-unused-body">
             <p id="analyticsMaintenanceUnusedDayNote" class="analytics-maintenance-meta"></p>
             <ol id="analyticsMaintenanceUnusedDayList" class="analytics-maintenance-unused-list" aria-label="Dates not used in the estimates"></ol>
@@ -2144,7 +2179,7 @@
           <div class="analytics-maintenance-stat-label mb-1">Optional cycle-relative context <details class="info-tip analytics-maintenance-info"><summary aria-label="Cycle analysis information" title="Information">i</summary><div class="info-tip-popover">Cycle context uses explicitly recorded period-start dates and observed weight measurements to describe patterns within completed intervals. It is individualized and exploratory; missing cycle days are not inferred. Calendar-derived ovulation dates are estimates based on recorded dates and assumptions, not confirmation that ovulation occurred. Neither D1 nor D2 applies a generic menstrual correction, and cycle tracking is not required for either estimate.</div></details></div>
           <span id="analyticsMaintenanceCycleSummary"></span>
         </div>
-        <p class="analytics-maintenance-meta mt-3">Uncertainty <details class="info-tip analytics-maintenance-info"><summary aria-label="Uncertainty interval information" title="Information">i</summary><div class="info-tip-popover">D1's 95% interval describes uncertainty in the mean recorded intake for eligible, observed days, using a calendar-gap-aware serial-dependence method. It does not include systematic reporting error or unknown intake on missing days. D2's 90% and 95% intervals describe fitted baseline PAL/expenditure uncertainty under the fixed Hall model inputs and its serial residual-bootstrap assumptions. They do not include all uncertainty in physiology, intake accuracy, model structure or unobserved activity. The displayed intervals are conditional, not guarantees that actual TDEE lies within them.</div></details> · Estimates never change your calorie goals.</p>
+        <p class="analytics-maintenance-meta mt-3">About the ranges <details class="info-tip analytics-maintenance-info"><summary aria-label="Uncertainty interval information" title="Information">i</summary><div class="info-tip-popover">D1's 95% interval describes uncertainty in the mean recorded intake for eligible, observed days, using a calendar-gap-aware serial-dependence method. It does not include systematic reporting error or unknown intake on missing days. D2's 90% and 95% intervals describe fitted baseline PAL/expenditure uncertainty under the fixed Hall model inputs and its serial residual-bootstrap assumptions. They do not include all uncertainty in physiology, intake accuracy, model structure or unobserved activity. The displayed intervals are conditional, not guarantees that actual TDEE lies within them.</div></details></p>
       </section>
       <section class="panel p-4 mb-4" aria-label="Progress highlights">
         <div class="flex items-center justify-between gap-2 mb-2"><h3 class="font-semibold">Progress highlights</h3><span class="text-xs muted">From recorded data</span></div>
@@ -2695,6 +2730,10 @@
           <option value="light">Light mode</option>
           <option value="dark">Dark mode</option>
         </select>
+        <label class="flex items-center gap-3 text-sm mt-3" for="diaryEntryAnimationEnabled">
+          <input id="diaryEntryAnimationEnabled" type="checkbox" class="w-5 h-5 accent-blue-500">
+          Highlight newly logged diary entries
+        </label>
       </div>
 
       <div class="border-t border-slate-700 pt-4">
@@ -3680,7 +3719,7 @@ function homeMonthCalendarPageMarkup(monthIso){
   const d=new Date(iso+"T12:00:00"),selected=iso===selectedDate,isToday=iso===today(),progress=homeDateMacroProgress(iso),showRing=iso<=today()&&(progress!==null||isToday),workout=workoutForDate(iso);
   const label=d.toLocaleDateString(undefined,{weekday:"long",month:"long",day:"numeric",year:"numeric"});
   const ring=showRing?homeMacroRingMarkup(iso,"month",progress):"";
-  return `<button type="button" class="home-month-day${selected?" is-selected":""}${isToday?" is-today":""}" data-home-date="${iso}" aria-label="${escapeHTML(homeDateAccessibilityLabel(label,progress,isToday,workout?.type?.name||""))}" aria-pressed="${selected}" onclick="setSelectedDate('${iso}')">${ring}<span class="home-month-day-label">${d.getDate()}</span>${workoutDateIndicator(iso)}</button>`;
+  return `<button type="button" class="home-month-day${selected?" is-selected":""}${isToday?" is-today":""}" data-home-date="${iso}" aria-label="${escapeHTML(homeDateAccessibilityLabel(label,progress,isToday,workout?.type?.name||""))}" aria-pressed="${selected}" onclick="setSelectedDate('${iso}',{animate:false,keepCalendarOpen:true})">${ring}<span class="home-month-day-label">${d.getDate()}</span>${workoutDateIndicator(iso)}</button>`;
  }).join("");
  return `<section class="home-month-calendar-page" data-calendar-month="${monthIso}" aria-label="${escapeHTML(monthLabel)}"><div class="home-month-calendar-grid">${cells}</div></section>`;
 }
@@ -3812,6 +3851,28 @@ function setHomeMonthCalendarContentHeight(panelHeight=homeMonthCalendarMaxHeigh
  // scrolling on every animation frame.
  panel.style.setProperty("--home-month-calendar-content-height",`${Math.max(0,stableHeight-2)}px`);
 }
+// The week strip folds in proportion to the calendar's opening (0 = strip shown,
+// 1 = strip folded), so a downward drag reads as the strip expanding into a month view.
+let homeWeekStripFoldAnimation=null;
+function homeWeekStripNaturalHeight(){const strip=document.getElementById("homeWeekStrip");if(!strip)return 0;if(!strip.dataset.naturalHeight||!strip.style.height){const h=strip.scrollHeight||strip.getBoundingClientRect().height||0;if(h>0)strip.dataset.naturalHeight=String(h)}return Number(strip.dataset.naturalHeight)||0}
+function homeWeekStripFoldFrame(p,h){return {height:`${(h*(1-p)).toFixed(1)}px`,opacity:String(1-p),paddingTop:`${(1-p).toFixed(2)}px`,paddingBottom:`${(3*(1-p)).toFixed(2)}px`}}
+function setHomeWeekStripFold(progress){
+ const strip=document.getElementById("homeWeekStrip");if(!strip)return;
+ if(homeWeekStripFoldAnimation){try{homeWeekStripFoldAnimation.cancel()}catch{}homeWeekStripFoldAnimation=null}
+ const p=Math.max(0,Math.min(1,Number(progress)||0)),h=homeWeekStripNaturalHeight();
+ if(p<=0){for(const prop of ["height","opacity","overflow","box-sizing","padding-top","padding-bottom"])strip.style.removeProperty(prop);strip.inert=false;strip.removeAttribute("aria-hidden");return}
+ Object.assign(strip.style,homeWeekStripFoldFrame(p,h),{overflow:"hidden",boxSizing:"border-box"});
+ strip.inert=p>=1;if(p>=1)strip.setAttribute("aria-hidden","true");else strip.removeAttribute("aria-hidden");
+}
+function animateHomeWeekStripFold(toProgress,duration,easing){
+ const strip=document.getElementById("homeWeekStrip");if(!strip)return;
+ const h=homeWeekStripNaturalHeight(),from={height:strip.style.height||`${h}px`,opacity:strip.style.opacity||"1",paddingTop:strip.style.paddingTop||"1px",paddingBottom:strip.style.paddingBottom||"3px"};
+ setHomeWeekStripFold(toProgress);
+ const reduce=!!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+ if(reduce||duration<=0||typeof strip.animate!=="function")return;
+ const p=Math.max(0,Math.min(1,toProgress));
+ try{strip.style.overflow="hidden";strip.style.boxSizing="border-box";const anim=strip.animate([from,homeWeekStripFoldFrame(p,h)],{duration,easing});homeWeekStripFoldAnimation=anim;anim.finished.then(()=>{if(homeWeekStripFoldAnimation===anim)homeWeekStripFoldAnimation=null;if(p<=0)setHomeWeekStripFold(0)}).catch(()=>{})}catch{}
+}
 function cancelHomeMonthCalendarAnimation(){
  const animation=homeCalendarAnimation;homeCalendarAnimation=null;
  if(animation){try{animation.cancel()}catch{}}
@@ -3822,7 +3883,7 @@ function hideHomeMonthCalendarNow(){
  cancelHomeCalendarScrollSettle();cancelHomeMonthCalendarAnimation();panel.classList.add("hidden");panel.setAttribute("aria-hidden","true");
  panel.style.removeProperty("height");panel.style.removeProperty("overflow");panel.style.removeProperty("max-height");panel.style.removeProperty("will-change");panel.style.removeProperty("--home-month-calendar-content-height");panel.classList.remove("is-dragging");
  const scroll=document.getElementById("homeMonthCalendarScroll");if(scroll){scroll.style.removeProperty("overflow-y");scroll.style.removeProperty("-webkit-overflow-scrolling")}
- const week=document.getElementById("homeWeekView");week?.classList.remove("is-calendar-expanded");
+ const week=document.getElementById("homeWeekView");week?.classList.remove("is-calendar-expanded");setHomeWeekStripFold(0);
  document.getElementById("homeWeekMonthToggle")?.setAttribute("aria-expanded","false");
  homeCalendarExpanded=false;homeCalendarLoadedMonths=[];
 }
@@ -3834,6 +3895,7 @@ function animateHomeMonthCalendarHeight(from,to,duration=245,after=null,easingOv
  const opening=finish>start,reduce=!!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
  const ease=easingOverride||(opening?"cubic-bezier(.16,1,.3,1)":"cubic-bezier(.4,0,.2,1)");
  panel.style.overflow="hidden";panel.style.height=`${start}px`;panel.classList.add("is-transitioning");
+ animateHomeWeekStripFold(finish>0?1:0,reduce?0:duration,ease);
  const scroll=document.getElementById("homeMonthCalendarScroll");
  if(opening){if(scroll){scroll.style.removeProperty("overflow-y");scroll.style.removeProperty("-webkit-overflow-scrolling")}}
  else if(scroll){scroll.style.overflowY="hidden";scroll.style.webkitOverflowScrolling="auto"}
@@ -3871,7 +3933,7 @@ function setHomeMonthCalendarDragHeight(distance){
  const max=homeMonthCalendarMaxHeight(),raw=Math.max(0,Number(distance)||0);
  // Follow the finger directly until the preferred height; beyond it, resist extra travel.
  const height=raw<=max?raw:max+Math.min(28,(raw-max)*.18);
- panel.style.height=`${height.toFixed(1)}px`;return height;
+ panel.style.height=`${height.toFixed(1)}px`;setHomeWeekStripFold(height/max);return height;
 }
 function finishHomeMonthCalendarDrag(expand,currentHeight=0){
  const panel=document.getElementById("homeMonthCalendar");if(!panel)return;
@@ -4030,7 +4092,7 @@ function homeCalendarCollapseDragHeight(distance){
  // gently after the first 64px instead of making the panel feel detached.
  const resisted=pull<=64?pull:64+(pull-64)*.28;
  const height=Math.max(0,max-resisted*.92);
- panel.style.height=`${height.toFixed(1)}px`;return height;
+ panel.style.height=`${height.toFixed(1)}px`;setHomeWeekStripFold(height/max);return height;
 }
 function finishHomeCalendarCollapseDrag(state,cancelled=false){
  const panel=document.getElementById("homeMonthCalendar");if(!panel||!state)return;
@@ -4157,7 +4219,7 @@ function runHomeAction(action){
 // Quick Log "Recently logged": the four most recently used foods. Tapping one opens the
 // food editor with the last amount logged for it, so nothing is logged without review.
 let quickLogRecentItems=[];
-function quickLogRecentCandidates(limit=4){
+function quickLogRecentCandidates(limit=12){
  const latestByIdentity=new Map();
  for(const entry of foods){
   const key=foodIdentityKey(entry);if(!key||key==="|")continue;
@@ -4495,7 +4557,7 @@ let homeDiaryRenderedState={date:"",ids:null};
 function markNewDiaryRows(entries){
  const ids=new Set(entries.map(entry=>encodeURIComponent(String(entry?.id??""))));
  const previous=homeDiaryRenderedState;homeDiaryRenderedState={date:selectedDate,ids};
- if(previous.date!==selectedDate||!previous.ids||quickLogReducedMotion())return;
+ if(previous.date!==selectedDate||!previous.ids||quickLogReducedMotion()||!diaryEntryAnimationEnabled())return;
  for(const list of [document.getElementById("foodList"),document.getElementById("foodDiaryExpandedList")]){
   list?.querySelectorAll(".food-swipe-item[data-food-id]").forEach(row=>{if(!previous.ids.has(row.dataset.foodId))row.classList.add("is-new-entry")});
  }
@@ -8215,7 +8277,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.18.09";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.18.11";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -8223,6 +8285,9 @@ if(appVersionFooter)appVersionFooter.textContent=`v${APP_VERSION}`;
 // Device-local by design: profile switching and shared-workspace snapshots never replace this value.
 const APPEARANCE_KEY="macrotrack_appearance_mode_v1";
 const HOME_PROFILE_SWIPE_KEY="macrotrack_home_profile_swipe_enabled_v1";
+// Device-only preference: the new-entry glow on diary rows is on unless turned off in Settings.
+const DIARY_ENTRY_ANIMATION_KEY="macrotrack_diary_entry_animation_v1";
+function diaryEntryAnimationEnabled(){try{return localStorage.getItem(DIARY_ENTRY_ANIMATION_KEY)!=="false"}catch{return true}}
 const HOME_DATE_EDGE_SWIPE_KEY="macrotrack_home_date_edge_swipe_enabled_v1";
 function homeProfileSwipeEnabled(){try{return localStorage.getItem(HOME_PROFILE_SWIPE_KEY)==="true"}catch{return false}}
 function applyHomeProfileSwipeSetting(){document.getElementById("homeScreen")?.classList.toggle("home-profile-swipe-enabled",homeProfileSwipeEnabled())}
@@ -8632,6 +8697,7 @@ function openSettings(){
  document.getElementById("appearanceMode").value=getSavedAppearanceMode();
  document.getElementById("homeProfileSwipeEnabled").checked=homeProfileSwipeEnabled();
  document.getElementById("homeDateEdgeSwipeEnabled").checked=homeDateEdgeSwipeEnabled();
+ document.getElementById("diaryEntryAnimationEnabled").checked=diaryEntryAnimationEnabled();
  document.getElementById("goalMode").value=goals.macroMode==="percent"?"percent":"grams";
  goalEditorLastSource=goals.macroMode==="percent"?"percent":"grams";
  document.getElementById("goalCalories").value=goals.calories;
@@ -8700,6 +8766,7 @@ function saveSettings(){
   localStorage.setItem(APPEARANCE_KEY,["system","light","dark"].includes(appearance)?appearance:"dark");
   localStorage.setItem(HOME_PROFILE_SWIPE_KEY,document.getElementById("homeProfileSwipeEnabled").checked?"true":"false");
   localStorage.setItem(HOME_DATE_EDGE_SWIPE_KEY,document.getElementById("homeDateEdgeSwipeEnabled").checked?"true":"false");
+  localStorage.setItem(DIARY_ENTRY_ANIMATION_KEY,document.getElementById("diaryEntryAnimationEnabled").checked?"true":"false");
   localStorage.setItem("macrotrack_gemini_enabled_v1",enabled?"true":"false");
   if(!enabled)localStorage.removeItem(GEMINI_CONNECTION_TEST_KEY);
   localStorage.setItem("macrotrack_gemini_worker_url_v1",workerUrl);
@@ -10086,8 +10153,8 @@ function analyticsMaintenanceReasonText(code){
  const messages={
   valid_explicit_observation_dates_required:"Choose valid start and end dates.",
   observation_period_cannot_end_in_future:"The observation period cannot end in the future.",
-  observation_period_too_short:"The selected period is shorter than the estimator's minimum observation period.",
-  insufficient_complete_diary_days:"There are too few eligible Complete diary days.",
+  observation_period_too_short:"This date range is too short. Choose a longer range.",
+  insufficient_complete_diary_days:"Too few days are marked Complete. Mark days as Complete in the Diary once they are fully logged.",
   insufficient_calendar_coverage:"Eligible diary days do not cover enough of the calendar interval.",
   insufficient_complete_diary_coverage:"Eligible Complete days do not cover enough of the calibration interval.",
   insufficient_weekday_coverage:"Weekday diary coverage is too low.",
@@ -10095,7 +10162,7 @@ function analyticsMaintenanceReasonText(code){
   weekday_weekend_coverage_imbalance:"Weekday and weekend coverage differ too much.",
   missing_day_run_too_long:"A consecutive run of unobserved days is too long.",
   missing_diary_run_too_long:"A consecutive run of unobserved diary days is too long.",
-  insufficient_weight_measurement_days:"There are too few distinct weight-measurement dates.",
+  insufficient_weight_measurement_days:"Too few weigh-ins in this range. Weigh in more often.",
   insufficient_weight_observation_span:"The weight measurements do not span enough of the interval.",
   weight_measurement_gap_too_long:"There is a gap between weight measurements that exceeds the allowed interval.",
   weight_measurements_do_not_cover_period_start:"A weight measurement is missing near the start of the selected period.",
@@ -10104,8 +10171,8 @@ function analyticsMaintenanceReasonText(code){
   effective_calibration_period_too_short:"The effective period beginning at the initial weight measurement is too short.",
   weight_trend_uncertainty_unavailable:"Weight-trend uncertainty could not be estimated reliably.",
   weight_trend_serial_dependence_too_high:"Weight residuals show serial dependence beyond the estimator's supported range.",
-  weight_change_outside_equivalence_margin:"The observed weight trend falls outside the predefined stability margin; no stable-weight estimate is shown.",
-  weight_stability_equivalence_inconclusive:"The weight trend is too uncertain to establish practical stability.",
+  weight_change_outside_equivalence_margin:"Your weight changed too much in this range for a steady-weight estimate. The metabolism model handles changing weight.",
+  weight_stability_equivalence_inconclusive:"Your weigh-ins vary too much to tell whether your weight was steady. More weigh-ins will help.",
   invalid_weight_records_in_period:"One or more weight records in this period are invalid.",
   invalid_weight_records_in_profile_or_period:"One or more weight records in this profile or period are invalid.",
   weight_records_with_unassigned_dates:"A weight record has no valid date and cannot be assigned to this interval.",
@@ -10121,7 +10188,7 @@ function analyticsMaintenanceReasonText(code){
   held_out_residual_trend_suggests_activity_change_or_model_mismatch:"The held-out weights show a trend the fitted constant-activity model does not explain.",
   systematic_weight_residual_drift_suggests_model_mismatch_or_activity_change:"The full-period residuals show a trend consistent with model mismatch or activity change.",
   missing_day_assumptions_change_estimate_too_much:"Plausible missing-day intake scenarios change the estimate too much.",
-  no_usable_complete_diary_intake:"There are no usable, explicitly Complete eligible intake days.",
+  no_usable_complete_diary_intake:"No usable days are marked Complete in this range.",
   phase_c_model_not_applicable_to_initial_measurement:"The initial body measurements are outside the published model's supported applicability range.",
   manual_physiological_measurements_do_not_match_initial_weight_date:"A manually measured physiological input does not match the date of the initial weight measurement.",
   invalid_or_incomplete_phase_c_inputs:"The Phase C physiological inputs need to be corrected in Settings.",
@@ -10129,7 +10196,7 @@ function analyticsMaintenanceReasonText(code){
   missing_phase_c_physiological_inputs:"Required physiological model inputs are missing. PAL is fitted during dynamic calibration and does not need to be entered.",
   weight_observation_variability_too_high_for_calibration:"Scale-weight variation is too high for this calibration method.",
   weight_parameter_bootstrap_failed:"The repeated uncertainty refits did not produce enough valid estimates.",
-  weight_residual_variation_unavailable:"There is insufficient weight residual variation to calculate an interval."
+  weight_residual_variation_unavailable:"Not enough weigh-ins to judge how much your weight varies day to day."
  };
  return messages[code]||"The available records do not meet all estimator requirements.";
 }
@@ -10163,9 +10230,9 @@ function analyticsMaintenanceExclusionText(result){
  return `${Number(counts.explicitlyExcludedDays)||0} excluded · ${Number(counts.partialDays)||0} Partial · ${Number(counts.notConfirmedDays)||0} Not confirmed`;
 }
 function analyticsMaintenanceEstimateState(result,kind){
- if(result?.readinessState==="ready")return "Ready · conditional";
- if(kind==="d1"&&result?.readinessState==="not_stable")return "Period not weight-stable";
- return "Insufficient evidence";
+ if(result?.readinessState==="ready")return "Estimate ready";
+ if(kind==="d1"&&result?.readinessState==="not_stable")return "Weight wasn't steady";
+ return "Not enough data yet";
 }
 // 2.18.04: per-date review of dates the D1/D2 estimators do not use. Each date is classified with the
 // same helpers and the same eligibility condition used inside estimateStableWeightMaintenance() and
@@ -10292,8 +10359,8 @@ function renderAnalyticsMaintenanceTdee(start,end,profileData=analyticsCurrentPr
  put("analyticsMaintenanceRange",analyticsFormatDateRange(start,end));
  if(!results){
   document.getElementById("analyticsMaintenanceD2SettingsAction")?.classList.add("hidden");hideAnalyticsMaintenanceUnusedDays();
-  setValue(d1Value,"—");setValue(d2Value,"—");setValue(d1State,"Calculating in background");setValue(d2State,"Calculating in background");
-  put("analyticsMaintenanceD1Interval","Analysis is running separately from the interface. No estimate is shown until it finishes.");put("analyticsMaintenanceD2Interval","Analysis is running separately from the interface. No estimate is shown until it finishes.");
+  setValue(d1Value,"—");setValue(d2Value,"—");setValue(d1State,"Calculating…");setValue(d2State,"Calculating…");
+  put("analyticsMaintenanceD1Interval","Working this out in the background. Nothing is shown until it finishes.");put("analyticsMaintenanceD2Interval","Working this out in the background. Nothing is shown until it finishes.");
   setValue(d1Period,`D1 observation period: ${analyticsFormatDateRange(start,end)}`);setValue(d2Period,`Requested period: ${analyticsFormatDateRange(start,end)}`);setValue(d2Trajectory,"");put("analyticsMaintenanceD2Inputs","");put("analyticsMaintenanceD2Sensitivity","");
   put("analyticsMaintenanceWeightTrend","Calculating…");put("analyticsMaintenanceWeightMeta","Weight trend and diary coverage will appear with the estimator results.");
   put("analyticsMaintenanceCompleteness","Calculating…");put("analyticsMaintenanceCompletenessMeta","");put("analyticsMaintenanceCoverage","Calculating…");put("analyticsMaintenanceCoverageMeta","");put("analyticsMaintenanceExclusions","Calculating…");put("analyticsMaintenanceReviewMeta","");
@@ -10351,24 +10418,24 @@ function renderAnalyticsMaintenanceTdee(start,end,profileData=analyticsCurrentPr
  if(wt&&Number.isFinite(wt.estimatedChangePercent)){
   put("analyticsMaintenanceWeightTrend",`${analyticsFormatSigned(wt.estimatedChangePercent,1,"%")} · ${analyticsFormatSigned(kgToWeight(wt.estimatedChangeKg,unit),1,` ${weightUnitLabel(unit)}`)}`);
   const lower=Number.isFinite(wt.lower95ChangePercent)?analyticsFormatSigned(wt.lower95ChangePercent,1,"%"):"—",upper=Number.isFinite(wt.upper95ChangePercent)?analyticsFormatSigned(wt.upper95ChangePercent,1,"%"):"—",state=wt.stability==="stable"?"inside":wt.stability==="not_stable"?"outside":"not established";
-  put("analyticsMaintenanceWeightMeta",`95% trend interval ${lower} to ${upper} · stability ${state} (±${wt.equivalenceMarginPercent??3}%) · ${wt.measurementDays||0} measurement dates`);
+  put("analyticsMaintenanceWeightMeta",`Weight change over the range from ${wt.measurementDays||0} weigh-in dates · 95% range ${lower} to ${upper} · steady-weight test (±${wt.equivalenceMarginPercent??3}%): ${state}`);
  }else{
-  put("analyticsMaintenanceWeightTrend",wt?.measurementDays?`${wt.measurementDays} dates`:"—");put("analyticsMaintenanceWeightMeta",wt?.reason?analyticsMaintenanceReasonText(wt.reason):"Not enough dated measurements to estimate a trend.");
+  put("analyticsMaintenanceWeightTrend",wt?.measurementDays?`${wt.measurementDays} weigh-in date${wt.measurementDays===1?"":"s"}`:"—");put("analyticsMaintenanceWeightMeta",wt?.reason?analyticsMaintenanceReasonText(wt.reason):"Not enough dated measurements to estimate a trend.");
  }
- const d1Counts=d1.counts,d2Counts=d2.counts,completeRows=[];
- if(d1Counts)completeRows.push(`D1 ${analyticsFormatNumber(d1Counts.completeDiaryDayPercent,1)}%`);
- if(d2Counts)completeRows.push(`D2 ${analyticsFormatNumber(d2Counts.completeDiaryDayPercent,1)}%`);
+ const d1Counts=d1.counts,d2Counts=d2.counts,d1Name="Steady-weight",d2Name="Model",completeRows=[];
+ // Plain-language rows: method names replace the internal D1/D2 labels.
+ if(d1Counts)completeRows.push(`${d1Counts.completeDiaryDays} of ${d1Counts.calendarDays} days (${analyticsFormatNumber(d1Counts.completeDiaryDayPercent,1)}%)`);
  put("analyticsMaintenanceCompleteness",completeRows.length?completeRows.join(" · "):"—");
- put("analyticsMaintenanceCompletenessMeta",`${d1Counts?`D1 ${d1Counts.completeDiaryDays}/${d1Counts.calendarDays} days`:"D1 unavailable"}${d2Counts?` · D2 ${d2Counts.completeDiaryDays}/${d2Counts.effectiveCalendarDays} days`:" · D2 unavailable"} declared Complete`);
+ put("analyticsMaintenanceCompletenessMeta",`${d1Counts?"Days you marked as fully logged in this range":"Unavailable"}${d2Counts?` · ${d2Name}: ${d2Counts.completeDiaryDays} of ${d2Counts.effectiveCalendarDays} days (${analyticsFormatNumber(d2Counts.completeDiaryDayPercent,1)}%)`:""}`);
  const coverageRows=[];
- if(d1Counts)coverageRows.push(`D1 ${analyticsFormatNumber(d1Counts.eligibleDayPercent,1)}% (${d1Counts.eligibleCompleteDays}/${d1Counts.calendarDays})`);
- if(d2Counts)coverageRows.push(`D2 ${analyticsFormatNumber(d2Counts.eligibleDayPercent,1)}% (${d2Counts.eligibleCompleteDays}/${d2Counts.effectiveCalendarDays})`);
- put("analyticsMaintenanceCoverage",coverageRows.length?coverageRows.join(" · "):"—");put("analyticsMaintenanceCoverageMeta",`${d1Counts?"D1 " + analyticsFormatDateRange(d1.observationStart,d1.observationEnd):""}${d1Counts&&d2Counts?" · ":""}${d2Counts?"D2 " + analyticsFormatDateRange(d2.observationDates.calibrationStart||d2.observationDates.requestedStart,d2.observationDates.calibrationEnd||d2.observationDates.requestedEnd):""}`||"Coverage unavailable until dates and records are available.");
- const d1Excluded=d1Counts?analyticsMaintenanceExclusionText(d1):"D1 —",d2Excluded=d2Counts?analyticsMaintenanceExclusionText(d2):"D2 —";
- put("analyticsMaintenanceExclusions",`${d1Counts?`D1 ${d1Excluded}`:"D1 —"}${d2Counts?` · D2 ${d2Excluded}`:""}`);
+ if(d1Counts)coverageRows.push(`${d1Name} ${d1Counts.eligibleCompleteDays} of ${d1Counts.calendarDays} (${analyticsFormatNumber(d1Counts.eligibleDayPercent,1)}%)`);
+ if(d2Counts)coverageRows.push(`${d2Name} ${d2Counts.eligibleCompleteDays} of ${d2Counts.effectiveCalendarDays} (${analyticsFormatNumber(d2Counts.eligibleDayPercent,1)}%)`);
+ put("analyticsMaintenanceCoverage",coverageRows.length?coverageRows.join(" · "):"—");put("analyticsMaintenanceCoverageMeta",`${d1Counts?`${d1Name}: ${analyticsFormatDateRange(d1.observationStart,d1.observationEnd)}`:""}${d1Counts&&d2Counts?" · ":""}${d2Counts?`${d2Name}: ${analyticsFormatDateRange(d2.observationDates.calibrationStart||d2.observationDates.requestedStart,d2.observationDates.calibrationEnd||d2.observationDates.requestedEnd)}`:""}`||"Coverage unavailable until dates and records are available.");
+ const d1Excluded=d1Counts?analyticsMaintenanceExclusionText(d1):"—",d2Excluded=d2Counts?analyticsMaintenanceExclusionText(d2):"—";
+ put("analyticsMaintenanceExclusions",d1Counts?d1Excluded:"—");
  const review=analyticsMaintenanceReviewCounts(profileDataForAnalysis.loggingQualityEvents,start,end);
  const d1Soft=d1Counts?Number(d1Counts.softDuplicateFlaggedEligibleDays)||0:0,d2Soft=d2Counts?Number(d2Counts.softDuplicateFlaggedEligibleDays)||0:0;
- put("analyticsMaintenanceReviewMeta",`${review.reviewedDays} dates with review acknowledgements · soft-flagged eligible days: D1 ${d1Soft}${d2Counts?`, D2 ${d2Soft}`:""}`);
+ put("analyticsMaintenanceReviewMeta",`${d2Counts?`${d2Name}: ${d2Excluded} · `:""}${review.reviewedDays} dates with review acknowledgements · soft-flagged eligible days: ${d1Name} ${d1Soft}${d2Counts?`, ${d2Name} ${d2Soft}`:""}`);
  renderAnalyticsMaintenanceUnusedDays(results,profileDataForAnalysis,start,end,signature);
  const pink=isPinkProfileActive(),cycleHost=document.getElementById("analyticsMaintenanceCycleContext");
  if(cycleHost){cycleHost.classList.toggle("hidden",!pink);if(pink){
@@ -11630,7 +11697,7 @@ const SHARED_PROFILE_KEYS = [
 // workspace snapshot, but never copy known device-local, credential, cache,
 // recovery, or workspace-control values into encrypted shared profile storage.
 const OPAQUE_PROFILE_STORAGE_EXCLUSIONS = new Set([
- APPEARANCE_KEY, "macrotrack_active_profile_theme_v1", HOME_PROFILE_SWIPE_KEY, HOME_DATE_EDGE_SWIPE_KEY,
+ APPEARANCE_KEY, "macrotrack_active_profile_theme_v1", HOME_PROFILE_SWIPE_KEY, HOME_DATE_EDGE_SWIPE_KEY, DIARY_ENTRY_ANIMATION_KEY,
  "macrotrack_saved_foods_v1", "macrotrack_recent_foods_v1", RECENT_FOOD_TOMBSTONES_KEY, MEALS_KEY,
  ANALYTICS_VIEW_PREFERENCES_KEY, "macrotrack_weight_chart_unit_v1", "macrotrack_food_search_market_override_v1",
  "macrotrack_fdc_key_v1", "macrotrack_gemini_app_token_v1", "macrotrack_gemini_connection_test_v1",
@@ -12094,6 +12161,9 @@ function loadActiveProfileFromState(){
   const profile=activeSharedProfile();if(!profile)return;
   setProfileStorageSnapshot(profile.storage||{});
   localStorage.setItem(SHARED_ACTIVE_PROFILE_KEY,profile.id);
+  // A different profile's diary is not "new" food: forget the previous profile's
+  // rendered rows so the new-entry glow and value pulse do not flash every row.
+  homeDiaryRenderedState={date:"",ids:null};homeTodayAnimatedState={date:"",calories:null};
   renderSharedProfilePicker();render();refreshAnalyticsForActiveProfile();
 }
 function resetAnalyticsProfileViewState(){
