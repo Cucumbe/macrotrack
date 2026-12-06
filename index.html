@@ -178,97 +178,184 @@
     .home-action-fab:focus-visible{outline:3px solid #93c5fd;outline-offset:3px}
     .home-action-fab-plus{display:block;transform:rotate(0);transition:transform .18s cubic-bezier(.2,.8,.2,1)}
     .home-action-fab[aria-expanded="true"] .home-action-fab-plus{transform:rotate(45deg)}
-    .home-action-menu-icon{display:grid;place-items:center;width:29px;height:29px;flex:0 0 29px;border-radius:9px;background:#2563eb24;color:#93c5fd}
-    .home-action-menu-icon svg{width:18px;height:18px;display:block;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
     body[data-profile-theme="pink"] .home-action-fab{background:#be185d}
-    body[data-profile-theme="pink"] .home-action-menu-icon{background:#db277724;color:#f9a8d4}
     body[data-color-mode="light"][data-profile-theme="blue"] .home-action-fab{background:#4097f5}
     body[data-color-mode="light"][data-profile-theme="pink"] .home-action-fab{background:#db2777}
-    body[data-color-mode="light"][data-profile-theme="blue"] .home-action-menu-icon{background:#4097f51c;color:#347fc9}
-    body[data-color-mode="light"][data-profile-theme="pink"] .home-action-menu-icon{background:#db27771b;color:#be185d}
     @media(prefers-reduced-motion:reduce){.home-action-dock,.home-action-fab,.home-action-fab-plus{transition:none!important}}
-    /* Home: Today summary, diary-first layout, compact shortcuts and the Quick Log sheet. */
-    .home-today-card{padding:20px 20px 14px;transition:transform .16s ease,box-shadow .16s ease}
-    .home-today-card:active{transform:scale(.995)}
-    .home-today-card:focus-visible{outline:3px solid #93c5fd;outline-offset:3px}
-    .home-macro-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:14px;padding-top:14px;border-top:1px solid #253247}
-    .home-macro{min-width:0}
-    .home-macro-label{font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase}
-    .home-macro-value{margin:3px 0 7px;font-size:19px;font-weight:750;line-height:1.15;font-variant-numeric:tabular-nums}
-    .home-macro .macro-bar{height:6px}
-    .home-macro-goal{margin-top:5px;font-size:11px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-    .home-today-more{margin-top:10px;text-align:right;font-size:11px;font-weight:600}
-    .calorie-ring-exceeded{max-width:80px;font-size:14px!important;line-height:1.08;font-weight:800;text-wrap:balance}
+    /* Home, Quick Log and the food editor (2.18.06). Shared tokens keep the four themes in step;
+       the layout targets the iPhone 16 Pro Max (440 x 956 pt). */
+    body{--mt-inset:#0b1320;--mt-line:#253247;--mt-accent:#3b82f6;--mt-accent-soft:#2563eb26;--mt-accent-text:#93c5fd;--mt-muted:#94a3b8}
+    body[data-profile-theme="pink"]{--mt-inset:#160e18;--mt-line:#4b293d;--mt-accent:#db2777;--mt-accent-soft:#db277726;--mt-accent-text:#f9a8d4;--mt-muted:#c9a2b7}
+    body[data-color-mode="light"]{--mt-inset:#f2f5fa;--mt-line:#e2e8f0;--mt-accent:#4097f5;--mt-accent-soft:#4097f51f;--mt-accent-text:#2563eb;--mt-muted:#64748b}
+    body[data-color-mode="light"][data-profile-theme="pink"]{--mt-inset:#fdf1f6;--mt-line:#f3d7e4;--mt-accent:#db2777;--mt-accent-soft:#db27771c;--mt-accent-text:#be185d;--mt-muted:#8f5f78}
+    .home-icon{display:grid;place-items:center;flex:0 0 auto;width:24px;height:24px;color:var(--mt-accent-text)}
+    .home-icon svg{width:22px;height:22px;display:block;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+    .home-today-card{margin:4px 0 28px;padding:22px 20px 18px;border-radius:22px;transition:transform .16s ease}
+    .home-today-card:active{transform:scale(.993)}
+    .home-today-top{display:flex;align-items:center;justify-content:space-between;gap:16px}
+    .home-today-figures{min-width:0}
+    .home-today-value{margin:0;font-size:36px;font-weight:700;line-height:1;em;font-variant-numeric:tabular-nums}
     .home-today-value.is-updated{animation:analyticsValueChange .3s ease-out}
-    .home-diary-header{display:flex;align-items:center;gap:10px}
-    .home-diary-log-button{flex:0 0 auto;min-height:36px;padding:7px 14px;border-radius:999px;font-size:13px;font-weight:750;line-height:1.1;white-space:nowrap;touch-action:manipulation;transition:transform .14s ease,filter .14s ease}
-    .home-diary-log-button:active,.home-diary-empty-action:active{transform:scale(.96);filter:brightness(1.08)}
-    .home-diary-empty-action{display:inline-flex;margin-top:12px;padding:8px 14px;border:1px dashed currentColor;border-radius:999px;font-size:13px;font-weight:700;color:#93c5fd;touch-action:manipulation;transition:transform .14s ease}
-    .food-swipe-item.is-new-entry{animation:homeDiaryEntryEnter .42s cubic-bezier(.2,.8,.2,1) both}
-    @keyframes homeDiaryEntryEnter{from{opacity:0;transform:translate3d(0,-7px,0) scale(.985)}to{opacity:1;transform:none}}
-    .home-shortcuts{display:flex;flex-direction:column;gap:8px}
-    .home-shortcut-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+    .home-today-sub{margin:6px 0 0;font-size:14px;line-height:1.3;color:var(--mt-muted);font-variant-numeric:tabular-nums}
+    #calorieRemaining.is-over{color:#fb7185;font-weight:700}
+    .home-macro-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:20px;padding-top:18px;border-top:1px solid var(--mt-line)}
+    .home-macro{min-width:0}
+    .home-macro-label{font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase}
+    .home-macro-value{margin:4px 0 8px;font-size:18px;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums;white-space:nowrap}
+    .home-macro-goal{font-weight:500;color:var(--mt-muted);font-size:14px}
+    .home-macro .macro-bar{height:5px}
+    .home-today-more{margin-top:14px;font-size:13px;font-weight:500;color:var(--mt-muted)}
+    .home-today-more span{display:inline-block;margin-left:2px;transition:transform .16s ease}
+    .home-today-card:active .home-today-more span{transform:translateX(3px)}
+    .calorie-ring-exceeded{max-width:80px;font-size:14px!important;line-height:1.08;font-weight:700;text-wrap:balance}
+    .home-section{margin-bottom:28px}
+    .home-section-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
+    .home-section-title{margin:0 0 10px;font-size:18px;font-weight:700;em;line-height:1.2}
+    .home-section-head .home-section-title{margin:0}
+    .home-section-link{min-height:36px;padding:6px 0 6px 10px;font-size:13px;font-weight:500;color:var(--mt-muted);white-space:nowrap;touch-action:manipulation}
+    .home-diary-card{padding:4px 0;border-radius:20px;overflow:hidden;--food-swipe-surface:transparent}
+    #foodDiaryPreviewPanel .food-diary-preview-scroll{max-height:none;min-height:0;overflow:visible;padding:0}
+    #foodList .food-swipe-item{margin:0;border-radius:0;background:var(--food-swipe-surface-solid,transparent)}
+    #foodList .food-swipe-item+.food-swipe-item{border-top:1px solid var(--mt-line)}
+    #foodList .food-swipe-item .food-swipe-front{padding-right:0;background:var(--food-swipe-row-bg,#131c2b)}
+    body[data-profile-theme="pink"] #foodList .food-swipe-item .food-swipe-front{--food-swipe-row-bg:#211722}
+    body[data-color-mode="light"] #foodList .food-swipe-item .food-swipe-front{--food-swipe-row-bg:#fff}
+    .home-diary-row{display:flex;align-items:center;gap:14px;min-height:60px;padding:12px 18px;cursor:pointer;outline:none;transition:background-color .14s ease}
+    .home-diary-row:active{background:var(--mt-inset)}
+    .home-diary-row:focus-visible{box-shadow:inset 0 0 0 2px var(--mt-accent)}
+    .home-diary-name{overflow:hidden;font-size:14px;font-weight:600;line-height:1.25;white-space:nowrap;text-overflow:ellipsis}
+    .home-diary-brand{font-weight:500;color:var(--mt-muted)}
+    .home-diary-detail{margin-top:3px;overflow:hidden;font-size:12px;line-height:1.3;color:var(--mt-muted);white-space:nowrap;text-overflow:ellipsis}
+    .home-diary-macros{font-variant-numeric:tabular-nums}
+    .home-diary-kcal{flex:0 0 auto;font-size:15px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+    .home-diary-kcal span{font-size:12px;font-weight:500;color:var(--mt-muted)}
+    .home-diary-hint{margin:0;padding:6px 18px 12px;font-size:12px;color:var(--mt-muted);border-top:1px solid var(--mt-line)}
+    .home-day-status:empty{display:none}
+    .home-day-status{padding:0 12px 10px}
+    .home-diary-empty{display:flex;flex-direction:column;align-items:center;gap:12px;padding:26px 16px;font-size:15px;color:var(--mt-muted);text-align:center}
+    .home-diary-empty-action{display:inline-flex;padding:9px 16px;border-radius:999px;background:var(--mt-accent-soft);font-size:14px;font-weight:700;color:var(--mt-accent-text);touch-action:manipulation;transition:transform .14s ease}
+    .home-diary-empty-action:active,.home-diary-log-button:active{transform:scale(.96)}
+    .home-diary-log-button{flex:0 0 auto;min-height:38px;padding:7px 16px;border-radius:999px;font-size:14px;font-weight:700;line-height:1.1;white-space:nowrap;touch-action:manipulation;transition:transform .14s ease}
+    .food-swipe-item.is-new-entry .food-swipe-front{animation:homeDiaryEntryEnter .5s cubic-bezier(.2,.8,.2,1) backwards}
+    .food-swipe-item.is-new-entry .home-diary-row{animation:homeDiaryEntryGlow 1.4s ease-out backwards}
+    @keyframes homeDiaryEntryEnter{from{opacity:0;transform:translate3d(0,-8px,0)}to{opacity:1;transform:none}}
+    @keyframes homeDiaryEntryGlow{0%,35%{background:var(--mt-accent-soft)}100%{background:transparent}}
+    .home-shortcut-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
     .home-shortcut-grid[data-shortcut-count="3"]{grid-template-columns:repeat(3,minmax(0,1fr))}
-    .home-shortcut{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-width:0;min-height:72px;padding:10px 4px;border-radius:16px;font-size:12px;font-weight:700;line-height:1.15;color:inherit;touch-action:manipulation;transition:transform .14s ease,border-color .14s ease}
-    .home-shortcut-label{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-    .home-library-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-    .home-library-link{display:flex;align-items:center;gap:10px;min-width:0;min-height:58px;padding:10px 12px;border-radius:16px;text-align:left;color:inherit;touch-action:manipulation;transition:transform .14s ease}
-    .home-library-link>.min-w-0{flex:1}
-    .home-library-title{display:block;font-size:13px;font-weight:750;line-height:1.2}
-    .home-library-meta{display:block;margin-top:2px;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-    .home-shortcut:active,.home-library-link:active,.quick-log-action:active{transform:scale(.965)}
-    .home-shortcut:focus-visible,.home-library-link:focus-visible,.quick-log-action:focus-visible,.home-diary-log-button:focus-visible,.quick-log-segment-button:focus-visible,.quick-log-close:focus-visible{outline:3px solid #93c5fd;outline-offset:2px}
+    .home-shortcut{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-width:0;min-height:92px;padding:12px 6px;border-radius:20px;color:inherit;touch-action:manipulation;transition:transform .14s ease}
+    .home-shortcut .home-icon{width:30px;height:30px;margin-bottom:4px;color:inherit}
+    .home-shortcut .home-icon svg{width:22px;height:22px}
+    .home-shortcut-label{max-width:100%;overflow:hidden;font-size:13px;font-weight:700;line-height:1.2;white-space:nowrap;text-overflow:ellipsis}
+    .home-shortcut-sub{font-size:11px;font-weight:500;color:var(--mt-muted)}
+    .home-library-card{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding:0;border-radius:20px;overflow:hidden}
+    .home-library-link{display:flex;align-items:center;gap:10px;min-width:0;min-height:54px;padding:11px 16px;border-top:1px solid var(--mt-line);text-align:left;color:inherit;touch-action:manipulation;transition:background-color .14s ease}
+    .home-library-link:nth-child(-n+2){border-top:0}
+    .home-library-link:nth-child(even){border-left:1px solid var(--mt-line)}
+    .home-library-link:active{background:var(--mt-inset)}
+    .home-library-title{flex:1 1 auto;min-width:0;overflow:hidden;font-size:14px;font-weight:600;white-space:nowrap;text-overflow:ellipsis}
+    .home-library-meta{flex:0 0 auto;font-size:13px;font-weight:600;color:var(--mt-muted);font-variant-numeric:tabular-nums}
+    .home-library-meta:empty{display:none}
+    #homeSwipeContent{padding-bottom:84px}
+    .home-shortcut:active,.quick-log-action:active,.quick-log-recent-card:active,.quick-log-chip:active{transform:scale(.965)}
+    .home-shortcut:focus-visible,.home-library-link:focus-visible,.home-section-link:focus-visible,.quick-log-action:focus-visible,.quick-log-recent-card:focus-visible,.quick-log-chip:focus-visible,.quick-log-segment-button:focus-visible,.quick-log-close:focus-visible,.food-amount-step:focus-visible{outline:3px solid var(--mt-accent);outline-offset:2px}
+    /* "+ Log something": the single logging entry point, a centred pill above the home indicator. */
+    .home-action-dock{left:0;right:0;width:max-content;height:auto;margin-inline:auto;bottom:calc(env(safe-area-inset-bottom,0px) + 14px)}
+    .home-action-fab{display:inline-flex;align-items:center;gap:8px;width:auto;height:52px;padding:0 24px 0 20px;border-radius:999px;font-size:16px;font-weight:600;box-shadow:0 10px 28px #0006}
+    .home-action-fab-plus{font-size:24px;font-weight:400;line-height:1}
+    .home-action-fab-text{line-height:1;white-space:nowrap}
+    body[data-color-mode="light"] .home-action-fab{box-shadow:0 10px 26px #1e293b33}
+    /* Quick Log sheet */
     html.quick-log-open,html.quick-log-open body{overflow:hidden}
-    .quick-log-overlay{position:fixed;inset:0;z-index:90;display:flex;align-items:flex-end;justify-content:center;padding:max(16px,env(safe-area-inset-top,0px)) 8px 0;background:#020617ad;opacity:0;pointer-events:none;transition:opacity .22s ease;overscroll-behavior:contain;-webkit-tap-highlight-color:transparent}
+    .quick-log-overlay{position:fixed;inset:0;z-index:90;display:flex;align-items:flex-end;justify-content:center;padding:max(16px,env(safe-area-inset-top,0px)) 0 0;background:#020617ad;opacity:0;pointer-events:none;transition:opacity .22s ease;overscroll-behavior:contain;-webkit-tap-highlight-color:transparent}
     .quick-log-overlay[hidden]{display:none!important}
     .quick-log-overlay.is-open{opacity:1;pointer-events:auto}
-    .quick-log-sheet{position:relative;display:flex;flex-direction:column;width:min(100%,576px);max-height:calc(min(90dvh,860px) - var(--quick-log-bottom-inset,0px));margin-bottom:var(--quick-log-bottom-inset,0px);border-bottom-width:0;border-radius:24px 24px 0 0;box-shadow:0 -12px 40px #0008;outline:none;overflow:hidden;transform:translate3d(0,104%,0);transition:transform .32s cubic-bezier(.2,.8,.2,1),margin-bottom .18s ease}
+    .quick-log-sheet{position:relative;display:flex;flex-direction:column;width:100%;max-width:576px;max-height:calc(92dvh - var(--quick-log-bottom-inset,0px));margin-bottom:var(--quick-log-bottom-inset,0px);border-bottom-width:0;border-radius:28px 28px 0 0;box-shadow:0 -12px 40px #0008;outline:none;overflow:hidden;transform:translate3d(0,104%,0);transition:transform .34s cubic-bezier(.2,.8,.2,1),margin-bottom .18s ease}
     .quick-log-overlay.is-open .quick-log-sheet{transform:translate3d(0,var(--quick-log-drag,0px),0)}
     .quick-log-sheet.is-dragging{transition:none}
     .quick-log-grabber{display:flex;justify-content:center;flex:0 0 auto;padding:8px 0 2px;touch-action:pinch-zoom;cursor:grab}
     .quick-log-grabber span{width:38px;height:5px;border-radius:99px;background:#64748b88}
-    .quick-log-header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex:0 0 auto;padding:4px 18px 10px;touch-action:pinch-zoom}
-    .quick-log-close{display:grid;place-items:center;flex:0 0 38px;width:38px;height:38px;border-radius:50%;font-size:24px;line-height:1;touch-action:manipulation}
-    .quick-log-body{min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:2px 18px calc(22px + env(safe-area-inset-bottom,0px))}
-    .quick-log-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
-    .quick-log-action{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-width:0;min-height:68px;padding:9px 4px;border-radius:14px;font-size:12px;font-weight:700;line-height:1.15;text-align:center;cursor:pointer;touch-action:manipulation;transition:transform .14s ease}
+    .quick-log-header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex:0 0 auto;padding:8px 20px 12px;touch-action:pinch-zoom}
+    .quick-log-title{margin:0;font-size:20px;font-weight:700;em;line-height:1.15}
+    .quick-log-context{margin:3px 0 0;font-size:13px;color:var(--mt-muted)}
+    .quick-log-close{display:grid;place-items:center;flex:0 0 40px;width:40px;height:40px;border-radius:50%;background:var(--mt-inset);font-size:24px;line-height:1;color:var(--mt-muted);touch-action:manipulation}
+    .quick-log-body{min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:2px 20px calc(26px + env(safe-area-inset-bottom,0px))}
+    .quick-log-search-row{display:flex;gap:8px}
+    .quick-log-search-wrap .quick-log-search-icon{position:absolute;left:15px;top:50%;z-index:1;width:20px;height:20px;transform:translateY(-50%);fill:none;stroke:var(--mt-muted);stroke-width:1.9;stroke-linecap:round;pointer-events:none}
+    .quick-log-search-wrap .search-field{min-height:48px;padding-left:44px;border-color:transparent;border-radius:14px;background:var(--mt-inset);font-size:16px}
+    .quick-log-search-button{display:none;flex:0 0 auto;align-items:center;gap:4px;padding:0 16px;border-radius:16px;font-weight:700}
+    .quick-log-sheet.is-searching .quick-log-search-button{display:inline-flex}
+    .quick-log-search-meta{display:flex;justify-content:flex-end;margin-top:6px;font-size:12px;color:var(--mt-muted)}
+    .quick-log-section{margin-top:22px}
+    .quick-log-section-title{margin:0 0 10px;font-size:16px;font-weight:700;em;line-height:1.2}
+    .quick-log-sheet.is-searching :is(.quick-log-recent,.quick-log-add,.quick-log-library,.quick-log-track){display:none}
+    .quick-log-recent-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+    .quick-log-recent-card{display:flex;flex-direction:column;align-items:flex-start;gap:3px;min-width:0;padding:14px 14px 13px;border-radius:18px;background:var(--mt-inset);text-align:left;color:inherit;touch-action:manipulation;transition:transform .14s ease}
+    .quick-log-recent-name{max-width:100%;overflow:hidden;font-size:14px;font-weight:600;white-space:nowrap;text-overflow:ellipsis}
+    .quick-log-recent-kcal{max-width:100%;overflow:hidden;font-size:12px;color:var(--mt-muted);white-space:nowrap;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+    .quick-log-recent-log{margin-top:8px;padding:3px 12px;border-radius:999px;background:var(--mt-accent-soft);font-size:12px;font-weight:700;color:var(--mt-accent-text)}
+    .quick-log-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+    .quick-log-action{display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:2px;min-width:0;min-height:100px;padding:14px;border:1px solid var(--mt-line);border-radius:18px;background:transparent;text-align:left;color:inherit;cursor:pointer;touch-action:manipulation;transition:transform .14s ease}
+    #quickLogPanel label.quick-log-action[for="photoInput"]{background:transparent!important;border-color:var(--mt-line)!important;color:inherit!important;box-shadow:none!important}
+    .quick-log-action .home-icon{width:24px;height:24px;margin-bottom:8px}
+    .quick-log-action .home-icon svg{width:22px;height:22px}
+    .quick-log-action-title{font-size:14px;font-weight:700;line-height:1.2}
+    .quick-log-action-sub{font-size:12px;color:var(--mt-muted);line-height:1.3}
+    .quick-log-sheet .label-reader-row{margin-top:14px}
     .quick-log-usage{display:flex;justify-content:flex-end;margin-top:3px}
     .quick-log-sheet .main-food-search-results-scroll,.quick-log-sheet .saved-food-home-scroll,.quick-log-sheet .meal-preview-scroll{max-height:none;min-height:0;overflow:visible}
-    .quick-log-sheet .main-food-search-results-scroll{margin-top:14px}
-    .quick-log-library{margin-top:18px}
-    .quick-log-sheet.is-searching .quick-log-library,.quick-log-sheet.is-searching .quick-log-track{display:none}
-    .quick-log-segment{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-bottom:10px;padding:4px;border-radius:12px;background:#0b1320}
-    .quick-log-segment-button{min-height:36px;border-radius:9px;font-size:13px;font-weight:700;color:#94a3b8;transition:background-color .16s ease,color .16s ease,box-shadow .16s ease}
+    .quick-log-sheet .main-food-search-results-scroll{margin-top:12px}
+    .quick-log-segment{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-bottom:10px;padding:4px;border-radius:13px;background:var(--mt-inset)}
+    .quick-log-segment-button{min-height:38px;border-radius:10px;font-size:14px;font-weight:700;color:var(--mt-muted);transition:background-color .16s ease,color .16s ease,box-shadow .16s ease}
     .quick-log-segment-button:is([aria-selected="true"],[aria-current="page"]){background:#253247;color:#f1f5f9;box-shadow:0 1px 3px #0005}
     .library-switch{margin:0 auto 12px;max-width:576px}
-    .quick-log-more{display:block;margin:6px 0 0 auto;padding:8px 0;font-size:12px;font-weight:700;color:#93c5fd}
-    .quick-log-track{margin-top:20px}
-    .quick-log-section-title{margin:0;font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#94a3b8}
-    .quick-log-track .quick-log-actions{display:flex;margin-top:8px}
-    .quick-log-track .quick-log-action{flex:1 1 0}
+    .quick-log-more{display:block;margin:6px 0 0 auto;padding:8px 0;font-size:13px;font-weight:700;color:var(--mt-accent-text)}
     .quick-log-sheet .meal-preview-create-button{min-width:0;width:100%;padding-left:10px;padding-right:10px}
+    .quick-log-track-row{display:flex;gap:8px}
+    .quick-log-chip{display:flex;flex:1 1 0;align-items:center;justify-content:center;gap:8px;min-width:0;min-height:46px;padding:8px 10px;border-radius:16px;background:var(--mt-inset);font-size:13px;font-weight:700;color:inherit;touch-action:manipulation;transition:transform .14s ease}
+    .quick-log-chip .home-icon svg{width:20px;height:20px}
     .quick-log-panel-enter{animation:analyticsPanelEnter .2s ease-out both}
-    .label-reader-hint{display:block;margin-top:6px;padding:8px 10px;border:1px solid #3b4b63;border-radius:10px;text-align:left;font-size:12px;line-height:1.4;color:#cbd5e1}
-    .label-reader-hint-action{margin-left:2px;font-weight:700;color:#93c5fd;white-space:nowrap}
-    body[data-profile-theme="pink"] .home-macro-row{border-top-color:#4b293d}
-    body[data-profile-theme="pink"] .quick-log-segment{background:#160e18}
+    .label-reader-hint{display:block;margin-top:6px;padding:8px 10px;border:1px solid var(--mt-line);border-radius:10px;text-align:left;font-size:12px;line-height:1.4}
+    .label-reader-hint-action{margin-left:2px;font-weight:700;color:var(--mt-accent-text);white-space:nowrap}
     body[data-profile-theme="pink"] .quick-log-segment-button:is([aria-selected="true"],[aria-current="page"]){background:#3b2534;color:#fce7f3}
-    body[data-profile-theme="pink"] .quick-log-more,body[data-profile-theme="pink"] .label-reader-hint-action,body[data-profile-theme="pink"] .home-diary-empty-action{color:#f9a8d4}
-    body[data-color-mode="light"] .home-macro-row{border-top-color:#e2e8f0}
     body[data-color-mode="light"] .quick-log-overlay{background:#0f172a5c}
     body[data-color-mode="light"] .quick-log-sheet{box-shadow:0 -10px 34px #0f172a29}
-    body[data-color-mode="light"] .quick-log-segment{background:#eef2f7}
-    body[data-color-mode="light"] .quick-log-segment-button{color:#64748b}
     body[data-color-mode="light"] .quick-log-segment-button:is([aria-selected="true"],[aria-current="page"]){background:#fff;color:#1e293b;box-shadow:0 1px 3px #0f172a1f}
-    body[data-color-mode="light"] .quick-log-section-title{color:#64748b}
-    body[data-color-mode="light"] .label-reader-hint{border-color:#cbd5e1;color:#334155}
-    body[data-color-mode="light"][data-profile-theme="blue"] .quick-log-more,body[data-color-mode="light"][data-profile-theme="blue"] .label-reader-hint-action,body[data-color-mode="light"][data-profile-theme="blue"] .home-diary-empty-action{color:#2563eb}
-    body[data-color-mode="light"][data-profile-theme="pink"] .home-macro-row{border-top-color:#f3d7e4}
-    body[data-color-mode="light"][data-profile-theme="pink"] .quick-log-segment{background:#fbeef4}
-    body[data-color-mode="light"][data-profile-theme="pink"] .quick-log-segment-button:is([aria-selected="true"],[aria-current="page"]){background:#fff;color:#6b2445}
-    body[data-color-mode="light"][data-profile-theme="pink"] .quick-log-more,body[data-color-mode="light"][data-profile-theme="pink"] .label-reader-hint-action,body[data-color-mode="light"][data-profile-theme="pink"] .home-diary-empty-action{color:#be185d}
-    @media(max-width:359px){.home-shortcut{min-height:66px;font-size:11px}.home-macro-row{gap:10px}.home-macro-value{font-size:17px}.home-library-link{padding:9px 10px;gap:8px}}
-    @media(prefers-reduced-motion:reduce){.home-today-card,.home-shortcut,.home-library-link,.home-diary-log-button,.home-diary-empty-action,.quick-log-overlay,.quick-log-sheet,.quick-log-action,.quick-log-segment-button{transition:none!important}.home-today-value.is-updated,.food-swipe-item.is-new-entry,.quick-log-panel-enter{animation:none!important}}
+    body[data-color-mode="light"][data-profile-theme="pink"] .quick-log-segment-button:is([aria-selected="true"],[aria-current="page"]){color:#6b2445}
+    /* Food editor: quick entry first, everything else under "More details". */
+    .food-modal-context{margin:2px 0 0;font-size:13px;color:var(--mt-muted)}
+    #foodModal .food-identity{display:flex;flex-direction:column;gap:2px}
+    #foodModal .food-identity .identity-display{min-height:0;padding:2px 0;border:0;border-radius:6px;background:transparent!important;box-shadow:none!important}
+    #foodModal .food-identity>div:first-child .identity-display{font-size:20px;font-weight:700;line-height:1.2;color:inherit}
+    #foodModal .food-identity>div:last-child .identity-display{font-size:14px;color:var(--mt-muted)}
+    #foodModal .food-identity .identity-display.is-empty{color:var(--mt-muted)}
+    #foodModal .food-identity .identity-input{margin:2px 0}
+    #foodModal .food-amount-focus .food-amount-heading{color:inherit}
+    .quick-log-sheet:not(.is-searching) #foodSearchResultsScroll{display:none}
+    .food-amount-focus{padding:14px 16px}
+    .food-amount-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+    .food-amount-focus .food-amount-heading{margin:0;font-size:15px;font-weight:700;letter-spacing:0;text-transform:none;color:inherit}
+    .food-amount-stepper{display:flex;align-items:center;gap:8px}
+    .food-amount-step{display:grid;place-items:center;width:44px;height:44px;flex:0 0 44px;border:1.5px solid var(--mt-line);border-radius:50%;background:transparent;font-size:24px;font-weight:500;line-height:1;color:var(--mt-accent-text);touch-action:manipulation;transition:transform .12s ease}
+    .food-amount-step:active{transform:scale(.9)}
+    .food-amount-focus .food-amount-stepper .field.food-amount-value{width:100px;min-height:46px;padding:8px 6px;text-align:center;font-size:20px!important;font-weight:700}
+    .food-unit-row{display:flex;align-items:center;gap:12px;margin-top:10px}
+    .food-unit-row .compact-label{flex:0 0 auto;margin:0}
+    .food-unit-row .field{flex:1 1 auto;min-width:0;min-height:46px}
+    .compact-portion-summary{grid-template-columns:repeat(4,minmax(0,1fr));align-items:start;gap:8px;padding:14px 16px}
+    .compact-portion-summary .compact-macro{display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:3px;min-width:0;font-size:12px;white-space:nowrap}
+    .compact-portion-summary .compact-macro>span{font-size:12px;font-weight:600;color:var(--mt-muted)}
+    .compact-portion-summary .compact-macro>span[class*="text-"]{color:inherit}
+    .compact-portion-summary .compact-macro strong,.compact-portion-summary .compact-calorie-edit strong{font-size:17px;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums}
+    .compact-portion-summary .compact-calorie-edit{min-height:0;color:var(--mt-accent-text)}
+    .compact-portion-summary .compact-portion-label{font-size:12px;color:var(--mt-muted);margin-top:4px}
+    .food-more-details>summary{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:4px 2px;list-style:none;font-size:14px;font-weight:600;color:var(--mt-muted);cursor:pointer}
+    .food-more-details>summary::-webkit-details-marker{display:none}
+    .food-more-details>summary::after{content:"⌄";display:inline-block;font-size:17px;line-height:.6;transform:translateY(-3px);transition:transform .2s ease}
+    .food-more-details[open]>summary::after{transform:translateY(3px) rotate(180deg)}
+    .food-more-details-body{padding-top:4px}
+    details[open]>.food-more-details-body,.nutrition-compact-details[open]>.compact-section,.nutrition-compact-details[open]>.grid,.logging-quality-disclosure[open]>:not(summary){animation:detailsReveal .22s ease-out both}
+    @keyframes detailsReveal{from{opacity:0;transform:translate3d(0,-4px,0)}to{opacity:1;transform:none}}
+    @media(prefers-reduced-motion:reduce){.home-today-card,.home-shortcut,.home-library-link,.home-diary-row,.home-diary-empty-action,.quick-log-overlay,.quick-log-sheet,.quick-log-action,.quick-log-recent-card,.quick-log-chip,.quick-log-segment-button,.food-amount-step,.food-more-details>summary::after{transition:none!important}.home-today-value.is-updated,.food-swipe-item.is-new-entry .food-swipe-front,.food-swipe-item.is-new-entry .home-diary-row,.quick-log-panel-enter,details[open]>*{animation:none!important}}
     /* Pinch zoom is allowed (no maximum-scale). iOS zooms into any focused field below 16 px,
        so touch devices get at least 16 px form text. Larger explicit sizes still win. */
     @media(hover:none) and (pointer:coarse){:where(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),select,textarea){font-size:16px!important}}
@@ -1654,19 +1741,21 @@
   </section>
   <!-- Kept outside homeSwipeContent so Home day swipes never drag the weekly selector. -->
   <div id="homeSwipeContent" class="home-swipe-content">
-  <section id="homeTodayCard" class="panel home-today-card mb-4 cursor-pointer" role="button" tabindex="0" aria-label="Open detailed nutrition summary" onclick="openNutritionDetails()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openNutritionDetails()}">
-    <div class="flex items-center justify-between gap-3">
-      <div class="min-w-0"><p class="text-sm muted">Daily calories</p><p class="text-3xl font-bold mt-1 home-today-value" id="calorieTotal">0</p><p class="text-xs muted mt-1" id="calorieRemaining">0 kcal remaining</p></div>
+  <section id="homeTodayCard" class="panel home-today-card cursor-pointer" role="button" tabindex="0" aria-label="Open detailed nutrition summary" onclick="openNutritionDetails()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openNutritionDetails()}">
+    <div class="home-today-top">
+      <div class="home-today-figures">
+        <p class="home-today-value font-bold" id="calorieTotal">0</p>
+        <p class="home-today-sub"><span id="calorieGoalLabel">of 2,000 kcal</span><span aria-hidden="true"> · </span><span id="calorieRemaining">2,000 remaining</span></p>
+      </div>
       <div class="calorie-ring" id="calorieRing" role="img" aria-label="0% of daily calorie goal"><svg class="calorie-ring-graphic" viewBox="0 0 116 116" aria-hidden="true" focusable="false"><circle class="calorie-ring-track" cx="58" cy="58" r="53.5"></circle><circle id="calorieRingCarbsSegment" class="calorie-ring-segment calorie-ring-carbs" cx="58" cy="58" r="53.5" stroke-dasharray="0 336.15" stroke-dashoffset="0" opacity="0"></circle><circle id="calorieRingFatSegment" class="calorie-ring-segment calorie-ring-fat" cx="58" cy="58" r="53.5" stroke-dasharray="0 336.15" stroke-dashoffset="0" opacity="0"></circle><circle id="calorieRingProteinSegment" class="calorie-ring-segment calorie-ring-protein" cx="58" cy="58" r="53.5" stroke-dasharray="0 336.15" stroke-dashoffset="0" opacity="0"></circle><circle id="calorieRingLeadingCap" class="calorie-ring-leading-cap" cx="58" cy="4.5" r="4.5" opacity="0"></circle></svg><div class="ring-content"><div id="caloriePercent" class="text-2xl font-bold">0%</div><div id="caloriePercentCaption" class="text-xs muted">of goal</div></div></div>
     </div>
-    <div class="macro-bar calorie-progress-bar mt-4" id="calorieBar" role="progressbar" aria-label="Daily calorie goal progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="calorieProgressFill" class="calorie-progress-fill" style="width:0%" aria-hidden="true"><div id="calorieCarbsSegment" class="calorie-progress-segment calorie-progress-carbs" style="width:0%"></div><div id="calorieFatSegment" class="calorie-progress-segment calorie-progress-fat" style="width:0%"></div><div id="calorieProteinSegment" class="calorie-progress-segment calorie-progress-protein" style="width:0%"></div></div></div>
-    <div class="flex items-center justify-between text-xs mt-2 gap-2"><span class="muted">0 kcal</span><span id="calorieGoalLabel" class="muted">Goal: 2,000 kcal</span></div>
+    <div class="macro-bar calorie-progress-bar hidden" id="calorieBar" role="progressbar" aria-label="Daily calorie goal progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="calorieProgressFill" class="calorie-progress-fill" style="width:0%" aria-hidden="true"><div id="calorieCarbsSegment" class="calorie-progress-segment calorie-progress-carbs" style="width:0%"></div><div id="calorieFatSegment" class="calorie-progress-segment calorie-progress-fat" style="width:0%"></div><div id="calorieProteinSegment" class="calorie-progress-segment calorie-progress-protein" style="width:0%"></div></div></div>
     <div class="home-macro-row" aria-label="Macronutrients">
-      <div class="home-macro"><div class="home-macro-label text-amber-400">Carbs</div><div class="home-macro-value" id="carbsTotal">0g</div><div class="macro-bar"><div id="carbsBar" class="macro-fill bg-amber-400" style="width:0%"></div></div><div class="home-macro-goal muted" id="carbsGoalLabel">0 / 200g</div></div>
-      <div class="home-macro"><div class="home-macro-label text-pink-400">Fat</div><div class="home-macro-value" id="fatTotal">0g</div><div class="macro-bar"><div id="fatBar" class="macro-fill bg-pink-400" style="width:0%"></div></div><div class="home-macro-goal muted" id="fatGoalLabel">0 / 65g</div></div>
-      <div class="home-macro"><div class="home-macro-label text-emerald-400">Protein</div><div class="home-macro-value" id="proteinTotal">0g</div><div class="macro-bar"><div id="proteinBar" class="macro-fill bg-emerald-400" style="width:0%"></div></div><div class="home-macro-goal muted" id="proteinGoalLabel">0 / 150g</div></div>
+      <div class="home-macro home-macro-carbs"><div class="home-macro-label text-amber-400">Carbs</div><div class="home-macro-value"><span id="carbsTotal">0</span><span class="home-macro-goal" id="carbsGoalLabel"> / 0g</span></div><div class="macro-bar"><div id="carbsBar" class="macro-fill bg-amber-400" style="width:0%"></div></div></div>
+      <div class="home-macro home-macro-fat"><div class="home-macro-label text-pink-400">Fat</div><div class="home-macro-value"><span id="fatTotal">0</span><span class="home-macro-goal" id="fatGoalLabel"> / 0g</span></div><div class="macro-bar"><div id="fatBar" class="macro-fill bg-pink-400" style="width:0%"></div></div></div>
+      <div class="home-macro home-macro-protein"><div class="home-macro-label text-emerald-400">Protein</div><div class="home-macro-value"><span id="proteinTotal">0</span><span class="home-macro-goal" id="proteinGoalLabel"> / 0g</span></div><div class="macro-bar"><div id="proteinBar" class="macro-fill bg-emerald-400" style="width:0%"></div></div></div>
     </div>
-    <div class="home-today-more muted" aria-hidden="true">All nutrients ›</div>
+    <div class="home-today-more" aria-hidden="true">View full nutrition details <span>›</span></div>
   </section>
 
   <section id="scanStatus" class="panel p-4 mb-4 hidden">
@@ -1674,32 +1763,41 @@
     <div class="macro-bar mt-3"><div id="scanProgress" class="macro-fill bg-blue-500" style="width:0%"></div></div>
   </section>
 
-  <section class="panel p-5 mb-4" id="foodDiaryPreviewPanel">
-    <div class="home-diary-header mb-2">
-      <button type="button" class="food-diary-open-button flex flex-1 min-w-0 justify-between items-center gap-3 text-left" onclick="openFoodDiaryScreen()" aria-label="Open expanded food diary">
-        <span class="font-bold text-lg">Food diary <span class="text-xs muted font-normal ml-1">↗</span></span>
-        <span class="text-xs muted whitespace-nowrap" id="foodCount">0 items</span>
-      </button>
-      <button id="homeDiaryLogButton" type="button" class="primary home-diary-log-button" onclick="openQuickLog(this)" aria-haspopup="dialog" aria-controls="quickLogSheet" aria-label="Log food">＋ Log</button>
+  <section id="foodDiaryPreviewPanel" class="home-section" aria-labelledby="homeDiaryTitle">
+    <div class="home-section-head">
+      <h2 id="homeDiaryTitle" class="home-section-title">Food diary</h2>
+      <button type="button" class="home-section-link food-diary-open-button" onclick="openFoodDiaryScreen()" aria-label="Open expanded food diary"><span id="foodCount">0 entries</span><span aria-hidden="true"> · View all ›</span></button>
     </div>
-    <div id="loggingQualityHome" class="mb-3"></div>
-    <div class="food-diary-preview-scroll" aria-label="Recent food diary entries">
-      <div id="foodList"><div class="text-center muted text-sm py-8">No food logged yet.<br><span class="text-xs">Your entries will appear here.</span></div></div>
+    <div class="panel home-diary-card">
+      <div class="food-diary-preview-scroll" aria-label="Food diary entries for the selected day">
+        <div id="foodList"><div class="home-diary-empty">No food logged yet.</div></div>
+      </div>
+      <p id="homeDiaryHint" class="home-diary-hint hidden">Tap an entry to edit · swipe left to delete</p>
+      <div id="loggingQualityHome" class="home-day-status"></div>
     </div>
   </section>
 
-  <nav id="homeShortcuts" class="home-shortcuts mb-6" aria-label="Tracking and library shortcuts">
+  <section id="homeShortcuts" class="home-section" aria-labelledby="homeTrackingTitle">
+    <h2 id="homeTrackingTitle" class="home-section-title">Other tracking</h2>
     <div id="homeWeightCycleShortcuts" class="home-shortcut-grid" data-shortcut-count="4">
-      <button id="homeLogWeightButton" type="button" onclick="openWeightScreen()" class="home-shortcut panel" aria-label="Log weight"><span class="home-action-menu-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="4.5" width="16" height="16" rx="2.5"/><path d="M8.5 10a3.5 3.5 0 0 1 7 0M12 10l1.5-1.5"/></svg></span><span class="home-shortcut-label">Weight</span></button>
-      <button id="homeLogWorkoutButton" type="button" onclick="runHomeAction('logWorkout')" class="home-shortcut panel" aria-label="Log workout"><span class="home-action-menu-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6.5 7v10M3.5 9v6M17.5 7v10M20.5 9v6M6.5 12h11"/></svg></span><span class="home-shortcut-label">Workout</span></button>
-      <button id="homeLogCycleButton" type="button" onclick="openCycleScreen()" class="home-shortcut panel" aria-label="Log cycle"><span class="home-action-menu-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="16" rx="2.5"/><path d="M8 3v4M16 3v4M3.5 9.5h17M8 13h.01M12 13h.01M16 13h.01M8 17h.01M12 17h.01"/></svg></span><span class="home-shortcut-label">Cycle</span></button>
-      <button id="homeAnalyticsButton" type="button" onclick="openAnalyticsScreen()" class="home-shortcut panel" aria-label="Analytics"><span class="home-action-menu-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 20h16M7 16.5v-5M12 16.5V7M17 16.5v-7.5"/></svg></span><span class="home-shortcut-label">Analytics</span></button>
+      <button id="homeLogWeightButton" type="button" onclick="openWeightScreen()" class="home-shortcut panel" aria-label="Log weight"><span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="4.5" width="16" height="16" rx="2.5"/><path d="M8.5 10a3.5 3.5 0 0 1 7 0M12 10l1.5-1.5"/></svg></span><span class="home-shortcut-label">Weight</span><span class="home-shortcut-sub">Log</span></button>
+      <button id="homeLogWorkoutButton" type="button" onclick="runHomeAction('logWorkout')" class="home-shortcut panel" aria-label="Log workout"><span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6.5 7v10M3.5 9v6M17.5 7v10M20.5 9v6M6.5 12h11"/></svg></span><span class="home-shortcut-label">Workout</span><span class="home-shortcut-sub">Log</span></button>
+      <button id="homeLogCycleButton" type="button" onclick="openCycleScreen()" class="home-shortcut panel" aria-label="Log cycle"><span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="16" rx="2.5"/><path d="M8 3v4M16 3v4M3.5 9.5h17M8 13h.01M12 13h.01M16 13h.01M8 17h.01M12 17h.01"/></svg></span><span class="home-shortcut-label">Cycle</span><span class="home-shortcut-sub">Log</span></button>
+      <button id="homeAnalyticsButton" type="button" onclick="openAnalyticsScreen()" class="home-shortcut panel" aria-label="Analytics"><span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 20h16M7 16.5v-5M12 16.5V7M17 16.5v-7.5"/></svg></span><span class="home-shortcut-label">Analytics</span><span class="home-shortcut-sub">Trends</span></button>
     </div>
-    <div class="home-library-row">
-      <button id="homeSavedFoodsButton" type="button" class="home-library-link panel" onclick="openSavedFoodLibrary()" aria-label="Open saved foods library"><span class="home-action-menu-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 4h12a1 1 0 0 1 1 1v15l-7-4-7 4V5a1 1 0 0 1 1-1Z"/></svg></span><span class="min-w-0"><span class="home-library-title">Saved foods</span><span class="home-library-meta muted" id="savedFoodCount">0 saved</span></span><span class="muted" aria-hidden="true">›</span></button>
-      <button id="homeMealsButton" type="button" class="home-library-link panel" onclick="openMealsScreen()" aria-label="Open meals library"><span class="home-action-menu-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 11h16a8 8 0 0 1-16 0Z"/><path d="M7 7c1.2-1.6 2.8-2.4 5-2.4S15.8 5.4 17 7M8 19h8"/></svg></span><span class="min-w-0"><span class="home-library-title">Meals</span><span class="home-library-meta muted" id="mealCount">0 meals</span></span><span class="muted" aria-hidden="true">›</span></button>
+  </section>
+
+  <section id="homeFoodLibrary" class="home-section" aria-labelledby="homeLibraryTitle">
+    <h2 id="homeLibraryTitle" class="home-section-title">Food library</h2>
+    <div class="panel home-library-card">
+      <button id="homeSearchFoodsButton" type="button" class="home-library-link" onclick="openQuickLogSearch(this)" aria-label="Search foods"><span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.3"/><path d="m15.5 15.5 5 5"/></svg></span><span class="home-library-title">Search foods</span></button>
+      <button id="homeScanLabelButton" type="button" class="home-library-link" onclick="runHomeAction('scanLabel')" aria-label="Scan a nutrition label"><span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><path d="M7 12h10"/></svg></span><span class="home-library-title">Scan label</span></button>
+      <button id="homeQuickAddButton" type="button" class="home-library-link" onclick="runHomeAction('quickAdd')" aria-label="Quick add a food manually"><span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 8v8M8 12h8"/></svg></span><span class="home-library-title">Quick add</span></button>
+      <button id="homeSavedFoodsButton" type="button" class="home-library-link" onclick="openSavedFoodLibrary()" aria-label="Open saved foods library"><span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 4h12a1 1 0 0 1 1 1v15l-7-4-7 4V5a1 1 0 0 1 1-1Z"/></svg></span><span class="home-library-title">Saved foods</span><span class="home-library-meta" id="savedFoodCount">0</span></button>
+      <button id="homeMealsButton" type="button" class="home-library-link" onclick="openMealsScreen()" aria-label="Open meals library"><span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 3v8M5 3v5a2 2 0 0 0 4 0V3M7 11v10M16.5 21V3c-2 1.2-3 3.6-3 7v4h3"/></svg></span><span class="home-library-title">My meals</span><span class="home-library-meta" id="mealCount">0</span></button>
+      <button id="homeBrowseFoodsButton" type="button" class="home-library-link" onclick="runHomeAction('browseFoods')" aria-label="Browse all foods"><span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg></span><span class="home-library-title">Browse all</span><span class="home-library-meta" aria-hidden="true">›</span></button>
     </div>
-  </nav>
+  </section>
   <div id="appVersionFooter" class="text-center muted pb-6" style="font-size:10px;line-height:1.2" aria-live="polite"></div>
   </div><!-- /homeSwipeContent -->
   </div><!-- /homePostHeaderContent -->
@@ -1708,8 +1806,8 @@
 <input id="photoInput" type="file" accept="image/*" multiple class="hidden" onchange="scanLabel(event)">
 
 <div id="homeActionDock" class="home-action-dock" aria-label="Home quick actions">
-  <button id="homeActionFabButton" type="button" class="home-action-fab" onclick="toggleHomeActionMenu()" aria-label="Open quick log" aria-haspopup="dialog" aria-expanded="false" aria-controls="quickLogSheet">
-    <span class="home-action-fab-plus" aria-hidden="true">＋</span>
+  <button id="homeActionFabButton" type="button" class="home-action-fab" onclick="toggleHomeActionMenu()" aria-label="Log something" aria-haspopup="dialog" aria-expanded="false" aria-controls="quickLogSheet">
+    <span class="home-action-fab-plus" aria-hidden="true">＋</span><span class="home-action-fab-text">Log something</span>
   </button>
 </div>
 
@@ -1717,33 +1815,46 @@
   <section id="quickLogPanel" class="quick-log-sheet panel" role="dialog" aria-modal="true" aria-labelledby="quickLogTitle" aria-describedby="quickLogContext" tabindex="-1">
     <div id="quickLogGrabber" class="quick-log-grabber" aria-hidden="true"><span></span></div>
     <header class="quick-log-header">
-      <div class="min-w-0"><h2 id="quickLogTitle" class="text-lg font-bold">Quick log</h2><p id="quickLogContext" class="text-xs muted">Adding to today</p></div>
-      <button type="button" class="quick-log-close secondary" onclick="closeQuickLog()" aria-label="Close quick log">×</button>
+      <div class="min-w-0"><h2 id="quickLogTitle" class="quick-log-title">Quick Log</h2><p id="quickLogContext" class="quick-log-context">Adding to today</p></div>
+      <button type="button" class="quick-log-close" onclick="closeQuickLog()" aria-label="Close quick log">×</button>
     </header>
     <div id="quickLogBody" class="quick-log-body">
       <section id="foodSearchPanel" class="quick-log-search" aria-label="Search foods">
-        <div class="flex items-center gap-2 mb-1">
-          <label class="text-xs muted block" for="foodSearchInput">Search foods</label>
-          <details class="info-tip">
+        <div class="quick-log-search-row">
+          <div class="search-input-wrap quick-log-search-wrap">
+            <svg class="quick-log-search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.3"/><path d="m15.5 15.5 5 5"/></svg>
+            <input id="foodSearchInput" class="field search-field" type="search" autocomplete="off" enterkeyhint="search" aria-label="Search a food or meal" placeholder="Search a food or meal…" oninput="handleFoodSearchInput('main')" onkeydown="if(event.key==='Enter'){event.preventDefault();searchGeminiFoods('main')}">
+            <button id="foodSearchClearButton" type="button" class="search-clear-button hidden" onclick="clearFoodSearch('main')" aria-label="Clear food search" title="Clear search">×</button>
+          </div>
+          <button id="onlineSearchButton" type="button" onclick="searchGeminiFoods('main')" class="primary quick-log-search-button"><span aria-hidden="true">✧</span> Search</button>
+        </div>
+        <div class="quick-log-search-meta">
+          <span class="flex items-center gap-1">Saved, recent and online foods
+            <details class="info-tip">
             <summary aria-label="AI food search information" title="Information">i</summary>
             <div class="info-tip-popover">Enter a food or product, then press Enter or Search. Generic ingredients use a direct USDA FoodData Central lookup; Search wider is optional when no suitable match is found. The search market follows this device's current internet location. Review the sources and values before logging.</div>
           </details>
-        </div>
-        <div class="flex gap-2">
-          <div class="search-input-wrap">
-            <input id="foodSearchInput" class="field search-field" type="search" autocomplete="off" enterkeyhint="search" placeholder="e.g. tomato, whole milk, Aldi chicken..." oninput="handleFoodSearchInput('main')" onkeydown="if(event.key==='Enter'){event.preventDefault();searchGeminiFoods('main')}">
-            <button id="foodSearchClearButton" type="button" class="search-clear-button hidden" onclick="clearFoodSearch('main')" aria-label="Clear food search" title="Clear search">×</button>
-          </div>
-          <button id="onlineSearchButton" type="button" onclick="searchGeminiFoods('main')" class="primary px-4 shrink-0"><span aria-hidden="true">✧</span> Search</button>
+          </span>
         </div>
         <p id="foodSearchStatus" class="text-xs muted mt-2 hidden"></p>
       </section>
-      <div class="quick-log-actions" role="group" aria-label="Other ways to add food">
-        <label for="photoInput" class="quick-log-action secondary" role="button" tabindex="0" onclick="closeQuickLog({restoreFocus:false})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}"><span class="home-action-menu-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><path d="M7 12h10M9 9v6M12 9v6M15 9v6"/></svg></span><span>Scan label</span></label>
-        <button type="button" class="quick-log-action secondary" onclick="runHomeAction('quickAdd')"><span class="home-action-menu-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 19h4l10-10-4-4L5 15v4Z"/><path d="m13.5 6.5 4 4"/></svg></span><span>Manual entry</span></button>
-        <button type="button" class="quick-log-action secondary" onclick="runHomeAction('browseFoods')"><span class="home-action-menu-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.3"/><path d="m15.5 15.5 5 5"/></svg></span><span>Browse all</span></button>
+      <div id="foodSearchResultsScroll" class="main-food-search-results-scroll" role="region" aria-label="Food search results" tabindex="0">
+        <div id="foodSearchLocal"></div>
+        <div id="foodSearchOnline"></div>
       </div>
-      <div class="label-reader-row">
+      <section id="quickLogRecentSection" class="quick-log-section quick-log-recent hidden" aria-labelledby="quickLogRecentTitle">
+        <h3 id="quickLogRecentTitle" class="quick-log-section-title">Recently logged</h3>
+        <div id="quickLogRecentList" class="quick-log-recent-grid"></div>
+      </section>
+      <section class="quick-log-section quick-log-add" aria-labelledby="quickLogAddTitle">
+        <h3 id="quickLogAddTitle" class="quick-log-section-title">Add something</h3>
+        <div class="quick-log-actions">
+          <button type="button" class="quick-log-action" onclick="runHomeAction('browseFoods')"><span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 3v8M5 3v5a2 2 0 0 0 4 0V3M7 11v10M16.5 21V3c-2 1.2-3 3.6-3 7v4h3"/></svg></span><span class="quick-log-action-title">Food</span><span class="quick-log-action-sub">Browse &amp; search</span></button>
+          <label for="photoInput" class="quick-log-action" role="button" tabindex="0" onclick="closeQuickLog({restoreFocus:false})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}"><span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><path d="M7 12h10"/></svg></span><span class="quick-log-action-title">Scan label</span><span class="quick-log-action-sub">Read nutrition info</span></label>
+          <button type="button" class="quick-log-action" onclick="showQuickLogMeals()"><span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 11h16a8 8 0 0 1-16 0Z"/><path d="M7 7c1.2-1.6 2.8-2.4 5-2.4S15.8 5.4 17 7M8 19h8"/></svg></span><span class="quick-log-action-title">Saved meal</span><span class="quick-log-action-sub">Log a recipe</span></button>
+          <button type="button" class="quick-log-action" onclick="runHomeAction('quickAdd')"><span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 8v8M8 12h8"/></svg></span><span class="quick-log-action-title">Quick add</span><span class="quick-log-action-sub">Manual entry</span></button>
+        </div>
+        <div class="label-reader-row">
         <span class="flex items-center gap-1 muted">Label reader
           <details class="info-tip">
             <summary aria-label="Label reader information" title="Information">i</summary>
@@ -1758,11 +1869,9 @@
       </div>
       <div id="labelReaderHint" class="label-reader-hint hidden" role="status"><span id="labelReaderHintText"></span> <button type="button" class="label-reader-hint-action" onclick="closeQuickLog({restoreFocus:false});openSettings()">Open Settings ›</button></div>
       <div class="quick-log-usage"><a id="geminiScanCount" href="https://aistudio.google.com/usage" target="_blank" rel="noopener noreferrer" class="text-xs muted" style="text-decoration:none;white-space:nowrap" title="MacroTrack Gemini requests attempted on this browser today. Open Google AI Studio for your project-wide usage and rate limits.">AI attempts today · 0 ↗</a></div>
-      <div id="foodSearchResultsScroll" class="main-food-search-results-scroll" role="region" aria-label="Food search results" tabindex="0">
-        <div id="foodSearchLocal"></div>
-        <div id="foodSearchOnline"></div>
-      </div>
-      <section class="quick-log-library" aria-label="Saved foods and meals">
+      </section>
+      <section id="quickLogLibrary" class="quick-log-section quick-log-library" aria-labelledby="quickLogLibraryTitle">
+        <h3 id="quickLogLibraryTitle" class="quick-log-section-title">Your foods</h3>
         <div class="quick-log-segment" role="tablist" aria-label="Library">
           <button type="button" id="quickLogSavedTab" class="quick-log-segment-button" role="tab" aria-selected="true" aria-controls="quickLogSavedPanel" onclick="setQuickLogLibraryTab('saved')">Saved foods</button>
           <button type="button" id="quickLogMealsTab" class="quick-log-segment-button" role="tab" aria-selected="false" aria-controls="quickLogMealsPanel" tabindex="-1" onclick="setQuickLogLibraryTab('meals')">Meals</button>
@@ -1781,12 +1890,12 @@
           </div>
         </div>
       </section>
-      <section class="quick-log-track" aria-labelledby="quickLogTrackTitle">
-        <h3 id="quickLogTrackTitle" class="quick-log-section-title">Also log</h3>
-        <div class="quick-log-actions">
-          <button type="button" class="quick-log-action secondary" onclick="runHomeAction('logWorkout')"><span class="home-action-menu-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6.5 7v10M3.5 9v6M17.5 7v10M20.5 9v6M6.5 12h11"/></svg></span><span>Log workout</span></button>
-          <button type="button" class="quick-log-action secondary" onclick="runHomeAction('logWeight')"><span class="home-action-menu-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="4.5" width="16" height="16" rx="2.5"/><path d="M8.5 10a3.5 3.5 0 0 1 7 0M12 10l1.5-1.5"/></svg></span><span>Log weight</span></button>
-          <button type="button" class="quick-log-action secondary" id="homeLogCycleAction" onclick="runHomeAction('logCycle')"><span class="home-action-menu-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="16" rx="2.5"/><path d="M8 3v4M16 3v4M3.5 9.5h17M8 13h.01M12 13h.01M16 13h.01M8 17h.01M12 17h.01"/></svg></span><span>Log cycle</span></button>
+      <section class="quick-log-section quick-log-track" aria-labelledby="quickLogTrackTitle">
+        <h3 id="quickLogTrackTitle" class="quick-log-section-title">Other tracking</h3>
+        <div class="quick-log-track-row">
+          <button type="button" class="quick-log-chip" onclick="runHomeAction('logWeight')" aria-label="Log weight"><span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="4.5" width="16" height="16" rx="2.5"/><path d="M8.5 10a3.5 3.5 0 0 1 7 0M12 10l1.5-1.5"/></svg></span><span>Weight</span></button>
+          <button type="button" class="quick-log-chip" onclick="runHomeAction('logWorkout')" aria-label="Log workout"><span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6.5 7v10M3.5 9v6M17.5 7v10M20.5 9v6M6.5 12h11"/></svg></span><span>Workout</span></button>
+          <button type="button" class="quick-log-chip" id="homeLogCycleAction" onclick="runHomeAction('logCycle')" aria-label="Log cycle"><span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="16" rx="2.5"/><path d="M8 3v4M16 3v4M3.5 9.5h17M8 13h.01M12 13h.01M16 13h.01M8 17h.01M12 17h.01"/></svg></span><span>Cycle</span></button>
         </div>
       </section>
     </div>
@@ -2314,10 +2423,10 @@
 
 <div id="foodModal" class="modal hidden">
   <div class="modal-content food-modal-content">
-    <div class="food-modal-header"><h2 class="text-xl font-bold" id="foodModalTitle">Add food</h2><button type="button" onclick="closeFoodModal()" class="muted text-3xl leading-none px-2" aria-label="Close">×</button></div>
+    <div class="food-modal-header"><div class="min-w-0"><h2 class="text-xl font-bold" id="foodModalTitle">Add food</h2><p id="foodModalContext" class="food-modal-context">Adding to today</p></div><button type="button" onclick="closeFoodModal()" class="muted text-3xl leading-none px-2" aria-label="Close">×</button></div>
     <div class="food-modal-body">
       <div class="space-y-3">
-      <div class="grid grid-cols-2 gap-2 items-stretch min-w-0">
+      <div class="food-identity min-w-0">
         <div class="min-w-0">
           <button type="button" id="foodNameDisplay" class="identity-display" onclick="editFoodIdentity('name')" aria-label="Edit food name"><span id="foodNameDisplayText">Food name</span><span class="identity-edit-icon" aria-hidden="true">✎</span></button>
           <input id="foodName" class="field hidden identity-input" type="text" aria-label="Food name" placeholder="Food name" autocomplete="off" onblur="finishFoodIdentityEdit('name')" onkeydown="foodIdentityKeydown(event,'name')">
@@ -2329,28 +2438,32 @@
       </div>
 
       <section class="food-amount-focus" aria-labelledby="foodAmountHeading">
-        <h3 id="foodAmountHeading" class="food-amount-heading">How much did you eat?</h3>
-        <div class="grid grid-cols-2 gap-2 items-end">
-          <div class="min-w-0">
-            <label class="compact-label" for="portionAmount">Amount</label>
-            <input id="portionAmount" type="number" min="0" step="any" inputmode="decimal" class="field food-amount-value" value="1" onfocus="markFoodPortionControlsTouched()" oninput="handleFoodPortionAmountInput()">
+        <div class="food-amount-row">
+          <h3 id="foodAmountHeading" class="food-amount-heading"><label for="portionAmount">Amount</label></h3>
+          <div class="food-amount-stepper">
+            <button type="button" id="portionDecreaseButton" class="food-amount-step" onclick="stepFoodPortion(-1)" aria-label="Decrease amount">−</button>
+            <input id="portionAmount" type="number" min="0" step="any" inputmode="decimal" class="field food-amount-value" value="1" onfocus="markFoodPortionControlsTouched();this.select()" oninput="handleFoodPortionAmountInput()">
+            <button type="button" id="portionIncreaseButton" class="food-amount-step" onclick="stepFoodPortion(1)" aria-label="Increase amount">+</button>
           </div>
-          <div class="min-w-0">
-            <label class="compact-label" for="portionUnit">Unit</label>
-            <select id="portionUnit" class="field food-amount-unit" onfocus="markFoodPortionControlsTouched()" onchange="handleFoodPortionUnitChange()"></select>
-          </div>
+        </div>
+        <div class="food-unit-row">
+          <label class="compact-label" for="portionUnit">Unit</label>
+          <select id="portionUnit" class="field food-amount-unit" onfocus="markFoodPortionControlsTouched()" onchange="handleFoodPortionUnitChange()"></select>
         </div>
         <p class="hidden" id="portionHint">Choose the unit that matches what you ate.</p>
       </section>
 
       <div class="compact-portion-summary" aria-live="polite" aria-label="Nutrition total for the amount eaten">
-        <div class="compact-calorie-total"><button type="button" id="previewCaloriesButton" class="compact-calorie-edit" onclick="focusFoodCalories()" aria-label="Edit calories; focus the Calories field" title="Tap to edit calories"><span id="previewCalories">0 kcal</span></button></div>
-        <div class="compact-macro"><span class="text-amber-400">C</span><strong id="previewCarbs">0g</strong></div>
-        <div class="compact-macro"><span class="text-pink-400">F</span><strong id="previewFat">0g</strong></div>
-        <div class="compact-macro"><span class="text-emerald-400">P</span><strong id="previewProtein">0g</strong></div>
+        <div class="compact-macro compact-macro-calories"><span>Calories</span><button type="button" id="previewCaloriesButton" class="compact-calorie-edit" onclick="focusFoodCalories()" aria-label="Edit calories; open the nutrition values" title="Tap to edit calories"><strong id="previewCalories">0 kcal</strong></button></div>
+        <div class="compact-macro"><span class="text-amber-400">Carbs</span><strong id="previewCarbs">0g</strong></div>
+        <div class="compact-macro"><span class="text-pink-400">Fat</span><strong id="previewFat">0g</strong></div>
+        <div class="compact-macro"><span class="text-emerald-400">Protein</span><strong id="previewProtein">0g</strong></div>
         <p id="previewPortion" class="compact-portion-label">1 serving</p>
       </div>
 
+      <details id="foodMoreDetails" class="food-more-details">
+        <summary>More details</summary>
+        <div class="food-more-details-body space-y-3">
       <details id="servingDetails" class="nutrition-compact-details food-serving-details">
         <summary>Serving &amp; package details</summary>
         <div class="compact-section space-y-3 pt-2">
@@ -2409,6 +2522,9 @@
         </div>
       </div>
 
+        </div>
+      </details>
+
       <details id="ocrDetails" class="hidden" aria-hidden="true">
         <textarea id="ocrText" rows="7" readonly></textarea>
       </details>
@@ -2416,7 +2532,7 @@
     </div>
     <div class="food-modal-footer">
       <button type="button" onclick="saveFoodTemplate()" class="secondary rounded-xl">☆ Save to My Foods</button>
-      <button type="button" onclick="saveFood()" class="primary rounded-xl">Log Food</button>
+      <button type="button" onclick="saveFood()" class="primary rounded-xl">Add to diary</button>
     </div>
   </div>
 </div>
@@ -3976,7 +4092,7 @@ function quickLogContextLabel(){
 function syncQuickLogFabState(){
  const button=document.getElementById("homeActionFabButton"),dock=document.getElementById("homeActionDock");
  dock?.classList.toggle("menu-open",homeActionMenuOpen);
- if(button){button.setAttribute("aria-expanded",String(homeActionMenuOpen));button.setAttribute("aria-label",homeActionMenuOpen?"Close quick log":"Open quick log");}
+ if(button){button.setAttribute("aria-expanded",String(homeActionMenuOpen));button.setAttribute("aria-label",homeActionMenuOpen?"Close quick log":"Log something");}
 }
 function updateQuickLogViewportInset(){
  const panel=document.getElementById("quickLogPanel"),vv=window.visualViewport;if(!panel)return;
@@ -3992,6 +4108,7 @@ function openQuickLog(opener){
  if(!homeActionMenuOpen)quickLogReturnFocus=opener instanceof HTMLElement?opener:(document.activeElement instanceof HTMLElement&&document.activeElement!==document.body?document.activeElement:null);
  homeActionMenuOpen=true;
  const context=document.getElementById("quickLogContext");if(context)context.textContent=quickLogContextLabel();
+ renderQuickLogRecent();
  panel.classList.toggle("is-searching",!!document.getElementById("foodSearchInput")?.value.trim());
  panel.classList.remove("is-dragging");panel.style.removeProperty("--quick-log-drag");
  overlay.hidden=false;overlay.removeAttribute("aria-hidden");
@@ -4037,6 +4154,54 @@ function runHomeAction(action){
   case "logCycle":if(isPinkProfileActive())openCycleScreen();break;
  }
 }
+// Quick Log "Recently logged": the four most recently used foods. Tapping one opens the
+// food editor with the last amount logged for it, so nothing is logged without review.
+let quickLogRecentItems=[];
+function quickLogRecentCandidates(limit=4){
+ const latestByIdentity=new Map();
+ for(const entry of foods){
+  const key=foodIdentityKey(entry);if(!key||key==="|")continue;
+  const time=diaryEntryTimestamp(entry),old=latestByIdentity.get(key);
+  if(!old||time>=old.time)latestByIdentity.set(key,{entry,time});
+ }
+ const seen=new Set(),items=[];
+ const ordered=[...recentFoods].sort((a,b)=>(Date.parse(b.lastUsed||b.updatedAt||b.createdAt||0)||0)-(Date.parse(a.lastUsed||a.updatedAt||a.createdAt||0)||0));
+ for(const food of ordered){
+  const key=foodIdentityKey(food);if(!String(food?.name||"").trim()||seen.has(key))continue;seen.add(key);
+  const last=latestByIdentity.get(key)?.entry;
+  items.push({food,calories:last?Number(last.calories)||0:Number(food.calories)||0,detail:last?(last.portionLabel||""):(food.serving||"1 serving")});
+  if(items.length>=limit)break;
+ }
+ return items;
+}
+function renderQuickLogRecent(){
+ const section=document.getElementById("quickLogRecentSection"),list=document.getElementById("quickLogRecentList");if(!section||!list)return;
+ quickLogRecentItems=quickLogRecentCandidates();
+ section.classList.toggle("hidden",!quickLogRecentItems.length);
+ list.innerHTML=quickLogRecentItems.map((item,index)=>{
+  const name=String(item.food.name||"").trim();
+  return `<button type="button" class="quick-log-recent-card" onclick="openQuickLogRecent(${index})" aria-label="Log ${escapeHTML(name)}: review amount, last ${fmtWhole(item.calories)} kcal"><span class="quick-log-recent-name">${escapeHTML(name)}</span><span class="quick-log-recent-kcal">${fmtWhole(item.calories)} kcal${item.detail?` · ${escapeHTML(item.detail)}`:""}</span><span class="quick-log-recent-log" aria-hidden="true">Log</span></button>`;
+ }).join("");
+}
+function openQuickLogRecent(index){const item=quickLogRecentItems[index];if(item)openRecentFoodEntry(item.food)}
+function openQuickLogSearch(opener){
+ openQuickLog(opener);
+ const input=document.getElementById("foodSearchInput");
+ // Focus inside the same tap so iOS raises the keyboard.
+ if(input){try{input.focus({preventScroll:true})}catch{input.focus()}}
+}
+function showQuickLogMeals(){
+ setQuickLogLibraryTab("meals");
+ const section=document.getElementById("quickLogLibrary");
+ section?.scrollIntoView({behavior:quickLogReducedMotion()?"auto":"smooth",block:"start"});
+ document.getElementById("quickLogMealsTab")?.focus({preventScroll:true});
+}
+(function installHomeDiaryRows(){
+ const list=document.getElementById("foodList");if(!list)return;
+ const editFrom=target=>{const row=target instanceof Element?target.closest("[data-home-diary-edit]"):null;const item=row?.closest(".food-swipe-item");if(!item)return false;editDiaryFood(decodeURIComponent(item.dataset.foodId||""));return true};
+ list.addEventListener("click",event=>{if(editFrom(event.target))event.preventDefault()});
+ list.addEventListener("keydown",event=>{if((event.key==="Enter"||event.key===" ")&&event.target instanceof Element&&event.target.matches("[data-home-diary-edit]")){event.preventDefault();editFrom(event.target)}});
+})();
 (function installQuickLogSheet(){
  const overlay=document.getElementById("quickLogSheet"),panel=document.getElementById("quickLogPanel");if(!overlay||!panel)return;
  const focusables=()=>[...panel.querySelectorAll('button,[href],input,select,textarea,summary,[tabindex]:not([tabindex="-1"])')].filter(node=>!node.disabled&&node.getClientRects().length&&!node.closest("[hidden]"));
@@ -4312,8 +4477,12 @@ function renderCalorieMacroProgress(t,fillPercent){
  if(over)bar.setAttribute("aria-valuetext",`Goal exceeded by ${overText} kcal`);else bar.removeAttribute("aria-valuetext");
 }
 function renderHomeDashboardSummary(){
- const t=totals();document.getElementById("calorieTotal").textContent=fmtDashboard(t.calories);document.getElementById("calorieRemaining").textContent=t.calories<=goals.calories?fmtDashboard(goals.calories-t.calories)+" kcal remaining":fmtDashboard(t.calories-goals.calories)+" kcal over goal";const cp=progress(t.calories,goals.calories),overGoal=t.calories>goals.calories,percentNode=document.getElementById("caloriePercent"),caption=document.getElementById("caloriePercentCaption");percentNode.textContent=overGoal?"Goal exceeded":Math.round(cp)+"%";percentNode.classList.toggle("calorie-ring-exceeded",overGoal);if(caption)caption.classList.toggle("hidden",overGoal);renderCalorieMacroProgress(t,cp);animateHomeTodayValue(t.calories);document.getElementById("calorieGoalLabel").textContent="Goal: "+fmtDashboard(goals.calories)+" kcal";
- [["carbs",t.carbs,"carbsTotal","carbsBar","carbsGoalLabel"],["fat",t.fat,"fatTotal","fatBar","fatGoalLabel"],["protein",t.protein,"proteinTotal","proteinBar","proteinGoalLabel"]].forEach(([k,v,tid,bid,gid])=>{document.getElementById(tid).textContent=fmtDashboard(v)+"g";setProgress(bid,v,goals[k]);document.getElementById(gid).textContent=fmtDashboard(v)+" / "+fmtDashboard(goals[k])+"g"});
+ const t=totals(),overGoal=t.calories>goals.calories;
+ document.getElementById("calorieTotal").textContent=fmtDashboard(t.calories);
+ document.getElementById("calorieGoalLabel").textContent="of "+fmtDashboard(goals.calories)+" kcal";
+ const remaining=document.getElementById("calorieRemaining");remaining.textContent=overGoal?fmtDashboard(t.calories-goals.calories)+" over":fmtDashboard(goals.calories-t.calories)+" remaining";remaining.classList.toggle("is-over",overGoal);
+ const cp=progress(t.calories,goals.calories),percentNode=document.getElementById("caloriePercent"),caption=document.getElementById("caloriePercentCaption");percentNode.textContent=overGoal?"Goal exceeded":Math.round(cp)+"%";percentNode.classList.toggle("calorie-ring-exceeded",overGoal);if(caption)caption.classList.toggle("hidden",overGoal);renderCalorieMacroProgress(t,cp);animateHomeTodayValue(t.calories);
+ [["carbs",t.carbs,"carbsTotal","carbsBar","carbsGoalLabel"],["fat",t.fat,"fatTotal","fatBar","fatGoalLabel"],["protein",t.protein,"proteinTotal","proteinBar","proteinGoalLabel"]].forEach(([k,v,tid,bid,gid])=>{document.getElementById(tid).textContent=fmtDashboard(v);setProgress(bid,v,goals[k]);document.getElementById(gid).textContent=" / "+fmtDashboard(goals[k])+"g"});
 }
 let homeTodayAnimatedState={date:"",calories:null};
 function animateHomeTodayValue(calories){
@@ -4335,7 +4504,7 @@ function renderHomeDateDashboard(options={}){renderDate(options);renderHomeDashb
 function render(){renderDate();renderHomeDashboardSummary();renderFoods();renderSavedFoods();renderFoodSearch();renderMeals();updateAnalyticsProfileUI()}
 function escapeHTML(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function renderFoods(){
- const entries=sortDiaryEntriesNewestFirst(dailyFoods()),countLabel=entries.length+(entries.length===1?" item":" items");
+ const entries=sortDiaryEntriesNewestFirst(dailyFoods()),countLabel=entries.length+(entries.length===1?" entry":" entries");
  const count=document.getElementById("foodCount"),expandedCount=document.getElementById("foodDiaryExpandedCount");
  const expandedDate=document.getElementById("foodDiaryExpandedDate");
  if(count)count.textContent=countLabel;
@@ -4347,7 +4516,15 @@ function renderFoods(){
   return foodSwipeRow(f,"diary",content,false);
  }).join(""):empty;
  const mainList=document.getElementById("foodList"),expandedList=document.getElementById("foodDiaryExpandedList");
- if(mainList)mainList.innerHTML=rows;
+ // Home shows a compact row per entry: tap to edit, swipe left to delete. The expanded diary keeps the full rows.
+ const homeEmpty='<div class="home-diary-empty">No food logged yet.<button type="button" class="home-diary-empty-action" onclick="openQuickLog(this)" aria-haspopup="dialog" aria-controls="quickLogSheet">＋ Log your first food</button></div>';
+ const homeRows=entries.length?entries.map(f=>{
+  const name=String(f.name||"").trim()||"Quick add",detail=f.portionLabel||`${fmt(f.multiplier)}× serving`;
+  const content=`<div class="home-diary-row" role="button" tabindex="0" data-home-diary-edit aria-label="Edit ${escapeHTML(name)}, ${fmtWhole(f.calories)} kcal"><div class="min-w-0 flex-1"><div class="home-diary-name">${escapeHTML(name)}${f.brand?`<span class="home-diary-brand"> · ${escapeHTML(f.brand)}</span>`:""}</div><div class="home-diary-detail">${escapeHTML(detail)}<span class="home-diary-macros"> · <span class="text-amber-400">C ${fmtWhole(f.carbs)}</span> <span class="text-pink-400">F ${fmtWhole(f.fat)}</span> <span class="text-emerald-400">P ${fmtWhole(f.protein)}</span></span></div></div><div class="home-diary-kcal">${fmtWhole(f.calories)} <span>kcal</span></div></div>`;
+  return foodSwipeRow(f,"diary",content,false);
+ }).join(""):homeEmpty;
+ if(mainList)mainList.innerHTML=homeRows;
+ document.getElementById("homeDiaryHint")?.classList.toggle("hidden",!entries.length);
  if(expandedList)expandedList.innerHTML=rows;
  markNewDiaryRows(entries);
  renderLoggingQuality();
@@ -4608,7 +4785,7 @@ function savedFoodCollectionRow(f,index,scope="home"){
 function renderSavedFoods(){
  const el=document.getElementById("savedFoodList"),count=document.getElementById("savedFoodCount");if(!el)return;
  const collection=savedFoodCollectionCandidates();
- if(count)count.textContent=collection.length?`${collection.length} saved`:"None yet";
+ if(count)count.textContent=collection.length?String(collection.length):"";
  el.classList.add("saved-food-home-scroll");
  if(!collection.length){el.innerHTML='<p class="text-sm muted">No saved foods or recipe ingredients yet.</p>';return}
  el.innerHTML=collection.slice(0,20).map((food,index)=>savedFoodCollectionRow(food,index,"home")).join("");
@@ -5150,7 +5327,11 @@ function openFoodModal(manual,data=null){
  document.getElementById("servingDetails").open=false;
  // Keep routine logging compact. Scanned labels remain expanded so extracted
  // nutrient values can be reviewed before the food is added to the diary.
- document.getElementById("nutritionFieldsDetails").open=!!pendingLabelPhotoUrl;
+ // Manual entry (no source data) needs the nutrition fields, so they start open too.
+ document.getElementById("nutritionFieldsDetails").open=!!pendingLabelPhotoUrl||!data;
+ document.getElementById("foodMoreDetails").open=!!pendingLabelPhotoUrl||!data;
+ const foodContext=document.getElementById("foodModalContext");if(foodContext)foodContext.textContent=quickLogContextLabel();
+ const primaryFoodButton=document.querySelector('#foodModal .food-modal-footer button[onclick="saveFood()"]');if(primaryFoodButton&&primaryFoodButton.textContent==="Save changes")primaryFoodButton.textContent="Add to diary";
  resetFoodIdentityEditors();
  syncFoodIdentityDisplay();
  document.getElementById("foodModalTitle").textContent=pendingLabelPhotoUrl?"Review scanned label":data?"Add saved food":"Add food";
@@ -5430,7 +5611,22 @@ function applyMostRecentLoggedPortionDefaults(food){
  if(amount)amount.value=String(selection.amount);
  return true;
 }
+// Amount stepper: grams and millilitres move by 10, ounces and servings by a half, pieces by one.
+function foodPortionStepSize(unit){
+ if(unit==="gram"||/^(ml|millilit)/i.test(unit))return 10;
+ if(unit==="piece"||unit==="packagePiece")return 1;
+ return .5;
+}
+function stepFoodPortion(direction){
+ const input=document.getElementById("portionAmount"),unit=document.getElementById("portionUnit")?.value||"serving";if(!input)return;
+ const step=foodPortionStepSize(unit),current=Number(input.value)||0;
+ let next=direction>0?Math.floor(current/step+1e-9)*step+step:Math.ceil(current/step-1e-9)*step-step;
+ if(next<=0)next=step;
+ input.value=String(Math.round(next*1000)/1000);
+ markFoodPortionControlsTouched();updatePreview();
+}
 function focusFoodCalories(){
+ const more=document.getElementById("foodMoreDetails");if(more)more.open=true;
  const details=document.getElementById("nutritionFieldsDetails");
  if(details)details.open=true;
  const input=document.getElementById("foodCalories");
@@ -5556,6 +5752,8 @@ function editDiaryFood(id){
  const targetWrap=document.getElementById("foodLogTargetWrap");if(targetWrap)targetWrap.classList.add("hidden");
  const target=document.getElementById("foodLogTarget");if(target)target.value="active";
  document.getElementById("foodModalTitle").textContent="Edit diary entry";updatePreview();
+ const foodContext=document.getElementById("foodModalContext");if(foodContext)foodContext.textContent=quickLogContextLabel().replace(/^Adding to/,"Logged on");
+ const primaryFoodButton=document.querySelector('#foodModal .food-modal-footer button[onclick="saveFood()"]');if(primaryFoodButton)primaryFoodButton.textContent="Save changes";
 }
 function deleteFood(id,confirmed=false){if(!confirmed&&!confirm("Delete this food entry?"))return;foods=foods.filter(f=>String(f.id)!==String(id));persist();render();showToast("Entry deleted.")}
 
@@ -8017,7 +8215,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.18.07";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.18.08";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -13064,7 +13262,7 @@ function mealTime(row){return Date.parse(row?.updatedAt||row?.createdAt||0)||0;}
 function mealFoodText(food){return `${escapeHTML(food.name||"Unnamed food")}${food.brand?` <span class="food-brand-inline">· ${escapeHTML(food.brand)}</span>`:""}`;}
 function renderMeals(){
  const count=document.getElementById("mealCount"),root=document.getElementById("mealPreviewList");
- if(count)count.textContent=`${meals.length} ${meals.length===1?"meal":"meals"}`;
+ if(count)count.textContent=meals.length?String(meals.length):"";
  if(!root)return;
  if(!meals.length){root.innerHTML='<div class="text-center muted text-sm py-4">No meals created yet.</div>';return;}
  const preview=[...meals].sort((a,b)=>mealTime(b)-mealTime(a)).slice(0,20);
@@ -13275,7 +13473,7 @@ function saveMealIngredientAndTemplate(){
 function configureMealIngredientModal(){
  const modal=document.getElementById("foodModal"),buttons=modal?.querySelectorAll(".food-modal-footer button");if(!buttons||buttons.length<2)return;
  if(mealIngredientCaptureMode){document.body.classList.add("meal-ingredient-mode");document.getElementById("foodModalTitle").textContent=pendingLabelPhotoUrl?"Scan ingredient label":"Add meal ingredient";buttons[0].textContent="☆ Save to My Foods + Add";buttons[0].onclick=saveMealIngredientAndTemplate;buttons[1].textContent="Add ingredient";buttons[1].onclick=saveMealIngredient;}
- else{document.body.classList.remove("meal-ingredient-mode");buttons[0].textContent="☆ Save to My Foods";buttons[0].onclick=saveFoodTemplate;buttons[1].textContent="Log Food";buttons[1].onclick=saveFood;}
+ else{document.body.classList.remove("meal-ingredient-mode");buttons[0].textContent="☆ Save to My Foods";buttons[0].onclick=saveFoodTemplate;buttons[1].textContent="Add to diary";buttons[1].onclick=saveFood;}
 }
 const macroTrackMealOriginalOpenFoodModal=openFoodModal;
 openFoodModal=function(manual,data=null){macroTrackMealOriginalOpenFoodModal(manual,data);configureMealIngredientModal();};
@@ -13721,7 +13919,9 @@ document.addEventListener("click",event=>{
  const row=target.closest(".food-swipe-item");
  const trash=target.closest("button[data-food-swipe-delete]");
  if(trash){event.preventDefault();event.stopImmediatePropagation();confirmFoodSwipeDelete(trash.closest(".food-swipe-item"));return;}
- if(row&&suppressFoodSwipeClick.row===row&&Date.now()<suppressFoodSwipeClick.until&&!target.closest("button,a,input,select,textarea,label")){suppressFoodSwipeClick={row:null,until:0};return;}
+ if(row&&suppressFoodSwipeClick.row===row&&Date.now()<suppressFoodSwipeClick.until&&!target.closest("button,a,input,select,textarea,label")){suppressFoodSwipeClick={row:null,until:0};event.preventDefault();event.stopImmediatePropagation();return;}
+ // A tap on an open row closes it instead of acting on the row.
+ if(row?.classList.contains("is-open")&&target.closest(".food-swipe-front")&&!target.closest("button,a,input,select,textarea,label")){event.preventDefault();event.stopImmediatePropagation();closeAllFoodSwipeRows();return;}
  closeAllFoodSwipeRows();
 },true);
 
