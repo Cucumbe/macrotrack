@@ -288,9 +288,9 @@
     .quick-log-section{margin-top:22px}
     .quick-log-section-title{margin:0 0 10px;font-size:19px;font-weight:800;letter-spacing:-.005em;line-height:1.2}
     .quick-log-sheet.is-searching :is(.quick-log-recent,.quick-log-add,.quick-log-library,.quick-log-track){display:none}
-    .quick-log-recent-grid{display:flex;gap:10px;margin:0 -20px;padding:0 20px 4px;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;scroll-snap-type:x proximity;scroll-padding-inline:20px;-webkit-overflow-scrolling:touch;scrollbar-width:none;touch-action:pan-x pan-y}
+    .quick-log-recent-grid{display:grid;grid-template-rows:repeat(2,auto);grid-auto-flow:column;grid-auto-columns:clamp(138px,40vw,172px);gap:10px;margin:0 -20px;padding:0 20px 4px;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;scrollbar-width:none;touch-action:pan-x pan-y;contain:paint}
     .quick-log-recent-grid::-webkit-scrollbar{display:none}
-    .quick-log-recent-grid>.quick-log-recent-card{flex:0 0 clamp(138px,40vw,172px);scroll-snap-align:start}
+    .quick-log-recent-grid>.quick-log-recent-card{min-width:0}
     .quick-log-recent-card{display:flex;flex-direction:column;align-items:flex-start;gap:3px;min-width:0;padding:14px 14px 13px;border-radius:18px;background:var(--mt-inset);text-align:left;color:inherit;touch-action:manipulation;transition:transform .14s ease}
     .quick-log-recent-name{max-width:100%;overflow:hidden;font-size:16px;font-weight:650;white-space:nowrap;text-overflow:ellipsis}
     .quick-log-recent-kcal{max-width:100%;overflow:hidden;font-size:13px;color:var(--mt-muted);white-space:nowrap;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
@@ -732,7 +732,9 @@
     .analytics-chart-expand-overlay{align-items:center}
     .analytics-chart-expand-dialog{display:flex;flex-direction:column;width:min(100%,960px);max-height:min(90dvh,900px);overflow:hidden;border:1px solid #40516b;border-radius:18px;background:#111c2d;color:#e2e8f0;box-shadow:0 18px 54px #0009;animation:analyticsDialogEnter .16s ease-out both}
     .analytics-chart-expand-header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 15px;border-bottom:1px solid #34445c}
-    .analytics-chart-expand-content{min-height:160px;overflow:auto;overscroll-behavior:contain;padding:12px 14px 16px}
+    .analytics-chart-expand-content{min-height:160px;overflow:auto;overscroll-behavior:contain;padding:12px 14px 16px;touch-action:pan-x pan-y}
+    .analytics-chart-expand-content.is-zoomed{overflow:hidden;touch-action:none}
+    .analytics-chart-expand-content>*{will-change:transform}
     .analytics-chart-expand-content .tracking-chart{width:100%;height:auto;min-height:220px}
     .analytics-chart-expand-content .workout-weekly-chart{min-width:max(100%,calc(var(--week-count,1)*54px));height:210px}
     #analyticsChartExpandLegend:empty{display:none}
@@ -833,8 +835,38 @@
     .analytics-heatmap-key{display:flex;align-items:center;gap:5px;margin-top:8px;color:#94a3b8;font-size:11px}
     .analytics-symptom-grid-wrap{margin-top:14px}
     .analytics-symptom-grid-title{margin-bottom:6px;font-size:12px;font-weight:700;color:#94a3b8}
-    .analytics-symptom-grid{display:grid;grid-template-columns:minmax(80px,1.4fr) repeat(5,minmax(0,1fr));gap:3px;align-items:center;font-size:11px}
-    .analytics-symptom-grid>span:not(.analytics-symptom-grid-cell):not(.analytics-symptom-grid-label){text-align:center;color:#94a3b8}
+    .analytics-symptom-grid{display:grid;grid-template-columns:minmax(80px,1.4fr) repeat(5,minmax(0,1fr));gap:2px;align-items:center;font-size:11px;overflow-x:auto}
+    .analytics-symptom-grid>span:not(.analytics-symptom-grid-cell):not(.analytics-symptom-grid-label):not(.analytics-symptom-grid-phase){text-align:center;color:#94a3b8;font-size:10px;font-variant-numeric:tabular-nums}
+    .analytics-symptom-grid-phase{height:6px;border-radius:2px;opacity:.85}
+    .cycle-forecast{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:12px}
+    .cycle-forecast>div{min-width:0;padding:10px;border-radius:14px;background:rgba(148,163,184,.08)}
+    .cycle-forecast .label{font-size:12px;color:#94a3b8}.cycle-forecast .value{font-size:17px;font-weight:750;font-variant-numeric:tabular-nums}
+    .cycle-phase-strip{display:grid;gap:1px;height:14px;border-radius:7px;overflow:hidden}
+    .cycle-phase-strip-cell{opacity:.85}.cycle-phase-strip-cell.is-today{opacity:1;box-shadow:inset 0 0 0 2px #fff}
+    .cycle-phase-strip-axis{display:flex;justify-content:space-between;margin-top:3px;font-size:11px;color:#94a3b8}
+    .cycle-phase-legend{display:flex;flex-wrap:wrap;gap:6px 12px;margin:8px 0 10px;font-size:12px;color:#94a3b8}
+    .cycle-phase-legend i,.cycle-phase-name i,.analytics-legend-static i{display:inline-block;width:9px;height:9px;margin-right:5px;border-radius:50%;vertical-align:middle}
+    .analytics-legend-static{display:inline-flex;align-items:center;font-size:12px;color:#94a3b8}
+    .cycle-phase-table{display:grid;gap:2px;font-size:13px}
+    .cycle-phase-row{display:grid;grid-template-columns:minmax(0,1.25fr) repeat(3,minmax(0,1fr));gap:6px;align-items:center;padding:7px 4px;border-bottom:1px solid rgba(148,163,184,.14);font-variant-numeric:tabular-nums}
+    .cycle-phase-row>span:not(.cycle-phase-name){text-align:right}.cycle-phase-row small{display:block;font-size:10px;color:#94a3b8}
+    .cycle-phase-head{font-size:11px;color:#94a3b8;border-bottom:0;padding-bottom:0}
+    .cycle-phase-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .analytics-patterns{display:grid;gap:8px}
+    .analytics-pattern{display:grid;gap:3px;width:100%;padding:11px 12px;border-radius:14px;background:rgba(148,163,184,.08);text-align:left;color:inherit}
+    .analytics-pattern-strength{justify-self:start;padding:2px 8px;border-radius:999px;background:rgba(96,165,250,.16);color:#93c5fd;font-size:11px;font-weight:700}
+    .analytics-pattern-strength.is-strong{background:rgba(52,211,153,.16);color:#6ee7b7}
+    .settings-modal-header{position:sticky;top:0;flex-wrap:wrap;row-gap:10px;z-index:30}
+    .settings-jump-nav{flex:1 0 100%;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 -18px 0 -4px;padding:0 18px 0 4px}
+    .settings-jump-nav::-webkit-scrollbar{display:none}
+    .settings-jump-nav button{flex:0 0 auto;min-height:32px;padding:5px 12px;border-radius:999px;background:rgba(148,163,184,.12);font-size:13px;font-weight:650;color:inherit;white-space:nowrap}
+    .settings-jump-nav button.is-current{background:var(--mt-accent,#3b82f6);color:#fff}
+    .settings-category-heading{scroll-margin-top:110px}
+    .settings-jump-nav .settings-jump-info{margin-left:auto}
+    .reference-section{margin-bottom:18px}.reference-section h3{margin-bottom:8px;font-weight:700}
+    .reference-section ul{display:grid;gap:10px;padding:0;margin:0;list-style:none}
+    .reference-section li{padding:10px 12px;border-radius:12px;background:rgba(148,163,184,.08);font-size:14px;line-height:1.45}
+    .reference-source{display:block;margin-top:4px;font-size:12px;color:#94a3b8}.reference-source a{text-decoration:underline;color:inherit}
     .analytics-symptom-grid-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     .analytics-symptom-grid-cell{height:18px;border-radius:4px}
     .analytics-range-viz{margin-top:10px}
@@ -1846,6 +1878,16 @@
     <div class="macro-bar mt-3"><div id="scanProgress" class="macro-fill bg-blue-500" style="width:0%"></div></div>
   </section>
 
+  <section id="homeShortcuts" class="home-section" aria-labelledby="homeTrackingTitle">
+    <h2 id="homeTrackingTitle" class="home-section-title">Other tracking</h2>
+    <div id="homeWeightCycleShortcuts" class="home-shortcut-grid" data-shortcut-count="4">
+      <button id="homeLogWeightButton" type="button" onclick="openWeightScreen()" class="home-shortcut panel" aria-label="Log weight"><span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="4.5" width="16" height="16" rx="2.5"/><path d="M8.5 10a3.5 3.5 0 0 1 7 0M12 10l1.5-1.5"/></svg></span><span class="home-shortcut-label">Weight</span><span class="home-shortcut-sub">Log</span></button>
+      <button id="homeLogWorkoutButton" type="button" onclick="runHomeAction('logWorkout')" class="home-shortcut panel" aria-label="Log workout"><span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6.5 7v10M3.5 9v6M17.5 7v10M20.5 9v6M6.5 12h11"/></svg></span><span class="home-shortcut-label">Workout</span><span class="home-shortcut-sub">Log</span></button>
+      <button id="homeLogCycleButton" type="button" onclick="openCycleScreen()" class="home-shortcut panel" aria-label="Log cycle"><span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="16" rx="2.5"/><path d="M8 3v4M16 3v4M3.5 9.5h17M8 13h.01M12 13h.01M16 13h.01M8 17h.01M12 17h.01"/></svg></span><span class="home-shortcut-label">Cycle</span><span class="home-shortcut-sub">Log</span></button>
+      <button id="homeAnalyticsButton" type="button" onclick="openAnalyticsScreen()" class="home-shortcut panel" aria-label="Analytics"><span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 20h16M7 16.5v-5M12 16.5V7M17 16.5v-7.5"/></svg></span><span class="home-shortcut-label">Analytics</span><span class="home-shortcut-sub">Trends</span></button>
+    </div>
+  </section>
+
   <section id="foodDiaryPreviewPanel" class="home-section" aria-labelledby="homeDiaryTitle">
     <div class="home-section-head">
       <h2 id="homeDiaryTitle" class="home-section-title">Food diary</h2>
@@ -1860,15 +1902,6 @@
     </div>
   </section>
 
-  <section id="homeShortcuts" class="home-section" aria-labelledby="homeTrackingTitle">
-    <h2 id="homeTrackingTitle" class="home-section-title">Other tracking</h2>
-    <div id="homeWeightCycleShortcuts" class="home-shortcut-grid" data-shortcut-count="4">
-      <button id="homeLogWeightButton" type="button" onclick="openWeightScreen()" class="home-shortcut panel" aria-label="Log weight"><span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="4.5" width="16" height="16" rx="2.5"/><path d="M8.5 10a3.5 3.5 0 0 1 7 0M12 10l1.5-1.5"/></svg></span><span class="home-shortcut-label">Weight</span><span class="home-shortcut-sub">Log</span></button>
-      <button id="homeLogWorkoutButton" type="button" onclick="runHomeAction('logWorkout')" class="home-shortcut panel" aria-label="Log workout"><span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6.5 7v10M3.5 9v6M17.5 7v10M20.5 9v6M6.5 12h11"/></svg></span><span class="home-shortcut-label">Workout</span><span class="home-shortcut-sub">Log</span></button>
-      <button id="homeLogCycleButton" type="button" onclick="openCycleScreen()" class="home-shortcut panel" aria-label="Log cycle"><span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="16" rx="2.5"/><path d="M8 3v4M16 3v4M3.5 9.5h17M8 13h.01M12 13h.01M16 13h.01M8 17h.01M12 17h.01"/></svg></span><span class="home-shortcut-label">Cycle</span><span class="home-shortcut-sub">Log</span></button>
-      <button id="homeAnalyticsButton" type="button" onclick="openAnalyticsScreen()" class="home-shortcut panel" aria-label="Analytics"><span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 20h16M7 16.5v-5M12 16.5V7M17 16.5v-7.5"/></svg></span><span class="home-shortcut-label">Analytics</span><span class="home-shortcut-sub">Trends</span></button>
-    </div>
-  </section>
 
   <section id="homeFoodLibrary" class="home-section" aria-labelledby="homeLibraryTitle">
     <h2 id="homeLibraryTitle" class="home-section-title">Food library</h2>
@@ -1925,14 +1958,6 @@
         <div id="foodSearchLocal"></div>
         <div id="foodSearchOnline"></div>
       </div>
-      <section class="quick-log-section quick-log-track" aria-labelledby="quickLogTrackTitle">
-        <h3 id="quickLogTrackTitle" class="quick-log-section-title">Other tracking</h3>
-        <div class="quick-log-track-row">
-          <button type="button" class="quick-log-chip" onclick="runHomeAction('logWeight')" aria-label="Log weight"><span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="4.5" width="16" height="16" rx="2.5"/><path d="M8.5 10a3.5 3.5 0 0 1 7 0M12 10l1.5-1.5"/></svg></span><span>Weight</span></button>
-          <button type="button" class="quick-log-chip" onclick="runHomeAction('logWorkout')" aria-label="Log workout"><span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6.5 7v10M3.5 9v6M17.5 7v10M20.5 9v6M6.5 12h11"/></svg></span><span>Workout</span></button>
-          <button type="button" class="quick-log-chip" id="homeLogCycleAction" onclick="runHomeAction('logCycle')" aria-label="Log cycle"><span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="16" rx="2.5"/><path d="M8 3v4M16 3v4M3.5 9.5h17M8 13h.01M12 13h.01M16 13h.01M8 17h.01M12 17h.01"/></svg></span><span>Cycle</span></button>
-        </div>
-      </section>
       <section id="quickLogRecentSection" class="quick-log-section quick-log-recent hidden" aria-labelledby="quickLogRecentTitle">
         <h3 id="quickLogRecentTitle" class="quick-log-section-title">Recently logged</h3>
         <div id="quickLogRecentList" class="quick-log-recent-grid" role="group" aria-label="Recently logged foods, scroll sideways for more" data-horizontal-scroll="true"></div>
@@ -1979,6 +2004,14 @@
             <button type="button" class="meal-preview-create-button primary" onclick="closeQuickLog({restoreFocus:false});openMealEditor()" aria-label="Create a new meal">＋ New meal</button>
             <button type="button" class="secondary meal-preview-create-button" onclick="runHomeAction('logMeal')">All meals ›</button>
           </div>
+        </div>
+      </section>
+      <section class="quick-log-section quick-log-track" aria-labelledby="quickLogTrackTitle">
+        <h3 id="quickLogTrackTitle" class="quick-log-section-title">Other tracking</h3>
+        <div class="quick-log-track-row">
+          <button type="button" class="quick-log-chip" onclick="runHomeAction('logWeight')" aria-label="Log weight"><span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="4.5" width="16" height="16" rx="2.5"/><path d="M8.5 10a3.5 3.5 0 0 1 7 0M12 10l1.5-1.5"/></svg></span><span>Weight</span></button>
+          <button type="button" class="quick-log-chip" onclick="runHomeAction('logWorkout')" aria-label="Log workout"><span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6.5 7v10M3.5 9v6M17.5 7v10M20.5 9v6M6.5 12h11"/></svg></span><span>Workout</span></button>
+          <button type="button" class="quick-log-chip" id="homeLogCycleAction" onclick="runHomeAction('logCycle')" aria-label="Log cycle"><span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="16" rx="2.5"/><path d="M8 3v4M16 3v4M3.5 9.5h17M8 13h.01M12 13h.01M16 13h.01M8 17h.01M12 17h.01"/></svg></span><span>Cycle</span></button>
         </div>
       </section>
     </div>
@@ -2168,9 +2201,9 @@
         </div>
         <p class="text-xs muted mt-3">Calorie and protein averages use food-logged days and are compared with your daily goals. Coverage uses calendar days. Weight change uses the first and last measurements in the selected range.</p>
       </section>
-      <section class="panel p-4 mb-4" aria-label="Progress highlights">
-        <div class="flex items-center justify-between gap-2 mb-2"><h3 class="font-semibold">Progress highlights</h3><span class="text-xs muted">From recorded data</span></div>
-        <div id="analyticsOverviewHighlights" class="analytics-overview-highlights" aria-live="polite"><div class="text-sm muted py-2">Highlights will appear when you have recorded data.</div></div>
+      <section class="panel p-4 mb-4" aria-label="Detected patterns">
+        <div class="flex items-center justify-between gap-2 mb-2"><h3 class="font-semibold">Detected patterns</h3><span id="analyticsPatternsMeta" class="text-xs muted"></span></div>
+        <div id="analyticsPatterns" class="analytics-patterns" aria-live="polite"></div>
       </section>
       <section id="analyticsMaintenanceTdeePanel" class="panel p-4 mb-4" aria-label="Maintenance and dynamic TDEE estimates">
         <div class="analytics-maintenance-header">
@@ -2407,6 +2440,13 @@
       <div id="analyticsWeightChart"></div><div id="analyticsWeightLegend" class="analytics-legend"></div>
       <p id="analyticsWeightMethodNote" class="text-xs muted mt-3">Points are original scale measurements. The separate robust trend summarizes nearby measurements; missing dates are not filled with invented observations.</p>
     </section>
+    <section class="panel p-4 mb-4" aria-label="Calories and weight change">
+      <div class="flex items-center justify-between gap-2 mb-2"><h3 class="font-semibold">Calories and weight change</h3><div class="flex items-center gap-2"><span class="text-xs muted">weekly</span><button type="button" class="analytics-expand-button" onclick="expandAnalyticsChart('analyticsEnergyScatter','Calories and weight change','analyticsEnergyScatterLegend')" aria-label="Expand calories and weight change chart">Expand</button></div></div>
+      <p class="text-xs muted mb-2">Each dot is one week: average calories per logged day, against how much your average weight changed by the next week. Darker dots are more recent.</p>
+      <div id="analyticsEnergyScatter"></div>
+      <div id="analyticsEnergyScatterLegend" class="analytics-legend"><span class="analytics-legend-static"><i style="background:#60a5fa"></i>Your trend</span><span class="analytics-legend-static"><i style="background:#fbbf24"></i>7,700 kcal/kg rule of thumb</span></div>
+      <p id="analyticsEnergyScatterNote" class="text-xs muted mt-2"></p>
+    </section>
   </div>
   <div id="weightManagementView" class="analytics-feature-body hidden">
     <section class="panel p-4 mb-4">
@@ -2439,6 +2479,10 @@
       <div id="cycleStats" class="cycle-range-summary-grid mb-3"></div>
       <p class="text-xs muted mt-2">Completed cycle intervals are grouped by the date of the next logged period start. Cycle variation is descriptive, not diagnostic. Bleeding and symptoms reflect logged dates only; unlogged dates remain unknown.</p>
       <button type="button" onclick="setAnalyticsTab('weight')" class="secondary w-full py-2 mt-3 text-sm">View weight trends</button>
+    </section>
+    <section class="panel p-4 mb-4" aria-label="Cycle phases">
+      <div class="flex items-center justify-between gap-2 mb-3"><h3 class="font-semibold">Cycle phases</h3><span class="text-xs muted">estimated</span></div>
+      <div id="analyticsCyclePhases" aria-live="polite"></div>
     </section>
     <section class="panel p-4 mb-4" aria-label="Menstrual-period comparison">
       <div class="flex items-center justify-between gap-2 mb-3"><h3 class="font-semibold">Menstrual-period comparison</h3><span class="text-xs muted text-right">Latest two completed cycles</span></div>
@@ -2665,9 +2709,17 @@
 <div id="settingsModal" class="modal hidden">
   <div class="modal-content settings-modal-content">
     <div class="settings-modal-body">
-      <div class="settings-modal-header"><h2 class="text-xl font-bold">Settings</h2><button type="button" onclick="closeSettings()" class="settings-modal-close muted" aria-label="Close settings">×</button></div>
+      <div class="settings-modal-header"><h2 class="text-xl font-bold">Settings</h2><button type="button" onclick="closeSettings()" class="settings-modal-close muted" aria-label="Close settings">×</button>
+        <nav id="settingsJumpNav" class="settings-jump-nav" aria-label="Settings sections">
+          <button type="button" data-settings-target="settingsSectionPreferences" onclick="settingsJumpTo('settingsSectionPreferences')">Goals &amp; display</button>
+          <button type="button" data-settings-target="settingsSectionFood" onclick="settingsJumpTo('settingsSectionFood')">Food &amp; AI</button>
+          <button type="button" data-settings-target="settingsSectionBackup" onclick="settingsJumpTo('settingsSectionBackup')">Backup</button>
+          <button type="button" data-settings-target="settingsSectionShared" onclick="settingsJumpTo('settingsSectionShared')">Sharing</button>
+          <button type="button" data-settings-target="settingsSectionData" onclick="settingsJumpTo('settingsSectionData')">Data</button>
+          <button type="button" class="settings-jump-info" onclick="openReferenceInfo()" aria-label="Sources and facts"><span aria-hidden="true">ⓘ</span> Sources</button>
+        </nav></div>
       <div class="space-y-4">
-        <div class="settings-category-heading">Profile &amp; preferences</div>
+        <div id="settingsSectionPreferences" class="settings-category-heading">Profile &amp; preferences</div>
 
       <div class="border-t border-slate-700 pt-4">
         <div class="flex items-center justify-between gap-3 mb-3">
@@ -2821,7 +2873,7 @@
       </div>
 
 
-        <div class="settings-category-heading">Food &amp; AI</div>
+        <div id="settingsSectionFood" class="settings-category-heading">Food &amp; AI</div>
       <div class="border-t border-slate-700 pt-4">
         <div class="flex items-center gap-2 mb-2">
           <h3 class="font-semibold">AI services</h3>
@@ -2896,7 +2948,7 @@
       </div>
 
 
-        <div class="settings-category-heading">Backup &amp; recovery</div>
+        <div id="settingsSectionBackup" class="settings-category-heading">Backup &amp; recovery</div>
       <div class="border-t border-slate-700 pt-4">
         <div class="flex items-center gap-2 mb-2">
           <h3 class="font-semibold">Cloud backup</h3>
@@ -3064,7 +3116,7 @@
         </div>
       </div>
 
-        <div class="flex items-center gap-2 settings-category-heading">
+        <div id="settingsSectionShared" class="flex items-center gap-2 settings-category-heading">
           <span>Shared workspace</span>
           <details class="info-tip info-tip-centered">
             <summary aria-label="Shared workspace information" title="Information">i</summary>
@@ -3133,7 +3185,7 @@
       </div>
 
 
-        <div class="settings-category-heading">Data &amp; support</div>
+        <div id="settingsSectionData" class="settings-category-heading">Data &amp; support</div>
       <div class="border-t border-slate-700 pt-4">
         <div class="flex items-center gap-2 mb-2">
           <h3 class="font-semibold">Troubleshooting</h3>
@@ -3207,6 +3259,15 @@
     <div class="analytics-sheet-scroll"><div id="analyticsCompareLegend" class="analytics-metric-group-list"></div></div>
     <div class="analytics-sheet-footer"><button type="button" class="primary w-full py-3" onclick="closeAnalyticsMetricPicker()">Done</button></div>
   </section>
+</div>
+<div id="referenceModal" class="modal hidden" style="z-index:60" onclick="if(event.target===this)closeReferenceInfo()">
+  <div class="modal-content settings-modal-content" role="dialog" aria-modal="true" aria-labelledby="referenceTitle">
+    <div class="settings-modal-body">
+      <div class="settings-modal-header"><h2 id="referenceTitle" class="text-xl font-bold">Sources &amp; facts</h2><button type="button" onclick="closeReferenceInfo()" class="settings-modal-close muted" aria-label="Close sources">×</button></div>
+      <p class="text-sm muted mb-3">Background for reading your Analytics. Facts link to their sources; MacroTrack's own method choices are labelled as such. General information, not medical advice.</p>
+      <section class="reference-section"><h3>Menstrual cycle</h3><ul><li>Usual cycle length is 24–38 days, counted from one period's day 1 to the next. Cycles count as regular when the shortest and longest differ by 7–9 days or less (7 days at ages 26–41, 9 days otherwise). <span class="reference-source">Source: <a href="https://www.ncbi.nlm.nih.gov/books/NBK500020/" target="_blank" rel="noopener noreferrer">FIGO 2018 via StatPearls</a></span></li><li>Only about 13% of cycles are exactly 28 days; the average in 612,613 app-tracked cycles was 29.3 days. The luteal phase (ovulation to period) averaged 12.4 days and the follicular phase 16.9 days, so most variation happens before ovulation. <span class="reference-source">Source: <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC6710244/" target="_blank" rel="noopener noreferrer">Bull et al. 2019, npj Digital Medicine</a></span></li><li>MacroTrack places ovulation 13 days before the next period (between that 12.4-day mean and the ~14 days found in older hormone studies). It is an estimate; individual ovulation varies by several days, so never use it for contraception. <span class="reference-source">MacroTrack method</span></li><li>The 5 days before a period are shown as 'late luteal' because that is the window used to diagnose premenstrual syndrome. <span class="reference-source">Source: <a href="https://www.aafp.org/pubs/afp/issues/2016/0801/p236.html" target="_blank" rel="noopener noreferrer">AAFP 2016 review of ACOG criteria</a></span></li><li>Energy intake is higher in the luteal than the follicular phase by about 168 kcal/day on average, with wide differences between studies in how phases and intake were measured. <span class="reference-source">Source: <a href="https://pubmed.ncbi.nlm.nih.gov/39008822/" target="_blank" rel="noopener noreferrer">Tucker et al. 2025 meta-analysis, Nutrition Reviews</a></span></li><li>Self-reported fluid retention is lowest mid-follicular, rises around ovulation and peaks on the first day of bleeding, so short-term weight bumps around a period are expected. <span class="reference-source">Source: <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC3154522/" target="_blank" rel="noopener noreferrer">White et al. 2011, Obstetrics and Gynecology International</a></span></li></ul></section><section class="reference-section"><h3>Weight and energy</h3><ul><li>The '3,500 kcal per lb / 7,700 kcal per kg' rule is a simplification. Leaner bodies and the first weeks of a change lose more water and lean tissue, so weight moves more per calorie than the rule predicts; over time, metabolism adapts and progress slows. <span class="reference-source">Source: <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC2376744/" target="_blank" rel="noopener noreferrer">Hall 2008, International Journal of Obesity</a></span></li><li>Daily weigh-ins move with water, salt, food in the gut and glycogen. Trends over several weeks are more meaningful than any single day. <span class="reference-source">MacroTrack method</span></li></ul></section><section class="reference-section"><h3>How MacroTrack calculates</h3><ul><li>Detected patterns: a fixed list of tests (rank correlation, Welch's t-test, Mann–Kendall trend test, exact binomial test) runs on the selected range. Only results passing a 5% false-discovery-rate check across every test are shown: 'Evidence' below 5%, 'Strong evidence' below 1%. They are associations in your logs, not causes. <span class="reference-source">Source: <a href="https://doi.org/10.1111/j.2517-6161.1995.tb02031.x" target="_blank" rel="noopener noreferrer">Benjamini & Hochberg 1995</a></span></li><li>Trend lines use the Theil–Sen method (the median of all pairwise slopes), which resists one-off outliers. <span class="reference-source">MacroTrack method</span></li><li>App design choices, not literature values: a gap of at least 1.75× your typical cycle is treated as a missed period log; the next-period range is about ±1.3 standard deviations of your recent cycles (≈80%), at least ±2 days; 'weight vs trend' compares each weigh-in with the median of weigh-ins within ±14 days. <span class="reference-source">MacroTrack method</span></li><li>Maintenance & TDEE (D1, D2) use their own documented methods; open the information buttons on that panel for details. <span class="reference-source">MacroTrack method</span></li></ul></section>
+    </div>
+  </div>
 </div>
 <div id="analyticsChartExpandOverlay" class="analytics-chart-expand-overlay" hidden onclick="handleAnalyticsChartExpandBackdrop(event)" role="presentation">
   <section id="analyticsChartExpandDialog" class="analytics-chart-expand-dialog" role="dialog" aria-modal="true" aria-labelledby="analyticsChartExpandTitle" tabindex="-1">
@@ -8320,7 +8381,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.18.12";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.18.13";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -8732,6 +8793,22 @@ function confirmOtherNutrientGoalReset(){
  document.getElementById("otherGoalFiber")?.focus();
  showToast("Default nutrient goals loaded. Save settings to apply them.");
 }
+// Settings section bar (2.18.13): jumps between the five groups and marks the one in view.
+function openReferenceInfo(){const m=document.getElementById("referenceModal");if(!m)return;m.classList.remove("hidden");m.querySelector(".settings-modal-body").scrollTop=0;requestAnimationFrame(()=>m.querySelector(".settings-modal-close")?.focus())}
+function closeReferenceInfo(){document.getElementById("referenceModal")?.classList.add("hidden")}
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!document.getElementById("referenceModal")?.classList.contains("hidden")){e.stopPropagation();closeReferenceInfo()}},true);
+function settingsScrollBody(){return document.querySelector("#settingsModal .settings-modal-body")}
+function settingsSectionOffset(body,target){const header=body.querySelector(".settings-modal-header");return target.getBoundingClientRect().top-body.getBoundingClientRect().top+body.scrollTop-(header?.offsetHeight||0)-10}
+function settingsJumpTo(id){const body=settingsScrollBody(),target=document.getElementById(id);if(!body||!target)return;body.scrollTo({top:Math.max(0,settingsSectionOffset(body,target)),behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"});setSettingsJumpCurrent(id)}
+function setSettingsJumpCurrent(id){document.querySelectorAll("#settingsJumpNav [data-settings-target]").forEach(b=>{const on=b.dataset.settingsTarget===id;b.classList.toggle("is-current",on);if(on){b.setAttribute("aria-current","true");const nav=b.parentElement;if(b.offsetLeft<nav.scrollLeft||b.offsetLeft+b.offsetWidth>nav.scrollLeft+nav.clientWidth)nav.scrollLeft=b.offsetLeft-16}else b.removeAttribute("aria-current")})}
+function syncSettingsJumpNav(){
+ const body=settingsScrollBody();if(!body)return;let current=null;
+ document.querySelectorAll("#settingsJumpNav [data-settings-target]").forEach(b=>{const t=document.getElementById(b.dataset.settingsTarget),shown=!!(t&&t.getClientRects().length);b.hidden=!shown;if(shown&&settingsSectionOffset(body,t)<=body.scrollTop+4)current=b.dataset.settingsTarget});
+ if(body.scrollTop+body.clientHeight>=body.scrollHeight-4)current=[...document.querySelectorAll("#settingsJumpNav [data-settings-target]:not([hidden])")].pop()?.dataset.settingsTarget||current;
+ setSettingsJumpCurrent(current||"settingsSectionPreferences");
+}
+let settingsJumpNavBound=false;
+function bindSettingsJumpNav(){const body=settingsScrollBody();if(!body||settingsJumpNavBound)return;settingsJumpNavBound=true;let raf=0;body.addEventListener("scroll",()=>{if(!raf)raf=requestAnimationFrame(()=>{raf=0;syncSettingsJumpNav()})},{passive:true})}
 function openSettings(){
  analyticsEnergyModelSettingsReturn=null;
  for(const id of ["otherNutrientGoalsDisclosure","energyModelInputsDisclosure","geminiConnectionDetails","backupStorageDetails","passkeyAdvancedDetails","sharedDeviceManagementDisclosure","encryptedDeviceRecoveryDisclosure"])document.getElementById(id)?.removeAttribute("open");
@@ -8768,6 +8845,7 @@ function openSettings(){
  document.getElementById("cloudBackupPasswordCreateConfirm").value="";
  renderCloudBackupStatus();renderCloudBackupControls();
  document.getElementById("settingsModal").classList.remove("hidden");
+ bindSettingsJumpNav();const settingsBody=settingsScrollBody();if(settingsBody)settingsBody.scrollTop=0;requestAnimationFrame(syncSettingsJumpNav);
  settingsInitialSnapshot=getSettingsFormSnapshot();
  initCloudBackup().then(renderCloudBackupControls).catch(()=>renderCloudBackupControls());
 }
@@ -9044,12 +9122,31 @@ function renderWeightChart(){renderWeightScreen()}
 function setWeightCycleView(view){if(!["timeline","cycleDay","phase"].includes(view))return;weightCycleView=view;renderWeightCycleAnalysis()}
 function refreshCycleEstimates(){const model=getCycleEstimateModel();try{localStorage.setItem("macrotrack_cycle_estimate_refreshed_at_v1",new Date().toISOString())}catch{}renderWeightCycleAnalysis();showToast(model.completedCycles?"Cycle estimates refreshed on this device.":"Log at least two period starts to estimate cycle stages.")}
 function medianValue(values){if(!values.length)return null;const a=[...values].sort((x,y)=>x-y),m=Math.floor(a.length/2);return a.length%2?a[m]:(a[m-1]+a[m])/2}
+// Cycle estimator (2.18.13). Next period = last start + median of the latest 6 plausible intervals
+// (15–60 days). An interval at least 1.75× the typical length is treated as a probable missed period
+// log rather than a real cycle. Prediction range = ±1.28 SD (≈80%) from 3+ cycles, at least ±2 days.
+// Ovulation is placed a fixed luteal length (13 days; large app and hormone studies report about
+// 12–14) before the next period, because follicular length drives most cycle-to-cycle variation.
+// Menstrual length uses the person's own median logged bleeding run (default 5 days).
+const CYCLE_LUTEAL_DAYS=13,CYCLE_DEFAULT_BLEED_DAYS=5,CYCLE_MISSED_LOG_RATIO=1.75;
+function cycleBleedingRunLengths(entries,startDates){
+ const flow=new Set((entries||[]).filter(e=>validIsoDate(e?.date)&&["light","medium","heavy"].includes(e.flow)).map(e=>e.date));
+ return startDates.map(d=>{if(!flow.has(d))return null;let n=1,gap=0;for(let i=1;i<12;i++){if(flow.has(addIsoDays(d,i))){n=i+1;gap=0}else if(++gap>1)break}return n}).filter(Boolean);
+}
 function getCycleEstimateModel(profileData=analyticsCurrentProfileData()){
- const entries=Array.isArray(profileData?.cycleEntries)?profileData.cycleEntries:[],starts=cycleStarts(profileData).filter(e=>e.date<=today()),intervals=starts.slice(1).map((e,i)=>({start:starts[i].date,end:e.date,days:dayDifference(starts[i].date,e.date)})).filter(x=>x.days>=15&&x.days<=60),recent=intervals.slice(-6),lengths=recent.map(x=>x.days),typical=medianValue(lengths),mean=lengths.length?lengths.reduce((a,b)=>a+b,0)/lengths.length:null,sd=lengths.length>1?Math.sqrt(lengths.reduce((a,b)=>a+(b-mean)**2,0)/(lengths.length-1)):null;
+ const entries=Array.isArray(profileData?.cycleEntries)?profileData.cycleEntries:[],startDates=[...new Set(cycleStarts(profileData).map(e=>e.date).filter(d=>validIsoDate(d)&&d<=today()))].sort(),starts=startDates.map(date=>({date}));
+ const raw=startDates.slice(1).map((d,i)=>({start:startDates[i],end:d,days:dayDifference(startDates[i],d)})).filter(x=>x.days>=15),plausible=raw.filter(x=>x.days<=60),ref=plausible.length>=2?medianValue(plausible.map(x=>x.days)):null;
+ const intervals=raw.map(x=>({...x,likelyMissedLog:x.days>60||(ref!==null&&x.days>=CYCLE_MISSED_LOG_RATIO*ref)})),recent=intervals.filter(x=>!x.likelyMissedLog).slice(-6),lengths=recent.map(x=>x.days),typical=medianValue(lengths),mean=lengths.length?lengths.reduce((a,b)=>a+b,0)/lengths.length:null,sd=lengths.length>1?Math.sqrt(lengths.reduce((a,b)=>a+(b-mean)**2,0)/(lengths.length-1)):null;
+ const runs=cycleBleedingRunLengths(entries,startDates).slice(-6),bleedingDays=runs.length>=2?Math.round(medianValue(runs)):CYCLE_DEFAULT_BLEED_DAYS;
  let confidence="Not enough history",detail="Log at least two period-start dates to begin estimating phases.";
  if(lengths.length===1){confidence="Preliminary";detail="Based on one completed cycle. Estimates are very uncertain."}
- else if(lengths.length>=2){confidence=lengths.length>=4&&sd<=3?"More consistent history":(sd!==null&&sd>6?"Variable cycle history":"Building estimate");detail=`Based on ${lengths.length} recent completed cycles; median ${fmt(typical)} days${sd!==null?`, variation ${fmt(sd)} days SD`:""}.`}
- return {starts,entries,intervals,recent,typicalCycleLength:typical,completedCycles:lengths.length,meanCycleLength:mean,sd,confidence,detail};
+ else if(lengths.length>=2){
+  // FIGO 2018: cycles are regular when shortest-to-longest differ by ≤7–9 days (age dependent); normal frequency 24–38 days.
+  const spread=Math.max(...lengths)-Math.min(...lengths);
+  confidence=spread>9?"Variable cycle history":lengths.length>=4&&spread<=7?"More consistent history":"Building estimate";
+  detail=`Based on ${lengths.length} recent completed cycles; median ${fmt(typical)} days, shortest-to-longest difference ${spread} days (FIGO calls cycles regular at ≤7–9 days).${typical<24||typical>38?" Your typical length is outside the 24–38 day range FIGO considers usual; consider discussing it with a clinician.":""}`}
+ let next=null;if(typical&&startDates.length){const last=startDates[startDates.length-1],len=Math.round(typical),spread=lengths.length>=3?Math.max(2,Math.round(1.28*sd)):4;next={date:addIsoDays(last,len),earliest:addIsoDays(last,len-spread),latest:addIsoDays(last,len+spread),spread}}
+ return {starts,entries,intervals,recent,excludedIntervals:intervals.filter(x=>x.likelyMissedLog).length,typicalCycleLength:typical,completedCycles:lengths.length,meanCycleLength:mean,sd,bleedingDays,lutealDays:CYCLE_LUTEAL_DAYS,next,confidence,detail};
 }
 function cycleEstimateSummary(model){
  if(!model.typicalCycleLength)return "No phase estimate yet · log at least two period-start dates. Refresh recalculates from local history.";
@@ -9060,11 +9157,14 @@ function addIsoDays(iso,days){const d=new Date(iso+"T12:00:00");d.setDate(d.getD
 function formatShortDate(iso){return new Date(iso+"T12:00:00").toLocaleDateString(undefined,{month:"short",day:"numeric"})}
 function getCycleEstimateForDate(date,model=getCycleEstimateModel()){
  const starts=model.starts;let idx=-1;for(let i=0;i<starts.length;i++){if(starts[i].date<=date)idx=i;else break}if(idx<0)return null;
- const start=starts[idx],next=starts[idx+1],rawLength=next?dayDifference(start.date,next.date):model.typicalCycleLength,cycleLength=(rawLength>=15&&rawLength<=60)?rawLength:model.typicalCycleLength;if(!cycleLength)return null;
+ const start=starts[idx],next=starts[idx+1],interval=next?(model.intervals||[]).find(x=>x.start===start.date):null;
+ // A probable missed log (or an implausibly short interval) leaves the dates in between unknown.
+ if(next&&(!interval||interval.likelyMissedLog))return null;
+ const cycleLength=next?interval.days:model.typicalCycleLength;if(!cycleLength)return null;
  const cycleDay=dayDifference(start.date,date)+1,profileEntries=Array.isArray(model.entries)?model.entries:analyticsCurrentProfileData().cycleEntries,log=profileEntries.find(e=>e.date===date),hasLoggedBleeding=!!(log&&log.flow&&log.flow!=="none");if(cycleDay<1||(cycleDay>cycleLength&&!hasLoggedBleeding))return null;
- const ovulationDay=Math.max(7,Math.min(cycleLength-7,Math.round(cycleLength-14))),ovulationStart=Math.max(1,ovulationDay-2),ovulationEnd=Math.min(cycleLength,ovulationDay+2);
- let phase,source="estimated";if(hasLoggedBleeding){phase="Menstrual";source="logged bleeding"}else if(cycleDay<=5){phase="Menstrual"}else if(cycleDay>=ovulationStart&&cycleDay<=ovulationEnd){phase="Ovulatory window"}else if(cycleDay<ovulationStart){phase="Follicular"}else{phase="Luteal"}
- return {date,cycleStart:start.date,cycleIndex:idx+1,cycleDay,cycleLength,phase,source,ovulationDate:addIsoDays(start.date,ovulationDay-1),isProjected:!next,confidence:model.confidence};
+ const luteal=model.lutealDays||CYCLE_LUTEAL_DAYS,bleed=model.bleedingDays||CYCLE_DEFAULT_BLEED_DAYS,ovulationDay=Math.max(bleed+2,Math.round(cycleLength-luteal)),ovulationStart=Math.max(1,ovulationDay-2),ovulationEnd=Math.min(cycleLength,ovulationDay+2);
+ let phase,source="estimated";if(hasLoggedBleeding&&cycleDay<=bleed+3){phase="Menstrual";source="logged bleeding"}else if(cycleDay<=bleed){phase="Menstrual"}else if(cycleDay>=ovulationStart&&cycleDay<=ovulationEnd){phase="Ovulatory window"}else if(cycleDay<ovulationStart){phase="Follicular"}else{phase="Luteal"}
+ return {date,cycleStart:start.date,cycleIndex:idx+1,cycleDay,cycleLength,phase,source,lateLuteal:phase==="Luteal"&&cycleDay>cycleLength-5,ovulationDay,ovulationDate:addIsoDays(start.date,ovulationDay-1),fertileStart:addIsoDays(start.date,Math.max(0,ovulationDay-6)),isProjected:!next,confidence:model.confidence};
 }
 const CYCLE_PHASES=[{name:"Menstrual",color:"#d95783"},{name:"Follicular",color:"#21b981"},{name:"Ovulatory window",color:"#3b82f6"},{name:"Luteal",color:"#d6a32b"}];
 function trackingYScale(values,unit){const min=Math.min(...values),max=Math.max(...values),pad=Math.max((max-min)*.18,unit==="lb"?1:.5),lo=Math.floor((min-pad)*2)/2,hi=Math.ceil((max+pad)*2)/2||lo+1;return {lo,hi}}
@@ -10609,12 +10709,162 @@ function renderAnalyticsMaintenanceTdee(start,end,profileData=analyticsCurrentPr
  }}
 }
 
+// ---- 2.18.13: statistics helpers for the cycle relations, calories-vs-weight chart and pattern finder.
+// Pure, deterministic, local-only. Results are descriptive associations; nothing here changes records,
+// goals or the D1/D2 estimators.
+function statLogGamma(x){const c=[76.18009172947146,-86.50532032941677,24.01409824083091,-1.231739572450155,.1208650973866179e-2,-.5395239384953e-5];let y=x,t=x+5.5;t-=(x+.5)*Math.log(t);let s=1.000000000190015;for(const v of c)s+=v/++y;return -t+Math.log(2.5066282746310005*s/x)}
+function statBetacf(a,b,x){const tiny=1e-30,qab=a+b,qap=a+1,qam=a-1;let c=1,d=1-qab*x/qap;if(Math.abs(d)<tiny)d=tiny;d=1/d;let h=d;for(let m=1;m<=300;m++){const m2=2*m;let aa=m*(b-m)*x/((qam+m2)*(a+m2));d=1+aa*d;if(Math.abs(d)<tiny)d=tiny;c=1+aa/c;if(Math.abs(c)<tiny)c=tiny;d=1/d;h*=d*c;aa=-(a+m)*(qab+m)*x/((a+m2)*(qap+m2));d=1+aa*d;if(Math.abs(d)<tiny)d=tiny;c=1+aa/c;if(Math.abs(c)<tiny)c=tiny;d=1/d;const del=d*c;h*=del;if(Math.abs(del-1)<3e-12)break}return h}
+function statIncBeta(a,b,x){if(x<=0)return 0;if(x>=1)return 1;const bt=Math.exp(statLogGamma(a+b)-statLogGamma(a)-statLogGamma(b)+a*Math.log(x)+b*Math.log(1-x));return x<(a+1)/(a+b+2)?bt*statBetacf(a,b,x)/a:1-bt*statBetacf(b,a,1-x)/b}
+// Two-sided p-value of Student's t with df degrees of freedom.
+function statTwoSidedTP(t,df){if(!Number.isFinite(t)||!(df>0))return 1;return Math.min(1,statIncBeta(df/2,.5,df/(df+t*t)))}
+function statTwoSidedNormalP(z){const x=Math.abs(z)/Math.SQRT2,t=1/(1+.5*x);return Math.min(1,t*Math.exp(-x*x-1.26551223+t*(1.00002368+t*(.37409196+t*(.09678418+t*(-.18628806+t*(.27886807+t*(-1.13520398+t*(1.48851587+t*(-.82215223+t*.17087277))))))))))}
+function statTQuantile975(df){let lo=0,hi=200;for(let i=0;i<80;i++){const mid=(lo+hi)/2;if(statTwoSidedTP(mid,df)>.05)lo=mid;else hi=mid}return (lo+hi)/2}
+function statMean(a){return a.reduce((n,v)=>n+v,0)/a.length}
+function statVar(a){const m=statMean(a);return a.reduce((n,v)=>n+(v-m)**2,0)/(a.length-1)}
+// Welch's unequal-variance t-test of mean(a) - mean(b), with a 95% confidence interval.
+function statWelch(a,b){
+ if(a.length<2||b.length<2)return null;const va=statVar(a)/a.length,vb=statVar(b)/b.length,se=Math.sqrt(va+vb),diff=statMean(a)-statMean(b);if(!(se>0))return null;
+ const df=(va+vb)**2/(va*va/(a.length-1)+vb*vb/(b.length-1)),t=diff/se,q=statTQuantile975(df);
+ return {diff,se,df,t,p:statTwoSidedTP(t,df),lo:diff-q*se,hi:diff+q*se,nA:a.length,nB:b.length};
+}
+function statRanks(a){const idx=a.map((v,i)=>[v,i]).sort((x,y)=>x[0]-y[0]),r=new Array(a.length);for(let i=0;i<idx.length;){let j=i;while(j+1<idx.length&&idx[j+1][0]===idx[i][0])j++;for(let k=i;k<=j;k++)r[idx[k][1]]=(i+j)/2+1;i=j+1}return r}
+function statPearson(x,y){if(x.length<3)return null;const mx=statMean(x),my=statMean(y);let sxy=0,sxx=0,syy=0;for(let i=0;i<x.length;i++){sxy+=(x[i]-mx)*(y[i]-my);sxx+=(x[i]-mx)**2;syy+=(y[i]-my)**2}return sxx>0&&syy>0?sxy/Math.sqrt(sxx*syy):null}
+// Spearman rank correlation; p from the t approximation with n-2 df.
+function statSpearman(x,y){const n=x.length;if(n<4)return null;const rho=statPearson(statRanks(x),statRanks(y));if(rho===null)return null;const r=Math.max(-.999999,Math.min(.999999,rho));return {rho,n,p:statTwoSidedTP(r*Math.sqrt((n-2)/(1-r*r)),n-2)}}
+function statTheilSen(x,y){const s=[];for(let i=0;i<x.length;i++)for(let j=i+1;j<x.length;j++)if(x[j]!==x[i])s.push((y[j]-y[i])/(x[j]-x[i]));if(!s.length)return null;const slope=medianValue(s);return {slope,intercept:medianValue(y.map((v,i)=>v-slope*x[i]))}}
+// Mann–Kendall monotonic-trend test (normal approximation, continuity corrected).
+function statMannKendall(values){const n=values.length;if(n<8)return null;let s=0;for(let i=0;i<n;i++)for(let j=i+1;j<n;j++)s+=Math.sign(values[j]-values[i]);const v=n*(n-1)*(2*n+5)/18,z=s===0?0:(s-Math.sign(s))/Math.sqrt(v);return {s,z,p:statTwoSidedNormalP(z)}}
+// One-sided exact binomial test P(X >= k | n, p).
+function statBinomialUpperP(k,n,p){if(k<=0)return 1;if(p<=0)return 0;if(p>=1)return 1;let sum=0;for(let i=k;i<=n;i++)sum+=Math.exp(statLogGamma(n+1)-statLogGamma(i+1)-statLogGamma(n-i+1)+i*Math.log(p)+(n-i)*Math.log(1-p));return Math.min(1,sum)}
+// Benjamini–Hochberg adjusted p-values (false-discovery-rate control across every test run).
+function statBenjaminiHochberg(ps){const m=ps.length,order=ps.map((p,i)=>[p,i]).sort((a,b)=>a[0]-b[0]),q=new Array(m);let min=1;for(let k=m-1;k>=0;k--){min=Math.min(min,order[k][0]*m/(k+1));q[order[k][1]]=min}return q}
+
+// ---- Cycle phases from the improved estimator (completed cycles only; the current cycle is a forecast).
+const CYCLE_PHASE_GROUPS=[{name:"Menstrual",color:"#d95783"},{name:"Follicular",color:"#21b981"},{name:"Ovulatory window",color:"#3b82f6"},{name:"Luteal",color:"#d6a32b"},{name:"Late luteal",color:"#f97316"}];
+function analyticsCyclePhaseGroup(estimate){return estimate.phase==="Luteal"&&estimate.lateLuteal?"Late luteal":estimate.phase}
+// Weight minus the median of measurements within ±14 days: removes slower trends (dieting, gain)
+// while a ~29-day window still contains a whole cycle, so cyclical water shifts remain visible.
+function analyticsWeightDetrended(profileData){
+ const w=analyticsUniqueWeightMeasurements(profileData?.weightEntries),out=[];let lo=0;
+ for(let i=0;i<w.length;i++){while(dayDifference(w[lo].date,w[i].date)>14)lo++;let hi=i;while(hi+1<w.length&&dayDifference(w[i].date,w[hi+1].date)<=14)hi++;if(hi-lo+1<5)continue;out.push({date:w[i].date,kg:w[i].kg,deviationKg:w[i].kg-medianValue(w.slice(lo,hi+1).map(p=>p.kg))})}
+ return out;
+}
+function analyticsCyclePhaseRelations(start,end,profileData=analyticsCurrentProfileData()){
+ const model=getCycleEstimateModel(profileData),inRange=d=>(!start||d>=start)&&(!end||d<=end),groups=new Map(CYCLE_PHASE_GROUPS.map(g=>[g.name,{...g,calories:[],weight:[],loggedDays:0,symptomDays:0,symptoms:new Map()}])),cache=new Map();
+ const groupOf=d=>{if(!cache.has(d)){const e=getCycleEstimateForDate(d,model);cache.set(d,e&&!e.isProjected?groups.get(analyticsCyclePhaseGroup(e)):null)}return cache.get(d)};
+ const cal=new Map();for(const f of profileData.foods||[]){if(validIsoDate(f?.date)&&inRange(f.date))cal.set(f.date,(cal.get(f.date)||0)+(Number(f.calories)||0))}
+ for(const [d,v] of cal){if(v>0)groupOf(d)?.calories.push(v)}
+ for(const w of analyticsWeightDetrended(profileData)){if(inRange(w.date))groupOf(w.date)?.weight.push(w.deviationKg)}
+ for(const c of profileData.cycleEntries||[]){if(!validIsoDate(c?.date)||!inRange(c.date))continue;const g=groupOf(c.date);if(!g)continue;g.loggedDays++;const s=Array.isArray(c.symptoms)?c.symptoms:[];if(s.length)g.symptomDays++;s.forEach(k=>g.symptoms.set(k,(g.symptoms.get(k)||0)+1))}
+ return {model,groups:[...groups.values()]};
+}
+function analyticsCyclePhasesForLength(length,model){
+ const L=Math.round(length),s="2000-01-01",e=addIsoDays(s,L),m={...model,starts:[{date:s},{date:e}],intervals:[{start:s,end:e,days:L}],entries:[]};
+ return Array.from({length:L},(_,i)=>{const est=getCycleEstimateForDate(addIsoDays(s,i),m);return CYCLE_PHASE_GROUPS.find(x=>x.name===(est?analyticsCyclePhaseGroup(est):""))||{name:"Unknown",color:"#475569"}});
+}
+function analyticsCyclePhaseStripMarkup(length,model,markDay=null){
+ if(!length)return "";const phases=analyticsCyclePhasesForLength(length,model),L=phases.length;
+ return `<div class="cycle-phase-strip" style="grid-template-columns:repeat(${L},1fr)" aria-hidden="true">${phases.map((g,i)=>`<span class="cycle-phase-strip-cell${markDay===i+1?" is-today":""}" style="background:${g.color}" title="Day ${i+1}: ${escapeHTML(g.name)}"></span>`).join("")}</div><div class="cycle-phase-strip-axis"><span>Day 1</span><span>Day ${L}</span></div>`;
+}
+function renderAnalyticsCyclePhases(start,end,profileData=analyticsCurrentProfileData()){
+ const host=document.getElementById("analyticsCyclePhases");if(!host)return;
+ const {model,groups}=analyticsCyclePhaseRelations(start,end,profileData),unit=document.getElementById("weightChartUnit")?.value||"lb";
+ if(!model.typicalCycleLength){host.innerHTML='<div class="analytics-empty-state">Log at least two period starts to estimate your cycle phases and next period.</div>';return}
+ const todayEst=getCycleEstimateForDate(today(),model),next=model.next;
+ const forecast=`<div class="cycle-forecast"><div><div class="label">Today</div><div class="value">${todayEst?`Day ${todayEst.cycleDay}`:"—"}</div><div class="text-xs muted">${todayEst?escapeHTML(analyticsCyclePhaseGroup(todayEst))+" (estimated)":"Period later than expected"}</div></div><div><div class="label">Next period</div><div class="value">${next?formatShortDate(next.date):"—"}</div><div class="text-xs muted">${next?`Likely ${formatShortDate(next.earliest)}–${formatShortDate(next.latest)}`:""}</div></div><div><div class="label">Typical cycle</div><div class="value">${fmt(model.typicalCycleLength)} days</div><div class="text-xs muted">${escapeHTML(model.confidence)}</div></div></div>`;
+ const fmtW=kg=>{const v=kgToWeight(kg,unit);return Math.abs(v)<.05?`0 ${unit}`:`${v>0?"+":"−"}${analyticsFormatNumber(Math.abs(v),1)} ${unit}`};
+ const rows=groups.map(g=>{const cal=g.calories.length?`${fmtWhole(statMean(g.calories))} kcal<small>${g.calories.length} d</small>`:"—",w=g.weight.length?`${fmtW(statMean(g.weight))}<small>${g.weight.length} d</small>`:"—",s=g.loggedDays?`${Math.round(g.symptomDays/g.loggedDays*100)}%<small>${g.loggedDays} d</small>`:"—";return `<div class="cycle-phase-row" data-phase="${escapeHTML(g.name)}"><span class="cycle-phase-name"><i style="background:${g.color}"></i>${escapeHTML(g.name)}</span><span>${cal}</span><span>${w}</span><span>${s}</span></div>`}).join("");
+ const excluded=model.excludedIntervals?` ${model.excludedIntervals} interval${model.excludedIntervals===1?"":"s"} longer than ${CYCLE_MISSED_LOG_RATIO}× your typical cycle ${model.excludedIntervals===1?"looks":"look"} like a missed period log and ${model.excludedIntervals===1?"is":"are"} left out.`:"";
+ host.innerHTML=`${forecast}${analyticsCyclePhaseStripMarkup(model.typicalCycleLength,model,todayEst&&todayEst.isProjected?todayEst.cycleDay:null)}<div class="cycle-phase-legend">${CYCLE_PHASE_GROUPS.map(g=>`<span><i style="background:${g.color}"></i>${escapeHTML(g.name)}</span>`).join("")}</div>
+ <div class="cycle-phase-table" role="table" aria-label="Averages by cycle phase"><div class="cycle-phase-row cycle-phase-head"><span>Phase</span><span>Calories</span><span>Weight vs trend</span><span>Symptom days</span></div>${rows}</div>
+ <p class="text-xs muted mt-3">${escapeHTML(model.detail)}${excluded} Phases are placed on completed cycles only. Ovulation is estimated ${model.lutealDays} days before the next period: the luteal phase is the steadier part of the cycle (mean 12.4 days across 612,613 tracked cycles; older hormone studies found about 14). Late luteal is the 5 days before a period, the window used to diagnose PMS. Menstrual days use your usual logged bleeding length (${model.bleedingDays} days). Weight vs trend compares each weigh-in with the median of weigh-ins within ±14 days, so dieting trends are removed but water shifts remain. These are estimates for awareness, not for contraception or diagnosis. Sources: Settings › Sources.</p>`;
+}
+
+// ---- Calories and weight change (Weight tab): weekly intake vs the following change in weekly mean weight.
+function analyticsWeeklyEnergyPairs(start,end,profileData=analyticsCurrentProfileData()){
+ const inRange=d=>validIsoDate(d)&&(!start||d>=start)&&(!end||d<=end),cal=new Map();
+ for(const f of profileData.foods||[])if(inRange(f?.date))cal.set(f.date,(cal.get(f.date)||0)+(Number(f.calories)||0));
+ const weights=analyticsUniqueWeightMeasurements(profileData.weightEntries).filter(w=>inRange(w.date));
+ const dates=[...cal.keys(),...weights.map(w=>w.date)].sort();if(!dates.length)return [];
+ const first=new Date(dates[0]+"T12:00:00");first.setDate(first.getDate()-((first.getDay()+6)%7));
+ const weeks=[];for(let ws=dateString(first);ws<=dates[dates.length-1];ws=addIsoDays(ws,7)){const we=addIsoDays(ws,6),c=[...cal.entries()].filter(([d,v])=>d>=ws&&d<=we&&v>0).map(([,v])=>v),w=weights.filter(p=>p.date>=ws&&p.date<=we).map(p=>p.kg);weeks.push({start:ws,calories:c.length>=4?statMean(c):null,foodDays:c.length,kg:w.length>=2?statMean(w):null})}
+ const pairs=[];for(let i=0;i+1<weeks.length;i++){const a=weeks[i],b=weeks[i+1];if(a.calories!==null&&a.kg!==null&&b.kg!==null)pairs.push({week:a.start,calories:a.calories,changeKg:b.kg-a.kg,foodDays:a.foodDays})}
+ return pairs;
+}
+const KCAL_PER_KG_TISSUE=7700;
+function analyticsEnergyScatterSvg(pairs,unit){
+ const W=640,H=260,L=52,R=14,T=16,B=40,xs=pairs.map(p=>p.calories),ys=pairs.map(p=>kgToWeight(p.changeKg,unit));
+ let x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(0,...ys),y1=Math.max(0,...ys);const px=Math.max(50,(x1-x0)*.08),py=Math.max(.1,(y1-y0)*.12);x0-=px;x1+=px;y0-=py;y1+=py;
+ const X=v=>L+(v-x0)/(x1-x0)*(W-L-R),Y=v=>T+(y1-v)/(y1-y0)*(H-T-B);
+ let grid="";for(let i=0;i<=3;i++){const v=y1-i*(y1-y0)/3;grid+=`<line x1="${L}" y1="${Y(v)}" x2="${W-R}" y2="${Y(v)}" stroke="#2b394e" stroke-opacity=".55"/><text x="${L-6}" y="${Y(v)+4}" text-anchor="end">${analyticsFormatNumber(v,1)}</text>`}
+ for(let i=0;i<=3;i++){const v=x0+i*(x1-x0)/3;grid+=`<text x="${X(v)}" y="${H-20}" text-anchor="${i===0?"start":i===3?"end":"middle"}">${analyticsCompactNumber(v)}</text>`}
+ const zero=`<line class="analytics-zero-line" x1="${L}" y1="${Y(0)}" x2="${W-R}" y2="${Y(0)}" stroke="#94a3b8" stroke-width="1.2" opacity=".7"/>`;
+ const fit=statTheilSen(xs,ys),mx=medianValue(xs),my=medianValue(ys),refSlope=kgToWeight(7/KCAL_PER_KG_TISSUE,unit);
+ const line=(slope,b,cls,extra)=>`<line class="${cls}" x1="${X(x0)}" y1="${Y(slope*x0+b)}" x2="${X(x1)}" y2="${Y(slope*x1+b)}" ${extra}/>`;
+ const fitLine=fit?line(fit.slope,fit.intercept,"analytics-fit-line",'stroke="#60a5fa" stroke-width="2.4"'):"",refLine=line(refSlope,my-refSlope*mx,"analytics-reference-line",'stroke="#fbbf24" stroke-width="1.6" stroke-dasharray="6 5" opacity=".8"');
+ const dots=pairs.map((p,i)=>`<circle cx="${X(p.calories)}" cy="${Y(ys[i])}" r="5" fill="#818cf8" fill-opacity="${(.45+.55*(i+1)/pairs.length).toFixed(2)}"><title>Week of ${formatShortDate(p.week)} · ${fmtWhole(p.calories)} kcal/day (${p.foodDays} logged days) · next week ${ys[i]>=0?"+":"−"}${analyticsFormatNumber(Math.abs(ys[i]),2)} ${unit}</title></circle>`).join("");
+ return `<svg class="tracking-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Average daily calories each week against the change in average weight the following week">${grid}${zero}<svg x="0" y="${T}" width="${W}" height="${H-T-B}" viewBox="0 ${T} ${W} ${H-T-B}">${refLine}${fitLine}</svg>${dots}<text x="${L}" y="11">${unit} / week</text><text x="${W-R}" y="${H-4}" text-anchor="end">Average kcal per day that week</text></svg>`;
+}
+function renderAnalyticsEnergyScatter(start,end,profileData=analyticsCurrentProfileData()){
+ const host=document.getElementById("analyticsEnergyScatter"),note=document.getElementById("analyticsEnergyScatterNote");if(!host)return;
+ const unit=document.getElementById("weightChartUnit")?.value||"lb",pairs=analyticsWeeklyEnergyPairs(start,end,profileData);
+ if(pairs.length<4){host.innerHTML=`<div class="analytics-empty-state">Needs at least 4 weeks with 4+ food-logged days and 2+ weigh-ins in the week and the week after (${pairs.length}/4 so far). Try a longer date range.</div>`;if(note)note.textContent="";return}
+ host.innerHTML=analyticsEnergyScatterSvg(pairs,unit);
+ const xs=pairs.map(p=>p.calories),ys=pairs.map(p=>kgToWeight(p.changeKg,unit)),fit=statTheilSen(xs,ys),sp=statSpearman(xs,ys),per100=fit?fit.slope*100:null,ref=kgToWeight(700/KCAL_PER_KG_TISSUE,unit);
+ const flat=fit&&fit.slope>0?-fit.intercept/fit.slope:null,flatText=flat&&flat>=Math.min(...xs)-150&&flat<=Math.max(...xs)+150?` The fitted line crosses zero near ${fmtWhole(Math.round(flat/10)*10)} kcal/day.`:"";
+ if(note)note.textContent=`${pairs.length} weeks. ${per100!==null?`Each extra 100 kcal/day went with ${per100>=0?"+":"−"}${analyticsFormatNumber(Math.abs(per100),2)} ${unit}/week (blue, Theil–Sen line); the 7,700 kcal/kg rule of thumb predicts about +${analyticsFormatNumber(ref,2)} ${unit}/week (dashed yellow). That rule is a simplification: early changes and leaner bodies shift more water and lean tissue, so real weight often moves more per calorie.`:""}${flatText}${sp?` Rank correlation ρ = ${analyticsFormatNumber(sp.rho,2)}${sp.p<.05?" (unlikely to be chance, p "+(sp.p<.001?"< 0.001":"= "+analyticsFormatNumber(sp.p,3))+")":" (could be chance)"}.`:""} Logging gaps, water and timing add noise; this is a description, not a maintenance estimate.`;
+ attachAnalyticsChartInteractions(host);
+}
+
+// ---- Pattern finder: runs a fixed set of pre-specified tests on the selected range and reports only
+// those that survive Benjamini–Hochberg false-discovery-rate control at 5%.
+function analyticsDetectPatterns(start,end,profileData=analyticsCurrentProfileData()){
+ const tests=[],skipped=[],unit=document.getElementById("weightChartUnit")?.value||"lb",inRange=d=>validIsoDate(d)&&(!start||d>=start)&&(!end||d<=end),fmtP=p=>p<.001?"p < 0.001":`p = ${analyticsFormatNumber(p,3)}`,ci=(r,f)=>`95% CI ${f(r.lo)} to ${f(r.hi)}`;
+ const signed=(v,d=0)=>`${v>=0?"+":"−"}${analyticsFormatNumber(Math.abs(v),d)}`;
+ const cal=new Map();for(const f of profileData.foods||[])if(inRange(f?.date))cal.set(f.date,(cal.get(f.date)||0)+(Number(f.calories)||0));
+ const days=[...cal.entries()].filter(([,v])=>v>0);
+ // 1. Intake vs weight change.
+ const pairs=analyticsWeeklyEnergyPairs(start,end,profileData),sp=pairs.length>=6?statSpearman(pairs.map(p=>p.calories),pairs.map(p=>p.changeKg)):null;
+ if(sp)tests.push({key:"energy",area:"weight",p:sp.p,title:sp.rho>0?"Higher-calorie weeks are followed by weight gain":"Higher-calorie weeks are followed by weight loss",detail:`Rank correlation ρ = ${analyticsFormatNumber(sp.rho,2)} across ${pairs.length} weeks (${fmtP(sp.p)}).`});else skipped.push("calories vs weight change (needs 6 paired weeks)");
+ // 2. Weekend vs weekday intake.
+ const dow=d=>new Date(d+"T12:00:00").getDay(),we=days.filter(([d])=>dow(d)===0||dow(d)===6).map(([,v])=>v),wd=days.filter(([d])=>dow(d)>0&&dow(d)<6).map(([,v])=>v),ww=we.length>=6&&wd.length>=10?statWelch(we,wd):null;
+ if(ww)tests.push({key:"weekend",area:"nutrition",p:ww.p,title:ww.diff>0?"You eat more on weekends":"You eat less on weekends",detail:`${signed(ww.diff)} kcal/day on Saturdays and Sundays vs weekdays (${ci(ww,v=>signed(v))}, ${fmtP(ww.p)}).`});else skipped.push("weekend vs weekday intake");
+ // 3. Workout vs rest days.
+ const wdays=new Set((profileData.workoutEntries||[]).map(w=>w?.date).filter(inRange)),on=days.filter(([d])=>wdays.has(d)).map(([,v])=>v),off=days.filter(([d])=>!wdays.has(d)).map(([,v])=>v),wo=on.length>=5&&off.length>=5?statWelch(on,off):null;
+ if(wo)tests.push({key:"workout",area:"training",p:wo.p,title:wo.diff>0?"You eat more on workout days":"You eat less on workout days",detail:`${signed(wo.diff)} kcal/day on workout days vs rest days (${ci(wo,v=>signed(v))}, ${fmtP(wo.p)}).`});else skipped.push("workout vs rest-day intake");
+ // 4. Weight trend.
+ const weights=analyticsUniqueWeightMeasurements(profileData.weightEntries).filter(w=>inRange(w.date)),mk=statMannKendall(weights.map(w=>w.kg));
+ if(mk){const ts=statTheilSen(weights.map(w=>dayDifference(weights[0].date,w.date)),weights.map(w=>w.kg)),perWeek=ts?kgToWeight(ts.slope*7,unit):0;tests.push({key:"trend",area:"weight",p:mk.p,title:perWeek<0?"Your weight is trending down":"Your weight is trending up",detail:`About ${signed(perWeek,2)} ${unit}/week across ${weights.length} weigh-ins (Mann–Kendall trend test, ${fmtP(mk.p)}).`})}else skipped.push("weight trend (needs 8 weigh-ins)");
+ // 5. Cycle relations (completed cycles only).
+ if(isPinkProfileActive()){
+  const {model,groups}=analyticsCyclePhaseRelations(start,end,profileData),g=n=>groups.find(x=>x.name===n);
+  if(model.completedCycles>=2){
+   const lut=[...g("Luteal").calories,...g("Late luteal").calories],fol=g("Follicular").calories,lc=lut.length>=5&&fol.length>=5?statWelch(lut,fol):null;
+   if(lc)tests.push({key:"cycleCalories",area:"cycle",p:lc.p,title:lc.diff>0?"You eat more in the luteal phase":"You eat less in the luteal phase",detail:`${signed(lc.diff)} kcal/day in the luteal vs follicular phase (${ci(lc,v=>signed(v))}, ${fmtP(lc.p)}). A 2025 meta-analysis found about 170 kcal/day more in the luteal phase on average.`});else skipped.push("luteal vs follicular intake");
+   const peri=[...g("Late luteal").weight,...g("Menstrual").weight],rest=[...g("Follicular").weight,...g("Ovulatory window").weight],lw=peri.length>=5&&rest.length>=5?statWelch(peri,rest):null;
+   if(lw)tests.push({key:"cycleWeight",area:"cycle",p:lw.p,title:lw.diff>0?"Your weight rises around your period":"Your weight dips around your period",detail:`${signed(kgToWeight(lw.diff,unit),1)} ${unit} relative to trend in the 5 days before and during your period vs mid-cycle (${ci({lo:kgToWeight(lw.lo,unit),hi:kgToWeight(lw.hi,unit)},v=>signed(v,1))}, ${fmtP(lw.p)}). Self-reported fluid retention peaks on the first day of bleeding.`});else skipped.push("weight around your period");
+   const total=groups.reduce((n,x)=>n+x.loggedDays,0),names=new Set(groups.flatMap(x=>[...x.symptoms.keys()]));
+   for(const name of names){const k=groups.reduce((n,x)=>n+(x.symptoms.get(name)||0),0);if(k<4||total<10)continue;for(const x of groups){if(!x.loggedDays)continue;const c=x.symptoms.get(name)||0,p=statBinomialUpperP(c,k,x.loggedDays/total);tests.push({key:`symptom:${name}:${x.name}`,area:"cycle",p,title:`${name} cluster in the ${x.name.toLowerCase()} phase`,detail:`${c} of ${k} logged ${name.toLowerCase()} days fall in this phase, which holds ${Math.round(x.loggedDays/total*100)}% of your logged cycle days (exact binomial test, ${fmtP(p)}).`})}}
+  }else skipped.push("cycle patterns (needs 2 completed cycles)");
+ }
+ const q=statBenjaminiHochberg(tests.map(t=>t.p));tests.forEach((t,i)=>t.q=q[i]);
+ return {tested:tests.length,findings:tests.filter(t=>t.q<.05).sort((a,b)=>a.q-b.q),skipped};
+}
+function renderAnalyticsPatterns(start,end,profileData=analyticsCurrentProfileData(),rangeInvalid=false){
+ const host=document.getElementById("analyticsPatterns"),meta=document.getElementById("analyticsPatternsMeta");if(!host)return;
+ if(rangeInvalid){host.innerHTML='<div class="analytics-empty-state">Choose a valid date range.</div>';return}
+ const r=analyticsDetectPatterns(start,end,profileData),tabFor={weight:"weight",nutrition:"nutrition",training:"training",cycle:"cycle"};
+ if(meta)meta.textContent=`${r.tested} checked`;
+ host.innerHTML=r.findings.length?r.findings.slice(0,6).map(f=>`<button type="button" class="analytics-pattern" data-pattern-key="${escapeHTML(f.key)}" onclick="setAnalyticsTab('${tabFor[f.area]||"overview"}')"><span class="analytics-pattern-strength ${f.q<.01?"is-strong":""}">${f.q<.01?"Strong evidence":"Evidence"}</span><strong>${escapeHTML(f.title)}</strong><span class="text-xs muted">${escapeHTML(f.detail)}</span></button>`).join(""):`<div class="analytics-empty-state">${r.tested?"No clear patterns in this range yet. Everything checked could plausibly be chance.":"Not enough data in this range to test for patterns yet."}</div>`;
+ host.insertAdjacentHTML("beforeend",`<p class="text-xs muted mt-2">Each pattern is a pre-set statistical test; only results that pass a 5% false-discovery-rate check across all ${r.tested} tests are shown. They describe associations in your logs, not causes.${r.skipped.length?` Not enough data yet for: ${escapeHTML(r.skipped.join(", "))}.`:""}</p>`);
+}
 function renderAnalyticsScreen(){
  const profileData=analyticsCurrentProfileData(),start=document.getElementById("analyticsStartDate")?.value||"",end=document.getElementById("analyticsEndDate")?.value||"";
  const rangeInvalid=start&&end&&start>end,rows=rangeInvalid?[]:analyticsDailyRows(start,end,profileData);
  const summary=document.getElementById("analyticsRangeSummary");if(summary)summary.textContent=rangeInvalid?"Choose a start date before the end date.":`${rows.length} date${rows.length===1?"":"s"} with recorded activity in this profile's range.`;
  const profileContext=document.getElementById("analyticsProfileContext");if(profileContext)profileContext.textContent=`Showing ${profileData.profileName}'s data`;
  renderAnalyticsOverview(start,end,profileData,rangeInvalid);
+ if(analyticsActiveTab==="overview")renderAnalyticsPatterns(start,end,profileData,rangeInvalid);
  if(analyticsActiveTab==="overview")renderAnalyticsMaintenanceTdee(start,end,profileData,rangeInvalid);
  renderAnalyticsFoodSources(start,end,profileData,rangeInvalid);
  const compareDefs=ANALYTICS_COMPARE_SERIES;
@@ -10650,9 +10900,11 @@ function renderAnalyticsScreen(){
   if(analyticsWeightView==="timeline")renderAnalyticsWeightTimeline(weightHost,weightLegend,rows,rangedWeights,unit,profileData,start,end);
   else if(isPinkProfileActive())renderAnalyticsCycleWeightChart(weightHost,weightLegend,profileData,unit,start,end,analyticsWeightView==="cycleDay"?"cycleDay":"cyclePattern");
   else renderAnalyticsWeightTimeline(weightHost,weightLegend,rows,rangedWeights,unit,profileData,start,end);
+  renderAnalyticsEnergyScatter(rangeInvalid?"9999-12-31":start,end,profileData);
  }
  if(analyticsActiveTab==="cycle"&&isPinkProfileActive()){
   renderAnalyticsCycleOverview(start,end,profileData);
+  renderAnalyticsCyclePhases(start,end,profileData);
   renderCyclePeriodComparison(profileData);
   renderAnalyticsCycleLength(rows,start,end,profileData);
   renderAnalyticsBleeding(rows);
@@ -10699,7 +10951,7 @@ function expandAnalyticsChart(hostId,title,legendId="",trigger=null){
  hideAnalyticsChartTooltip();analyticsOverlayReturnFocus=trigger||document.activeElement;analyticsExpandedChartOpen=true;
  document.getElementById("analyticsChartExpandTitle").textContent=title||"Chart";content.replaceChildren();legendHost.replaceChildren();
  const clone=source.cloneNode(true);clone.removeAttribute("id");clone.querySelectorAll("[id]").forEach(node=>node.removeAttribute("id"));clone.querySelectorAll("[data-analytics-interactions]").forEach(node=>node.removeAttribute("data-analytics-interactions"));clone.querySelectorAll(".analytics-chart-hit-target,.analytics-chart-crosshair").forEach(node=>node.remove());
- clone.classList.add("analytics-expanded-chart-copy");content.appendChild(clone);
+ clone.classList.add("analytics-expanded-chart-copy");content.appendChild(clone);resetAnalyticsChartZoom();
  if(hostId==="analyticsCompareChart"){legendHost.innerHTML=analyticsCompareExpandedLegendMarkup(source)}
  else{const legend=legendId?document.getElementById(legendId):null;if(legend?.children.length){const copy=legend.cloneNode(true);copy.removeAttribute("id");copy.querySelectorAll("[id]").forEach(node=>node.removeAttribute("id"));legendHost.appendChild(copy)}}
  overlay.hidden=false;analyticsLockModal();attachAnalyticsChartInteractions(content);animateAnalyticsChartElements(content);pushAnalyticsOverlayHistory();
@@ -10711,6 +10963,38 @@ function closeExpandedAnalyticsChart(options={}){
  analyticsExpandedChartOpen=false;overlay.hidden=true;content?.replaceChildren();legend?.replaceChildren();hideAnalyticsChartTooltip();if(!analyticsMetricPickerOpen)analyticsUnlockModal();
  const focus=analyticsOverlayReturnFocus;analyticsOverlayReturnFocus=null;if(focus?.isConnected)requestAnimationFrame(()=>focus.focus());
 }
+// Pinch-to-zoom inside the expanded chart only (2.18.13). touch-action keeps the browser from zooming
+// the whole app; two fingers scale around their midpoint, one finger pans while zoomed, a double tap
+// resets. Ctrl/trackpad wheel zooms on desktop. The chart copy is scaled with a CSS transform.
+const analyticsChartZoom={scale:1,tx:0,ty:0,pinch:null,pan:null,lastTap:0};
+function analyticsChartZoomHost(){return document.getElementById("analyticsChartExpandContent")}
+function applyAnalyticsChartZoom(){
+ const host=analyticsChartZoomHost(),target=host?.firstElementChild,z=analyticsChartZoom;if(!host)return;
+ z.scale=Math.min(5,Math.max(1,z.scale));const w=target?.offsetWidth||host.clientWidth,hgt=target?.offsetHeight||host.clientHeight;
+ z.tx=Math.min(0,Math.max(-(z.scale-1)*w,z.tx));z.ty=Math.min(0,Math.max(-(z.scale-1)*hgt,z.ty));
+ const zoomed=z.scale>1.001;if(target){target.style.transformOrigin="0 0";target.style.transform=zoomed?`translate(${z.tx}px,${z.ty}px) scale(${z.scale})`:""}
+ host.classList.toggle("is-zoomed",zoomed);host.dataset.zoom=z.scale.toFixed(2);
+}
+function resetAnalyticsChartZoom(){Object.assign(analyticsChartZoom,{scale:1,tx:0,ty:0,pinch:null,pan:null});applyAnalyticsChartZoom()}
+function zoomAnalyticsChartAt(nextScale,px,py){
+ const z=analyticsChartZoom,cx=(px-z.tx)/z.scale,cy=(py-z.ty)/z.scale;z.scale=Math.min(5,Math.max(1,nextScale));z.tx=px-cx*z.scale;z.ty=py-cy*z.scale;applyAnalyticsChartZoom();
+}
+(function installAnalyticsChartPinchZoom(){
+ const inHost=e=>{const host=analyticsChartZoomHost();return host&&host.contains(e.target)?host:null};
+ const dist=(a,b)=>Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY),mid=(a,b,r)=>({x:(a.clientX+b.clientX)/2-r.left,y:(a.clientY+b.clientY)/2-r.top});
+ document.addEventListener("touchstart",e=>{const host=inHost(e);if(!host)return;const z=analyticsChartZoom,r=host.getBoundingClientRect();
+  if(e.touches.length===2){z.pinch={d:dist(e.touches[0],e.touches[1])||1,scale:z.scale,tx:z.tx,ty:z.ty,m:mid(e.touches[0],e.touches[1],r)};z.pan=null;hideAnalyticsChartTooltip();e.preventDefault()}
+  else if(e.touches.length===1&&z.scale>1.001)z.pan={x:e.touches[0].clientX,y:e.touches[0].clientY,tx:z.tx,ty:z.ty};
+ },{passive:false,capture:true});
+ document.addEventListener("touchmove",e=>{const host=inHost(e);if(!host)return;const z=analyticsChartZoom;
+  if(z.pinch&&e.touches.length===2){e.preventDefault();const r=host.getBoundingClientRect(),m=mid(e.touches[0],e.touches[1],r),p=z.pinch,cx=(p.m.x-p.tx)/p.scale,cy=(p.m.y-p.ty)/p.scale;z.scale=Math.min(5,Math.max(1,p.scale*dist(e.touches[0],e.touches[1])/p.d));z.tx=m.x-cx*z.scale;z.ty=m.y-cy*z.scale;applyAnalyticsChartZoom()}
+  else if(z.pan&&e.touches.length===1){e.preventDefault();e.stopPropagation();z.tx=z.pan.tx+e.touches[0].clientX-z.pan.x;z.ty=z.pan.ty+e.touches[0].clientY-z.pan.y;applyAnalyticsChartZoom()}
+ },{passive:false,capture:true});
+ document.addEventListener("touchend",e=>{const host=inHost(e);if(!host)return;const z=analyticsChartZoom;if(e.touches.length<2)z.pinch=null;if(!e.touches.length){z.pan=null;const now=Date.now();if(now-z.lastTap<300&&z.scale>1.001){e.preventDefault();resetAnalyticsChartZoom()}z.lastTap=now}},{passive:false,capture:true});
+ // iOS Safari: stop its native page pinch while the expanded chart is open.
+ ["gesturestart","gesturechange"].forEach(type=>document.addEventListener(type,e=>{if(analyticsExpandedChartOpen)e.preventDefault()},{passive:false}));
+ document.addEventListener("wheel",e=>{const host=inHost(e);if(!host||!e.ctrlKey)return;e.preventDefault();const r=host.getBoundingClientRect();zoomAnalyticsChartAt(analyticsChartZoom.scale*Math.exp(-e.deltaY/200),e.clientX-r.left,e.clientY-r.top)},{passive:false});
+})();
 function handleAnalyticsChartExpandBackdrop(event){if(event.target===event.currentTarget)closeExpandedAnalyticsChart()}
 function handleAnalyticsOverlayKeydown(event){
  if(event.key==="Escape"){
@@ -10980,13 +11264,18 @@ function renderAnalyticsBleeding(rows){
 }
 // Symptom × cycle-day grid: cycle day counts from the latest recorded period start on or
 // before each date. Shading is the share of that symptom's logged dates in each block.
+// Symptoms by cycle day: each cell is the share of logged cycle dates on that cycle day that had the
+// symptom (logged dates only; unlogged days stay unknown), under an estimated phase strip.
 function analyticsSymptomGridMarkup(rows,items){
- const starts=analyticsObservedPeriodStartDates(),blocks=[[1,7],[8,14],[15,21],[22,28],[29,99]];if(!starts.length||!items.length)return "";
- const counts=new Map(items.map(item=>[item.key,[0,0,0,0,0]]));
- for(const row of rows||[]){const symptoms=Array.isArray(row?.cycle?.symptoms)?row.cycle.symptoms:[];if(!symptoms.length)continue;const startDate=[...starts].reverse().find(d=>d<=row.date);if(!startDate)continue;const day=dayDifference(startDate,row.date)+1,b=blocks.findIndex(([lo,hi])=>day>=lo&&day<=hi);if(b<0)continue;for(const key of symptoms){const c=counts.get(key);if(c)c[b]++}}
- const head=blocks.map(([lo,hi])=>`<span>${hi>40?`${lo}+`:`${lo}–${hi}`}</span>`).join("");
- const body=items.map(item=>{const c=counts.get(item.key),total=c.reduce((n,v)=>n+v,0)||1;return `<span class="analytics-symptom-grid-label">${escapeHTML(item.label)}</span>`+c.map((v,i)=>`<span class="analytics-symptom-grid-cell" style="background:${item.color};opacity:${v?(.18+.82*v/total).toFixed(2):.06}" title="${escapeHTML(`${item.label}, cycle days ${blocks[i][0]}${blocks[i][1]>40?"+":`–${blocks[i][1]}`}: ${v} dates`)}"></span>`).join("")}).join("");
- return `<div class="analytics-symptom-grid-wrap"><div class="analytics-symptom-grid-title">By cycle day</div><div class="analytics-symptom-grid"><span></span>${head}${body}</div></div>`;
+ const starts=analyticsObservedPeriodStartDates();if(!starts.length||!items.length)return "";
+ const logged=new Map(),counts=new Map(items.map(item=>[item.key,new Map()]));let maxDay=0;
+ for(const row of rows||[]){if(!row?.cycle)continue;const startDate=[...starts].reverse().find(d=>d<=row.date);if(!startDate)continue;const day=dayDifference(startDate,row.date)+1;if(day<1||day>45)continue;maxDay=Math.max(maxDay,day);logged.set(day,(logged.get(day)||0)+1);for(const key of Array.isArray(row.cycle.symptoms)?row.cycle.symptoms:[]){const c=counts.get(key);if(c)c.set(day,(c.get(day)||0)+1)}}
+ if(!maxDay)return "";
+ const model=getCycleEstimateModel(),D=Math.max(maxDay,Math.min(45,Math.round(model.typicalCycleLength||28))),cols=`grid-template-columns:minmax(74px,auto) repeat(${D},minmax(7px,1fr))`;
+ const head=Array.from({length:D},(_,i)=>`<span>${i===0||(i+1)%7===0?i+1:""}</span>`).join("");
+ const body=items.map(item=>{const c=counts.get(item.key);return `<span class="analytics-symptom-grid-label">${escapeHTML(item.label)}</span>`+Array.from({length:D},(_,i)=>{const day=i+1,n=logged.get(day)||0,v=c.get(day)||0,share=n?v/n:0;return `<span class="analytics-symptom-grid-cell${n?"":" is-unlogged"}" style="background:${item.color};opacity:${n?(v?(.25+.75*share).toFixed(2):.08):.03}" title="${escapeHTML(`${item.label}, cycle day ${day}: ${v} of ${n} logged dates`)}"></span>`}).join("")}).join("");
+ const phases=model.typicalCycleLength?analyticsCyclePhasesForLength(Math.min(D,Math.round(model.typicalCycleLength)),model):[],strip=phases.length?`<span class="analytics-symptom-grid-label muted">Est. phase</span>`+Array.from({length:D},(_,i)=>`<span class="analytics-symptom-grid-phase" style="background:${phases[i]?.color||"transparent"}" title="${escapeHTML(phases[i]?`Cycle day ${i+1}: ${phases[i].name} (typical cycle)`:"")}"></span>`).join(""):"";
+ return `<div class="analytics-symptom-grid-wrap"><div class="analytics-symptom-grid-title">By cycle day <span class="muted">· darker = more of the logged dates that day</span></div><div class="analytics-symptom-grid" style="${cols}"><span></span>${head}${strip}${body}</div></div>`;
 }
 function renderAnalyticsSymptoms(rows){
  const host=document.getElementById("analyticsSymptomsChart"),legend=document.getElementById("analyticsSymptomsLegend"),meta=document.getElementById("analyticsSymptomsMeta");if(!host||!legend)return;
