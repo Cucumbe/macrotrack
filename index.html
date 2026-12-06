@@ -636,6 +636,21 @@
     body[data-color-mode="light"] .analytics-maintenance-state{color:#334155;border-color:#cbd5e1}
     body[data-color-mode="light"] .analytics-maintenance-caveat{color:#475569;border-color:#d6e2f1}
     body[data-color-mode="light"] .analytics-maintenance-link{color:#2563eb;border-color:#cbd5e1}
+    .analytics-maintenance-unused{margin-top:9px;border:1px solid #34445c;border-radius:12px;min-width:0}
+    .analytics-maintenance-unused>summary{display:flex;align-items:center;gap:8px;min-height:44px;padding:8px 10px;cursor:pointer;list-style:none;font-size:12px;font-weight:700}
+    .analytics-maintenance-unused>summary::-webkit-details-marker{display:none}
+    .analytics-maintenance-unused>summary>span:first-child{min-width:0;flex:1 1 auto;overflow-wrap:anywhere}
+    .analytics-maintenance-unused>summary:after{content:"＋";flex:0 0 auto;color:#94a3b8;font-size:16px;line-height:1}
+    .analytics-maintenance-unused[open]>summary:after{content:"−"}
+    .analytics-maintenance-unused-count{flex:0 0 auto;color:#94a3b8;font-size:10px;font-weight:600}
+    .analytics-maintenance-unused-body{padding:0 10px 10px;min-width:0}
+    .analytics-maintenance-unused-list{display:grid;gap:6px;margin-top:8px;min-width:0}
+    .analytics-maintenance-unused-row{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;padding:6px 8px;border:1px solid #34445c;border-radius:9px}
+    .analytics-maintenance-unused-row>div{min-width:0}
+    .analytics-maintenance-unused-date{font-size:11px;font-weight:700;overflow-wrap:anywhere}
+    .analytics-maintenance-unused-reasons{color:#94a3b8;font-size:10px;line-height:1.35;overflow-wrap:anywhere}
+    .analytics-maintenance-unused-row .analytics-maintenance-link{flex:0 0 auto;margin-top:0}
+    body[data-color-mode="light"] .analytics-maintenance-unused,body[data-color-mode="light"] .analytics-maintenance-unused-row{border-color:#cbd5e1}
     @media(max-width:359px){.analytics-maintenance-estimate-grid{grid-template-columns:1fr}.analytics-maintenance-value{font-size:20px}}
     @media(min-width:520px){.analytics-maintenance-estimate-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.analytics-maintenance-support-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
     .cycle-period-comparison-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
@@ -1889,6 +1904,7 @@
             <div id="analyticsMaintenanceD2Value" class="analytics-maintenance-value">—</div>
             <div id="analyticsMaintenanceD2State" class="analytics-maintenance-state" aria-live="polite">Not calculated</div>
             <p id="analyticsMaintenanceD2Interval" class="analytics-maintenance-meta">A conditional 95% baseline interval appears when calibration is supported.</p>
+            <div id="analyticsMaintenanceD2SettingsAction" class="hidden"><button id="analyticsMaintenanceD2SettingsButton" type="button" class="analytics-maintenance-link" onclick="openAnalyticsEnergyModelSettings()">Review Energy Model inputs</button></div>
             <p id="analyticsMaintenanceD2Period" class="analytics-maintenance-meta"></p>
             <p id="analyticsMaintenanceD2Trajectory" class="analytics-maintenance-meta"></p>
             <p id="analyticsMaintenanceD2Inputs" class="analytics-maintenance-meta"></p>
@@ -1915,6 +1931,13 @@
             <div id="analyticsMaintenanceExclusions" class="value">—</div><p id="analyticsMaintenanceReviewMeta" class="analytics-maintenance-meta">Counts are specific to the displayed intervals.</p>
           </div>
         </div>
+        <details id="analyticsMaintenanceUnusedDays" class="analytics-maintenance-unused hidden" ontoggle="handleAnalyticsMaintenanceUnusedDaysToggle()">
+          <summary><span>Days without eligible observed intake</span><span id="analyticsMaintenanceUnusedDayCount" class="analytics-maintenance-unused-count"></span></summary>
+          <div class="analytics-maintenance-unused-body">
+            <p id="analyticsMaintenanceUnusedDayNote" class="analytics-maintenance-meta"></p>
+            <ol id="analyticsMaintenanceUnusedDayList" class="analytics-maintenance-unused-list" aria-label="Dates not used in the estimates"></ol>
+          </div>
+        </details>
         <div id="analyticsMaintenanceCycleContext" class="analytics-maintenance-meta mt-3 hidden" aria-label="Optional cycle-relative weight context">
           <div class="analytics-maintenance-stat-label mb-1">Optional cycle-relative context <details class="info-tip analytics-maintenance-info"><summary aria-label="Cycle analysis information" title="Information">i</summary><div class="info-tip-popover">Cycle context uses explicitly recorded period-start dates and observed weight measurements to describe patterns within completed intervals. It is individualized and exploratory; missing cycle days are not inferred. Calendar-derived ovulation dates are estimates based on recorded dates and assumptions, not confirmation that ovulation occurred. Neither D1 nor D2 applies a generic menstrual correction, and cycle tracking is not required for either estimate.</div></details></div>
           <span id="analyticsMaintenanceCycleSummary"></span>
@@ -2409,7 +2432,7 @@
           <h3 class="font-semibold">Energy model inputs</h3>
           <details class="info-tip info-tip-centered">
             <summary aria-label="Energy model inputs information" title="Information">i</summary>
-            <div class="info-tip-popover">These optional, profile-specific inputs prepare the published adult body-weight model for a future forward simulation. This phase does not calculate maintenance or TDEE. The starting weight will come from an explicitly selected weight record when a later simulation is run.</div>
+            <div class="info-tip-popover">These optional, profile-specific physiological inputs initialize the Hall 2011 adult body-weight model. Analytics uses that model for the conditional Dynamic TDEE (D2) estimate: it fits baseline physical activity level (PAL) to your explicitly Complete, eligible diary days and dated weight records, then reports a model-based estimate of baseline energy expenditure at the initial weight date. It is not a direct measurement of energy expenditure or metabolism. The estimate assumes recorded intake is accurate and that these fixed inputs and the model assumptions hold; systematic intake-reporting error and unobserved activity changes cannot be separated from expenditure. D2 fits PAL itself; a configured PAL is used only for standalone forward simulation. Stable-weight maintenance (D1) does not use these inputs.</div>
           </details>
         </div>
         <details id="energyModelInputsDisclosure" class="other-goals-disclosure">
@@ -3007,6 +3030,8 @@ const analyticsLastAnimatedValues=new Map();
 const analyticsMaintenanceTdeeResultsCache=new Map();
 const analyticsMaintenanceTdeeResultsPending=new Map();
 let analyticsMaintenanceTdeeWorkerSourceCache="";
+// 2.18.04: set only by the Analytics "Review Energy Model inputs" shortcut; consumed when Settings closes.
+let analyticsEnergyModelSettingsReturn=null;
 const ANALYTICS_VIEW_PREFERENCES_KEY="macrotrack_analytics_view_preferences_v1";
 const ANALYTICS_RANGE_PRESETS=new Set(["1week","1month","2months","3months","6months","1year","sinceStartingWeight","all","custom"]);
 const analyticsVisibility={};
@@ -7740,7 +7765,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.18.03";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.18.04";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -8015,6 +8040,8 @@ function finishClosingSettings(){
  applyAppearanceMode(getSavedAppearanceMode());
  document.getElementById("settingsModal")?.classList.add("hidden");
  settingsInitialSnapshot=null;
+ const analyticsReturn=analyticsEnergyModelSettingsReturn;analyticsEnergyModelSettingsReturn=null;
+ if(analyticsReturn)returnToAnalyticsAfterEnergyModelSettings(analyticsReturn);
 }
 function discardSettingsAndClose(){finishClosingSettings();}
 function macroCalories(carbs,fat,protein){return 4*Number(carbs||0)+9*Number(fat||0)+4*Number(protein||0)}
@@ -8148,6 +8175,7 @@ function confirmOtherNutrientGoalReset(){
  showToast("Default nutrient goals loaded. Save settings to apply them.");
 }
 function openSettings(){
+ analyticsEnergyModelSettingsReturn=null;
  for(const id of ["otherNutrientGoalsDisclosure","energyModelInputsDisclosure","geminiConnectionDetails","backupStorageDetails","passkeyAdvancedDetails","sharedDeviceManagementDisclosure","encryptedDeviceRecoveryDisclosure"])document.getElementById(id)?.removeAttribute("open");
  fillOtherNutrientGoalFields(goals.otherNutrients||defaultOtherNutrientGoals);
  fillEnergyModelInputFields(energyModelInputs);
@@ -9687,17 +9715,130 @@ function analyticsMaintenanceEstimateState(result,kind){
  if(kind==="d1"&&result?.readinessState==="not_stable")return "Period not weight-stable";
  return "Insufficient evidence";
 }
+// 2.18.04: per-date review of dates the D1/D2 estimators do not use. Each date is classified with the
+// same helpers and the same eligibility condition used inside estimateStableWeightMaintenance() and
+// calibrateDynamicTDEE() (Phase A latest events, stale-decision invalidation, entry integrity and day
+// total). This performs no estimation, runs only when the user opens the list, and never writes data.
+const ANALYTICS_MAINTENANCE_UNUSED_REASON_LABELS=Object.freeze({user_excluded:"Excluded by you",partial:"Marked Partial",not_confirmed:"Not confirmed",integrity_issue:"Diary integrity issue",day_total_unavailable:"Day total unavailable"});
+function analyticsMaintenanceUnusedDays(profileData,start,end){
+ const source=profileData&&typeof profileData==="object"?profileData:{},foodsForProfile=Array.isArray(source.foods)?source.foods:[],events=Array.isArray(source.loggingQualityEvents)?source.loggingQualityEvents:[];
+ if(!validIsoDate(start)||!validIsoDate(end)||start>end)return [];
+ const eventsByDate=maintenanceLatestEvents(events),globalIntegrity=getLoggingGlobalIntegrityIssues(foodsForProfile),calendarDays=dayDifference(start,end)+1,rows=[];
+ for(let offset=0;offset<calendarDays;offset++){
+  const date=addIsoDays(start,offset),day=maintenanceDayDecision(date,foodsForProfile,eventsByDate,globalIntegrity);
+  const hardFlags=getLoggingEntryIntegrityFlags(date,foodsForProfile),dayTotal=day.status==='complete'&&day.decision!=='exclude'&&!hardFlags.length?loggingQualityDayTotal(date,foodsForProfile):null;
+  const isEligible=day.status==='complete'&&day.decision!=='exclude'&&!hardFlags.length&&dayTotal!==null;
+  if(isEligible)continue;
+  const reasons=[];
+  if(day.decision==='exclude')reasons.push("user_excluded");
+  if(day.status==='partial')reasons.push("partial");else if(day.status!=='complete')reasons.push("not_confirmed");
+  if(hardFlags.length)reasons.push("integrity_issue");
+  if(!reasons.length)reasons.push("day_total_unavailable");
+  rows.push({date,status:day.status,decision:day.decision,reasons,staleDecision:day.stale===true,staleReason:day.stale?day.staleReason:""});
+ }
+ return rows;
+}
+function hideAnalyticsMaintenanceUnusedDays(){
+ const details=document.getElementById("analyticsMaintenanceUnusedDays");if(!details)return;
+ details.classList.add("hidden");delete details.dataset.signature;
+ document.getElementById("analyticsMaintenanceUnusedDayList")?.replaceChildren();
+}
+function renderAnalyticsMaintenanceUnusedDays(results,profileData,start,end,signature){
+ const details=document.getElementById("analyticsMaintenanceUnusedDays"),list=document.getElementById("analyticsMaintenanceUnusedDayList"),count=document.getElementById("analyticsMaintenanceUnusedDayCount"),note=document.getElementById("analyticsMaintenanceUnusedDayNote");
+ if(!details||!list)return;
+ const d1Counts=results?.d1?.counts,calendarDays=Number(d1Counts?.calendarDays),eligibleDays=Number(d1Counts?.eligibleCompleteDays);
+ if(!d1Counts||!(calendarDays>0)||!Number.isFinite(eligibleDays)){hideAnalyticsMaintenanceUnusedDays();return;}
+ const unused=Math.max(0,calendarDays-eligibleDays),d2Start=results?.d2?.counts?results.d2.observationDates?.calibrationStart||"":"";
+ details.classList.remove("hidden");
+ if(count)count.textContent=`${analyticsFormatNumber(unused)} ${unused===1?"date":"dates"}`;
+ if(note)note.textContent=`Dates in ${analyticsFormatDateRange(start,end)} that D1 does not count as eligible observed diary intake. Where D2 can calibrate, its period begins at the initial weight measurement${d2Start?` on ${analyticsFormatDateRange(d2Start,d2Start)}`:""}. Within that period, D2 represents unobserved days in its central fit using the observed eligible-day mean as an explicit assumption; separate 80%, 100% and 120% missing-day scenarios show sensitivity. These assumptions are not observed intake or diary records. Original diary records are unchanged. Review day opens that date's Diary logging-quality controls; it does not change any decision.`;
+ if(!details.open){list.replaceChildren();delete details.dataset.signature;return;}
+ if(details.dataset.signature===signature&&list.childElementCount)return;
+ const rows=analyticsMaintenanceUnusedDays(profileData,start,end),fragment=document.createDocumentFragment();
+ if(!rows.length){const item=document.createElement("li");item.className="analytics-maintenance-meta";item.textContent="Every date in this range is used by the estimators.";fragment.appendChild(item);}
+ for(const row of rows){
+  const label=analyticsFormatDateRange(row.date,row.date),item=document.createElement("li"),text=document.createElement("div"),dateLine=document.createElement("div"),reasonLine=document.createElement("div"),button=document.createElement("button");
+  item.className="analytics-maintenance-unused-row";item.dataset.date=row.date;item.dataset.reasons=row.reasons.join(" ");item.dataset.staleDecision=row.staleDecision?"true":"false";
+  dateLine.className="analytics-maintenance-unused-date";dateLine.textContent=label;
+  const notes=row.reasons.map(code=>ANALYTICS_MAINTENANCE_UNUSED_REASON_LABELS[code]||code);
+  if(row.staleDecision)notes.push("earlier decision needs review and is not applied");
+  if(d2Start&&row.date<d2Start)notes.push("before the Dynamic TDEE period");
+  reasonLine.className="analytics-maintenance-unused-reasons";reasonLine.textContent=notes.join(" · ");
+  text.append(dateLine,reasonLine);
+  button.type="button";button.className="analytics-maintenance-link";button.textContent="Review day";button.dataset.date=row.date;button.setAttribute("aria-label",`Review diary logging quality for ${label}`);
+  button.addEventListener("click",()=>openAnalyticsLoggingReviewDate(button.dataset.date));
+  item.append(text,button);fragment.appendChild(item);
+ }
+ list.replaceChildren(fragment);details.dataset.signature=signature;
+}
+function handleAnalyticsMaintenanceUnusedDaysToggle(){
+ const details=document.getElementById("analyticsMaintenanceUnusedDays");if(!details||details.classList.contains("hidden"))return;
+ const profileData=analyticsCurrentProfileData(),start=document.getElementById("analyticsStartDate")?.value||"",end=document.getElementById("analyticsEndDate")?.value||"";
+ const profileDataForAnalysis={...profileData,energyModelInputs:normalizeEnergyModelInputs(profileData.energyModelInputs)},signature=analyticsMaintenanceTdeeSignature(profileDataForAnalysis,start,end),results=analyticsMaintenanceTdeeResultsCache.get(signature);
+ if(!results){hideAnalyticsMaintenanceUnusedDays();return;}
+ renderAnalyticsMaintenanceUnusedDays(results,profileDataForAnalysis,start,end,signature);
+}
+// Scrolls only the named container (or the document). Element.scrollIntoView() can also pan the visual
+// viewport and every ancestor scroller, which is not wanted when moving between overlays.
+function scrollElementWithinContainer(element,container=null,align="center"){
+ if(!element)return;
+ const root=document.scrollingElement||document.documentElement,scroller=container||root,isRoot=scroller===root;
+ const rect=element.getBoundingClientRect(),viewTop=isRoot?0:scroller.getBoundingClientRect().top,viewHeight=isRoot?(window.visualViewport?.height||window.innerHeight):scroller.clientHeight;
+ const delta=rect.top-viewTop-(align==="center"?Math.max(0,(viewHeight-rect.height)/2):0);
+ if(isRoot)window.scrollTo(0,Math.max(0,window.scrollY+delta));else scroller.scrollTop=Math.max(0,scroller.scrollTop+delta);
+}
+// Navigation only: opens the existing Home Diary logging-quality controls for the exact date.
+function openAnalyticsLoggingReviewDate(value){
+ if(!validIsoDate(value))return false;
+ closeAnalyticsScreen();
+ setSelectedDate(value,{animate:false});
+ renderLoggingQuality();
+ const panel=document.getElementById("loggingQualityHome");
+ if(panel){if(!panel.hasAttribute("tabindex"))panel.setAttribute("tabindex","-1");scrollElementWithinContainer(panel,null,"center");panel.focus({preventScroll:true});}
+ return true;
+}
+const ANALYTICS_D2_SETTINGS_REASON_CODES=new Set(["missing_phase_c_physiological_inputs","invalid_or_incomplete_phase_c_inputs","invalid_or_incomplete_model_inputs","manual_physiological_measurements_do_not_match_initial_weight_date"]);
+function analyticsMaintenanceD2NeedsSettings(d2,modelInputs){
+ if(!d2||d2.readinessState==="ready")return false;
+ const reasons=Array.isArray(d2.reasonCodes)?d2.reasonCodes:[];
+ return energyModelDynamicCalibrationInputsMissing(modelInputs).length>0||energyModelInputValidationErrors(modelInputs).length>0||reasons.some(code=>ANALYTICS_D2_SETTINGS_REASON_CODES.has(code));
+}
+// Reuses the existing Settings sheet. Analytics is closed first because detail screens sit above modals.
+function openAnalyticsEnergyModelSettings(){
+ const state={profileId:analyticsCurrentProfileData().profileId,tab:analyticsActiveTab,preset:document.getElementById("analyticsRangePreset")?.value||"",start:document.getElementById("analyticsStartDate")?.value||"",end:document.getElementById("analyticsEndDate")?.value||""};
+ closeAnalyticsScreen();
+ openSettings();
+ analyticsEnergyModelSettingsReturn=state;
+ const disclosure=document.getElementById("energyModelInputsDisclosure");if(!disclosure)return;
+ disclosure.open=true;
+ scrollElementWithinContainer(disclosure,disclosure.closest(".settings-modal-body"),"start");
+ disclosure.querySelector(":scope > summary")?.focus({preventScroll:true});
+}
+// Called once when Settings closes after the shortcut. A saved input change alters the calculation
+// signature and therefore starts a fresh background calculation; closing without saving reuses the cache.
+function returnToAnalyticsAfterEnergyModelSettings(state){
+ if(!state||analyticsCurrentProfileData().profileId!==state.profileId)return false;
+ openAnalyticsScreen(state.tab||"overview");
+ const start=document.getElementById("analyticsStartDate"),end=document.getElementById("analyticsEndDate"),select=document.getElementById("analyticsRangePreset");
+ if(validIsoDate(state.start)&&validIsoDate(state.end)&&state.start<=state.end&&(start?.value!==state.start||end?.value!==state.end)){
+  if(start)start.value=state.start;if(end)end.value=state.end;if(select&&state.preset)select.value=state.preset;
+  setAnalyticsRangePresetVisibility();renderAnalyticsScreen();
+ }
+ if(analyticsActiveTab==="overview")scrollElementWithinContainer(document.getElementById("analyticsMaintenanceTdeePanel"),document.getElementById("analyticsDetailBody"),"start");
+ return true;
+}
 function renderAnalyticsMaintenanceTdee(start,end,profileData=analyticsCurrentProfileData(),rangeInvalid=false){
  const put=(id,value)=>{const node=document.getElementById(id);if(node)node.textContent=value;};
  const d1Value=document.getElementById("analyticsMaintenanceD1Value"),d2Value=document.getElementById("analyticsMaintenanceD2Value"),d1State=document.getElementById("analyticsMaintenanceD1State"),d2State=document.getElementById("analyticsMaintenanceD2State");
  const setValue=(node,value)=>{if(node)node.textContent=value;};
  const d1Period=document.getElementById("analyticsMaintenanceD1Period"),d2Period=document.getElementById("analyticsMaintenanceD2Period"),d2Trajectory=document.getElementById("analyticsMaintenanceD2Trajectory");
  if(rangeInvalid||!validIsoDate(start)||!validIsoDate(end)||start>end){
-  put("analyticsMaintenanceRange","Invalid date range");setValue(d1Value,"—");setValue(d2Value,"—");setValue(d1State,"Choose valid dates");setValue(d2State,"Choose valid dates");put("analyticsMaintenanceD1Interval","No estimate for an invalid range.");put("analyticsMaintenanceD2Interval","No estimate for an invalid range.");setValue(d1Period,"");setValue(d2Period,"");setValue(d2Trajectory,"");put("analyticsMaintenanceD2Inputs","");put("analyticsMaintenanceD2Sensitivity","");put("analyticsMaintenanceWeightTrend","—");put("analyticsMaintenanceWeightMeta","Choose a valid date range.");put("analyticsMaintenanceCompleteness","—");put("analyticsMaintenanceCompletenessMeta","");put("analyticsMaintenanceCoverage","—");put("analyticsMaintenanceCoverageMeta","");put("analyticsMaintenanceExclusions","—");put("analyticsMaintenanceReviewMeta","");document.getElementById("analyticsMaintenanceCycleContext")?.classList.add("hidden");return;
+  put("analyticsMaintenanceRange","Invalid date range");setValue(d1Value,"—");setValue(d2Value,"—");setValue(d1State,"Choose valid dates");setValue(d2State,"Choose valid dates");put("analyticsMaintenanceD1Interval","No estimate for an invalid range.");put("analyticsMaintenanceD2Interval","No estimate for an invalid range.");setValue(d1Period,"");setValue(d2Period,"");setValue(d2Trajectory,"");put("analyticsMaintenanceD2Inputs","");put("analyticsMaintenanceD2Sensitivity","");put("analyticsMaintenanceWeightTrend","—");put("analyticsMaintenanceWeightMeta","Choose a valid date range.");put("analyticsMaintenanceCompleteness","—");put("analyticsMaintenanceCompletenessMeta","");put("analyticsMaintenanceCoverage","—");put("analyticsMaintenanceCoverageMeta","");put("analyticsMaintenanceExclusions","—");put("analyticsMaintenanceReviewMeta","");document.getElementById("analyticsMaintenanceCycleContext")?.classList.add("hidden");document.getElementById("analyticsMaintenanceD2SettingsAction")?.classList.add("hidden");hideAnalyticsMaintenanceUnusedDays();return;
  }
  const profileDataForAnalysis={...(profileData||{}),energyModelInputs:normalizeEnergyModelInputs(profileData?.energyModelInputs)},signature=analyticsMaintenanceTdeeSignature(profileDataForAnalysis,start,end),results=analyticsMaintenanceTdeeResultsCache.get(signature),unit=document.getElementById("weightChartUnit")?.value||"lb";
  put("analyticsMaintenanceRange",analyticsFormatDateRange(start,end));
  if(!results){
+  document.getElementById("analyticsMaintenanceD2SettingsAction")?.classList.add("hidden");hideAnalyticsMaintenanceUnusedDays();
   setValue(d1Value,"—");setValue(d2Value,"—");setValue(d1State,"Calculating in background");setValue(d2State,"Calculating in background");
   put("analyticsMaintenanceD1Interval","Analysis is running separately from the interface. No estimate is shown until it finishes.");put("analyticsMaintenanceD2Interval","Analysis is running separately from the interface. No estimate is shown until it finishes.");
   setValue(d1Period,`D1 observation period: ${analyticsFormatDateRange(start,end)}`);setValue(d2Period,`Requested period: ${analyticsFormatDateRange(start,end)}`);setValue(d2Trajectory,"");put("analyticsMaintenanceD2Inputs","");put("analyticsMaintenanceD2Sensitivity","");
@@ -9717,6 +9858,7 @@ function renderAnalyticsMaintenanceTdee(start,end,profileData=analyticsCurrentPr
   return;
  }
  const d1=results.d1,d2=results.d2;
+ document.getElementById("analyticsMaintenanceD2SettingsAction")?.classList.toggle("hidden",!analyticsMaintenanceD2NeedsSettings(d2,profileDataForAnalysis.energyModelInputs));
  setValue(d1State,analyticsMaintenanceEstimateState(d1,"d1"));setValue(d2State,analyticsMaintenanceEstimateState(d2,"d2"));
  if(d1.readinessState==="ready"&&d1.maintenanceIntake){
   setValue(d1Value,analyticsMaintenanceKcalText(d1.maintenanceIntake.kcalPerDay));
@@ -9774,6 +9916,7 @@ function renderAnalyticsMaintenanceTdee(start,end,profileData=analyticsCurrentPr
  const review=analyticsMaintenanceReviewCounts(profileDataForAnalysis.loggingQualityEvents,start,end);
  const d1Soft=d1Counts?Number(d1Counts.softDuplicateFlaggedEligibleDays)||0:0,d2Soft=d2Counts?Number(d2Counts.softDuplicateFlaggedEligibleDays)||0:0;
  put("analyticsMaintenanceReviewMeta",`${review.reviewedDays} dates with review acknowledgements · soft-flagged eligible days: D1 ${d1Soft}${d2Counts?`, D2 ${d2Soft}`:""}`);
+ renderAnalyticsMaintenanceUnusedDays(results,profileDataForAnalysis,start,end,signature);
  const pink=isPinkProfileActive(),cycleHost=document.getElementById("analyticsMaintenanceCycleContext");
  if(cycleHost){cycleHost.classList.toggle("hidden",!pink);if(pink){
   const summary=analyticsCycleRangeSummary(start,end,profileDataForAnalysis),cycleWeights=analyticsObservedCycleWeightData(profileDataForAnalysis,start,end),anchored=cycleWeights.cyclesWithMeasurements.reduce((sum,item)=>sum+item.points.length,0);
