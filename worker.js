@@ -27,7 +27,7 @@
 const ALLOWED_ORIGIN = "https://cucumbe.github.io";
 const MODEL = "gemini-3.5-flash-lite"; // Nutrition-label photo extraction only.
 const FOOD_SEARCH_MODEL = "@cf/google/gemma-4-26b-a4b-it";
-const MACROTRACK_VERSION = "2.18.25";
+const MACROTRACK_VERSION = "2.18.26";
 const MAX_IMAGE_BASE64_CHARS = 2_100_000;
 const MAX_TOTAL_IMAGE_BASE64_CHARS = 4_400_000;
 const MAX_EXTRACT_REQUEST_BYTES = 4_700_000;
@@ -1587,6 +1587,39 @@ export function foodSpecificityPenalty(parsed, candidate, { branded = false, res
 
 /** Rank mapped database candidates for one parsed query. Mutates and returns
  * each candidate's `_rankScore` and `_rankReasons`. */
+// The provider tier rates the data (complete, plausible nutrients); the badge must also
+// say whether this is the food that was asked for. A different or more specific food
+// ("Banana bread" for "banana"), a missing brand or a chain item for a plain search is
+// at most "medium"; calories that contradict the macros are "low".
+const CONFIDENCE_CAP_MEDIUM = /^(?:different_main_food|qualifier:|chain_item_for_plain_search|brand_missing|calories_loosely_match_macros|incomplete_record)/;
+export function matchAwareConfidence(confidence, reasons = []) {
+  if (reasons.some(reason => reason === "calories_disagree_with_macros" || reason === "missing_core_nutrients")) return "low";
+  if (confidence === "high" && reasons.some(reason => CONFIDENCE_CAP_MEDIUM.test(reason))) return "medium";
+  return confidence;
+}
+// The badge's info bubble: one short reason and what to check, from the strongest
+// ranking concern; otherwise from the tier.
+const CONFIDENCE_REVIEWS = [
+  ["calories_disagree_with_macros", "Calories don't add up from the protein, carbs and fat.", "Check the calories against the label."],
+  ["missing_core_nutrients", "Some main nutrients are missing.", "Check protein, carbs and fat before logging."],
+  ["different_main_food", "This is a different food that mentions your search.", "Check it's the food you ate."],
+  ["qualifier:", "This is a more specific item ({words}).", "Check it matches what you ate."],
+  ["chain_item_for_plain_search", "This is a restaurant menu item.", "Check you meant this, not the plain food."],
+  ["brand_missing", "The brand you searched isn't on this record.", "Check the brand, or scan the package label."],
+  ["calories_loosely_match_macros", "Calories only roughly match the macros.", "Check the calories."],
+  ["incomplete_record", "This product record is incomplete.", "Check the values against the package."],
+  ["crowd_restaurant_record", "Restaurant values typed in by volunteers.", "Compare with the restaurant's nutrition info."],
+  ["product_record", "Community-entered product data.", "Compare with the package label."]
+];
+export function foodConfidenceReview(candidate, reasons = []) {
+  for (const [key, why, check] of CONFIDENCE_REVIEWS) {
+    const hit = reasons.find(reason => key.endsWith(":") ? reason.startsWith(key) : reason === key);
+    if (hit) return { why: why.replace("{words}", hit.slice(key.length).replaceAll("+", ", ")), check };
+  }
+  if (candidate?.confidence === "high") return { why: "Complete nutrition data for the food you searched.", check: "Pick the right size." };
+  if (candidate?.confidence === "medium") return { why: "A looser name match or fewer nutrients.", check: "Check the name and the values." };
+  return { why: "A weak match or sparse data.", check: "Check every value before logging." };
+}
 export function rankFoodCandidates(parsed, candidates = [], { brand = detectQueryBrand(parsed, candidates), restaurant = parsed?.restaurant || "", marketCode = "" } = {}) {
   // With no brand in the query, the plain food is wanted: one store's
   // product named "BACON" should not beat USDA's bacon.
@@ -1630,6 +1663,8 @@ export function rankFoodCandidates(parsed, candidates = [], { brand = detectQuer
     else if (gap !== null && gap > 0.18) { score -= 0.12; reasons.push("calories_loosely_match_macros"); }
     candidate._rankScore = Math.round(score * 1000) / 1000;
     candidate._rankReasons = reasons;
+    candidate.confidence = matchAwareConfidence(candidate.confidence, reasons);
+    candidate.confidence_review = foodConfidenceReview(candidate, reasons);
   }
   return candidates.sort((a, b) => (b._rankScore - a._rankScore) ||
     (FOOD_NUTRIENT_FIELDS.filter(field => b[field] != null).length - FOOD_NUTRIENT_FIELDS.filter(field => a[field] != null).length));
