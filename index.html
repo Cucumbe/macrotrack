@@ -743,6 +743,8 @@
        and modal overflow cannot clip them. Position is clamped by the shared controller. */
     .info-tip-popover{position:fixed;display:none;top:0;left:0;box-sizing:border-box;width:min(290px,calc(100vw - 32px));max-width:calc(100vw - 24px);max-height:min(320px,45vh);overflow:auto;overscroll-behavior:contain;padding:12px 14px;background:#253247;border:1px solid #40516b;border-radius:12px;color:#e2e8f0;font-size:12px;line-height:1.45;box-shadow:0 12px 28px #0009;z-index:2000}
     .info-tip-popover.is-open{display:block}
+    .analytics-note-title{display:inline-flex;align-items:center;gap:4px}
+    .info-tip-popover>p{margin:0}
     .label-reader-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:9px;min-height:25px;font-size:11px}
     .label-reader-control{display:inline-flex;align-items:center;gap:7px;padding:5px 8px;border:1px solid #2b394e;border-radius:999px;background:#0b1320;cursor:pointer;user-select:none}
     .label-reader-option{font-size:11px;line-height:1;color:#64748b;white-space:nowrap}
@@ -1077,8 +1079,8 @@
     .analytics-maintenance-message{margin-top:8px;font-size:12.5px;line-height:1.45;color:#cbd5e1;overflow-wrap:anywhere}
     .analytics-maintenance-more{margin-top:8px;min-width:0}
     .analytics-maintenance-more>summary{display:inline-flex;align-items:center;min-height:32px;cursor:pointer;color:#94a3b8;font-size:12px;font-weight:700}
-    .analytics-maintenance-tip{margin-top:10px;color:#94a3b8;font-size:12px;line-height:1.45}
-    .analytics-maintenance-subtitle{margin-top:16px;font-size:14px;font-weight:750}
+    .analytics-maintenance-data{margin-top:14px}
+    .analytics-maintenance-data>.analytics-maintenance-support-grid{padding:0 10px 4px}
     .analytics-maintenance-row{display:flex;flex-direction:column;gap:2px;min-width:0;padding:10px 0;border-top:1px solid #34445c}
     .analytics-maintenance-row:first-child{border-top:0}
     .analytics-maintenance-row .analytics-maintenance-stat-label{text-transform:none;letter-spacing:0;font-size:13px;color:inherit;font-weight:700}
@@ -2334,7 +2336,6 @@ body[data-color-mode="light"]:where([data-profile-theme="pink"]) .analytics-rang
 :where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-maintenance-what,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-maintenance-what{color:#b399a8}
 :where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-maintenance-message,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-maintenance-message{color:#deced7}
 :where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-maintenance-more>summary,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-maintenance-more>summary{color:#b399a8}
-:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-maintenance-tip,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-maintenance-tip{color:#b399a8}
 :where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-maintenance-row,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-maintenance-row{border-top:1px solid #563a4a}
 body[data-color-mode="light"]:where([data-profile-theme="pink"]) .analytics-maintenance-message{color:#503846}
 body[data-color-mode="light"]:where([data-profile-theme="pink"]) .analytics-maintenance-row,body[data-color-mode="light"]:where([data-profile-theme="pink"]) .analytics-maintenance-header .analytics-maintenance-period{border-color:#ecdbe5}
@@ -2931,11 +2932,12 @@ body[data-color-mode="light"][data-profile-theme="pink"] #analyticsScreen [fill=
             <span class="label">Workout days</span><span class="value" id="analyticsOverviewWorkoutsValue" data-analytics-value-key="overview-workouts">—</span><span class="analytics-card-trend"><span class="analytics-sparkline" id="analyticsOverviewWorkoutsSpark" aria-hidden="true"></span><span class="analytics-change-chip hidden" id="analyticsOverviewWorkoutsChange"></span></span><span class="meta" id="analyticsOverviewWorkoutsMeta">Days with a recorded workout</span><span class="analytics-overview-card-action">View Training →</span>
           </button>
         </div>
-        <p class="text-xs muted mt-3">Calorie and protein averages use food-logged days and are compared with your daily goals. Coverage uses calendar days. Weight change uses the first and last measurements in the selected range.</p>
+        <p class="text-xs muted mt-3" data-info-note>Calorie and protein averages use food-logged days and are compared with your daily goals. Coverage uses calendar days. Weight change uses the first and last measurements in the selected range.</p>
       </section>
       <section class="panel p-4 mb-4" aria-label="Detected patterns">
         <div class="flex items-center justify-between gap-2 mb-2"><h3 class="font-semibold">Detected patterns</h3><span id="analyticsPatternsMeta" class="text-xs muted"></span></div>
         <div id="analyticsPatterns" class="analytics-patterns" aria-live="polite"></div>
+        <p id="analyticsPatternsNote" class="text-xs muted mt-2" data-info-note></p>
       </section>
       <section class="panel p-4 mb-4" aria-labelledby="dateRangesTitle">
         <div class="flex items-center justify-between gap-2 mb-3">
@@ -2967,14 +2969,14 @@ body[data-color-mode="light"][data-profile-theme="pink"] #analyticsScreen [fill=
       </section>
       <section id="analyticsMaintenanceTdeePanel" class="panel p-4 mb-4" aria-label="Maintenance and dynamic TDEE estimates">
         <div class="analytics-maintenance-header">
-          <h3 class="font-semibold">Maintenance &amp; TDEE</h3>
-          <p class="analytics-maintenance-intro">How many calories a day keep your weight steady, estimated two ways from the food you log and your weigh-ins. These estimates never change your calorie goals.</p>
+          <h3 class="font-semibold analytics-note-title">Maintenance &amp; TDEE <details class="info-tip analytics-maintenance-info"><summary aria-label="Uncertainty interval information" title="Information">i</summary><div class="info-tip-popover">D1's 95% interval describes uncertainty in the mean recorded intake for eligible, observed days, using a calendar-gap-aware serial-dependence method. It does not include systematic reporting error or unknown intake on missing days. D2's 90% and 95% intervals describe fitted baseline PAL/expenditure uncertainty under the fixed Hall model inputs and its serial residual-bootstrap assumptions. They do not include all uncertainty in physiology, intake accuracy, model structure or unobserved activity. The displayed intervals are conditional, not guarantees that actual TDEE lies within them.</div></details></h3>
+          <p class="analytics-maintenance-intro">Calories a day that keep your weight steady, estimated two ways from your food log and weigh-ins. They never change your goals.</p>
           <span id="analyticsMaintenanceRange" class="analytics-maintenance-period"></span>
         </div>
         <div class="analytics-maintenance-estimate-grid">
           <article class="tracking-stat analytics-maintenance-estimate" aria-label="Stable-weight recorded-intake maintenance estimate">
             <div class="analytics-maintenance-heading"><span>Steady-weight average</span><details class="info-tip analytics-maintenance-info"><summary aria-label="Stable-weight maintenance information" title="Information">i</summary><div class="info-tip-popover">This estimate is the average calorie intake recorded on explicitly Complete, eligible days during a period whose measured weight trend passes the estimator's stability-equivalence test. It describes recorded intake during that period; it is not a direct measurement of metabolism or total daily energy expenditure. Complete is your declaration that logging is finished, not verification that portions or intake are accurate. Systematic under-reporting or over-reporting and differences between logged and unlogged days are not corrected.</div></details></div>
-            <p class="analytics-maintenance-what">Average of the calories you recorded while your weight held steady.</p>
+            <p class="analytics-maintenance-what">What you logged while your weight held steady. Reads low if you under-log.</p>
             <div id="analyticsMaintenanceD1Value" class="analytics-maintenance-value">—</div>
             <div id="analyticsMaintenanceD1State" class="analytics-maintenance-state" aria-live="polite">Not calculated</div>
             <div id="analyticsMaintenanceD1RangeBar" class="analytics-range-viz" aria-hidden="true"></div>
@@ -2986,7 +2988,7 @@ body[data-color-mode="light"][data-profile-theme="pink"] #analyticsScreen [fill=
           </article>
           <article class="tracking-stat analytics-maintenance-estimate" aria-label="Dynamic model-calibrated TDEE estimate">
             <div class="analytics-maintenance-heading"><span>Metabolism model</span><details class="info-tip analytics-maintenance-info"><summary aria-label="Dynamic TDEE information" title="Information">i</summary><div class="info-tip-popover">This conditional estimate fits baseline physical-activity level (PAL) to your dated weight observations and explicitly Complete, eligible recorded intake using the Hall 2011 dynamic body-weight model. You do not need to enter PAL in Settings for D2; a configured PAL is used only by standalone forward simulation. Physiological inputs are held fixed. Reporting-bias scenarios test hypothetical actual intake at 80%, 90%, 100%, 110% and 120% of logged intake: below 100% explores possible over-reporting, while above 100% explores possible under-reporting. These scenarios do not measure your personal reporting error or reconstruct diary entries. Recorded zero-intake days are passed to the model unchanged, not clipped or silently excluded. This is not a prolonged-fasting model: a long sequence can drive modeled compartments outside the admissible physiological domain, in which case the estimate is withheld. The fitted value is baseline expenditure on the initial-weight date; the model also calculates an expenditure trajectory as body weight changes. Actual expenditure, reporting bias and unobserved activity changes cannot be separated using diary and scale records alone. The interval is conditional on the specified model and inputs, not a guarantee of actual physiological TDEE.</div></details></div>
-            <p class="analytics-maintenance-what">Daily calories burned, fitted to how your weight changed (Hall model).</p>
+            <p class="analytics-maintenance-what">Calories burned, fitted to your weight change. Assumes accurate logging and steady activity.</p>
             <div id="analyticsMaintenanceD2Value" class="analytics-maintenance-value">—</div>
             <div id="analyticsMaintenanceD2State" class="analytics-maintenance-state" aria-live="polite">Not calculated</div>
             <div id="analyticsMaintenanceD2RangeBar" class="analytics-range-viz" aria-hidden="true"></div>
@@ -3001,8 +3003,8 @@ body[data-color-mode="light"][data-profile-theme="pink"] #analyticsScreen [fill=
             </details>
           </article>
         </div>
-        <p class="analytics-maintenance-tip">Both estimates rely on accurate logging. If you under-log, they will read low.</p>
-        <h4 class="analytics-maintenance-subtitle">Data behind the estimates</h4>
+        <details id="analyticsMaintenanceData" class="analytics-maintenance-unused analytics-maintenance-data">
+        <summary><span>Data behind the estimates</span></summary>
         <div class="analytics-maintenance-support-grid">
           <div class="analytics-maintenance-row">
             <div class="analytics-maintenance-stat-label">Weigh-ins <details class="info-tip analytics-maintenance-info"><summary aria-label="Weight trend information" title="Information">i</summary><div class="info-tip-popover">Raw dots are your original dated scale measurements. In Weight analytics, the green line is a robust local trend that summarizes nearby observations on their actual dates; it does not replace raw records or measure fat mass. Hydration, glycogen, food and fluid in the digestive tract, timing and ordinary scale variation can move short-term readings. Missing dates are not interpolated.</div></details></div>
@@ -3022,6 +3024,7 @@ body[data-color-mode="light"][data-profile-theme="pink"] #analyticsScreen [fill=
             <div class="analytics-maintenance-row-body"><div id="analyticsMaintenanceExclusions" class="value">—</div><p id="analyticsMaintenanceReviewMeta" class="analytics-maintenance-meta">Counts are specific to the displayed intervals.</p></div>
           </div>
         </div>
+        </details>
         <details id="analyticsMaintenanceUnusedDays" class="analytics-maintenance-unused hidden" ontoggle="handleAnalyticsMaintenanceUnusedDaysToggle()">
           <summary><span>Days not used in the estimates</span><span id="analyticsMaintenanceUnusedDayCount" class="analytics-maintenance-unused-count"></span></summary>
           <div class="analytics-maintenance-unused-body">
@@ -3034,7 +3037,6 @@ body[data-color-mode="light"][data-profile-theme="pink"] #analyticsScreen [fill=
           <div class="analytics-maintenance-stat-label mb-1">Optional cycle-relative context <details class="info-tip analytics-maintenance-info"><summary aria-label="Cycle analysis information" title="Information">i</summary><div class="info-tip-popover">Cycle context uses explicitly recorded period-start dates and observed weight measurements to describe patterns within completed intervals. It is individualized and exploratory; missing cycle days are not inferred. Calendar-derived ovulation dates are estimates based on recorded dates and assumptions, not confirmation that ovulation occurred. Neither D1 nor D2 applies a generic menstrual correction, and cycle tracking is not required for either estimate.</div></details></div>
           <span id="analyticsMaintenanceCycleSummary"></span>
         </div>
-        <p class="analytics-maintenance-meta mt-3">About the ranges <details class="info-tip analytics-maintenance-info"><summary aria-label="Uncertainty interval information" title="Information">i</summary><div class="info-tip-popover">D1's 95% interval describes uncertainty in the mean recorded intake for eligible, observed days, using a calendar-gap-aware serial-dependence method. It does not include systematic reporting error or unknown intake on missing days. D2's 90% and 95% intervals describe fitted baseline PAL/expenditure uncertainty under the fixed Hall model inputs and its serial residual-bootstrap assumptions. They do not include all uncertainty in physiology, intake accuracy, model structure or unobserved activity. The displayed intervals are conditional, not guarantees that actual TDEE lies within them.</div></details></p>
       </section>
       <section class="panel p-4 mb-4" aria-label="Previous-date-range comparison">
         <div class="flex items-center justify-between gap-2 mb-3"><h3 class="font-semibold">Previous date range</h3><span id="analyticsOverviewPreviousRange" class="text-xs muted text-right"></span></div>
@@ -3055,7 +3057,7 @@ body[data-color-mode="light"][data-profile-theme="pink"] #analyticsScreen [fill=
       </section>
 <section class="panel p-4 mb-4">
       <div class="flex items-center justify-between gap-2 mb-2"><h3 class="font-semibold">Compare trends</h3><div class="flex items-center gap-2"><span id="analyticsCompareUnitLabel" class="text-xs muted">Indexed</span><button type="button" class="analytics-expand-button" onclick="expandAnalyticsChart('analyticsCompareChart','Compare trends','')" aria-label="Expand compare trends chart">Expand</button></div></div>
-      <p id="analyticsCompareDescription" class="text-xs muted mb-3">Compatible measures use their actual units; mixed-unit comparisons are normalized to an index.</p>
+      <p id="analyticsCompareDescription" class="text-xs muted mb-3" data-info-note>Compatible measures use their actual units; mixed-unit comparisons are normalized to an index.</p>
       <div class="mb-3">
         <label for="analyticsComparePreset" class="compact-label">Trend set</label>
         <select id="analyticsComparePreset" class="field" onchange="handleAnalyticsComparePresetChange()">
@@ -3093,7 +3095,7 @@ body[data-color-mode="light"][data-profile-theme="pink"] #analyticsScreen [fill=
         </select>
       </div>
       <div id="analyticsFoodSources" class="analytics-food-source-list" aria-live="polite"><div class="text-sm muted py-3">Select a date range to view food contributions.</div></div>
-      <p class="text-xs muted mt-3">Shows the five largest food contributions in this date range. Shares are calculated from positive nutrient values stored in the diary. Nutrients not entered on a food record may be stored as zero and are not included.</p>
+      <p class="text-xs muted mt-3" data-info-note>Shows the five largest food contributions in this date range. Shares are calculated from positive nutrient values stored in the diary. Nutrients not entered on a food record may be stored as zero and are not included.</p>
     </section>
       <p class="text-xs muted text-center pb-3">Charts use data stored in the selected profile. Empty dates are left blank rather than treated as zero intake.</p>
     </div>
@@ -3111,17 +3113,17 @@ body[data-color-mode="light"][data-profile-theme="pink"] #analyticsScreen [fill=
       <div class="flex items-center justify-between gap-3 mb-3"><h3 class="font-semibold">Workout activity</h3><span id="workoutStatsRange" class="text-xs muted text-right"></span></div>
       <div id="workoutStats" class="workout-stats"></div>
       <div id="workoutHeatmap" class="analytics-heatmap" aria-label="Workout calendar"></div>
-      <p class="text-xs muted mt-3">Based on the selected date range. Average per week is shown for ranges of at least 7 days; one workout type is recorded per day.</p>
+      <p class="text-xs muted mt-3" data-info-note>Based on the selected date range. Average per week is shown for ranges of at least 7 days; one workout type is recorded per day.</p>
     </section>
     <section class="panel p-4 mb-4" aria-label="Weekly workout activity">
       <div class="flex items-center justify-between gap-2 mb-3"><h3 class="font-semibold">Weekly activity</h3><div class="flex items-center gap-2"><span id="workoutWeeklyRange" class="text-xs muted text-right"></span><button type="button" class="analytics-expand-button" onclick="expandAnalyticsChart('workoutWeeklyChart','Weekly activity','')" aria-label="Expand weekly workout activity">Expand</button></div></div>
       <div id="workoutWeeklyChart" class="workout-weekly-scroll"><div class="text-sm muted py-5">Select a valid date range to view weekly activity.</div></div>
-      <p class="text-xs muted mt-2">Each bar covers Monday–Sunday, limited to dates inside the selected range. Scroll horizontally for longer histories.</p>
+      <p class="text-xs muted mt-2" data-info-note>Each bar covers Monday–Sunday, limited to dates inside the selected range. Scroll horizontally for longer histories.</p>
     </section>
     <section class="panel p-4 mb-4" aria-label="Workout type distribution">
       <div class="flex items-center justify-between gap-3 mb-3"><h3 class="font-semibold">Workout distribution</h3><div class="flex items-center gap-2"><span id="workoutDistributionTotal" class="text-xs muted text-right"></span><button type="button" class="analytics-expand-button" onclick="expandAnalyticsChart('workoutDistribution','Workout distribution','',this)" aria-label="Expand workout distribution">Expand</button></div></div>
       <div id="workoutDistribution" aria-live="polite"><div class="text-sm muted py-3">No workouts recorded in this date range.</div></div>
-      <p class="text-xs muted mt-3">Percentages show each workout type's share of recorded workout days in this range.</p>
+      <p class="text-xs muted mt-3" data-info-note>Percentages show each workout type's share of recorded workout days in this range.</p>
     </section>
     <section class="panel p-4 mb-4" aria-label="Previous date range workout comparison">
       <div class="flex items-center justify-between gap-3 mb-3"><h3 class="font-semibold">Previous date range</h3><span id="workoutComparisonRange" class="text-xs muted text-right"></span></div>
@@ -3203,7 +3205,7 @@ body[data-color-mode="light"][data-profile-theme="pink"] #analyticsScreen [fill=
         <span id="weightMovingAverageMeta" class="weight-moving-average-meta">This optional average is based on seven observations, not seven calendar days.</span>
       </div>
       <div id="analyticsWeightChart"></div><div id="analyticsWeightLegend" class="analytics-legend"></div>
-      <p id="analyticsWeightMethodNote" class="text-xs muted mt-3">Points are original scale measurements. The separate robust trend summarizes nearby measurements; missing dates are not filled with invented observations.</p>
+      <p id="analyticsWeightMethodNote" class="text-xs muted mt-3" data-info-note>Points are original scale measurements. The separate robust trend summarizes nearby measurements; missing dates are not filled with invented observations.</p>
     </section>
     <section class="panel p-4 mb-4" aria-label="Calories and weight change">
       <div class="flex items-center justify-between gap-2 mb-2"><h3 class="font-semibold">Calories and weight change</h3><div class="flex items-center gap-2"><span class="text-xs muted">weekly</span><button type="button" class="analytics-expand-button" onclick="expandAnalyticsChart('analyticsEnergyScatter','Calories and weight change','analyticsEnergyScatterLegend')" aria-label="Expand calories and weight change chart">Expand</button></div></div>
@@ -3242,7 +3244,7 @@ body[data-color-mode="light"][data-profile-theme="pink"] #analyticsScreen [fill=
     <section class="panel p-4 mb-4">
       <div class="flex items-center justify-between mb-3"><h3 class="font-semibold">Cycle overview</h3><span class="text-xs muted" id="cycleStartCount">0 period starts</span></div>
       <div id="cycleStats" class="cycle-range-summary-grid mb-3"></div>
-      <p class="text-xs muted mt-2">Completed cycle intervals are grouped by the date of the next logged period start. Cycle variation is descriptive, not diagnostic. Bleeding and symptoms reflect logged dates only; unlogged dates remain unknown.</p>
+      <p class="text-xs muted mt-2" data-info-note>Completed cycle intervals are grouped by the date of the next logged period start. Cycle variation is descriptive, not diagnostic. Bleeding and symptoms reflect logged dates only; unlogged dates remain unknown.</p>
       <button type="button" onclick="setAnalyticsTab('weight')" class="secondary w-full py-2 mt-3 text-sm">View weight trends</button>
     </section>
     <section class="panel p-4 mb-4" aria-label="Cycle phases">
@@ -3257,7 +3259,7 @@ body[data-color-mode="light"][data-profile-theme="pink"] #analyticsScreen [fill=
     <section class="panel p-4 mb-4" aria-label="Menstrual-period comparison">
       <div class="flex items-center justify-between gap-2 mb-3"><h3 class="font-semibold">Menstrual-period comparison</h3><span class="text-xs muted text-right">Latest two completed cycles</span></div>
       <div id="cyclePeriodComparisonContent" aria-live="polite"><div class="text-sm muted py-3">Log at least three period starts to compare two completed cycles.</div></div>
-      <p class="text-xs muted mt-3">Cycle length runs from one logged period start to the next. Bleeding and symptom counts include explicitly logged days only; unlogged dates are unknown. This comparison uses your latest completed cycles; the charts below follow the selected date range.</p>
+      <p class="text-xs muted mt-3" data-info-note>Cycle length runs from one logged period start to the next. Bleeding and symptom counts include explicitly logged days only; unlogged dates are unknown. This comparison uses your latest completed cycles; the charts below follow the selected date range.</p>
     </section>
     <section class="panel p-4 mb-4">
       <div class="flex items-center justify-between gap-2 mb-2"><h3 class="font-semibold">Cycle length</h3><div class="flex items-center gap-2"><span class="text-xs muted">days</span><button type="button" class="analytics-expand-button" onclick="expandAnalyticsChart('analyticsCycleLengthChart','Cycle length','analyticsCycleLengthLegend')" aria-label="Expand cycle length chart">Expand</button></div></div>
@@ -9526,7 +9528,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.18.26";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.18.27";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -12103,7 +12105,8 @@ function renderAnalyticsPatterns(start,end,profileData=analyticsCurrentProfileDa
  const r=analyticsDetectPatterns(start,end,profileData),tabFor={weight:"weight",nutrition:"nutrition",training:"training",cycle:"cycle"};
  if(meta)meta.textContent=`${r.tested} checked`;
  host.innerHTML=r.findings.length?r.findings.slice(0,6).map(f=>`<button type="button" class="analytics-pattern" data-pattern-key="${escapeHTML(f.key)}" onclick="setAnalyticsTab('${tabFor[f.area]||"overview"}')"><span class="analytics-pattern-strength ${f.q<.01?"is-strong":""}">${f.q<.01?"Strong evidence":"Evidence"}</span><strong>${escapeHTML(f.title)}</strong><span class="text-xs muted">${escapeHTML(f.detail)}</span></button>`).join(""):`<div class="analytics-empty-state">${r.tested?"No clear patterns in this range yet. Everything checked could plausibly be chance.":"Not enough data in this range to test for patterns yet."}</div>`;
- host.insertAdjacentHTML("beforeend",`<p class="text-xs muted mt-2">Each pattern is a pre-set statistical test; only results that pass a 5% false-discovery-rate check across all ${r.tested} tests are shown. They describe associations in your logs, not causes.${r.skipped.length?` Not enough data yet for: ${escapeHTML(r.skipped.join(", "))}.`:""}</p>`);
+ const note=document.getElementById("analyticsPatternsNote");
+ if(note)note.textContent=`Each pattern is a pre-set statistical test; only results that pass a 5% false-discovery-rate check across all ${r.tested} tests are shown. They describe associations in your logs, not causes.${r.skipped.length?` Not enough data yet for: ${r.skipped.join(", ")}.`:""}`;
 }
 function renderAnalyticsScreen(){
  const profileData=analyticsCurrentProfileData(),start=document.getElementById("analyticsStartDate")?.value||"",end=document.getElementById("analyticsEndDate")?.value||"";
@@ -16452,6 +16455,21 @@ const macroTrackPersistBeforePasskey=persist;
 persist=function(){macroTrackPersistBeforePasskey();schedulePasskeyRecoveryPackageUpload();};
 
 
+// Analytics method notes live in an (i) bubble beside their card's title instead of under the card.
+(function moveAnalyticsNotesIntoInfoTips(){
+ document.querySelectorAll("#analyticsScreen [data-info-note]").forEach(note=>{
+  const heading=note.closest("section")?.querySelector("h3");
+  if(!heading||heading.querySelector(":scope > .analytics-note-tip"))return;
+  const tip=document.createElement("details");
+  tip.className="info-tip analytics-note-tip";
+  tip.innerHTML=`<summary aria-label="About ${escapeHTML(heading.textContent.trim())}" title="Information">i</summary><div class="info-tip-popover"></div>`;
+  note.removeAttribute("class");
+  tip.lastElementChild.appendChild(note);
+  heading.classList.add("analytics-note-title");
+  heading.appendChild(tip);
+ });
+})();
+
 // 2.17.00: keep info popovers single-open, inside their visible panel, and dismissible.
 (function initMacroTrackInfoTips(){
  const tips=()=>Array.from(document.querySelectorAll("details.info-tip"));
@@ -16534,7 +16552,8 @@ persist=function(){macroTrackPersistBeforePasskey();schedulePasskeyRecoveryPacka
  },true);
  document.addEventListener("keydown",event=>{if(event.key==="Escape"&&activeTip)closeInfoTip();},true);
  // Capture catches scrolls from the settings body and any nested scrolling region.
- document.addEventListener("scroll",()=>{if(activeTip)closeInfoTip();},true);
+ // Scrolling inside the open bubble reads its text; it does not close it.
+ document.addEventListener("scroll",event=>{if(activeTip&&!(event.target instanceof Node&&activePopover?.contains(event.target)))closeInfoTip();},true);
  window.addEventListener("resize",()=>{if(activeTip)closeInfoTip();},{passive:true});
  if(window.visualViewport){
   window.visualViewport.addEventListener("resize",()=>{if(activeTip)closeInfoTip();},{passive:true});
