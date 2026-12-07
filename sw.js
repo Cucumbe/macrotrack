@@ -1,7 +1,7 @@
 // MacroTrack service worker. The release version is BUILD_VERSION below.
 // Every release bumps BUILD_VERSION. A new worker only waits after all required
 // app-shell assets are fetched, version-matched, and safely cached.
-const BUILD_VERSION = "2.18.30";
+const BUILD_VERSION = "2.18.31";
 const CACHE_NAME = `macrotrack-shell-${BUILD_VERSION}`;
 const ROOT_URL = new URL("./", self.registration.scope).href;
 const INDEX_URL = new URL("./index.html", self.registration.scope).href;
@@ -183,6 +183,23 @@ self.addEventListener("message", event => {
       }
     })());
   }
+});
+
+// Check-in reminders: tapping one focuses an open MacroTrack window and asks it to open the daily
+// check-in, or opens the app at ./?checkin=1 when no window is running.
+self.addEventListener("notificationclick", event => {
+  event.notification.close();
+  const target = new URL(event.notification.data?.url || "./?checkin=1", self.registration.scope).href;
+  event.waitUntil((async () => {
+    const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    const client = windows.find(item => new URL(item.url).origin === self.location.origin);
+    if (client) {
+      try { await client.focus(); } catch {}
+      client.postMessage({ type: "MACROTRACK_OPEN_CHECKIN" });
+      return;
+    }
+    if (self.clients.openWindow) await self.clients.openWindow(target);
+  })());
 });
 
 self.addEventListener("fetch", event => {
