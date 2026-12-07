@@ -262,10 +262,28 @@
     .home-action-dock{left:0;right:0;width:max-content;height:auto;margin-inline:auto;bottom:calc(env(safe-area-inset-bottom,0px) + 14px)}
     .home-action-fab{display:inline-flex;align-items:center;gap:8px;width:auto;height:56px;padding:0 28px 0 24px;border-radius:999px;font-size:18px;font-weight:700;box-shadow:0 10px 28px #0006}
     .home-action-fab-plus{font-size:24px;font-weight:400;line-height:1}
+    /* Quick add and Scan label flank the main button and share its dock, so they hide on scroll with it. */
+    .home-action-dock{display:flex;align-items:center;gap:12px}
+    .home-action-side{display:grid;place-items:center;width:48px;height:48px;flex:0 0 auto;border:0;border-radius:50%;background:#1e293b;color:#93c5fd;box-shadow:0 8px 22px #0006,inset 0 0 0 1px #ffffff14;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;transition:transform .16s ease,opacity .18s ease}
+    .home-action-side:active{transform:scale(.92)}
+    .home-action-side:focus-visible{outline:3px solid var(--mt-accent);outline-offset:3px}
+    .home-action-side svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+    .home-action-dock.menu-open .home-action-side{opacity:0;transform:scale(.8);pointer-events:none}
+    body[data-profile-theme="pink"] .home-action-side{background:#2a1726;color:#f9a8d4}
+    body[data-color-mode="light"] .home-action-side{background:#fff;color:#2563eb;box-shadow:0 8px 20px #0f172a26,inset 0 0 0 1px #0f172a12}
+    body[data-color-mode="light"][data-profile-theme="pink"] .home-action-side{color:#db2777}
+    @media(prefers-reduced-motion:reduce){.home-action-side{transition:none!important}}
+    /* The dock's scan button is a photoInput label: keep it matching Quick add, not the older label-button theme rules. */
+    #homeActionDock #homeDockScanButton{background:#1e293b!important;color:#93c5fd!important;border:0!important}
+    body[data-profile-theme="pink"] #homeActionDock #homeDockScanButton{background:#2a1726!important;color:#f9a8d4!important}
+    body[data-color-mode="light"] #homeActionDock #homeDockScanButton{background:#fff!important;color:#2563eb!important}
+    body[data-color-mode="light"][data-profile-theme="pink"] #homeActionDock #homeDockScanButton{color:#db2777!important}
     .home-action-fab-text{line-height:1;white-space:nowrap}
     body[data-color-mode="light"] .home-action-fab{box-shadow:0 10px 26px #1e293b33}
     /* Quick Log sheet */
     html.quick-log-open,html.quick-log-open body{overflow:hidden}
+    html:has(body .modal:not(.hidden)),html:has(body .modal:not(.hidden)) body,html:has(body .detail-screen:not(.hidden)),html:has(body .detail-screen:not(.hidden)) body,html:has(#analyticsChartExpandOverlay:not([hidden])),html:has(#analyticsChartExpandOverlay:not([hidden])) body{overflow:hidden;overscroll-behavior:none}
+    .modal,.modal-content,.detail-screen{overscroll-behavior:contain}
     .quick-log-overlay{position:fixed;inset:0;z-index:90;display:flex;align-items:flex-end;justify-content:center;padding:max(16px,env(safe-area-inset-top,0px)) 0 0;background:#020617ad;opacity:0;pointer-events:none;transition:opacity .22s ease;overscroll-behavior:contain;-webkit-tap-highlight-color:transparent}
     .quick-log-overlay[hidden]{display:none!important}
     .quick-log-overlay.is-open{opacity:1;pointer-events:auto}
@@ -290,8 +308,42 @@
     .quick-log-sheet.is-searching :is(.quick-log-recent,.quick-log-add,.quick-log-library,.quick-log-track){display:none}
     .quick-log-recent-grid{display:grid;grid-template-rows:repeat(2,auto);grid-auto-flow:column;grid-auto-columns:clamp(138px,40vw,172px);gap:10px;margin:0 -20px;padding:0 20px 4px;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;scrollbar-width:none;touch-action:pan-x pan-y;contain:paint}
     .quick-log-recent-grid::-webkit-scrollbar{display:none}
-    .quick-log-recent-grid>.quick-log-recent-card{min-width:0}
-    .quick-log-recent-card{display:flex;flex-direction:column;align-items:flex-start;gap:3px;min-width:0;padding:14px 14px 13px;border-radius:18px;background:var(--mt-inset);text-align:left;color:inherit;touch-action:manipulation;transition:transform .14s ease}
+    .quick-log-recent-grid>.quick-log-recent-card{min-width:0;min-height:0}
+    .quick-log-recent-card{display:flex;flex-direction:column;align-items:stretch;gap:5px;min-width:0;padding:12px 12px 11px;border-radius:18px;background:var(--mt-inset);text-align:left;color:inherit;touch-action:manipulation;transition:transform .14s ease}
+    .quick-log-recent-top{display:flex;align-items:flex-start;gap:8px;min-width:0}
+    .quick-log-recent-top .quick-log-recent-name{flex:1 1 auto;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.2;min-height:2.4em}
+    .quick-log-recent-plus{flex:0 0 auto;display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--mt-accent-soft);color:var(--mt-accent-text);font-size:18px;font-weight:700;line-height:1}
+    .quick-log-recent-kcal strong{color:var(--mt-text,inherit);font-weight:750}
+    .quick-log-recent-when{font-size:11px;color:var(--mt-muted)}
+    .quick-log-recent-more{display:grid;place-items:center;grid-row:1/span 2;width:96px;padding:8px;border-radius:18px;border:1px dashed rgba(148,163,184,.35);color:var(--mt-muted);font-size:12px;text-align:center}
+    .food-macro-bar{display:flex;gap:2px;width:100%;height:5px;border-radius:99px;overflow:hidden}
+    .food-macro-bar i{display:block;min-width:3px}
+    .quick-log-tab-count{margin-left:4px;padding:1px 7px;border-radius:99px;background:rgba(148,163,184,.18);font-size:12px;font-weight:700}
+    .quick-log-tab-count:empty{display:none}
+    .ql-food-card,.ql-meal-card{display:flex;align-items:center;gap:10px;margin:0 0 8px;padding:11px 12px;border-radius:16px;background:var(--mt-inset);border:0}
+    .ql-food-main{flex:1 1 auto;min-width:0;display:grid;gap:5px}
+    .ql-food-name,.ql-meal-name{font-size:15px;font-weight:650;color:inherit}
+    .ql-food-meta,.ql-meal-meta{font-size:12px;color:var(--mt-muted);font-variant-numeric:tabular-nums;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .ql-food-meta strong,.ql-meal-meta strong{color:inherit;font-weight:750}
+    .ql-food-actions{flex:0 0 auto;display:flex;flex-direction:column;gap:6px}
+    .ql-log-button{min-width:58px;min-height:34px;padding:6px 12px;border-radius:999px;background:var(--mt-accent,#3b82f6);color:#fff;font-size:13px;font-weight:750}
+    .ql-edit-button{min-width:58px;min-height:28px;padding:3px 10px;border-radius:999px;background:transparent;color:var(--mt-muted);font-size:12px;font-weight:650;border:1px solid rgba(148,163,184,.3)}
+    .ql-meal-card{padding:12px;background:linear-gradient(135deg,rgba(129,140,248,.18),rgba(129,140,248,.06));box-shadow:inset 0 0 0 1px rgba(129,140,248,.28)}
+    .ql-meal-main{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:11px;text-align:left;color:inherit;background:none;padding:0}
+    .ql-meal-icon{flex:0 0 auto;display:grid;place-items:center;width:42px;height:42px;border-radius:13px;background:rgba(129,140,248,.25);color:#818cf8}
+    .ql-meal-icon svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+    .ql-meal-text{min-width:0;flex:1 1 auto;display:grid;gap:4px}
+    .ql-meal-desc{font-size:12px;color:var(--mt-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .food-library-group-tabbed{padding-top:0}
+    .meal-library-card{display:block;margin:0 0 10px}
+    .meal-library-row{display:flex;align-items:center;gap:10px}
+    .meal-library-more{display:flex;justify-content:flex-end;gap:16px;margin-top:8px;padding-top:8px;border-top:1px solid rgba(129,140,248,.2)}
+    .meal-library-more button{font-size:13px;font-weight:650;color:var(--mt-muted)}
+    .meal-library-more .is-danger{color:#f87171}
+    .food-library-tabs{position:sticky;top:0;z-index:2;display:grid;grid-template-columns:1fr 1fr;gap:4px;margin:0 0 12px;padding:4px;border-radius:13px;background:var(--mt-inset,#1e293b)}
+    .food-library-tab{min-height:38px;border-radius:10px;font-size:14px;font-weight:700;color:var(--mt-muted,#94a3b8)}
+    .food-library-tab[aria-selected="true"]{background:var(--mt-line);color:inherit;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+    .food-library-tab-count{margin-left:4px;font-size:12px;opacity:.75}
     .quick-log-recent-name{max-width:100%;overflow:hidden;font-size:16px;font-weight:650;white-space:nowrap;text-overflow:ellipsis}
     .quick-log-recent-kcal{max-width:100%;overflow:hidden;font-size:13px;color:var(--mt-muted);white-space:nowrap;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
     .quick-log-recent-log{margin-top:8px;padding:4px 13px;border-radius:999px;background:var(--mt-accent-soft);font-size:13px;font-weight:700;color:var(--mt-accent-text)}
@@ -309,7 +361,7 @@
     .quick-log-segment{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-bottom:10px;padding:4px;border-radius:13px;background:var(--mt-inset)}
     .quick-log-segment-button{min-height:38px;border-radius:10px;font-size:14px;font-weight:700;color:var(--mt-muted);transition:background-color .16s ease,color .16s ease,box-shadow .16s ease}
     .quick-log-segment-button:is([aria-selected="true"],[aria-current="page"]){background:#253247;color:#f1f5f9;box-shadow:0 1px 3px #0005}
-    .library-switch{margin:0 auto 12px;max-width:576px}
+    .library-switch{flex:0 0 auto;width:100%;margin:0 auto 12px;max-width:576px}
     .quick-log-more{display:block;margin:6px 0 0 auto;padding:8px 0;font-size:13px;font-weight:700;color:var(--mt-accent-text)}
     .quick-log-sheet .meal-preview-create-button{min-width:0;width:100%;padding-left:10px;padding-right:10px}
     .quick-log-track-row{display:flex;gap:8px}
@@ -1909,7 +1961,7 @@
       <button id="homeSearchFoodsButton" type="button" class="home-library-link" onclick="openQuickLogSearch(this)" aria-label="Search foods"><span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.3"/><path d="m15.5 15.5 5 5"/></svg></span><span class="home-library-title">Search foods</span></button>
       <button id="homeScanLabelButton" type="button" class="home-library-link" onclick="runHomeAction('scanLabel')" aria-label="Scan a nutrition label"><span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><path d="M7 12h10"/></svg></span><span class="home-library-title">Scan label</span></button>
       <button id="homeQuickAddButton" type="button" class="home-library-link" onclick="runHomeAction('quickAdd')" aria-label="Quick add a food manually"><span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 8v8M8 12h8"/></svg></span><span class="home-library-title">Quick add</span></button>
-      <button id="homeSavedFoodsButton" type="button" class="home-library-link" onclick="openSavedFoodLibrary()" aria-label="Open saved foods library"><span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 4h12a1 1 0 0 1 1 1v15l-7-4-7 4V5a1 1 0 0 1 1-1Z"/></svg></span><span class="home-library-title">Saved foods</span><span class="home-library-meta" id="savedFoodCount">0</span></button>
+      <button id="homeSavedFoodsButton" type="button" class="home-library-link" onclick="openSavedFoodLibrary()" aria-label="Open saved foods library"><span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 4h12a1 1 0 0 1 1 1v15l-7-4-7 4V5a1 1 0 0 1 1-1Z"/></svg></span><span class="home-library-title">Saved</span><span class="home-library-meta" id="savedFoodCount">0</span></button>
       <button id="homeMealsButton" type="button" class="home-library-link" onclick="openMealsScreen()" aria-label="Open meals library"><span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 3v8M5 3v5a2 2 0 0 0 4 0V3M7 11v10M16.5 21V3c-2 1.2-3 3.6-3 7v4h3"/></svg></span><span class="home-library-title">My meals</span><span class="home-library-meta" id="mealCount">0</span></button>
       <button id="homeBrowseFoodsButton" type="button" class="home-library-link" onclick="runHomeAction('browseFoods')" aria-label="Browse all foods"><span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg></span><span class="home-library-title">Browse all</span><span class="home-library-meta" aria-hidden="true">›</span></button>
     </div>
@@ -1919,12 +1971,14 @@
   </div><!-- /homePostHeaderContent -->
 </div>
 
-<input id="photoInput" type="file" accept="image/*" multiple class="hidden" onchange="scanLabel(event)">
+<input id="photoInput" type="file" accept="image/*" multiple class="hidden" onchange="if(this.files&&this.files.length)closeHomeActionMenu({restoreFocus:false});scanLabel(event)">
 
 <div id="homeActionDock" class="home-action-dock" aria-label="Home quick actions">
+  <button id="homeDockQuickAddButton" type="button" class="home-action-side" onclick="runHomeAction('quickAdd')" aria-label="Quick add a food manually" title="Quick add"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19.5 6 15 15.5 5.5a2.1 2.1 0 0 1 3 3L9 18Z"/><path d="m13.5 7.5 3 3M5 19.5h14"/></svg></button>
   <button id="homeActionFabButton" type="button" class="home-action-fab" onclick="toggleHomeActionMenu()" aria-label="Log something" aria-haspopup="dialog" aria-expanded="false" aria-controls="quickLogSheet">
     <span class="home-action-fab-plus" aria-hidden="true">＋</span><span class="home-action-fab-text">Log something</span>
   </button>
+  <label id="homeDockScanButton" for="photoInput" class="home-action-side" role="button" tabindex="0" aria-label="Scan a nutrition label" title="Scan label" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><path d="M8 9h8M8 12h8M8 15h5"/></svg></label>
 </div>
 
 <div id="quickLogSheet" class="quick-log-overlay" hidden role="presentation" onclick="if(event.target===this)closeQuickLog()">
@@ -1966,7 +2020,7 @@
         <h3 id="quickLogAddTitle" class="quick-log-section-title">Add something</h3>
         <div class="quick-log-actions">
           <button type="button" class="quick-log-action" onclick="runHomeAction('browseFoods')"><span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 3v8M5 3v5a2 2 0 0 0 4 0V3M7 11v10M16.5 21V3c-2 1.2-3 3.6-3 7v4h3"/></svg></span><span class="quick-log-action-title">Food</span><span class="quick-log-action-sub">Browse &amp; search</span></button>
-          <label for="photoInput" class="quick-log-action" role="button" tabindex="0" onclick="closeQuickLog({restoreFocus:false})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}"><span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><path d="M7 12h10"/></svg></span><span class="quick-log-action-title">Scan label</span><span class="quick-log-action-sub">Read nutrition info</span></label>
+          <label for="photoInput" class="quick-log-action" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}"><span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><path d="M7 12h10"/></svg></span><span class="quick-log-action-title">Scan label</span><span class="quick-log-action-sub">Read nutrition info</span></label>
           <button type="button" class="quick-log-action" onclick="showQuickLogMeals()"><span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 11h16a8 8 0 0 1-16 0Z"/><path d="M7 7c1.2-1.6 2.8-2.4 5-2.4S15.8 5.4 17 7M8 19h8"/></svg></span><span class="quick-log-action-title">Saved meal</span><span class="quick-log-action-sub">Log a recipe</span></button>
           <button type="button" class="quick-log-action" onclick="runHomeAction('quickAdd')"><span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 8v8M8 12h8"/></svg></span><span class="quick-log-action-title">Quick add</span><span class="quick-log-action-sub">Manual entry</span></button>
         </div>
@@ -1989,8 +2043,8 @@
       <section id="quickLogLibrary" class="quick-log-section quick-log-library" aria-labelledby="quickLogLibraryTitle">
         <h3 id="quickLogLibraryTitle" class="quick-log-section-title">Your foods</h3>
         <div class="quick-log-segment" role="tablist" aria-label="Library">
-          <button type="button" id="quickLogSavedTab" class="quick-log-segment-button" role="tab" aria-selected="true" aria-controls="quickLogSavedPanel" onclick="setQuickLogLibraryTab('saved')">Saved foods</button>
-          <button type="button" id="quickLogMealsTab" class="quick-log-segment-button" role="tab" aria-selected="false" aria-controls="quickLogMealsPanel" tabindex="-1" onclick="setQuickLogLibraryTab('meals')">Meals</button>
+          <button type="button" id="quickLogSavedTab" class="quick-log-segment-button" role="tab" aria-selected="true" aria-controls="quickLogSavedPanel" onclick="setQuickLogLibraryTab('saved')">Saved foods <span id="quickLogSavedTabCount" class="quick-log-tab-count"></span></button>
+          <button type="button" id="quickLogMealsTab" class="quick-log-segment-button" role="tab" aria-selected="false" aria-controls="quickLogMealsPanel" tabindex="-1" onclick="setQuickLogLibraryTab('meals')">Meals <span id="quickLogMealsTabCount" class="quick-log-tab-count"></span></button>
         </div>
         <div id="quickLogSavedPanel" role="tabpanel" aria-labelledby="quickLogSavedTab">
           <div id="savedFoodList" class="text-sm muted saved-food-home-scroll" role="region" aria-label="Saved foods" tabindex="0">No saved foods yet.</div>
@@ -2551,7 +2605,7 @@
       </div>
       <div class="flex gap-2">
         <div class="search-input-wrap">
-          <input id="foodLibrarySearch" class="field search-field" type="search" autocomplete="off" placeholder="Search saved foods or any ingredient..." oninput="handleFoodSearchInput('library')" onkeydown="if(event.key==='Enter'){event.preventDefault();if(foodBrowseMode!=='saved')searchGeminiFoods('library')}">
+          <input id="foodLibrarySearch" class="field search-field" type="search" autocomplete="off" placeholder="Search foods…" oninput="handleFoodSearchInput('library')" onkeydown="if(event.key==='Enter'){event.preventDefault();if(foodBrowseMode!=='saved')searchGeminiFoods('library')}">
           <button id="foodLibrarySearchClearButton" type="button" class="search-clear-button hidden" onclick="clearFoodSearch('library')" aria-label="Clear food search" title="Clear search">×</button>
         </div>
         <button id="foodLibraryOnlineSearchButton" type="button" class="primary food-library-online-button px-3" onclick="searchGeminiFoods('library')"><span aria-hidden="true">✧</span> Search</button>
@@ -4320,9 +4374,16 @@ function runHomeAction(action){
   case "logCycle":if(isPinkProfileActive())openCycleScreen();break;
  }
 }
+// Macro mix bar: each macro's share of energy (4/4/9 kcal per g), in the app's macro colours.
+function foodMacroBarMarkup(food){
+ const c=Math.max(0,Number(food?.carbs)||0)*4,f=Math.max(0,Number(food?.fat)||0)*9,p=Math.max(0,Number(food?.protein)||0)*4,t=c+f+p;if(!(t>0))return "";
+ const seg=(v,color)=>v>0?`<i style="flex:${(v/t).toFixed(3)};background:${color}"></i>`:"";
+ return `<span class="food-macro-bar" aria-hidden="true">${seg(p,"#34d399")}${seg(c,"#fbbf24")}${seg(f,"#f472b6")}</span>`;
+}
+function foodRelativeDay(iso){const t=Date.parse(iso||"");if(!t)return "";const d=dayDifference(dateString(new Date(t)),today());return d<=0?"Today":d===1?"Yesterday":d<7?`${d} days ago`:formatShortDate(dateString(new Date(t)))}
 // Quick Log "Recently logged": the four most recently used foods. Tapping one opens the
 // food editor with the last amount logged for it, so nothing is logged without review.
-let quickLogRecentItems=[];
+let quickLogRecentItems=[],quickLogRecentLimit=12,quickLogRecentHasMore=false;
 function quickLogRecentCandidates(limit=12){
  const latestByIdentity=new Map();
  for(const entry of foods){
@@ -4335,20 +4396,27 @@ function quickLogRecentCandidates(limit=12){
  for(const food of ordered){
   const key=foodIdentityKey(food);if(!String(food?.name||"").trim()||seen.has(key))continue;seen.add(key);
   const last=latestByIdentity.get(key)?.entry;
-  items.push({food,calories:last?Number(last.calories)||0:Number(food.calories)||0,detail:last?(last.portionLabel||""):(food.serving||"1 serving")});
-  if(items.length>=limit)break;
+  if(items.length>=limit){items.hasMore=true;break}
+  items.push({food,last,calories:last?Number(last.calories)||0:Number(food.calories)||0,detail:last?(last.portionLabel||""):(food.serving||"1 serving"),when:food.lastUsed||last?.timestamp||""});
  }
  return items;
 }
-function renderQuickLogRecent(){
+function renderQuickLogRecent(options={}){
  const section=document.getElementById("quickLogRecentSection"),list=document.getElementById("quickLogRecentList");if(!section||!list)return;
- quickLogRecentItems=quickLogRecentCandidates();
+ if(!options.keepLimit)quickLogRecentLimit=12;
+ const scroll=list.scrollLeft;quickLogRecentItems=quickLogRecentCandidates(quickLogRecentLimit);quickLogRecentHasMore=!!quickLogRecentItems.hasMore;
  section.classList.toggle("hidden",!quickLogRecentItems.length);
  list.innerHTML=quickLogRecentItems.map((item,index)=>{
-  const name=String(item.food.name||"").trim();
-  return `<button type="button" class="quick-log-recent-card" onclick="openQuickLogRecent(${index})" aria-label="Log ${escapeHTML(name)}: review amount, last ${fmtWhole(item.calories)} kcal"><span class="quick-log-recent-name">${escapeHTML(name)}</span><span class="quick-log-recent-kcal">${fmtWhole(item.calories)} kcal${item.detail?` · ${escapeHTML(item.detail)}`:""}</span><span class="quick-log-recent-log" aria-hidden="true">Log</span></button>`;
- }).join("");
+  const name=String(item.food.name||"").trim(),source=item.last||item.food,when=foodRelativeDay(item.when);
+  return `<button type="button" class="quick-log-recent-card" onclick="openQuickLogRecent(${index})" aria-label="Log ${escapeHTML(name)}: review amount, last ${fmtWhole(item.calories)} kcal"><span class="quick-log-recent-top"><span class="quick-log-recent-name">${escapeHTML(name)}</span><span class="quick-log-recent-plus" aria-hidden="true">+</span></span><span class="quick-log-recent-kcal"><strong>${fmtWhole(item.calories)}</strong> kcal${item.detail?` · ${escapeHTML(item.detail)}`:""}</span>${foodMacroBarMarkup(source)}<span class="quick-log-recent-when">${escapeHTML(when)}</span></button>`;
+ }).join("")+(quickLogRecentHasMore?'<div class="quick-log-recent-more" aria-hidden="true"><span>Keep scrolling for more</span></div>':"");
+ if(options.keepLimit)list.scrollLeft=scroll;
 }
+// Scrolling to the end of Recently logged loads the next 12 (the store keeps the latest 50).
+document.getElementById("quickLogRecentList")?.addEventListener("scroll",event=>{
+ const list=event.currentTarget;if(!quickLogRecentHasMore||list.scrollLeft+list.clientWidth<list.scrollWidth-60)return;
+ quickLogRecentLimit+=12;renderQuickLogRecent({keepLimit:true});
+},{passive:true});
 function openQuickLogRecent(index){const item=quickLogRecentItems[index];if(item)openRecentFoodEntry(item.food)}
 function openQuickLogSearch(opener){
  openQuickLog(opener);
@@ -4946,13 +5014,18 @@ function savedFoodCollectionRow(f,index,scope="home"){
   ?`data-library-action="edit-saved" data-saved-food-id="${foodId}"`
   :`data-saved-action="edit" data-saved-food-id="${foodId}"`;
  const content=`<div class="food-row food-saved-row flex justify-between items-center gap-3"><div class="min-w-0 flex-1"><div class="food-title-line"><span class="font-semibold text-sm">${escapeHTML(f.name||"Unnamed food")}</span>${f.brand?`<span class="food-brand-inline">· ${escapeHTML(f.brand)}</span>`:""}</div><div class="text-xs muted mt-1">${fmtWhole(f.calories)} kcal · C ${fmtWhole(f.carbs)}g · F ${fmtWhole(f.fat)}g · P ${fmtWhole(f.protein)}g</div></div><div class="flex items-center gap-2 shrink-0"><button type="button" class="primary px-3 py-2 text-xs" ${addAttrs}>Log</button><button type="button" class="secondary px-3 py-2 text-xs" ${editAttrs}>Edit</button></div></div>`;
+ if(scope==="home"||scope==="library"){
+  const quick=`<div class="food-row food-saved-row ql-food-card"><div class="ql-food-main"><div class="food-title-line"><span class="ql-food-name">${escapeHTML(f.name||"Unnamed food")}</span>${f.brand?`<span class="food-brand-inline">· ${escapeHTML(f.brand)}</span>`:""}</div><div class="ql-food-meta"><strong>${fmtWhole(f.calories)}</strong> kcal${f.serving?` · ${escapeHTML(f.serving)}`:""} · P ${fmtWhole(f.protein)} · C ${fmtWhole(f.carbs)} · F ${fmtWhole(f.fat)}</div>${foodMacroBarMarkup(f)}</div><div class="ql-food-actions"><button type="button" class="ql-log-button" ${addAttrs} aria-label="Log ${escapeHTML(f.name||"food")}">Log</button><button type="button" class="ql-edit-button" ${editAttrs} aria-label="Edit ${escapeHTML(f.name||"food")}">Edit</button></div></div>`;
+  return foodSwipeRow(f,isRecipe?"recipe":"saved",quick,false);
+ }
  return foodSwipeRow(f,isRecipe?"recipe":"saved",content,false);
 }
 function renderSavedFoods(){
  const el=document.getElementById("savedFoodList"),count=document.getElementById("savedFoodCount");if(!el)return;
  const collection=savedFoodCollectionCandidates();
  if(count)count.textContent=collection.length?String(collection.length):"";
- el.classList.add("saved-food-home-scroll");
+ const tabCount=document.getElementById("quickLogSavedTabCount");if(tabCount)tabCount.textContent=collection.length?String(collection.length):"";
+ el.classList.add("saved-food-home-scroll");el.classList.toggle("muted",!collection.length);
  if(!collection.length){el.innerHTML='<p class="text-sm muted">No saved foods or recipe ingredients yet.</p>';return}
  el.innerHTML=collection.slice(0,20).map((food,index)=>savedFoodCollectionRow(food,index,"home")).join("");
 }
@@ -6214,7 +6287,7 @@ function openFoodBrowse(mode="all"){
  const screen=document.getElementById("foodLibraryScreen"),title=document.getElementById("foodLibraryTitle"),input=document.getElementById("foodLibrarySearch"),online=document.getElementById("foodLibraryOnlineResults"),status=document.getElementById("foodLibraryOnlineStatus"),onlineButton=document.getElementById("foodLibraryOnlineSearchButton");
  if(title)title.textContent="Browse foods";
  const preserveLibrarySearch=onlineSearchActive?.context==="library"||(displayedOnlineContext==="library"&&Boolean(displayedOnlineQuery));
- if(input){if(!preserveLibrarySearch)input.value="";input.placeholder="Search saved foods or any ingredient...";}
+ if(input){if(!preserveLibrarySearch)input.value="";input.placeholder="Search foods…";}
  updateFoodSearchClearButton("library");
  if(online){if(!preserveLibrarySearch)online.innerHTML="";online.classList.remove("hidden");}
  if(status&&!preserveLibrarySearch){status.textContent="";status.classList.add("hidden");}
@@ -6831,7 +6904,7 @@ function prepareFoodSearchResumeUI(context,query){
  if(context==="library"){
   foodBrowseMode="all";
   const screen=document.getElementById("foodLibraryScreen"),title=document.getElementById("foodLibraryTitle"),online=document.getElementById("foodLibraryOnlineResults"),onlineButton=document.getElementById("foodLibraryOnlineSearchButton");
-  if(title)title.textContent="Browse foods";input.placeholder="Search saved foods or any ingredient...";
+  if(title)title.textContent="Browse foods";input.placeholder="Search foods…";
   if(online)online.classList.remove("hidden");if(onlineButton)onlineButton.classList.remove("hidden");if(screen)screen.classList.remove("hidden");
  }
  if(!input.value.trim())input.value=query;
@@ -8381,7 +8454,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.18.13";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.18.14";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -9893,6 +9966,7 @@ function updateAnalyticsProfileUI(){
  if(tabList)tabList.dataset.visibleTabs=pink?"5":"4";
  document.getElementById("analyticsWeightCycleDayTab")?.classList.toggle("hidden",!pink);
  document.getElementById("analyticsWeightPhaseTab")?.classList.toggle("hidden",!pink);
+ document.getElementById("analyticsWeightTimelineTab")?.parentElement?.classList.toggle("hidden",!pink);
  document.getElementById("analyticsCycleEstimateControls")?.classList.toggle("hidden",!pink);
  if(!pink&&analyticsWeightView!=="timeline"){analyticsWeightView="timeline";weightCycleView="timeline"}
  if(!pink&&analyticsActiveTab==="cycle")setAnalyticsTab("nutrition",{scrollTop:false});
@@ -13110,8 +13184,8 @@ renderFoodBrowse=function(){
   const brandText=f.brand?`<span class="food-brand-inline">· ${escapeHTML(f.brand)}</span>`:"";
   const details=`${fmtWhole(f.calories)} kcal · C ${fmtWhole(f.carbs)}g · F ${fmtWhole(f.fat)}g · P ${fmtWhole(f.protein)}g`;
   const actions=`<button type="button" class="primary px-3 py-2 text-xs" data-library-action="add-recent" data-food-index="${index}">Log</button><button type="button" class="secondary px-3 py-2 text-xs" data-library-action="edit-recent" data-food-index="${index}">Edit</button>`;
-  const content=`<div class="food-search-local-row"><div class="food-search-row-main"><div class="food-title-line"><span class="font-semibold text-sm">${escapeHTML(f.name||"Unnamed food")}</span>${brandText}</div><div class="food-search-row-details">${details}</div></div><div class="food-search-row-actions">${actions}</div></div>`;
-  return foodSwipeRow(f,"recent",content,false);
+  const content=`<div class="food-row ql-food-card"><div class="ql-food-main"><div class="food-title-line"><span class="ql-food-name">${escapeHTML(f.name||"Unnamed food")}</span>${brandText}</div><div class="ql-food-meta"><strong>${fmtWhole(f.calories)}</strong> kcal${f.serving?` · ${escapeHTML(f.serving)}`:""} · P ${fmtWhole(f.protein)} · C ${fmtWhole(f.carbs)} · F ${fmtWhole(f.fat)}</div>${foodMacroBarMarkup(f)}</div><div class="ql-food-actions"><button type="button" class="ql-log-button" data-library-action="add-recent" data-food-index="${index}" aria-label="Log ${escapeHTML(f.name||"food")}">Log</button><button type="button" class="ql-edit-button" data-library-action="edit-recent" data-food-index="${index}" aria-label="Edit ${escapeHTML(f.name||"food")}">Edit</button></div></div>`,legacyContent=`<div class="food-search-local-row"><div class="food-search-row-main"><div class="food-title-line"><span class="font-semibold text-sm">${escapeHTML(f.name||"Unnamed food")}</span>${brandText}</div><div class="food-search-row-details">${details}</div></div><div class="food-search-row-actions">${actions}</div></div>`;
+  void legacyContent;return foodSwipeRow(f,"recent",content,false);
  };
  if(foodBrowseMode==="saved"){
   const matches=savedFoodCollectionCandidates().filter(f=>foodMatchesRecordQuery(f,query)&&(!brand||brandMatchInfo(f,brand).match)).map(food=>({food,kind:"saved"}));
@@ -13130,8 +13204,16 @@ renderFoodBrowse=function(){
  foodBrowseMatches=[...recent,...saved];
  document.getElementById("foodLibrarySummary").textContent=`${recent.length} recent · ${saved.length} saved`;
  const group=(label,items)=>items.length?`<section class="food-library-group"><h3>${label} <span class="text-xs muted font-normal">(${items.length})</span></h3>${items.map(item=>row(item,foodBrowseMatches.indexOf(item))).join("")}</section>`:"";
- root.innerHTML=group("Recent foods",recent)+group("My saved foods",saved)+(foodBrowseMatches.length?"":'<div class="text-sm muted py-3">No saved or recent foods match this search.</div>');
+ // Recent and saved foods each get the full list area behind a switch, so saved foods are one tap away.
+ if(foodBrowseGroup==="recent"&&!recent.length&&saved.length)foodBrowseGroup="saved";else if(foodBrowseGroup==="saved"&&!saved.length&&recent.length)foodBrowseGroup="recent";
+ const tab=(key,label,n)=>`<button type="button" role="tab" class="food-library-tab" aria-selected="${foodBrowseGroup===key}" onclick="setFoodBrowseGroup('${key}')">${label} <span class="food-library-tab-count">${n}</span></button>`;
+ const tabs=foodBrowseMatches.length?`<div class="food-library-tabs" role="tablist" aria-label="Food lists">${tab("recent","Recent",recent.length)}${tab("saved","Saved",saved.length)}</div>`:"";
+ const list=items=>`<section class="food-library-group food-library-group-tabbed">${items.map(item=>row(item,foodBrowseMatches.indexOf(item))).join("")||'<div class="text-sm muted py-3">Nothing here for this search.</div>'}</section>`;
+ document.getElementById("foodLibrarySummary").textContent="";
+ root.innerHTML=tabs+(tabs?list(foodBrowseGroup==="saved"?saved:recent):"")+(foodBrowseMatches.length?"":'<div class="text-sm muted py-3">No saved or recent foods match this search.</div>');
 };
+let foodBrowseGroup="recent";
+function setFoodBrowseGroup(group){foodBrowseGroup=group==="saved"?"saved":"recent";renderFoodBrowse();document.getElementById("foodLibraryCombinedResults")?.scrollTo({top:0})}
 const macroTrackOriginalAddToRecents=addToRecents;
 addToRecents=function(base){
   if(!String(base?.name||"").trim())return;
@@ -13854,10 +13936,11 @@ function mealFoodText(food){return `${escapeHTML(food.name||"Unnamed food")}${fo
 function renderMeals(){
  const count=document.getElementById("mealCount"),root=document.getElementById("mealPreviewList");
  if(count)count.textContent=meals.length?String(meals.length):"";
+ const tabCount=document.getElementById("quickLogMealsTabCount");if(tabCount)tabCount.textContent=meals.length?String(meals.length):"";
  if(!root)return;
  if(!meals.length){root.innerHTML='<div class="text-center muted text-sm py-4">No meals created yet.</div>';return;}
  const preview=[...meals].sort((a,b)=>mealTime(b)-mealTime(a)).slice(0,20);
- root.innerHTML=preview.map(meal=>{const per=mealPerServingTotals(meal),count=(meal.ingredients||[]).length;return `<div class="food-row flex items-center justify-between gap-3"><button type="button" class="text-left min-w-0 flex-1" onclick="openMealEditor('${escapeHTML(meal.id)}')"><div class="font-semibold text-sm break-words">${escapeHTML(meal.name)}</div><div class="text-xs muted mt-1">${fmtWhole(per.calories)} kcal/serving · ${count} ${count===1?"ingredient":"ingredients"}${meal.description?` · ${escapeHTML(meal.description)}`:""}</div></button><div class="flex items-center gap-2 shrink-0"><button type="button" class="primary px-3 py-2 text-xs" onclick="logSavedMeal('${escapeHTML(meal.id)}')">Log</button><button type="button" class="secondary px-2 py-2 text-xs" aria-label="Edit ${escapeHTML(meal.name)}" onclick="openMealEditor('${escapeHTML(meal.id)}')">Edit</button></div></div>`}).join("");
+ root.innerHTML=preview.map(meal=>{const per=mealPerServingTotals(meal),count=(meal.ingredients||[]).length,id=escapeHTML(meal.id),name=escapeHTML(meal.name);return `<div class="ql-meal-card"><button type="button" class="ql-meal-main" onclick="openMealEditor('${id}')" aria-label="Open ${name}"><span class="ql-meal-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 11h16a8 8 0 0 1-16 0Z"/><path d="M7 7c1.2-1.6 2.8-2.4 5-2.4S15.8 5.4 17 7M8 19h8"/></svg></span><span class="ql-meal-text"><span class="ql-meal-name">${name}</span><span class="ql-meal-meta"><strong>${fmtWhole(per.calories)}</strong> kcal per serving · ${count} ${count===1?"ingredient":"ingredients"}</span>${foodMacroBarMarkup(per)}${meal.description?`<span class="ql-meal-desc">${escapeHTML(meal.description)}</span>`:""}</span></button><div class="ql-food-actions"><button type="button" class="ql-log-button" onclick="logSavedMeal('${id}')" aria-label="Log ${name}">Log</button><button type="button" class="ql-edit-button" aria-label="Edit ${name}" onclick="openMealEditor('${id}')">Edit</button></div></div>`}).join("");
 }
 function openMealsScreen(){renderMealsScreen();document.getElementById("mealsScreen").classList.remove("hidden");}
 function closeMealsScreen(){document.getElementById("mealsScreen").classList.add("hidden");}
@@ -13865,7 +13948,7 @@ function renderMealsScreen(){
  const root=document.getElementById("mealLibraryList"),search=document.getElementById("mealLibrarySearch");if(!root)return;
  const q=String(search?.value||"").trim().toLowerCase();
  const list=[...meals].sort((a,b)=>mealTime(b)-mealTime(a)).filter(m=>!q||String(m.name||"").toLowerCase().includes(q)||String(m.description||"").toLowerCase().includes(q));
- root.innerHTML=list.length?list.map(meal=>{const per=mealPerServingTotals(meal),n=(meal.ingredients||[]).length;return `<section class="panel p-4 mb-3"><button type="button" class="w-full text-left" onclick="openMealEditor('${escapeHTML(meal.id)}')"><div class="flex items-start justify-between gap-3"><div class="min-w-0"><div class="font-semibold">${escapeHTML(meal.name)}</div>${meal.description?`<div class="text-xs muted mt-1">${escapeHTML(meal.description)}</div>`:""}<div class="text-sm mt-2">${fmt(per.calories)} kcal per serving</div><div class="text-xs muted mt-1">C ${fmt(per.carbs)}g · P ${fmt(per.protein)}g · F ${fmt(per.fat)}g · ${n} ingredients</div></div><span class="muted">›</span></div></button><div class="grid grid-cols-2 gap-2 mt-3"><button type="button" class="primary col-span-2 py-2 text-sm" onclick="logSavedMeal('${escapeHTML(meal.id)}')">Add to diary</button><button type="button" class="secondary py-2 text-sm" onclick="openMealEditor('${escapeHTML(meal.id)}')">Edit</button><button type="button" class="secondary py-2 text-sm" onclick="duplicateSavedMeal('${escapeHTML(meal.id)}')">Duplicate</button><button type="button" class="secondary col-span-2 py-2 text-sm text-red-400" onclick="deleteSavedMeal('${escapeHTML(meal.id)}')" aria-label="Delete ${escapeHTML(meal.name)}">Delete meal</button></div></section>`}).join(""):'<div class="panel p-5 text-center muted text-sm">No meals match your search. Create a meal to get started.</div>';
+ root.innerHTML=list.length?list.map(meal=>{const per=mealPerServingTotals(meal),n=(meal.ingredients||[]).length,id=escapeHTML(meal.id),name=escapeHTML(meal.name);return `<section class="ql-meal-card meal-library-card"><div class="meal-library-row"><button type="button" class="ql-meal-main" onclick="openMealEditor('${id}')" aria-label="Open ${name}"><span class="ql-meal-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 11h16a8 8 0 0 1-16 0Z"/><path d="M7 7c1.2-1.6 2.8-2.4 5-2.4S15.8 5.4 17 7M8 19h8"/></svg></span><span class="ql-meal-text"><span class="ql-meal-name">${name}</span><span class="ql-meal-meta"><strong>${fmtWhole(per.calories)}</strong> kcal per serving · ${n} ${n===1?"ingredient":"ingredients"}</span><span class="ql-meal-meta">P ${fmt(per.protein)} · C ${fmt(per.carbs)} · F ${fmt(per.fat)}</span>${foodMacroBarMarkup(per)}${meal.description?`<span class="ql-meal-desc">${escapeHTML(meal.description)}</span>`:""}</span></button><div class="ql-food-actions"><button type="button" class="ql-log-button" onclick="logSavedMeal('${id}')" aria-label="Add ${name} to diary">Log</button><button type="button" class="ql-edit-button" onclick="openMealEditor('${id}')" aria-label="Edit ${name}">Edit</button></div></div><div class="meal-library-more"><button type="button" onclick="duplicateSavedMeal('${id}')" aria-label="Duplicate ${name}">Duplicate</button><button type="button" class="is-danger" onclick="deleteSavedMeal('${id}')" aria-label="Delete ${name}">Delete</button></div></section>`}).join(""):'<div class="panel p-5 text-center muted text-sm">No meals match your search. Create a meal to get started.</div>';
 }
 function openMealEditor(id=null){
  mealAmountEaten=1;
