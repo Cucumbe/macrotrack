@@ -7608,9 +7608,13 @@ function renderGeminiFoodResults(targetId,context,results,meta,noMatchText=""){
  const market=String(meta?.market||"").trim();
  const heading=context==="meal"?"Food ingredients":"Food search results";
  const emptyState=results.length?"":`<div class="text-sm muted py-3">${escapeHTML(noMatchText||"No reliable match found. Try a more specific name or enter the food manually.")}</div>`;
- const searchWider= !results.length&&context==="main"&&meta?.providerMode==="auto"&&meta?.providerPath==="automatic_usda"
+ const widerEligible=context==="main"&&meta?.providerMode==="auto"&&meta?.providerPath==="automatic_usda";
+ // Database answers can still be the wrong food: offer web research under
+ // results too, not only when nothing was found.
+ const searchWider=!widerEligible?""
+  :!results.length
   ? `<div class="mt-2"><button type="button" class="secondary w-full" onclick="searchGeminiFoods('main','',{providerMode:'web',wider:true})">Search wider</button><div class="text-xs muted mt-1">Optional Tavily web search and Cloudflare AI. To avoid charges, use a no-card free-tier Tavily key; MacroTrack cannot verify account billing.</div></div>`
-  : "";
+  : `<div class="mt-2"><button type="button" id="foodSearchWiderButton" class="secondary w-full text-sm" onclick="searchGeminiFoods('main','',{providerMode:'web',wider:true})">Not it? Search the web</button></div>`;
  root.innerHTML=`<div class="flex items-center justify-between gap-2 mb-2"><div class="text-xs font-bold muted uppercase tracking-wide">${heading}</div>${market?`<span class="text-xs muted">${escapeHTML(market)}</span>`:""}</div>${results.map((food,index)=>geminiFoodCardMarkup(food,index,context)).join("")}${emptyState}${searchWider}`;
  renderGeminiSources(root,meta,context);
 }
@@ -9350,7 +9354,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.18.23";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.18.24";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
