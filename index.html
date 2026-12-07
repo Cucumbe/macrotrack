@@ -1162,6 +1162,14 @@
     .analytics-overview-grid.is-editing .analytics-overview-card-action{opacity:.45}
     .analytics-overview-slot.is-dragging{z-index:3;transform:scale(1.04);box-shadow:0 10px 26px #0005;border-radius:14px;opacity:.95}
     .analytics-overview-head-right{display:flex;align-items:center;gap:10px;min-width:0}
+    .analytics-overview-head-left{display:flex;align-items:center;gap:8px;min-width:0}
+    .analytics-stat-switch{display:inline-flex;align-items:center;gap:5px;min-height:32px;padding:0 2px;background:none;border:0;color:#94a3b8;font-size:11px;font-weight:600;cursor:pointer}
+    .analytics-stat-switch-track{position:relative;width:26px;height:15px;border-radius:999px;background:#475569;transition:background .15s}
+    .analytics-stat-switch-track::after{content:"";position:absolute;top:2px;left:2px;width:11px;height:11px;border-radius:50%;background:#fff;transition:transform .15s}
+    .analytics-stat-switch[aria-checked="true"]{color:inherit}
+    .analytics-stat-switch[aria-checked="true"] .analytics-stat-switch-track{background:#3b82f6}
+    .analytics-stat-switch[aria-checked="true"] .analytics-stat-switch-track::after{transform:translateX(11px)}
+    body[data-color-mode="light"] .analytics-stat-switch-track{background:#cbd5e1}
     .analytics-overview-edit{padding:6px 2px;border:0;background:none;color:var(--mt-accent-text);font-size:13px;font-weight:700;cursor:pointer}
     .analytics-overview-editor{display:grid;gap:10px;margin-top:12px;padding-top:12px;border-top:1px solid var(--mt-line)}
     .analytics-overview-editor.hidden{display:none}
@@ -3030,7 +3038,7 @@ body[data-color-mode="light"] .home-cardio-indicator[data-effort="hard"]{color:#
 </div>
     <div id="analyticsOverviewTab" class="analytics-tab-panel" role="tabpanel" aria-labelledby="analyticsOverviewTabButton">
       <section class="panel p-4 mb-4" aria-label="Date-range overview">
-        <div class="flex items-center justify-between gap-2 mb-3"><h3 class="font-semibold">Overview</h3><span class="analytics-overview-head-right"><span id="analyticsOverviewCurrentRange" class="text-xs muted text-right"></span><button id="analyticsOverviewEditButton" type="button" class="analytics-overview-edit" onclick="toggleAnalyticsOverviewEditing()" aria-pressed="false">Edit</button></span></div>
+        <div class="flex items-center justify-between gap-2 mb-3"><span class="analytics-overview-head-left"><h3 class="font-semibold">Overview</h3><button id="analyticsOverviewMedianToggle" type="button" class="analytics-stat-switch" role="switch" aria-checked="false" aria-label="Show medians instead of averages" onclick="setAnalyticsOverviewMedian(!analyticsOverviewUseMedian)"><span class="analytics-stat-switch-track" aria-hidden="true"></span>Median</button></span><span class="analytics-overview-head-right"><span id="analyticsOverviewCurrentRange" class="text-xs muted text-right"></span><button id="analyticsOverviewEditButton" type="button" class="analytics-overview-edit" onclick="toggleAnalyticsOverviewEditing()" aria-pressed="false">Edit</button></span></div>
         <div class="analytics-overview-grid" onkeydown="analyticsOverviewGridKeydown(event)">
           <div class="analytics-overview-slot" data-overview-card="calories">
           <button id="analyticsOverviewCaloriesCard" type="button" class="tracking-stat analytics-overview-card analytics-overview-action" data-analytics-destination="nutrition" onclick="openAnalyticsOverviewDestination('nutrition')" aria-label="Open Nutrition analytics from average calories">
@@ -3124,7 +3132,7 @@ body[data-color-mode="light"] .home-cardio-indicator[data-effort="hard"]{color:#
           <div id="analyticsOverviewAddList" class="analytics-overview-add-list" role="group" aria-label="Cards you can add"></div>
           <button type="button" class="analytics-overview-reset" onclick="resetAnalyticsOverviewCards()">Reset to default</button>
         </div>
-        <p class="text-xs muted mt-3" data-info-note>Calorie and protein averages use food-logged days and are compared with your daily goals. Coverage uses calendar days. Weight change uses the first and last measurements in the selected range. Tap Edit to add, remove or reorder cards. Near calorie goal counts food-logged days within 10% of the calorie goal. Weekly weight rate is the least-squares slope across the weigh-ins in the range (3 or more, spanning at least 7 days). Protein per body weight divides average protein by the average weigh-in in the range (or the latest one before it). Aerobic minutes count moderate minutes once and hard minutes twice (WHO 2020); easy minutes are not counted.</p>
+        <p class="text-xs muted mt-3" data-info-note>Calorie and protein averages use food-logged days and are compared with your daily goals. The Median switch shows the middle food-logged day instead of the average for calories, protein, carbs, fat and protein per body weight, so one unusual day moves it less. Coverage uses calendar days. Weight change uses the first and last measurements in the selected range. Tap Edit to add, remove or reorder cards. Near calorie goal counts food-logged days within 10% of the calorie goal. Weekly weight rate is the least-squares slope across the weigh-ins in the range (3 or more, spanning at least 7 days). Protein per body weight divides average protein by the average weigh-in in the range (or the latest one before it). Aerobic minutes count moderate minutes once and hard minutes twice (WHO 2020); easy minutes are not counted.</p>
       </section>
       <section class="panel p-4 mb-4" aria-label="Detected patterns">
         <div class="flex items-center justify-between gap-2 mb-2"><h3 class="font-semibold">Detected patterns</h3><span id="analyticsPatternsMeta" class="text-xs muted"></span></div>
@@ -9827,7 +9835,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.18.29";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.18.30";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -11784,6 +11792,24 @@ function analyticsOverviewGridKeydown(event){
  document.addEventListener("touchmove",event=>{if(drag?.active&&event.cancelable)event.preventDefault()},{passive:false,capture:true});
  document.addEventListener("contextmenu",event=>{if(analyticsOverviewEditing&&event.target.closest?.("#analyticsOverviewTab .analytics-overview-slot"))event.preventDefault()},true);
 })();
+// Overview cards show averages or medians per food-logged day; a device-only display preference.
+const ANALYTICS_OVERVIEW_MEDIAN_KEY="macrotrack_device_analytics_overview_median_v1";
+let analyticsOverviewUseMedian=(()=>{try{return localStorage.getItem(ANALYTICS_OVERVIEW_MEDIAN_KEY)==="1"}catch{return false}})();
+function analyticsOverviewCentre(values){const v=values.map(Number).filter(Number.isFinite);return v.length?(analyticsOverviewUseMedian?medianValue(v):v.reduce((t,x)=>t+x,0)/v.length):null}
+function syncAnalyticsOverviewMedianLabels(){
+ const word=analyticsOverviewUseMedian?"Median":"Average";
+ document.getElementById("analyticsOverviewMedianToggle")?.setAttribute("aria-checked",String(analyticsOverviewUseMedian));
+ for(const [name,noun] of [["Calories","calories"],["Protein","protein"],["Carbs","carbs"],["Fat","fat"]]){
+  const card=document.getElementById(`analyticsOverview${name}Card`),label=card?.querySelector(".label");
+  if(label)label.textContent=`${word} ${noun}`;
+  if(card)card.setAttribute("aria-label",card.getAttribute("aria-label").replace(/\b(average|median)\b/,word.toLowerCase()));
+ }
+}
+function setAnalyticsOverviewMedian(on){
+ analyticsOverviewUseMedian=!!on;
+ try{localStorage.setItem(ANALYTICS_OVERVIEW_MEDIAN_KEY,on?"1":"0")}catch{}
+ renderAnalyticsScreen();
+}
 function analyticsOverviewSetCard(name,value,meta,sparkMarkup=""){
  const put=(suffix,text)=>{const node=document.getElementById(`analyticsOverview${name}${suffix}`);if(node)node.textContent=text};
  put("Value",value);put("Meta",meta);const spark=document.getElementById(`analyticsOverview${name}Spark`);if(spark)spark.innerHTML=sparkMarkup;
@@ -11811,7 +11837,7 @@ function renderAnalyticsOverviewOptionalCards(start,end,profileData=analyticsCur
  // Average carbs and fat, against their goals when set.
  for(const [name,key] of [["Carbs","carbs"],["Fat","fat"]]){
   if(!foodRows.length){analyticsOverviewSetCard(name,"—","No food logs in this range");continue}
-  const avg=foodRows.reduce((t,row)=>t+(Number(row[key])||0),0)/foodRows.length,target=Number(goals?.[key]);
+  const avg=analyticsOverviewCentre(foodRows.map(row=>Number(row[key])||0)),target=Number(goals?.[key]);
   analyticsOverviewSetCard(name,`${analyticsFormatNumber(Math.round(avg))} g`,target>0?`Per logged day · ${analyticsFormatNumber(Math.round(avg/target*100))}% of ${analyticsFormatNumber(target)} g goal`:`Per logged day · ${plural(foodRows.length,"day")}`,analyticsSparklineMarkup(analyticsAggregateRows(rows,[key],start,end).rows.map(row=>({date:row.date,value:Number.isFinite(row[key])?row[key]:null})),ANALYTICS_MACRO_COLORS[key]));
  }
  // Weekly weight rate: least-squares slope across the range's weigh-ins.
@@ -11823,9 +11849,9 @@ function renderAnalyticsOverviewOptionalCards(start,end,profileData=analyticsCur
  // Protein per body weight (g per lb or kg, following the weight unit).
  let refKg=weighIns.length?weighIns.reduce((t,row)=>t+row.weightKg,0)/weighIns.length:null;
  if(refKg===null){const before=(Array.isArray(profileData?.weightEntries)?profileData.weightEntries:[]).filter(e=>validIsoDate(e?.date)&&e.date<=end&&Number(e.kg)>0).sort((a,b)=>a.date.localeCompare(b.date)).pop();refKg=before?Number(before.kg):null}
- const avgProtein=current?.avgProtein??null;
+ const avgProtein=current?.overviewProtein??current?.avgProtein??null;
  if(avgProtein===null||!refKg)analyticsOverviewSetCard("ProteinPerWeight","—",avgProtein===null?"No food logs in this range":"Needs a weigh-in");
- else{const per=avgProtein/kgToWeight(refKg,unit);analyticsOverviewSetCard("ProteinPerWeight",`${per.toFixed(unit==="lb"?2:1)} g/${weightUnitLabel(unit)}`,weighIns.length?"Average protein ÷ average weigh-in":"Average protein ÷ latest weigh-in")}
+ else{const per=avgProtein/kgToWeight(refKg,unit);analyticsOverviewSetCard("ProteinPerWeight",`${per.toFixed(unit==="lb"?2:1)} g/${weightUnitLabel(unit)}`,`${analyticsOverviewUseMedian?"Median":"Average"} protein ÷ ${weighIns.length?"average":"latest"} weigh-in`)}
  // Logging streak: food-logged days in a row up to the range end (today may still be in progress).
  const foodDates=new Set((Array.isArray(profileData?.foods)?profileData.foods:[]).map(food=>food?.date));
  let anchor=end>today()?today():end,streak=0;if(anchor===today()&&!foodDates.has(anchor))anchor=addIsoDays(anchor,-1);
@@ -11850,12 +11876,16 @@ function renderAnalyticsOverview(start,end,profileData=analyticsCurrentProfileDa
  if(rangeInvalid||!validIsoDate(start)||!validIsoDate(end)||start>end){put("current","Invalid date range");put("previous","—");for(const key of ["calories","protein","coverage","weight","workouts"])put(key,"—");put("caloriesMeta","Choose a valid date range");put("proteinMeta","Choose a valid date range");put("coverageMeta","Choose a valid date range");put("weightMeta","Choose a valid date range");put("workoutsMeta","Choose a valid date range");renderAnalyticsOverviewOptionalCards("","");if(comparison)comparison.innerHTML='<div class="text-sm muted py-3">Choose a start date before the end date.</div>';const highlights=document.getElementById("analyticsOverviewHighlights");if(highlights)highlights.innerHTML='<div class="text-sm muted py-2">Choose a valid date range to view highlights.</div>';return;}
  const preset=document.getElementById("analyticsRangePreset")?.value||"all",current=analyticsDateRangeMetrics(start,end,profileData),previousRange=analyticsPreviousDateRange(start,end,preset),previous=previousRange?analyticsDateRangeMetrics(previousRange.start,previousRange.end,profileData):null;
  put("current",analyticsFormatDateRange(start,end));put("previous",previousRange?`Previous ${previousRange.days} days · ${analyticsFormatDateRange(previousRange.start,previousRange.end)}`:preset==="all"?"Not available for All data":"No earlier date range");
- put("calories",current.avgCalories===null?"—":`${analyticsFormatNumber(current.avgCalories)} kcal`);put("caloriesMeta",analyticsOverviewGoalMeta(current.avgCalories,current.foodDays,goals?.calories,"kcal"));
- put("protein",current.avgProtein===null?"—":`${analyticsFormatNumber(current.avgProtein,1)} g`);put("proteinMeta",analyticsOverviewGoalMeta(current.avgProtein,current.foodDays,goals?.protein,"g"));
+ syncAnalyticsOverviewMedianLabels();
+ const foodRows=analyticsOverviewUseMedian?analyticsDailyRows(start,end,profileData).filter(row=>row.hasFood):null;
+ const shown=foodRows?{...current,overviewCalories:analyticsOverviewCentre(foodRows.map(row=>Number(row.calories)||0)),overviewProtein:analyticsOverviewCentre(foodRows.map(row=>Number(row.protein)||0))}:current;
+ const shownCalories=shown.overviewCalories??current.avgCalories,shownProtein=shown.overviewProtein??current.avgProtein;
+ put("calories",shownCalories===null?"—":`${analyticsFormatNumber(shownCalories)} kcal`);put("caloriesMeta",analyticsOverviewGoalMeta(shownCalories,current.foodDays,goals?.calories,"kcal"));
+ put("protein",shownProtein===null?"—":`${analyticsFormatNumber(shownProtein,1)} g`);put("proteinMeta",analyticsOverviewGoalMeta(shownProtein,current.foodDays,goals?.protein,"g"));
  put("coverage",`${current.foodDays}/${current.days} days`);put("coverageMeta",`${analyticsFormatNumber(current.coveragePct)}% of calendar days`);
  put("weight",current.weightChangeKg===null?"—":analyticsFormatSigned(kgToWeight(current.weightChangeKg,unit),1,` ${weightUnitLabel(unit)}`));put("weightMeta",current.weightCount?`${current.weightCount} measurement${current.weightCount===1?"":"s"} in range`:"No weight measurements in this range");
  put("workouts",analyticsFormatNumber(current.workouts));put("workoutsMeta",`${current.workouts===1?"workout day":"workout days"} in range`);
- renderAnalyticsOverviewOptionalCards(start,end,profileData,current,unit);
+ renderAnalyticsOverviewOptionalCards(start,end,profileData,shown,unit);
  renderAnalyticsOverviewHighlights(current,previous);renderAnalyticsOverviewTrends(start,end,current,previous,profileData,unit);
  if(comparison){comparison.innerHTML=previous?analyticsOverviewComparisonRows(current,previous,unit):preset==="all"?'<div class="text-sm muted py-3">Date-range comparisons are unavailable when All data is selected.</div>':'<div class="text-sm muted py-3">No earlier date range is available for comparison.</div>';}
 }
