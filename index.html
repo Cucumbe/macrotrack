@@ -9262,12 +9262,14 @@ document.addEventListener("lostpointercapture",event=>{
 },{capture:true});
 // iOS treats a touch that starts at the screen edge as a back/forward navigation swipe whenever the
 // page has history (Analytics overlays add entries), which showed a browser-style page sliding in.
-// Claim edge touches on Home before iOS does; vertical movement still scrolls the page by hand.
+// Claim left-edge touches on Home before iOS does (back swipe); vertical movement still scrolls the page by hand.
 let homeEdgeTouch=null;
 document.addEventListener("touchstart",event=>{
  homeEdgeTouch=null;if(event.touches.length!==1||!homeDateEdgeSwipeEnabled())return;
- const touch=event.touches[0],width=window.innerWidth;
- if(touch.clientX>HOME_DATE_EDGE_SWIPE_ZONE&&touch.clientX<width-HOME_DATE_EDGE_SWIPE_ZONE)return;
+ const touch=event.touches[0];
+ // Left edge only: claiming right-edge touches also swallowed the touch that grabs the iOS scroll
+ // indicator, which the user wants to keep (DEC-047). Right-edge day swipes still work through pointer events.
+ if(touch.clientX>HOME_DATE_EDGE_SWIPE_ZONE)return;
  const target=event.target instanceof Element?event.target:null;if(!homeDateEdgeSwipeCanStart(target))return;
  if(event.cancelable){event.preventDefault();homeEdgeTouch={id:touch.identifier,lastY:touch.clientY};}
 },{capture:true,passive:false});
@@ -9350,7 +9352,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.18.21";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.18.22";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
