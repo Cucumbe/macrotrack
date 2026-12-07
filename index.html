@@ -8693,9 +8693,10 @@ function beginParallelHomeSwipe(element,offset,initialDelta=0,scope="content"){
  const previousDate=selectedDate,nextDate=homeDateShift(previousDate,Number(offset)||0);if(nextDate===previousDate)return null;
  const snapshot=makeParallelSwipeSnapshot(element);if(!snapshot)return null;
  const width=Math.max(window.innerWidth||0,document.documentElement?.clientWidth||0,snapshot.rect.width||0),direction=Number(offset)>0?"next":"previous",incomingStart=direction==="next"?width:-width;
- closeHomeMonthCalendar();selectedDate=nextDate;
+ const previousWeekStart=homeVisibleWeekStart;
+ closeHomeMonthCalendar();selectedDate=nextDate;ensureHomeWeekContainsDate(nextDate);
  render();const nutritionDetails=document.getElementById("nutritionDetails");if(nutritionDetails&&!nutritionDetails.classList.contains("hidden"))renderNutritionDetails();
- const state={element,snapshot,previousDate,nextDate,direction,offset:Number(offset)||0,scope,width,incomingStart,currentDelta:0,settling:false,stage:snapshot.stage,clone:snapshot.clone};
+ const state={element,snapshot,previousDate,previousWeekStart,nextDate,direction,offset:Number(offset)||0,scope,width,incomingStart,currentDelta:0,settling:false,stage:snapshot.stage,clone:snapshot.clone};
  state.element.dataset.swipeTransitioning="true";state.element.style.willChange="transform";state.element.style.transition="none";state.element.style.pointerEvents="none";
  document.body.classList.add("parallel-swipe-active");
  activeParallelHomeSwipe=state;applyParallelHomeSwipeDelta(state,initialDelta);return state;
@@ -8734,7 +8735,7 @@ function finishParallelHomeSwipe(state,commit){
   outgoingAnimation?.cancel();incomingAnimation?.cancel();
   if(state.scope==="week-strip"){
    if(!commit){homeVisibleWeekStart=state.previousWeekStart;renderHomeWeekStrip();}
-  }else if(!commit){selectedDate=state.previousDate;render();}
+  }else if(!commit){selectedDate=state.previousDate;homeVisibleWeekStart=state.previousWeekStart;render();}
   clearSwipeElementStyles(state.element);state.element.style.removeProperty("pointer-events");
   state.stage.remove();document.body.classList.remove("parallel-swipe-active");
   if(activeParallelHomeSwipe===state)activeParallelHomeSwipe=null;
@@ -8982,7 +8983,7 @@ document.addEventListener("pointerup",event=>{
  const state=homeDateEdgeSwipePointer;if(!state||event.pointerId!==state.pointerId)return;homeDateEdgeSwipePointer=null;
  const offset=homeDateEdgeSwipeQualifies(state.startX,state.startY,event.clientX,event.clientY,window.innerWidth);
  if(state.parallel)finishParallelHomeSwipe(state.parallel,offset===state.offset&&offset!==0);
- else if(offset)setSelectedDate(homeDateShift(state.startDate,offset),{animate:false,preserveWeek:true});
+ else if(offset)setSelectedDate(homeDateShift(state.startDate,offset),{animate:false});
 },{capture:true});
 document.addEventListener("pointercancel",event=>{
  if(homeDateEdgeSwipePointer&&event.pointerId===homeDateEdgeSwipePointer.pointerId){const state=homeDateEdgeSwipePointer;homeDateEdgeSwipePointer=null;if(state.parallel)finishParallelHomeSwipe(state.parallel,false);}
@@ -9053,7 +9054,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.18.16";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.18.17";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
