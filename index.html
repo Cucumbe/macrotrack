@@ -264,20 +264,21 @@
     .home-action-fab-plus{font-size:24px;font-weight:400;line-height:1}
     /* Quick add and Scan label flank the main button and share its dock, so they hide on scroll with it. */
     .home-action-dock{display:flex;align-items:center;gap:12px}
-    .home-action-side{display:grid;place-items:center;width:48px;height:48px;flex:0 0 auto;border:0;border-radius:50%;background:#1e293b;color:#93c5fd;box-shadow:0 8px 22px #0006,inset 0 0 0 1px #ffffff14;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;transition:transform .16s ease,opacity .18s ease}
+    .home-action-side{display:grid;place-items:center;width:48px;height:48px;flex:0 0 auto;border:0;border-radius:50%;background:#2563eb;color:#fff;box-shadow:0 8px 22px #0006;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;transition:transform .16s ease,opacity .18s ease}
     .home-action-side:active{transform:scale(.92)}
     .home-action-side:focus-visible{outline:3px solid var(--mt-accent);outline-offset:3px}
     .home-action-side svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
     .home-action-dock.menu-open .home-action-side{opacity:0;transform:scale(.8);pointer-events:none}
-    body[data-profile-theme="pink"] .home-action-side{background:#2a1726;color:#f9a8d4}
-    body[data-color-mode="light"] .home-action-side{background:#fff;color:#2563eb;box-shadow:0 8px 20px #0f172a26,inset 0 0 0 1px #0f172a12}
-    body[data-color-mode="light"][data-profile-theme="pink"] .home-action-side{color:#db2777}
+    /* 2.18.15: the side bubbles take the main button's colour in every theme. */
+    body[data-profile-theme="pink"] .home-action-side{background:#be185d;color:#fff}
+    body[data-color-mode="light"] .home-action-side{background:#4097f5;color:#fff;box-shadow:0 8px 20px #1e293b33}
+    body[data-color-mode="light"][data-profile-theme="pink"] .home-action-side{background:#db2777;color:#fff}
     @media(prefers-reduced-motion:reduce){.home-action-side{transition:none!important}}
     /* The dock's scan button is a photoInput label: keep it matching Quick add, not the older label-button theme rules. */
-    #homeActionDock #homeDockScanButton{background:#1e293b!important;color:#93c5fd!important;border:0!important}
-    body[data-profile-theme="pink"] #homeActionDock #homeDockScanButton{background:#2a1726!important;color:#f9a8d4!important}
-    body[data-color-mode="light"] #homeActionDock #homeDockScanButton{background:#fff!important;color:#2563eb!important}
-    body[data-color-mode="light"][data-profile-theme="pink"] #homeActionDock #homeDockScanButton{color:#db2777!important}
+    #homeActionDock #homeDockScanButton{background:#2563eb!important;color:#fff!important;border:0!important}
+    body[data-profile-theme="pink"] #homeActionDock #homeDockScanButton{background:#be185d!important;color:#fff!important}
+    body[data-color-mode="light"] #homeActionDock #homeDockScanButton{background:#4097f5!important;color:#fff!important}
+    body[data-color-mode="light"][data-profile-theme="pink"] #homeActionDock #homeDockScanButton{background:#db2777!important;color:#fff!important}
     .home-action-fab-text{line-height:1;white-space:nowrap}
     body[data-color-mode="light"] .home-action-fab{box-shadow:0 10px 26px #1e293b33}
     /* Quick Log sheet */
@@ -1849,6 +1850,496 @@
     body[data-color-mode="light"] .logging-quality-chip-warn{color:#b45309}
     body[data-color-mode="light"] .logging-quality-chip-hard{color:#b91c1c}
     @media(prefers-reduced-motion:reduce){.logging-quality-summary-chevron{transition:none!important}.logging-quality-disclosure[open]>.logging-quality-panel{animation:none!important}}
+/* 2.18.15 quick estimates, the estimate mark and nutrient coverage. */
+.mfp-nutrient-progress.partial{opacity:.45}
+.date-range-form{display:grid;gap:12px;margin-bottom:12px}
+.date-range-list{display:grid;gap:8px}
+.date-range-item{border-radius:14px;background:var(--mt-inset)}
+.date-range-item>summary{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:52px;padding:10px 14px;cursor:pointer;list-style:none}
+.date-range-item>summary::-webkit-details-marker{display:none}
+.date-range-item>summary:focus-visible{outline:3px solid var(--mt-accent);outline-offset:2px;border-radius:14px}
+.date-range-name{display:block;font-size:14px;font-weight:600}
+.date-range-dates{display:block;font-size:12px;color:#94a3b8}
+.date-range-headline{flex-shrink:0;font-size:13px;font-weight:700;font-variant-numeric:tabular-nums}
+.date-range-body{display:grid;gap:6px;padding:0 14px 12px;font-size:13px;line-height:1.45}
+.date-range-actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+.date-range-actions button{min-height:44px;padding:0 16px}
+.weigh-in-change{font-size:22px;font-weight:800;font-variant-numeric:tabular-nums;margin-bottom:4px}
+#weighInExplanation p{font-size:13px;line-height:1.45;margin-top:6px}
+.cycle-matched-list{display:grid;gap:6px;margin-top:8px;font-size:13px}
+.cycle-matched-list li{display:flex;justify-content:space-between;gap:12px;font-variant-numeric:tabular-nums}
+.mfp-nutrient-note{margin-top:10px;font-size:12px;line-height:1.4;color:#94a3b8}
+.estimate-switch-row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px;padding:10px 14px;border-radius:14px;background:var(--mt-inset);cursor:pointer}
+.estimate-switch-row:focus-within{outline:3px solid var(--mt-accent);outline-offset:2px}
+.estimate-switch-title{display:block;font-size:14px;font-weight:600}
+.estimate-switch-sub{display:block;font-size:12px;color:#94a3b8}
+.estimate-mark{margin-right:2px;color:#94a3b8;font-weight:600}
+.quick-estimate-content{max-width:440px}
+.quick-estimate-kcal{display:flex;align-items:center;gap:10px}
+.quick-estimate-kcal input{height:64px;font-size:30px;font-weight:800;text-align:center;-moz-appearance:textfield}
+.quick-estimate-kcal input::-webkit-inner-spin-button,.quick-estimate-kcal input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.quick-estimate-kcal span{font-size:15px;font-weight:600;color:#94a3b8}
+.quick-estimate-macros{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.quick-estimate-recent-list{display:flex;flex-wrap:wrap;gap:8px}
+.quick-estimate-chip{max-width:100%;min-height:40px;padding:8px 12px;overflow:hidden;border-radius:999px;background:var(--mt-inset);color:inherit;font-size:13px;font-weight:600;text-overflow:ellipsis;white-space:nowrap;touch-action:manipulation}
+.quick-estimate-chip:focus-visible{outline:3px solid var(--mt-accent);outline-offset:2px}
+
+/* 2.18.15 Pink theme harmonization: generated */
+/* Pink twins of rules that use slate/navy neutrals or chrome blues. Same hue family as the Pink tokens;
+   :where() keeps each twin's specificity equal to its source, so hand-written Pink rules still win.
+   Regenerate with the snippet in the 2.18.15 PR if those source rules change. */
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .panel,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .panel{background:#271720;border:1px solid #422a38}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .muted,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .muted{color:#b399a8}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .primary,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .primary{background:#e82888}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .secondary,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .secondary{background:#422a38;color:#eee4ea}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .field,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .field{background:#1c0f17;border:1px solid #563a4a;color:#f8f2f5}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .field:focus,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .field:focus{border-color:#ef6bad}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .macro-bar,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .macro-bar{background:#442c3a}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .food-row,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .food-row{border-bottom:1px solid #442c3a}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .food-diary-preview-scroll::-webkit-scrollbar-thumb,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .food-diary-preview-scroll::-webkit-scrollbar-thumb{background:#86697a66}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .meal-preview-scroll::-webkit-scrollbar-thumb,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .meal-preview-scroll::-webkit-scrollbar-thumb{background:#86697a66}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .meal-stat,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .meal-stat{border:1px solid #563a4a;background:#1c0f17}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .meal-ingredient-row,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .meal-ingredient-row{border-bottom:1px solid #86697a35}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .meal-picker-check,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .meal-picker-check{border:2px solid #86697a}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .meal-picker-check:checked,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .meal-picker-check:checked{background:#e82888;border-color:#e82888}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .meal-picker-check:focus-visible,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .meal-picker-check:focus-visible{outline:2px solid #ef6bad}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .meal-picker-add-action,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .meal-picker-add-action{color:#f59bc8}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .meal-stat{background:#fbf9fa;border-color:#e9dbe3}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .quick,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .quick{background:#422a38;border:1px solid #593b4c}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .quick.selected,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .quick.selected{background:#d81d7b;border-color:#ec4599}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .modal-content,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .modal-content{background:#271720;border:1px solid #563a4a}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .food-modal-header,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .food-modal-header{border-bottom:1px solid #49303f;background:#271720}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .food-modal-footer,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .food-modal-footer{border-top:1px solid #49303f;background:#271720}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .settings-modal-header,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .settings-modal-header{border-bottom:1px solid #49303f;background:#271720}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .settings-modal-close,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .settings-modal-close{background:#422a38}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .settings-modal-footer,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .settings-modal-footer{border-top:1px solid #49303f;background:#271720}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .goal-mode-switch,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .goal-mode-switch{border:1px solid #563a4a;background:#1c0f17}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .goal-mode-button,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .goal-mode-button{color:#b399a8}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .goal-mode-button.active,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .goal-mode-button.active{background:#e82888}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .goal-calorie-summary,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .goal-calorie-summary{background:#1c0f17;border:1px solid #563a4a}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .goal-mode-switch{background:#f6eff3;border-color:#deced7}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .goal-mode-button{color:#86697a}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .goal-mode-button.active{background:#ec499b}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .goal-calorie-summary{background:#fbf9fa;border-color:#e9dbe3}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .other-goals-disclosure,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .other-goals-disclosure{border:1px solid #563a4a;background:#1c0f17}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .other-goals-disclosure>summary:after,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .other-goals-disclosure>summary:after{color:#b399a8}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .other-goals-content,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .other-goals-content{border-top:1px solid #563a4a}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .other-goals-disclosure{background:#fbf9fa;border-color:#e9dbe3}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .other-goals-content{border-color:#e9dbe3}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .spinner,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .spinner{border:3px solid #503846;border-top-color:#ef6bad}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .calorie-ring,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .calorie-ring{background:conic-gradient(#ec4599 var(--progress),#442c3a 0)}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .calorie-ring:before,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .calorie-ring:before{background:#271720}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .detail-screen,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .detail-screen{background:#21191e;color:#f8f2f5}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .home-action-fab,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .home-action-fab{background:#e82888}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .home-action-fab:focus-visible,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .home-action-fab:focus-visible{outline:3px solid #f59bc8}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) #foodList .food-swipe-item .food-swipe-front,:where(body[data-color-mode="light"][data-profile-theme="pink"]) #foodList .food-swipe-item .food-swipe-front{background:var(--food-swipe-row-bg,#271720)}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .home-action-side,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .home-action-side{background:#e82888}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .home-action-side{background:#ec499b;box-shadow:0 8px 20px #37222e33}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) #homeActionDock #homeDockScanButton,:where(body[data-color-mode="light"][data-profile-theme="pink"]) #homeActionDock #homeDockScanButton{background:#e82888!important}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) #homeActionDock #homeDockScanButton{background:#ec499b!important}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .home-action-fab{box-shadow:0 10px 26px #37222e33}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .quick-log-overlay,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .quick-log-overlay{background:#17020dad}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .quick-log-grabber span,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .quick-log-grabber span{background:#86697a88}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .quick-log-recent-more,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .quick-log-recent-more{border:1px dashed rgba(179,153,168,.35)}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .quick-log-tab-count,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .quick-log-tab-count{background:rgba(179,153,168,.18)}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .ql-log-button,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .ql-log-button{background:var(--mt-accent,#ec4599)}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .ql-edit-button,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .ql-edit-button{border:1px solid rgba(179,153,168,.3)}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .ql-meal-card,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .ql-meal-card{background:linear-gradient(135deg,rgba(242,135,189,.18),rgba(242,135,189,.06));box-shadow:inset 0 0 0 1px rgba(242,135,189,.28)}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .ql-meal-icon,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .ql-meal-icon{background:rgba(242,135,189,.25);color:#f287bd}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .meal-library-more,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .meal-library-more{border-top:1px solid rgba(242,135,189,.2)}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .food-library-tabs,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .food-library-tabs{background:var(--mt-inset,#37222e)}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .food-library-tab,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .food-library-tab{color:var(--mt-muted,#b399a8)}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .quick-log-segment-button:is([aria-selected="true"],:where(body[data-color-mode="light"][data-profile-theme="pink"]) .quick-log-segment-button:is([aria-selected="true"],:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) [aria-current="page"]),:where(body[data-color-mode="light"][data-profile-theme="pink"]) [aria-current="page"]){background:#422a38;color:#f8f2f5}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .quick-log-overlay{background:#26131e5c}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .quick-log-sheet{box-shadow:0 -10px 34px #26131e29}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .quick-log-segment-button:is([aria-selected="true"],:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) [aria-current="page"]),:where(body[data-color-mode="light"][data-profile-theme="pink"]) [aria-current="page"]){color:#37222e;box-shadow:0 1px 3px #26131e1f}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .detail-header,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .detail-header{border-bottom:1px solid #40323a}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .detail-tabs,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .detail-tabs{border-bottom:1px solid #40323a}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .detail-tab,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .detail-tab{color:#deced7}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .detail-tab.active,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .detail-tab.active{border-color:#ef6bad;color:#fbf9fa}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .food-library-combined-results::-webkit-scrollbar-thumb,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .food-library-combined-results::-webkit-scrollbar-thumb{background:#86697a66}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .food-library-group+.food-library-group,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .food-library-group+.food-library-group,:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .food-library-group+.food-library-online-group,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .food-library-group+.food-library-online-group,:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .food-library-online-group+.food-library-group,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .food-library-online-group+.food-library-group{border-top:1px solid #86697a35}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .nutrient-row,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .nutrient-row{border-bottom:1px solid #43353d}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .nutrient-row .num,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .nutrient-row .num{color:#b09ba7}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .nutrient-head,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .nutrient-head{color:#b09ba7}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .detail-bar,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .detail-bar{background:#43353d}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .detail-bar>div,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .detail-bar>div{background:#ef6bad}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .mfp-nutrient-head,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .mfp-nutrient-head{border-bottom:1px solid #43353d;color:#b09ba7}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .mfp-nutrient-row,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .mfp-nutrient-row{border-bottom:1px solid #43353d}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .mfp-nutrient-label,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .mfp-nutrient-label{color:#eee4ea}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .mfp-nutrient-number,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .mfp-nutrient-number{color:#b09ba7}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .mfp-nutrient-progress,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .mfp-nutrient-progress{background:#41333b}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .mfp-nutrient-progress>span,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .mfp-nutrient-progress>span{background:#ef6bad}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .mfp-nutrient-head{border-color:#eee4ea;color:#86697a}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .mfp-nutrient-row{border-color:#eee4ea}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .mfp-nutrient-label{color:#331d2a}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .mfp-nutrient-number{color:#86697a}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .mfp-nutrient-progress{background:#eee4ea}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .mfp-nutrient-progress>span{background:#ec499b}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .date-picker-glyph,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .date-picker-glyph{color:#b399a8}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .home-top-header,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .home-top-header{background:var(--app-surface,#160b11)}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .macrotrack-pull-indicator,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .macrotrack-pull-indicator{color:#b399a8}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .macrotrack-pull-spinner i,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .macrotrack-pull-spinner i{background:#ef6bad}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .macrotrack-pull-indicator{color:#86697a}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .macrotrack-update-banner,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .macrotrack-update-banner{border:1px solid #654658;background:#311b28;color:#eee4ea}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .macrotrack-update-copy span,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .macrotrack-update-copy span{color:#c5acbb}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .macrotrack-update-banner{border-color:#e9d3e0;color:#37222e;box-shadow:0 12px 32px #311b2822}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .macrotrack-update-copy span{color:#86697a}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .home-week-view,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .home-week-view{border-bottom:1px solid #422a38}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .home-week-month-chevron,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .home-week-month-chevron{color:#b399a8}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .home-week-weekday,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .home-week-weekday{color:#b399a8}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .home-week-number,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .home-week-number{color:#eee4ea}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .home-week-day.is-selected .home-week-number,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .home-week-day.is-selected .home-week-number{background:#e82888;border-color:#e82888}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .home-week-day.is-today:not(.is-selected) .home-week-number,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .home-week-day.is-today:not(.is-selected) .home-week-number{border-color:#ef6bad}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .home-week-day.is-selected .home-week-weekday,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .home-week-day.is-selected .home-week-weekday{color:#f59bc8}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .home-macro-ring-track,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .home-macro-ring-track{stroke:#533f4b}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .home-month-calendar,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .home-month-calendar{background:#271720;border:1px solid #563a4a}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .home-month-nav-button,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .home-month-nav-button{border:1px solid #563a4a;background:#422a38;color:#eee4ea}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .home-calendar-today-button,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .home-calendar-today-button{background:#422a38;color:#deced7}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .home-month-weekdays span,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .home-month-weekdays span{color:#b399a8}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .home-month-calendar-grabber,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .home-month-calendar-grabber{background:#86697a66}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .home-month-calendar-grabber{background:#b399a866}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .home-month-day,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .home-month-day{color:#eee4ea}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .home-month-day.is-selected .home-month-day-label,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .home-month-day.is-selected .home-month-day-label{background:#e82888;border-color:#e82888}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .home-month-day.is-today:not(.is-selected) .home-month-day-label,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .home-month-day.is-today:not(.is-selected) .home-month-day-label{border-color:#ef6bad}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .home-week-weekday{color:#86697a}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .home-week-number{color:#503846}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .home-week-day.is-selected .home-week-number{background:#ec499b;border-color:#ec499b}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .home-week-day.is-selected .home-week-weekday{color:#e4318b}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .home-week-day.is-today:not(.is-selected) .home-week-number,body[data-color-mode="light"]:where([data-profile-theme="pink"]) .home-month-day.is-today:not(.is-selected) .home-month-day-label{border-color:#ec499b}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .home-macro-ring-track{stroke:#ecdfe7}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .home-month-calendar{border-color:#e9dbe3;box-shadow:0 16px 38px #37222e33}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .home-month-nav-button,body[data-color-mode="light"]:where([data-profile-theme="pink"]) .home-calendar-today-button{background:#f4eaf0;border-color:#e9dbe3;color:#503846}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .home-month-weekdays span{color:#86697a}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .home-month-day{color:#37222e}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .home-month-day.is-selected .home-month-day-label{background:#ec499b;border-color:#ec499b}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .home-workout-indicator,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .home-workout-indicator{border:1px solid #503846;background:#311b28}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .home-workout-indicator{border-color:#deced7;box-shadow:0 1px 3px #26131e22}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .workout-type-card,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .workout-type-card{border:1px solid #563a4a;background:#37222e;color:#eee4ea}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .workout-type-card.selected,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .workout-type-card.selected{border-color:#ef6bad;background:#4c273d;box-shadow:inset 0 0 0 1px #ef6bad}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .workout-type-icon,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .workout-type-icon{background:#503846;color:#f9c4de}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .workout-type-card.selected .workout-type-icon,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .workout-type-card.selected .workout-type-icon{background:#e82888}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .workout-type-card{background:#fbf9fa;border-color:#e9dbe3;color:#37222e}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .workout-type-icon{background:#f4eaf0;color:#a75685}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .workout-type-card.selected{background:#fdf1f7;border-color:#ec499b}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .workout-stat,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .workout-stat{border:1px solid #563a4a;background:#37222e}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .workout-week-count,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .workout-week-count{color:#deced7}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .workout-week-track,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .workout-week-track{background:#503846}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .workout-week-bar,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .workout-week-bar{background:#ec4599}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .workout-week-label,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .workout-week-label{color:#b399a8}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .workout-distribution-icon,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .workout-distribution-icon{background:#503846;color:#f9c4de}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .workout-distribution-track,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .workout-distribution-track{background:#503846}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .workout-distribution-bar,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .workout-distribution-bar{background:#ec4599}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .workout-comparison-row,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .workout-comparison-row{border-bottom:1px solid #563a4a}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .workout-comparison-head,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .workout-comparison-head{color:#b399a8}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .workout-week-count{color:#644c5a}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .workout-week-track,body[data-color-mode="light"]:where([data-profile-theme="pink"]) .workout-distribution-track{background:#eee4ea}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .workout-week-label{color:#86697a}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .workout-distribution-icon{background:#f4eaf0;color:#a75685}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .workout-comparison-row{border-color:#eee4ea}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .workout-comparison-head{color:#86697a}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .workout-stat .label,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .workout-stat .label{color:#b399a8}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .workout-stat{background:#fbf9fa;border-color:#e9dbe3}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .workout-stat .label{color:#86697a}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .workout-history-row,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .workout-history-row,:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .workout-type-row,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .workout-type-row{border-bottom:1px solid #563a4a}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .workout-history-row,body[data-color-mode="light"]:where([data-profile-theme="pink"]) .workout-type-row{border-color:#eee4ea}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .workout-history-icon,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .workout-history-icon{background:#503846;color:#f9c4de}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .workout-history-icon{background:#f4eaf0;color:#a75685}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .workout-icon-picker-heading,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .workout-icon-picker-heading{color:#b399a8}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .workout-icon-picker-heading{color:#86697a}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .workout-icon-option,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .workout-icon-option{border:1px solid #563a4a;background:#37222e;color:#deced7}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .workout-icon-option.selected,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .workout-icon-option.selected{border-color:#ef6bad;background:#4c273d;box-shadow:inset 0 0 0 1px #ef6bad}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .workout-icon-option{background:#fbf9fa;border-color:#e9dbe3;color:#644c5a}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .workout-icon-option.selected{background:#fdf1f7;border-color:#ec499b;color:#d81d7b}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .workout-type-actions button,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .workout-type-actions button{border:1px solid #644c5a}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .workout-type-actions button{border-color:#deced7}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .food-brand-inline,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .food-brand-inline{color:#b399a8}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .info-tip>summary,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .info-tip>summary{border:1px solid #86697a;color:#b399a8}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .info-tip-popover,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .info-tip-popover{background:#422a38;border:1px solid #654658;color:#eee4ea}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .label-reader-control,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .label-reader-control{border:1px solid #49303f;background:#1c0f17}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .label-reader-option,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .label-reader-option{color:#86697a}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .label-reader-option.active,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .label-reader-option.active{color:#eee4ea}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .label-reader-switch,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .label-reader-switch{border:1px solid #644c5a;background:#503846}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .label-reader-switch:before,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .label-reader-switch:before{background:#eee4ea}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .label-reader-switch:checked,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .label-reader-switch:checked{background:#e82888;border-color:#ec4599}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .label-reader-hint,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .label-reader-hint{color:#b399a8}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .identity-display,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .identity-display{background:#1c0f17;border:1px solid #563a4a;color:#f8f2f5}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .identity-display.is-empty,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .identity-display.is-empty{color:#b399a8}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .identity-edit-icon,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .identity-edit-icon{color:#86697a}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .food-amount-focus,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .food-amount-focus{border:1.5px solid #ec4599;background:#1c0f17}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .food-amount-heading,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .food-amount-heading{color:#f59bc8}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .compact-label,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .compact-label{color:#b399a8}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .compact-portion-summary,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .compact-portion-summary{background:#1c0f17;border:1px solid #563a4a}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .compact-calorie-total,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .compact-calorie-total{color:#ef6bad}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .compact-macro strong,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .compact-macro strong{color:#f8f2f5}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .compact-portion-label,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .compact-portion-label{color:#b399a8}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .nutrition-compact-details,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .nutrition-compact-details{background:#1c0f17;border:1px solid #563a4a}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .nutrition-compact-details summary,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .nutrition-compact-details summary{color:#deced7}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .nutrition-compact-details summary:after,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .nutrition-compact-details summary:after{color:#ef6bad}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .nutrition-compact-wrap .label-photo-thumb,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .nutrition-compact-wrap .label-photo-thumb{border:1px solid #654658;background:#1c0f17}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .label-photo-viewer-close,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .label-photo-viewer-close{background:#432b39}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .label-photo-viewer-nav,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .label-photo-viewer-nav{background:#432b39cc}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .label-photo-viewer-counter,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .label-photo-viewer-counter{background:#432b39dd}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .tracking-stat,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .tracking-stat{background:#1c0f17;border:1px solid #563a4a}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .tracking-stat .label,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .tracking-stat .label{color:#b399a8}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .tracking-history-row,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .tracking-history-row{border-bottom:1px solid #442c3a}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .tracking-history-actions button,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .tracking-history-actions button{background:#422a38}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .tracking-view-tabs,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .tracking-view-tabs{background:#1c0f17;border:1px solid #49303f}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .tracking-view-tab,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .tracking-view-tab{color:#b399a8}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .tracking-view-tab.active,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .tracking-view-tab.active{background:#e82888}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .tracking-estimate-meta,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .tracking-estimate-meta{background:#1c0f17;border:1px solid #563a4a;color:#deced7}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .tracking-legend,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .tracking-legend{color:#b399a8}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-metric-picker,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-metric-picker{border:1px solid #563a4a;background:#1c0f17}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-metric-picker>summary,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-metric-picker>summary{color:#eee4ea}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-metric-picker>summary:after,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-metric-picker>summary:after{color:#b399a8}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-metric-picker-count,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-metric-picker-count{color:#b399a8}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-metric-group-title,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-metric-group-title{color:#b399a8}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-food-source-meta,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-food-source-meta{color:#b399a8}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-food-source-bar,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-food-source-bar{background:#41333b}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-food-source-bar>span,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-food-source-bar>span{background:#ef6bad}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-food-source-share,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-food-source-share{color:#b399a8}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-metric-picker-trigger,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-metric-picker-trigger{border:1px solid #563a4a;background:#1c0f17;color:#eee4ea}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-metric-picker-trigger .count,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-metric-picker-trigger .count{color:#b399a8}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-sheet-overlay,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-sheet-overlay,:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-chart-expand-overlay,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-chart-expand-overlay{background:#17020dbb}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-sheet,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-sheet{border:1px solid #654658;background:#291521;color:#eee4ea}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-sheet-header,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-sheet-header{border-bottom:1px solid #563a4a}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-sheet-footer,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-sheet-footer{border-top:1px solid #563a4a}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-chart-expand-dialog,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-chart-expand-dialog{border:1px solid #654658;background:#291521;color:#eee4ea}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-chart-expand-header,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-chart-expand-header{border-bottom:1px solid #563a4a}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-chart-tooltip,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-chart-tooltip{border:1px solid #7c596d;background:#331c29;color:#fbf9fa}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-chart-point:focus-visible,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-chart-point:focus-visible,:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-chart-point.analytics-point-selected,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-chart-point.analytics-point-selected{stroke:#fbf9fa!important}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-chart-crosshair,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-chart-crosshair{stroke:#deced7}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-expand-button,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-expand-button{border:1px solid #563a4a;background:#2e1925;color:#deced7}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .analytics-metric-picker-trigger{background:#fbf9fa;border-color:#ecdbe5;color:#331d2a}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .analytics-sheet,body[data-color-mode="light"]:where([data-profile-theme="pink"]) .analytics-chart-expand-dialog{background:#fbf9fa;color:#331d2a;border-color:#e4cfdb}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .analytics-sheet-header,body[data-color-mode="light"]:where([data-profile-theme="pink"]) .analytics-sheet-footer,body[data-color-mode="light"]:where([data-profile-theme="pink"]) .analytics-chart-expand-header{border-color:#ecdbe5}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .analytics-chart-tooltip{color:#331d2a;border-color:#e4cfdb}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .analytics-expand-button{background:#fbf9fa;color:#614355;border-color:#ecdbe5}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .analytics-metric-picker{background:#fbf9fa;border-color:#ecdbe5}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .analytics-metric-picker>summary{color:#331d2a}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .analytics-food-source-bar{background:#eee4ea}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-sticky-head,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-sticky-head{background:#21191e;border-bottom:1px solid #422a38}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .analytics-sticky-head{border-bottom-color:#fad7e8}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-range-chip,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-range-chip{border:1px solid #563a4a;color:#deced7}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-range-chip[aria-pressed="true"],:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-range-chip[aria-pressed="true"]{background:var(--mt-accent,#e82888)}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .analytics-range-chip{border-color:#deced7;color:#503846}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-range-meta,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-range-meta{color:#b399a8}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-tabs,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-tabs{background:#1c0f17;border:1px solid #482e3d}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-tab-button,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-tab-button{color:#c5afbc}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-tab-button.active,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-tab-button.active{background:#e82888;border-color:#ec4599;box-shadow:0 2px 8px #e8288833}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) #analyticsScreen .info-tip>summary::before,:where(body[data-color-mode="light"][data-profile-theme="pink"]) #analyticsScreen .info-tip>summary::before{border:1px solid #86697a}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) #analyticsScreen .panel .tracking-stat{background:#26131e0a}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .analytics-summary-item{background:#26131e0a}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-summary-item .meta,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-summary-item .meta{color:#b399a8}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-summary-bar,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-summary-bar{background:#86697a33}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-change-chip,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-change-chip{background:#86697a26;color:#deced7}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .analytics-change-chip{color:#503846}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-history-more,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-history-more{border:1px solid #563a4a}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .analytics-history-more{border-color:#deced7}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-empty-state,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-empty-state{color:#b399a8}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .tracking-chart text.analytics-end-label,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .tracking-chart text.analytics-end-label{stroke:#1c0f17}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-heatmap-cell,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-heatmap-cell{background:#86697a2e}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-heatmap-cell.is-on,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-heatmap-cell.is-on{background:var(--mt-accent,#ec4599)}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-heatmap-key,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-heatmap-key{color:#b399a8}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-symptom-grid-title,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-symptom-grid-title{color:#b399a8}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-symptom-grid>span:not(.analytics-symptom-grid-cell):not(.analytics-symptom-grid-label):not(.analytics-symptom-grid-phase),:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-symptom-grid>span:not(.analytics-symptom-grid-cell):not(.analytics-symptom-grid-label):not(.analytics-symptom-grid-phase){color:#b399a8}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .cycle-forecast>div,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .cycle-forecast>div{background:rgba(179,153,168,.08)}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .cycle-forecast .label,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .cycle-forecast .label{color:#b399a8}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .cycle-phase-strip-axis,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .cycle-phase-strip-axis{color:#b399a8}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .cycle-phase-legend,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .cycle-phase-legend{color:#b399a8}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-legend-static,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-legend-static{color:#b399a8}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .cycle-phase-row,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .cycle-phase-row{border-bottom:1px solid rgba(179,153,168,.14)}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .cycle-phase-row small,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .cycle-phase-row small{color:#b399a8}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .cycle-phase-head,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .cycle-phase-head{color:#b399a8}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-pattern,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-pattern{background:rgba(179,153,168,.08)}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-pattern-strength,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-pattern-strength{background:rgba(239,107,173,.16);color:#f59bc8}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .settings-jump-nav button,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .settings-jump-nav button{background:rgba(179,153,168,.12)}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .settings-jump-nav button.is-current,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .settings-jump-nav button.is-current{background:var(--mt-accent,#ec4599)}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .reference-section li,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .reference-section li{background:rgba(179,153,168,.08)}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .reference-source,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .reference-source{color:#b399a8}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-range-viz-track::before,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-range-viz-track::before{background:#86697a40}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-range-viz-interval,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-range-viz-interval{background:var(--mt-accent,#ec4599)}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-range-viz-dot,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-range-viz-dot{background:var(--mt-accent,#ec4599);border:2px solid #1c0f17}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-range-viz-goal,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-range-viz-goal{background:#eee4ea}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .analytics-range-viz-goal{background:#503846}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-range-viz-key,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-range-viz-key{color:#b399a8}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-maintenance-intro,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-maintenance-intro{color:#b399a8}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-maintenance-header .analytics-maintenance-period,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-maintenance-header .analytics-maintenance-period{border:1px solid #563a4a}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-maintenance-what,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-maintenance-what{color:#b399a8}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-maintenance-message,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-maintenance-message{color:#deced7}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-maintenance-more>summary,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-maintenance-more>summary{color:#b399a8}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-maintenance-tip,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-maintenance-tip{color:#b399a8}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-maintenance-row,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-maintenance-row{border-top:1px solid #563a4a}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .analytics-maintenance-message{color:#503846}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .analytics-maintenance-row,body[data-color-mode="light"]:where([data-profile-theme="pink"]) .analytics-maintenance-header .analytics-maintenance-period{border-color:#ecdbe5}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-maintenance-state,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-maintenance-state{border:1px solid #644c5a;color:#deced7}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-maintenance-meta,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-maintenance-meta{color:#b399a8}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-maintenance-caveat,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-maintenance-caveat{border-top:1px solid #563a4a;color:#deced7}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-maintenance-stat-label,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-maintenance-stat-label{color:#b399a8}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-maintenance-period,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-maintenance-period{color:#b399a8}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-maintenance-link,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-maintenance-link{border:1px solid #563a4a;color:#f59bc8}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .analytics-maintenance-state{color:#503846;border-color:#deced7}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .analytics-maintenance-caveat{color:#644c5a;border-color:#ecdbe5}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .analytics-maintenance-link{color:#e82888;border-color:#deced7}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-maintenance-unused,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-maintenance-unused{border:1px solid #563a4a}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-maintenance-unused>summary:after,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-maintenance-unused>summary:after{color:#b399a8}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-maintenance-unused-count,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-maintenance-unused-count{color:#b399a8}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-maintenance-unused-row,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-maintenance-unused-row{border:1px solid #563a4a}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-maintenance-unused-reasons,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-maintenance-unused-reasons{color:#b399a8}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .analytics-maintenance-unused,body[data-color-mode="light"]:where([data-profile-theme="pink"]) .analytics-maintenance-unused-row{border-color:#deced7}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .weight-moving-average-meta,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .weight-moving-average-meta{color:#b399a8}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-overview-card .label,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-overview-card .label{color:#b399a8}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-overview-card .meta,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-overview-card .meta{color:#b399a8}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-overview-action:focus-visible,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-overview-action:focus-visible{outline:3px solid #ef6bad}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-overview-card-action,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-overview-card-action{border-top:1px solid #442c3a;color:#ef6bad}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .analytics-overview-card-action{border-color:#ecdbe5;color:#e82888}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-overview-highlight,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-overview-highlight{border-bottom:1px solid #442c3a}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-overview-highlight-text,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-overview-highlight-text{color:#b399a8}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-overview-highlight-action,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-overview-highlight-action{border:1px solid #563a4a;color:#deced7}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .analytics-overview-highlight{border-color:#ecdbe5}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .analytics-overview-highlight-text{color:#86697a}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .analytics-overview-highlight-action{border-color:#deced7;color:#503846}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-overview-comparison-row,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-overview-comparison-row{border-bottom:1px solid #442c3a}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-overview-comparison-head,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-overview-comparison-head{color:#b399a8;border-bottom:1px solid #563a4a}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .analytics-overview-comparison-row{border-color:#ecdbe5}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .analytics-overview-comparison-head{border-color:#dfcad6}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .analytics-tabs{background:#fbedf4;border-color:#ecdbe5}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .analytics-tab-button{color:#785a6c}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .analytics-tab-button.active{background:#ec499b;border-color:#e4318b}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-legend-toggle,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-legend-toggle{background:#1c0f17;border:1px solid #563a4a;color:#eee4ea}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .analytics-bar-track,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .analytics-bar-track{background:#442c3a}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .tracking-phase-card,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .tracking-phase-card{background:#1c0f17;border:1px solid #49303f}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .tracking-phase-card .phase-label,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .tracking-phase-card .phase-label{color:#deced7}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .tracking-chart text,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .tracking-chart text{fill:#b399a8}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) #toast,:where(body[data-color-mode="light"][data-profile-theme="pink"]) #toast{background:#e82888}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .profile-switch-wrap,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .profile-switch-wrap{background:#1c0f17;border:1px solid #563a4a}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .profile-tab,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .profile-tab{color:#b399a8}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .profile-tab-dot,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .profile-tab-dot{background:#86697a}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .profile-tab:not(.active),:where(body[data-color-mode="light"][data-profile-theme="pink"]) .profile-tab:not(.active){background:#271720}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .profile-setup-button,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .profile-setup-button{border:1px solid #563a4a}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .profile-context,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .profile-context{color:#b399a8}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .saved-food-home-scroll::-webkit-scrollbar-thumb,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .saved-food-home-scroll::-webkit-scrollbar-thumb{background:#86697a66}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .main-food-search-results-scroll::-webkit-scrollbar-thumb,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .main-food-search-results-scroll::-webkit-scrollbar-thumb{background:#86697a66}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .gemini-food-result,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .gemini-food-result{border:1px solid #563a4a;background:#311b28}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .gemini-food-sub,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .gemini-food-sub{color:#b399a8}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .gemini-food-macros,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .gemini-food-macros{color:#c5afbc}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .gemini-customize-trigger,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .gemini-customize-trigger{background:#462839;color:#deced7;border:1px solid #654759}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .gemini-customizer,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .gemini-customizer{border-top:1px solid #563a4a}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .gemini-custom-description,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .gemini-custom-description{color:#b399a8}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .gemini-custom-group,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .gemini-custom-group{border-top:1px solid #563a4a}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .gemini-custom-group-title,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .gemini-custom-group-title{color:#deced7}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .gemini-custom-group-title span,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .gemini-custom-group-title span{color:#b399a8}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .gemini-custom-option,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .gemini-custom-option{border:1px solid #563a4a;background:#271520}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .gemini-custom-option input,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .gemini-custom-option input{accent-color:#ec4599}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .gemini-custom-option-copy small,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .gemini-custom-option-copy small{color:#b399a8}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .gemini-custom-total,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .gemini-custom-total{background:#271520}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .gemini-nutrient-source-details,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .gemini-nutrient-source-details{color:#b399a8}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .gemini-nutrient-source-details summary,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .gemini-nutrient-source-details summary{color:#b399a8}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .gemini-nutrient-source-details>div span,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .gemini-nutrient-source-details>div span{color:#86697a}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .gemini-customizer,body[data-color-mode="light"]:where([data-profile-theme="pink"]) .gemini-custom-group{border-color:#e9dbe3}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .gemini-custom-option,body[data-color-mode="light"]:where([data-profile-theme="pink"]) .gemini-custom-total{background:#fbf9fa;border-color:#e9dbe3;color:#503846}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .gemini-custom-group-title{color:#503846}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .gemini-custom-description,body[data-color-mode="light"]:where([data-profile-theme="pink"]) .gemini-custom-option-copy small{color:#86697a}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .gemini-customize-trigger{background:#fdf1f7;color:#af1e67;border-color:#f9c4de}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .gemini-food-meta,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .gemini-food-meta{color:#b399a8}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .gemini-confidence,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .gemini-confidence{background:#503846;color:#eee4ea}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .gemini-grounding-footer,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .gemini-grounding-footer{border:1px solid #563a4a;background:#271520}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .gemini-grounding-sources a,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .gemini-grounding-sources a{color:#f59bc8}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .gemini-food-result{border-color:#e9dbe3}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .gemini-food-sub,body[data-color-mode="light"]:where([data-profile-theme="pink"]) .gemini-food-macros,body[data-color-mode="light"]:where([data-profile-theme="pink"]) .gemini-food-meta{color:#86697a}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .gemini-confidence{background:#f4eaf0;color:#644c5a}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .gemini-grounding-footer{background:#fbf9fa;border-color:#e9dbe3}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .gemini-grounding-sources a{color:#e82888}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .search-clear-button,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .search-clear-button{color:#b399a8}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .search-clear-button:active,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .search-clear-button:active{background:#86697a22}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .search-clear-button:focus-visible,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .search-clear-button:focus-visible{outline:2px solid #ef6bad}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .shared-log-target,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .shared-log-target{background:#1c0f17;border:1px solid #563a4a}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]){background:#faf4f7;color:#331d2a}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .panel{border-color:#e9dbe3}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .secondary{background:#f4eaf0;color:#452c3b}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .field{border-color:#deced7;color:#37222e}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .field::placeholder{color:#b399a8}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .muted{color:#86697a}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .macro-bar{background:#ecdfe7}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .food-row{border-color:#eee4ea}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .quick{background:#f4eaf0;border-color:#deced7;color:#503846}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .quick.selected{background:#e82888;border-color:#e82888}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .modal-content{border-color:#deced7;color:#331d2a}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .food-modal-header,body[data-color-mode="light"]:where([data-profile-theme="pink"]) .food-modal-footer,body[data-color-mode="light"]:where([data-profile-theme="pink"]) .settings-modal-header,body[data-color-mode="light"]:where([data-profile-theme="pink"]) .settings-modal-footer{border-color:#e9dbe3}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .settings-modal-close{background:#f4eaf0;color:#503846}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .detail-screen{color:#331d2a}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .detail-header,body[data-color-mode="light"]:where([data-profile-theme="pink"]) .detail-tabs{border-color:#eee4ea}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .detail-tab{color:#86697a}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .detail-tab.active{color:#d81d7b;border-color:#e82888}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .nutrient-row{border-color:#eee4ea}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .nutrient-row .num{color:#86697a}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .detail-bar{background:#eee4ea}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .tracking-stat,body[data-color-mode="light"]:where([data-profile-theme="pink"]) .tracking-estimate-meta{background:#fbf9fa;border-color:#e9dbe3;color:#503846}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .tracking-phase-card{background:#fbf9fa;border-color:#e9dbe3;color:#503846}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .tracking-history-row{border-color:#eee4ea}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .tracking-view-tabs{background:#f6eff3;border-color:#e9dbe3}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .tracking-view-tab{color:#86697a}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .tracking-view-tab.active{background:#e82888}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .date-picker-glyph{color:#86697a}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .label-reader-control{border-color:#deced7}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .label-reader-option.active{color:#37222e}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .label-reader-switch{background:#deced7;border-color:#b399a8}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .label-reader-switch:checked{background:#e82888;border-color:#e82888}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .search-clear-button{color:#86697a}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .identity-display,body[data-color-mode="light"]:where([data-profile-theme="pink"]) .compact-portion-summary,body[data-color-mode="light"]:where([data-profile-theme="pink"]) .nutrition-compact-details,body[data-color-mode="light"]:where([data-profile-theme="pink"]) .food-amount-focus,body[data-color-mode="light"]:where([data-profile-theme="pink"]) .shared-log-target{background:#fbf9fa;border-color:#e9dbe3;color:#37222e}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .food-amount-focus{border-color:#ec499b}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .food-amount-heading{color:#e4318b}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .compact-macro strong{color:#37222e}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .profile-switch-wrap{border-color:#deced7}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .profile-tab:not(.active){background:#f8f2f5;color:#86697a}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .info-tip-popover{color:#503846;border-color:#deced7}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .text-slate-300,body[data-color-mode="light"]:where([data-profile-theme="pink"]) .text-slate-400,body[data-color-mode="light"]:where([data-profile-theme="pink"]) .text-slate-500,body[data-color-mode="light"]:where([data-profile-theme="pink"]) .text-gray-300,body[data-color-mode="light"]:where([data-profile-theme="pink"]) .text-gray-400{color:#86697a!important}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .text-blue-300,body[data-color-mode="light"]:where([data-profile-theme="pink"]) .text-blue-400,body[data-color-mode="light"]:where([data-profile-theme="pink"]) .text-blue-500{color:#e82888!important}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .bg-slate-900,body[data-color-mode="light"]:where([data-profile-theme="pink"]) .bg-slate-950{background-color:#fbf9fa!important}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .border-slate-700{border-color:#e9dbe3!important}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .calorie-ring{background:conic-gradient(#ec4599 var(--progress),#eee4ea 0);box-shadow:0 0 0 3px #ec4599}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .settings-modal-footer{box-shadow:0 -8px 18px #2f1b2712}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) label[for="photoInput"]{background:#fdecf4!important;border:1px solid #f9c9e1!important;color:#8e4971!important}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .settings-confirm-content,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .settings-confirm-content{background:#271720;border-color:#563a4a}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .meal-scan-button,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .meal-scan-button{background:#4d283e;border:1px solid #814367;color:#f59bc8}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .meal-scan-button{background:#fdecf4;border-color:#f9cae2;color:#804266}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .food-search-local-row,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .food-search-local-row{background:#432a39;border:1px solid #5c3b4e}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .food-search-row-details,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .food-search-row-details{color:#c6adbc}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .food-search-local-row:active,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .food-search-local-row:active{border-color:#a0708c}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .food-search-local-row{background:#fdedf5;border-color:#f5d4e4}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .food-search-row-details{color:#86687a}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .food-swipe-item,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .food-swipe-item{background:var(--food-swipe-surface,#271720)}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .food-swipe-item:not(.food-swipe-item--diary) .food-row,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .food-swipe-item:not(.food-swipe-item--diary) .food-row{border-bottom:1px solid #442c3a}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .food-swipe-item:not(.food-swipe-item--diary) .food-row{border-color:#eee4ea}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .food-swipe-item--diary,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .food-swipe-item--diary{background:var(--food-swipe-surface,#271720)}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .food-swipe-item--diary:not(:last-child) .food-row,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .food-swipe-item--diary:not(:last-child) .food-row{border-bottom:1px solid #442c3a}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .food-swipe-item--diary:not(:last-child) .food-row{border-color:#eee4ea}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .logging-quality-panel,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .logging-quality-panel{border:1px solid rgba(179,153,168,.22);background:rgba(134,105,122,.055)}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .logging-quality-review,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .logging-quality-review{border-top:1px solid rgba(179,153,168,.18)}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .logging-quality-flag,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .logging-quality-flag{border:1px solid rgba(179,153,168,.2)}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .logging-quality-action,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .logging-quality-action{color:var(--link,#ef6bad)}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .logging-quality-panel{background:#fbf9fa;border-color:#e9dee4}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .logging-quality-review{border-color:#eee4ea}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .logging-quality-flag{border-color:#e9dee4}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .logging-quality-summary,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .logging-quality-summary{border:1px solid rgba(179,153,168,.22);background:rgba(134,105,122,.055)}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .logging-quality-summary-title,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .logging-quality-summary-title{color:var(--muted,#b399a8)}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .logging-quality-summary-chevron,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .logging-quality-summary-chevron{color:var(--muted,#b399a8)}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .logging-quality-summary:focus-visible,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .logging-quality-summary:focus-visible{outline:3px solid #f59bc8}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .logging-quality-chip,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .logging-quality-chip{background:rgba(179,153,168,.16)}
+body[data-color-mode="light"]:where([data-profile-theme="pink"]) .logging-quality-summary{background:#fbf9fa;border-color:#e9dee4}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .date-range-dates,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .date-range-dates{color:#b399a8}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .mfp-nutrient-note,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .mfp-nutrient-note{color:#b399a8}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .estimate-switch-sub,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .estimate-switch-sub{color:#b399a8}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .estimate-mark,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .estimate-mark{color:#b399a8}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .quick-estimate-kcal span,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .quick-estimate-kcal span{color:#b399a8}
+body[data-profile-theme="pink"] .border-slate-700{border-color:#4b293d}body[data-profile-theme="pink"] .border-slate-600{border-color:#5e3a4f}
+body[data-profile-theme="pink"] .bg-slate-900{background-color:#1d1219}body[data-profile-theme="pink"] .bg-slate-950{background-color:#120a10}
+body[data-profile-theme="pink"] .text-slate-300,body[data-profile-theme="pink"] .text-gray-300{color:#e4c9d6}body[data-profile-theme="pink"] .text-slate-400,body[data-profile-theme="pink"] .text-gray-400,body[data-profile-theme="pink"] .text-slate-500{color:#c9a2b7}
+body[data-profile-theme="pink"] svg circle[stroke="#0b1320"]{stroke:#1c0d17}
+body[data-color-mode="light"][data-profile-theme="pink"] .border-slate-700,body[data-color-mode="light"][data-profile-theme="pink"] .border-slate-600{border-color:#f3d7e4}
+body[data-color-mode="light"][data-profile-theme="pink"] .bg-slate-900,body[data-color-mode="light"][data-profile-theme="pink"] .bg-slate-950{background-color:#fdf1f6}
+body[data-color-mode="light"][data-profile-theme="pink"] .text-slate-300,body[data-color-mode="light"][data-profile-theme="pink"] .text-gray-300,body[data-color-mode="light"][data-profile-theme="pink"] .text-slate-400,body[data-color-mode="light"][data-profile-theme="pink"] .text-gray-400,body[data-color-mode="light"][data-profile-theme="pink"] .text-slate-500{color:#8f5f78}
+/* end Pink theme harmonization */
 </style>
 </head>
 <body>
@@ -2022,7 +2513,7 @@
           <button type="button" class="quick-log-action" onclick="runHomeAction('browseFoods')"><span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 3v8M5 3v5a2 2 0 0 0 4 0V3M7 11v10M16.5 21V3c-2 1.2-3 3.6-3 7v4h3"/></svg></span><span class="quick-log-action-title">Food</span><span class="quick-log-action-sub">Browse &amp; search</span></button>
           <label for="photoInput" class="quick-log-action" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}"><span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><path d="M7 12h10"/></svg></span><span class="quick-log-action-title">Scan label</span><span class="quick-log-action-sub">Read nutrition info</span></label>
           <button type="button" class="quick-log-action" onclick="showQuickLogMeals()"><span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 11h16a8 8 0 0 1-16 0Z"/><path d="M7 7c1.2-1.6 2.8-2.4 5-2.4S15.8 5.4 17 7M8 19h8"/></svg></span><span class="quick-log-action-title">Saved meal</span><span class="quick-log-action-sub">Log a recipe</span></button>
-          <button type="button" class="quick-log-action" onclick="runHomeAction('quickAdd')"><span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 8v8M8 12h8"/></svg></span><span class="quick-log-action-title">Quick add</span><span class="quick-log-action-sub">Manual entry</span></button>
+          <button type="button" class="quick-log-action" onclick="runHomeAction('quickAdd')"><span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 8v8M8 12h8"/></svg></span><span class="quick-log-action-title">Quick add</span><span class="quick-log-action-sub">Fast estimate</span></button>
         </div>
         <div class="label-reader-row">
         <span class="flex items-center gap-1 muted">Label reader
@@ -2259,6 +2750,34 @@
         <div class="flex items-center justify-between gap-2 mb-2"><h3 class="font-semibold">Detected patterns</h3><span id="analyticsPatternsMeta" class="text-xs muted"></span></div>
         <div id="analyticsPatterns" class="analytics-patterns" aria-live="polite"></div>
       </section>
+      <section class="panel p-4 mb-4" aria-labelledby="dateRangesTitle">
+        <div class="flex items-center justify-between gap-2 mb-3">
+          <h3 id="dateRangesTitle" class="font-semibold flex items-center gap-1">Holidays &amp; events
+            <details class="info-tip">
+              <summary aria-label="How holiday and event summaries work" title="Information">i</summary>
+              <div class="info-tip-popover">Each summary compares the marked dates with the four weeks before them. The energy math uses about 7,700 kcal per kg of body tissue. That rule overstates change in lean people and over short stretches, so read it as an upper limit. Carbohydrate is stored with water (roughly 3 g or more per gram), and salt and food volume add short-term weight, so the scale usually jumps more than the energy math and comes back down. Descriptive only: the maintenance estimates are not changed.</div>
+            </details>
+          </h3>
+          <button type="button" id="dateRangeAddButton" class="secondary rounded-full px-3 py-2 text-sm" onclick="openDateRangeForm()">＋ Mark dates</button>
+        </div>
+        <form id="dateRangeForm" class="date-range-form hidden" onsubmit="event.preventDefault();saveDateRangeForm()" novalidate>
+          <div class="quick-estimate-recent-list" role="group" aria-label="Suggested names">
+            <button type="button" class="quick-estimate-chip" onclick="pickDateRangeLabel('Holidays')">Holidays</button><button type="button" class="quick-estimate-chip" onclick="pickDateRangeLabel('Vacation')">Vacation</button><button type="button" class="quick-estimate-chip" onclick="pickDateRangeLabel('Travel')">Travel</button><button type="button" class="quick-estimate-chip" onclick="pickDateRangeLabel('Sick')">Sick</button><button type="button" class="quick-estimate-chip" onclick="pickDateRangeLabel('Diet break')">Diet break</button>
+          </div>
+          <div><label class="compact-label" for="dateRangeLabel">Name</label><input id="dateRangeLabel" class="field" type="text" maxlength="40" autocomplete="off" placeholder="e.g. Holidays"></div>
+          <div class="grid grid-cols-2 gap-2">
+            <div class="min-w-0"><label class="compact-label" for="dateRangeStart">Start</label><input id="dateRangeStart" class="field" type="date"></div>
+            <div class="min-w-0"><label class="compact-label" for="dateRangeEnd">End <span class="muted optional-field-marker">optional</span></label><input id="dateRangeEnd" class="field" type="date" aria-describedby="dateRangeEndHint"></div>
+          </div>
+          <p id="dateRangeEndHint" class="text-xs muted">Leave the end blank while it’s still going.</p>
+          <div class="date-range-actions">
+            <button type="button" id="dateRangeDelete" class="secondary rounded-xl hidden" onclick="deleteDateRange()">Remove</button>
+            <button type="button" class="secondary rounded-xl" onclick="closeDateRangeForm()">Cancel</button>
+            <button type="submit" class="primary rounded-xl">Save</button>
+          </div>
+        </form>
+        <div id="analyticsDateRangeList" class="date-range-list" aria-live="polite"></div>
+      </section>
       <section id="analyticsMaintenanceTdeePanel" class="panel p-4 mb-4" aria-label="Maintenance and dynamic TDEE estimates">
         <div class="analytics-maintenance-header">
           <h3 class="font-semibold">Maintenance &amp; TDEE</h3>
@@ -2323,6 +2842,7 @@
             <ol id="analyticsMaintenanceUnusedDayList" class="analytics-maintenance-unused-list" aria-label="Dates not used in the estimates"></ol>
           </div>
         </details>
+        <p id="analyticsMaintenanceEstimatedShare" class="analytics-maintenance-meta mt-3 hidden"></p>
         <div id="analyticsMaintenanceCycleContext" class="analytics-maintenance-meta mt-3 hidden" aria-label="Optional cycle-relative weight context">
           <div class="analytics-maintenance-stat-label mb-1">Optional cycle-relative context <details class="info-tip analytics-maintenance-info"><summary aria-label="Cycle analysis information" title="Information">i</summary><div class="info-tip-popover">Cycle context uses explicitly recorded period-start dates and observed weight measurements to describe patterns within completed intervals. It is individualized and exploratory; missing cycle days are not inferred. Calendar-derived ovulation dates are estimates based on recorded dates and assumptions, not confirmation that ovulation occurred. Neither D1 nor D2 applies a generic menstrual correction, and cycle tracking is not required for either estimate.</div></details></div>
           <span id="analyticsMaintenanceCycleSummary"></span>
@@ -2475,6 +2995,10 @@
     </div>
   </div>
   <div id="weightAnalyticsView" class="analytics-feature-body">
+    <section id="weighInExplanationPanel" class="panel p-4 mb-4 hidden" aria-labelledby="weighInExplanationTitle">
+      <div class="flex items-center justify-between gap-2 mb-2"><h3 id="weighInExplanationTitle" class="font-semibold">Latest weigh-in</h3><span id="weighInExplanationMeta" class="text-xs muted"></span></div>
+      <div id="weighInExplanation" aria-live="polite"></div>
+    </section>
     <section class="panel p-4 mb-4">
       <div class="flex items-center justify-between gap-2 mb-3"><h3 class="font-semibold">Selected date-range summary</h3><span class="text-xs muted" id="weightStatsRange">Selected date range</span></div>
       <div id="weightStats" class="weight-range-summary-grid"></div>
@@ -2538,6 +3062,11 @@
       <div class="flex items-center justify-between gap-2 mb-3"><h3 class="font-semibold">Cycle phases</h3><span class="text-xs muted">estimated</span></div>
       <div id="analyticsCyclePhases" aria-live="polite"></div>
     </section>
+    <section class="panel p-4 mb-4" aria-labelledby="cyclePhaseMatchedTitle">
+      <div class="flex items-center justify-between gap-2 mb-2"><h3 id="cyclePhaseMatchedTitle" class="font-semibold">Same point in each cycle</h3><span class="text-xs muted">days 5–10</span></div>
+      <p class="text-xs muted mb-2">Average weight on days 5–10 after each period start, when bloating is least reported. Comparing cycle to cycle filters out most cycle-related water.</p>
+      <div id="cyclePhaseMatched" aria-live="polite"></div>
+    </section>
     <section class="panel p-4 mb-4" aria-label="Menstrual-period comparison">
       <div class="flex items-center justify-between gap-2 mb-3"><h3 class="font-semibold">Menstrual-period comparison</h3><span class="text-xs muted text-right">Latest two completed cycles</span></div>
       <div id="cyclePeriodComparisonContent" aria-live="polite"><div class="text-sm muted py-3">Log at least three period starts to compare two completed cycles.</div></div>
@@ -2576,6 +3105,10 @@
       </div></div>
       <div class="mt-3"><label for="cycleNote" class="compact-label">Notes (optional)</label><textarea id="cycleNote" class="field" rows="2" maxlength="500" placeholder="Optional notes for this date"></textarea></div>
       <div class="grid grid-cols-2 gap-2 mt-3"><button id="saveCycleButton" onclick="saveCycleEntry()" class="primary py-3">Save day</button><button onclick="resetCycleForm()" class="secondary py-3">Clear form</button></div>
+    </section>
+    <section class="panel p-4 mb-4" aria-labelledby="cycleSettingsTitle">
+      <h3 id="cycleSettingsTitle" class="font-semibold mb-3">Cycle settings</h3>
+      <label class="estimate-switch-row" for="cycleHormonalIud"><span><span class="estimate-switch-title">Hormonal IUD (e.g. Mirena)</span><span class="estimate-switch-sub">Bleeding may be light, irregular or absent, so phases become rough estimates.</span></span><input id="cycleHormonalIud" type="checkbox" class="label-reader-switch" onchange="setHormonalIud(this.checked)"></label>
     </section>
     <section class="panel p-4">
       <div class="flex items-center justify-between mb-2"><h3 class="font-semibold">Logged days</h3><span id="cycleEntryCount" class="text-xs muted">0 entries</span></div>
@@ -2659,6 +3192,7 @@
         <div class="compact-macro"><span class="text-emerald-400">Protein</span><strong id="previewProtein">0g</strong></div>
         <p id="previewPortion" class="compact-portion-label">1 serving</p>
       </div>
+      <label class="estimate-switch-row" for="foodEstimated"><span><span class="estimate-switch-title">Estimated amount</span><span class="estimate-switch-sub">Eyeballed, not weighed</span></span><input id="foodEstimated" type="checkbox" class="label-reader-switch"></label>
 
       <details id="foodMoreDetails" class="food-more-details">
         <summary>More details</summary>
@@ -2734,6 +3268,30 @@
       <button type="button" onclick="saveFood()" class="primary rounded-xl">Add to diary</button>
     </div>
   </div>
+</div>
+
+<div id="quickEstimateModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="quickEstimateTitle" aria-describedby="quickEstimateContext" onclick="if(event.target===this)closeQuickEstimate()">
+  <form class="modal-content food-modal-content quick-estimate-content" onsubmit="event.preventDefault();saveQuickEstimate()" novalidate>
+    <div class="food-modal-header"><div class="min-w-0"><h2 class="text-xl font-bold" id="quickEstimateTitle">Quick add</h2><p id="quickEstimateContext" class="food-modal-context">Adding to today</p></div><button type="button" onclick="closeQuickEstimate()" class="muted text-3xl leading-none px-2" aria-label="Close">×</button></div>
+    <div class="food-modal-body"><div class="space-y-4">
+      <div>
+        <label class="compact-label" for="quickEstimateCalories">Calories</label>
+        <div class="quick-estimate-kcal"><input id="quickEstimateCalories" class="field" type="number" min="0" step="any" inputmode="decimal" placeholder="0" autocomplete="off"><span aria-hidden="true">kcal</span></div>
+      </div>
+      <div id="quickEstimateRecent" class="hidden" role="group" aria-label="Recent quick adds"></div>
+      <div class="quick-estimate-macros">
+        <div><label class="compact-label" for="quickEstimateProtein"><span class="text-emerald-400">Protein</span> g</label><input id="quickEstimateProtein" class="field" type="number" min="0" step="any" inputmode="decimal" placeholder="—"></div>
+        <div><label class="compact-label" for="quickEstimateCarbs"><span class="text-amber-400">Carbs</span> g</label><input id="quickEstimateCarbs" class="field" type="number" min="0" step="any" inputmode="decimal" placeholder="—"></div>
+        <div><label class="compact-label" for="quickEstimateFat"><span class="text-pink-400">Fat</span> g</label><input id="quickEstimateFat" class="field" type="number" min="0" step="any" inputmode="decimal" placeholder="—"></div>
+      </div>
+      <div><label class="compact-label" for="quickEstimateName">Name <span class="muted optional-field-marker">optional</span></label><input id="quickEstimateName" class="field" type="text" maxlength="80" autocomplete="off" placeholder="e.g. Family dinner"></div>
+      <label class="estimate-switch-row" for="quickEstimateEstimated"><span><span class="estimate-switch-title">Estimated</span><span class="estimate-switch-sub">Eyeballed, not weighed</span></span><input id="quickEstimateEstimated" type="checkbox" class="label-reader-switch" checked></label>
+    </div></div>
+    <div class="food-modal-footer">
+      <button type="button" class="secondary rounded-xl" onclick="quickEstimateMoreDetail()">More detail</button>
+      <button type="submit" id="quickEstimateSubmit" class="primary rounded-xl">Log</button>
+    </div>
+  </form>
 </div>
 
 <div id="recentFoodDuplicateModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="recentFoodDuplicateTitle">
@@ -3335,6 +3893,10 @@
 
 <script>
 const STORAGE_KEY="macrotrack_food_v1",GOAL_KEY="macrotrack_goals_v1",WEIGHT_KEY="macrotrack_weight_entries_v1",CYCLE_KEY="macrotrack_cycle_entries_v1",MEALS_KEY="macrotrack_meals_v1",LOGGING_QUALITY_KEY="macrotrack_logging_quality_events_v1",ENERGY_MODEL_INPUTS_KEY="macrotrack_energy_model_inputs_v1";
+// 2.18.15: quick estimates and nutrient coverage (see the Lifestyle logging block).
+const QUICK_ESTIMATE_SOURCE="Quick estimate",LIFE_CONTEXT_KEY="macrotrack_life_context_v1";
+const NUTRIENT_COVERAGE_FULL=0.95;
+const NUTRIENT_COVERAGE_KEYS=["fiber","sugar","satFat","polyFat","monoFat","transFat","sodium","cholesterol","addedSugar","potassium","vitaminA","vitaminC","calcium","iron"];
 const LOGGING_QUALITY_RULE_VERSION="logging-quality-r1",LOGGING_QUALITY_ANOMALY_VERSION="daily-intake-mad-v1";
 const WORKOUT_TYPES_KEY="macrotrack_workout_types_v1",WORKOUT_ENTRIES_KEY="macrotrack_workout_entries_v1";
 // Keep these icon IDs stable: existing workout types and backups store the IDs.
@@ -4365,7 +4927,7 @@ function setQuickLogLibraryTab(tab,focus=false){
 function runHomeAction(action){
  closeHomeActionMenu({restoreFocus:false,immediate:true});
  switch(action){
-  case "quickAdd":openFoodModal(false);break;
+  case "quickAdd":openQuickEstimate();break;
   case "browseFoods":openFoodBrowse("all");break;
   case "scanLabel":document.getElementById("photoInput")?.click();break;
   case "logMeal":openMealsScreen();break;
@@ -4746,7 +5308,7 @@ function renderFoods(){
  if(expandedDate){const d=new Date(selectedDate+"T12:00:00");expandedDate.textContent=d.toLocaleDateString(undefined,{weekday:"long",year:"numeric",month:"long",day:"numeric"});}
  const empty='<div class="home-diary-empty text-center muted text-sm py-7">No food logged yet.<br><button type="button" class="home-diary-empty-action" onclick="openQuickLog(this)" aria-haspopup="dialog" aria-controls="quickLogSheet">＋ Log your first food</button></div>';
  const rows=entries.length?entries.map(f=>{
-  const content=`<div class="food-row"><div class="flex justify-between gap-3"><div class="min-w-0 flex-1"><div class="food-title-line"><span class="font-semibold text-sm break-words">${escapeHTML(String(f.name||"").trim()||"Quick add")}</span>${f.brand?`<span class="food-brand-inline">· ${escapeHTML(f.brand)}</span>`:""}</div><div class="text-xs muted mt-1">${escapeHTML(f.portionLabel||`${fmt(f.multiplier)}× serving`)} · ${escapeHTML(f.serving||"Serving")}</div><div class="flex gap-3 text-xs muted mt-2 flex-wrap"><span class="text-amber-400">C ${fmtWhole(f.carbs)}g</span><span class="text-pink-400">F ${fmtWhole(f.fat)}g</span><span class="text-emerald-400">P ${fmtWhole(f.protein)}g</span></div></div><div class="text-right shrink-0"><div class="font-bold">${fmtWhole(f.calories)}</div><div class="text-xs muted">kcal</div><div class="flex items-center justify-end gap-2 mt-2"><button type="button" onclick="editDiaryFood(decodeURIComponent(this.closest('.food-swipe-item').dataset.foodId))" class="text-xs text-blue-300 p-1">Edit</button><button type="button" onclick="deleteFood(decodeURIComponent(this.closest('.food-swipe-item').dataset.foodId))" class="text-xs text-red-400 p-1">Delete</button></div></div></div></div>`;
+  const content=`<div class="food-row"><div class="flex justify-between gap-3"><div class="min-w-0 flex-1"><div class="food-title-line"><span class="font-semibold text-sm break-words">${escapeHTML(String(f.name||"").trim()||"Quick add")}</span>${f.brand?`<span class="food-brand-inline">· ${escapeHTML(f.brand)}</span>`:""}</div><div class="text-xs muted mt-1">${escapeHTML(f.portionLabel||`${fmt(f.multiplier)}× serving`)} · ${escapeHTML(f.serving||"Serving")}</div><div class="flex gap-3 text-xs muted mt-2 flex-wrap"><span class="text-amber-400">C ${fmtWhole(f.carbs)}g</span><span class="text-pink-400">F ${fmtWhole(f.fat)}g</span><span class="text-emerald-400">P ${fmtWhole(f.protein)}g</span></div></div><div class="text-right shrink-0"><div class="font-bold">${estimateMarkMarkup(f)}${fmtWhole(f.calories)}</div><div class="text-xs muted">kcal</div><div class="flex items-center justify-end gap-2 mt-2"><button type="button" onclick="editDiaryFood(decodeURIComponent(this.closest('.food-swipe-item').dataset.foodId))" class="text-xs text-blue-300 p-1">Edit</button><button type="button" onclick="deleteFood(decodeURIComponent(this.closest('.food-swipe-item').dataset.foodId))" class="text-xs text-red-400 p-1">Delete</button></div></div></div></div>`;
   return foodSwipeRow(f,"diary",content,false);
  }).join(""):empty;
  const mainList=document.getElementById("foodList"),expandedList=document.getElementById("foodDiaryExpandedList");
@@ -4754,7 +5316,7 @@ function renderFoods(){
  const homeEmpty='<div class="home-diary-empty">No food logged yet.<button type="button" class="home-diary-empty-action" onclick="openQuickLog(this)" aria-haspopup="dialog" aria-controls="quickLogSheet">＋ Log your first food</button></div>';
  const homeRows=entries.length?entries.map(f=>{
   const name=String(f.name||"").trim()||"Quick add",detail=f.portionLabel||`${fmt(f.multiplier)}× serving`;
-  const content=`<div class="home-diary-row" role="button" tabindex="0" data-home-diary-edit aria-label="Edit ${escapeHTML(name)}, ${fmtWhole(f.calories)} kcal"><div class="min-w-0 flex-1"><div class="home-diary-name">${escapeHTML(name)}${f.brand?`<span class="home-diary-brand"> · ${escapeHTML(f.brand)}</span>`:""}</div><div class="home-diary-detail">${escapeHTML(detail)}<span class="home-diary-macros"> · <span class="text-amber-400">C ${fmtWhole(f.carbs)}</span> <span class="text-pink-400">F ${fmtWhole(f.fat)}</span> <span class="text-emerald-400">P ${fmtWhole(f.protein)}</span></span></div></div><div class="home-diary-kcal">${fmtWhole(f.calories)} <span>kcal</span></div></div>`;
+  const content=`<div class="home-diary-row" role="button" tabindex="0" data-home-diary-edit aria-label="Edit ${escapeHTML(name)}, ${f.estimated?"about ":""}${fmtWhole(f.calories)} kcal${f.estimated?", estimated":""}"><div class="min-w-0 flex-1"><div class="home-diary-name">${escapeHTML(name)}${f.brand?`<span class="home-diary-brand"> · ${escapeHTML(f.brand)}</span>`:""}</div><div class="home-diary-detail">${escapeHTML(detail)}<span class="home-diary-macros"> · <span class="text-amber-400">C ${fmtWhole(f.carbs)}</span> <span class="text-pink-400">F ${fmtWhole(f.fat)}</span> <span class="text-emerald-400">P ${fmtWhole(f.protein)}</span></span></div></div><div class="home-diary-kcal">${estimateMarkMarkup(f)}${fmtWhole(f.calories)} <span>kcal</span></div></div>`;
   return foodSwipeRow(f,"diary",content,false);
  }).join(""):homeEmpty;
  if(mainList)mainList.innerHTML=homeRows;
@@ -5549,7 +6111,9 @@ function openFoodModal(manual,data=null){
  const initialSalt=data?.salt!=null&&data.salt!==""?Number(data.salt):(data?.sodium!=null&&data.sodium!==""?Math.round(Number(data.sodium)/400*1000)/1000:"");
  const initialSodium=initialSalt!==""?Math.round(Number(initialSalt)*400*10)/10:(data?.sodium??"");
  const fields={foodName:data?.name||"",foodBrand:data?.brand||data?.brandName||data?.brandOwner||"",servingSize:servingDescription,foodCalories:data?.calories??"",foodProtein:data?.protein??"",foodCarbs:data?.carbs??"",foodFat:data?.fat??"",foodSalt:initialSalt,foodSodium:initialSodium,foodFiber:data?.fiber??"",foodSugar:data?.sugar??"",foodSatFat:data?.satFat??"",foodCholesterol:data?.cholesterol??"",foodAddedSugar:data?.addedSugar??"",foodPotassium:data?.potassium??"",foodPolyFat:data?.polyFat??"",foodMonoFat:data?.monoFat??"",foodTransFat:data?.transFat??"",foodVitaminA:data?.vitaminA??"",foodVitaminC:data?.vitaminC??"",foodCalcium:data?.calcium??"",foodIron:data?.iron??"",portionAmount:1,gramsServing:data?.servingGrams??servingMeta.grams??"",piecesServing:savedPieces,packageWeightG:data?.packageWeightG??data?.package_weight_g??"",packagePieceCount:data?.packagePieceCount??data?.package_piece_count??""};
+ if(Array.isArray(data?.unreported))for(const key of data.unreported)for(const id of nutrientCoverageFieldIds(key))if(id in fields)fields[id]="";
  Object.entries(fields).forEach(([id,v])=>document.getElementById(id).value=v);
+ const estimatedSwitch=document.getElementById("foodEstimated");if(estimatedSwitch)estimatedSwitch.checked=data?.estimated===true;
  scannedNutritionBaseline=pendingLabelPhotoUrl&&data?Object.fromEntries(SCANNED_NUTRITION_FIELD_IDS.map(id=>[id,fields[id]??""])):null;
  formatFoodEditorNutritionValues();
  const resetScannedButton=document.getElementById("resetScannedNutritionButton");if(resetScannedButton)resetScannedButton.classList.toggle("hidden",!scannedNutritionBaseline);
@@ -5918,7 +6482,7 @@ function currentBaseFood(){
  const saltText=document.getElementById("foodSalt").value.trim(),sodiumText=document.getElementById("foodSodium").value.trim();
  const saltValue=saltText!==""?foodNutritionNumber("foodSalt"):(sodiumText!==""?Math.max(0,foodNutritionNumber("foodSodium")/400):0);
  const sodiumValue=saltText!==""?Math.round(saltValue*400*10)/10:(sodiumText!==""?foodNutritionNumber("foodSodium"):0);
- return {name:document.getElementById("foodName").value.trim(),brand:document.getElementById("foodBrand").value.trim(),serving:document.getElementById("servingSize").value.trim(),servingGrams:number("gramsServing")||parseServingMeta(document.getElementById("servingSize").value).grams||0,piecesPerServing:parseUnitServing(document.getElementById("piecesServing").value).count||parseServingMeta(document.getElementById("servingSize").value).pieces||0,piecesPerServingText:document.getElementById("piecesServing").value.trim(),piecesPerServingEstimated:false,sourceServingOptions:activeSourcePortionOptions.map(option=>({...option,sourceIds:[...(option.sourceIds||[])]})),packageWeightG:packageWeightGrams(),packagePieceCount:packagePiecesCount(),calories:foodNutritionNumber("foodCalories"),protein:foodNutritionNumber("foodProtein"),carbs:foodNutritionNumber("foodCarbs"),fat:foodNutritionNumber("foodFat"),salt:saltValue,sodium:sodiumValue,fiber:foodNutritionNumber("foodFiber"),sugar:foodNutritionNumber("foodSugar"),satFat:foodNutritionNumber("foodSatFat"),cholesterol:foodNutritionNumber("foodCholesterol"),addedSugar:foodNutritionNumber("foodAddedSugar"),potassium:foodNutritionNumber("foodPotassium"),polyFat:foodNutritionNumber("foodPolyFat"),monoFat:foodNutritionNumber("foodMonoFat"),transFat:foodNutritionNumber("foodTransFat"),vitaminA:foodNutritionNumber("foodVitaminA"),vitaminC:foodNutritionNumber("foodVitaminC"),calcium:foodNutritionNumber("foodCalcium"),iron:foodNutritionNumber("foodIron"),source:document.getElementById("foodSource")?.value||"Manual entry"};
+ return {name:document.getElementById("foodName").value.trim(),brand:document.getElementById("foodBrand").value.trim(),serving:document.getElementById("servingSize").value.trim(),servingGrams:number("gramsServing")||parseServingMeta(document.getElementById("servingSize").value).grams||0,piecesPerServing:parseUnitServing(document.getElementById("piecesServing").value).count||parseServingMeta(document.getElementById("servingSize").value).pieces||0,piecesPerServingText:document.getElementById("piecesServing").value.trim(),piecesPerServingEstimated:false,sourceServingOptions:activeSourcePortionOptions.map(option=>({...option,sourceIds:[...(option.sourceIds||[])]})),packageWeightG:packageWeightGrams(),packagePieceCount:packagePiecesCount(),calories:foodNutritionNumber("foodCalories"),protein:foodNutritionNumber("foodProtein"),carbs:foodNutritionNumber("foodCarbs"),fat:foodNutritionNumber("foodFat"),salt:saltValue,sodium:sodiumValue,fiber:foodNutritionNumber("foodFiber"),sugar:foodNutritionNumber("foodSugar"),satFat:foodNutritionNumber("foodSatFat"),cholesterol:foodNutritionNumber("foodCholesterol"),addedSugar:foodNutritionNumber("foodAddedSugar"),potassium:foodNutritionNumber("foodPotassium"),polyFat:foodNutritionNumber("foodPolyFat"),monoFat:foodNutritionNumber("foodMonoFat"),transFat:foodNutritionNumber("foodTransFat"),vitaminA:foodNutritionNumber("foodVitaminA"),vitaminC:foodNutritionNumber("foodVitaminC"),calcium:foodNutritionNumber("foodCalcium"),iron:foodNutritionNumber("foodIron"),unreported:foodEditorUnreportedKeys(),source:document.getElementById("foodSource")?.value||"Manual entry"};
 }
 function foodIdentityKey(food){return `${foodSearchNorm(food.name)}|${foodSearchNorm(food.brand||"")}`}
 function loadLocalRecentFoodTombstones(){try{const value=JSON.parse(localStorage.getItem(RECENT_FOOD_TOMBSTONES_KEY)||"[]");return Array.isArray(value)?value:[]}catch{return []}}
@@ -5978,9 +6542,10 @@ function saveFoodTemplate(){
  if(pendingLabelPhotoUrl){const saveBtn=document.querySelector('#foodModal button[onclick="saveFoodTemplate()"]');if(saveBtn)saveBtn.textContent="✓ Saved to My Foods";showToast("Saved to My Foods. You can still log this food.");return}
  editingSavedFoodId=null;closeFoodModal();showToast("Saved food updated.");
 }
-function saveFood(){const base=currentBaseFood();const multiplier=getMultiplier();if(multiplier<=0||!Number.isFinite(multiplier)){showToast("Enter a valid portion size.");return}const entry={id:editingId||(crypto.randomUUID?crypto.randomUUID():String(Date.now())),date:selectedDate,name:base.name,brand:base.brand||"",serving:base.serving,portionLabel:getPortionLabel(),portionUnit:document.getElementById("portionUnit")?.value||"serving",portionAmount:number("portionAmount"),servingGrams:base.servingGrams,piecesPerServing:base.piecesPerServing,piecesPerServingText:base.piecesPerServingText,piecesPerServingEstimated:Boolean(base.piecesPerServingEstimated),sourceServingOptions:base.sourceServingOptions||[],packageWeightG:base.packageWeightG||0,packagePieceCount:base.packagePieceCount||0,source:base.source,multiplier,calories:base.calories*multiplier,protein:base.protein*multiplier,carbs:base.carbs*multiplier,fat:base.fat*multiplier,salt:base.salt*multiplier,sodium:base.sodium*multiplier,fiber:base.fiber*multiplier,sugar:base.sugar*multiplier,satFat:base.satFat*multiplier,cholesterol:base.cholesterol*multiplier,addedSugar:base.addedSugar*multiplier,potassium:base.potassium*multiplier,polyFat:base.polyFat*multiplier,monoFat:base.monoFat*multiplier,transFat:base.transFat*multiplier,vitaminA:base.vitaminA*multiplier,vitaminC:base.vitaminC*multiplier,calcium:base.calcium*multiplier,iron:base.iron*multiplier,timestamp:new Date().toISOString()};if(editingId)foods=foods.map(f=>f.id===editingId?entry:f);else foods.push(entry);addToRecents(base);persist();recordDiagnostic("food_logged");closeFoodModal();render();showToast(base.name?"Food logged and added to Recents.":"Quick add logged.")}
+function saveFood(){const base=currentBaseFood();const multiplier=getMultiplier();if(multiplier<=0||!Number.isFinite(multiplier)){showToast("Enter a valid portion size.");return}const entry={id:editingId||(crypto.randomUUID?crypto.randomUUID():String(Date.now())),date:selectedDate,name:base.name,brand:base.brand||"",serving:base.serving,portionLabel:getPortionLabel(),portionUnit:document.getElementById("portionUnit")?.value||"serving",portionAmount:number("portionAmount"),servingGrams:base.servingGrams,piecesPerServing:base.piecesPerServing,piecesPerServingText:base.piecesPerServingText,piecesPerServingEstimated:Boolean(base.piecesPerServingEstimated),sourceServingOptions:base.sourceServingOptions||[],packageWeightG:base.packageWeightG||0,packagePieceCount:base.packagePieceCount||0,source:base.source,multiplier,calories:base.calories*multiplier,protein:base.protein*multiplier,carbs:base.carbs*multiplier,fat:base.fat*multiplier,salt:base.salt*multiplier,sodium:base.sodium*multiplier,fiber:base.fiber*multiplier,sugar:base.sugar*multiplier,satFat:base.satFat*multiplier,cholesterol:base.cholesterol*multiplier,addedSugar:base.addedSugar*multiplier,potassium:base.potassium*multiplier,polyFat:base.polyFat*multiplier,monoFat:base.monoFat*multiplier,transFat:base.transFat*multiplier,vitaminA:base.vitaminA*multiplier,vitaminC:base.vitaminC*multiplier,calcium:base.calcium*multiplier,iron:base.iron*multiplier,timestamp:new Date().toISOString()};if(editingId)foods=foods.map(f=>f.id===editingId?entry:f);else foods.push(entry);addToRecents(base);persist();recordDiagnostic("food_logged");closeFoodModal();render()}
 function editDiaryFood(id){
  const entry=foods.find(f=>String(f.id)===String(id));if(!entry)return;
+ if(entry.source===QUICK_ESTIMATE_SOURCE){openQuickEstimate(entry.id);return}
  const multiplier=Number(entry.multiplier)||1,divisor=multiplier>0?multiplier:1;
  const selection=resolveDiaryPortionSelection(entry);
  const base={...entry,calories:(Number(entry.calories)||0)/divisor,protein:(Number(entry.protein)||0)/divisor,carbs:(Number(entry.carbs)||0)/divisor,fat:(Number(entry.fat)||0)/divisor,salt:entry.salt==null?"":Number(entry.salt)/divisor,sodium:entry.sodium==null?"":Number(entry.sodium)/divisor,fiber:(Number(entry.fiber)||0)/divisor,sugar:(Number(entry.sugar)||0)/divisor,satFat:(Number(entry.satFat)||0)/divisor,cholesterol:(Number(entry.cholesterol)||0)/divisor,addedSugar:(Number(entry.addedSugar)||0)/divisor,potassium:(Number(entry.potassium)||0)/divisor,polyFat:(Number(entry.polyFat)||0)/divisor,monoFat:(Number(entry.monoFat)||0)/divisor,transFat:(Number(entry.transFat)||0)/divisor,vitaminA:(Number(entry.vitaminA)||0)/divisor,vitaminC:(Number(entry.vitaminC)||0)/divisor,calcium:(Number(entry.calcium)||0)/divisor,iron:(Number(entry.iron)||0)/divisor};
@@ -8407,19 +8972,21 @@ function dailyNutrientTotals(){
  return out;
 }
 function detailPercent(value,goal){return goal>0?Math.min(100,value/goal*100):0}
-function detailRow(label,value,goal){
+function detailRow(label,value,goal,coverage=null){
+ // Partial: some of the day's food did not report this nutrient, so the sum is a lower bound.
+ const partial=coverage!=null&&coverage<NUTRIENT_COVERAGE_FULL,unreported=partial&&coverage<=0&&!(Number(value)>0);
  const goalText=goal==null?"—":fmtWhole(goal);
- const remaining=goal==null?"0":fmtWhole(Math.max(0,Number(goal)-Number(value||0)));
+ const remaining=partial?"—":goal==null?"0":fmtWhole(Math.max(0,Number(goal)-Number(value||0)));
  const tracked=Number(goal)>0;
  const width=tracked?detailPercent(Number(value)||0,Number(goal)):0;
  return `<div class="mfp-nutrient-row">
   <div class="mfp-nutrient-values">
    <div class="mfp-nutrient-label">${label}</div>
-   <div class="mfp-nutrient-number">${fmtWhole(value)}</div>
+   <div class="mfp-nutrient-number"${partial?` aria-label="${unreported?"not reported":`at least ${fmtWhole(value)}, ${Math.round(coverage*100)}% of calories reported`}"`:""}>${unreported?"—":`${partial?"≥":""}${fmtWhole(value)}`}</div>
    <div class="mfp-nutrient-number">${goalText}</div>
    <div class="mfp-nutrient-number">${remaining}</div>
   </div>
-  <div class="mfp-nutrient-progress${tracked?"":" untracked"}" aria-hidden="true"><span style="width:${width}%"></span></div>
+  <div class="mfp-nutrient-progress${tracked?"":" untracked"}${partial?" partial":""}" aria-hidden="true"><span style="width:${width}%"></span></div>
  </div>`;
 }
 function renderNutritionDetails(){
@@ -8450,11 +9017,13 @@ function renderNutritionDetails(){
   ["Calcium","calcium",getOtherNutrientGoal("calcium")],
   ["Iron","iron",getOtherNutrientGoal("iron")]
  ];
- content.innerHTML=`<div class="mfp-nutrient-table">${header}${rows.map(([label,key,goal])=>detailRow(label,t[key],goal)).join("")}</div>`;
+ const dayEntries=dailyFoods(),coverageFor=key=>NUTRIENT_COVERAGE_KEYS.includes(key)?nutrientCoverage(dayEntries,key):null;
+ const anyPartial=rows.some(([,key])=>{const c=coverageFor(key);return c!=null&&c<NUTRIENT_COVERAGE_FULL});
+ content.innerHTML=`<div class="mfp-nutrient-table">${header}${rows.map(([label,key,goal])=>detailRow(label,t[key],goal,coverageFor(key))).join("")}</div>${anyPartial?'<p class="mfp-nutrient-note">≥ means some foods didn’t list that nutrient, so the real total is higher; — means none did. Calories and macros are unaffected.</p>':""}`;
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.18.14";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.18.15";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -9178,7 +9747,7 @@ function saveWeightEntry(){
  const entry={id:editingWeightId||makeLocalId("weight"),date,kg,unitAtEntry:unit,valueAtEntry:value,note,updatedAt:new Date().toISOString()};
  const existingIndex=weightEntries.findIndex(x=>x.id===editingWeightId);
  if(existingIndex>=0){weightEntries[existingIndex]=entry;weightEntries=weightEntries.filter((x,i)=>i===existingIndex||x.date!==date)}else{const sameDate=weightEntries.findIndex(x=>x.date===date);if(sameDate>=0)weightEntries[sameDate]={...entry,id:weightEntries[sameDate].id};else weightEntries.push(entry)}
- weightEntries.sort((a,b)=>a.date.localeCompare(b.date));localStorage.setItem("macrotrack_weight_unit_v1",unit);persist();resetWeightForm();renderWeightScreen();showToast("Weight saved.");
+ weightEntries.sort((a,b)=>a.date.localeCompare(b.date));localStorage.setItem("macrotrack_weight_unit_v1",unit);persist();resetWeightForm();renderWeightScreen();
 }
 function editWeightEntry(id){const e=weightEntries.find(x=>x.id===id);if(!e)return;editingWeightId=e.id;document.getElementById("weightDate").value=e.date;const unit=e.unitAtEntry||"lb";document.getElementById("weightEntryUnit").value=unit;document.getElementById("weightValue").value=e.valueAtEntry??kgToWeight(e.kg,unit).toFixed(1);document.getElementById("weightNote").value=e.note||"";document.getElementById("weightFormTitle").textContent="Edit weight";document.getElementById("saveWeightButton").textContent="Save changes";document.getElementById("weightValue").focus();renderWeightChart()}
 function deleteWeightEntry(id){if(!confirm("Delete this weight entry?"))return;weightEntries=weightEntries.filter(x=>x.id!==id);persist();renderWeightScreen();showToast("Weight entry deleted.")}
@@ -9219,6 +9788,9 @@ function getCycleEstimateModel(profileData=analyticsCurrentProfileData()){
   confidence=spread>9?"Variable cycle history":lengths.length>=4&&spread<=7?"More consistent history":"Building estimate";
   detail=`Based on ${lengths.length} recent completed cycles; median ${fmt(typical)} days, shortest-to-longest difference ${spread} days (FIGO calls cycles regular at ≤7–9 days).${typical<24||typical>38?" Your typical length is outside the 24–38 day range FIGO considers usual; consider discussing it with a clinician.":""}`}
  let next=null;if(typical&&startDates.length){const last=startDates[startDates.length-1],len=Math.round(typical),spread=lengths.length>=3?Math.max(2,Math.round(1.28*sd)):4;next={date:addIsoDays(last,len),earliest:addIsoDays(last,len-spread),latest:addIsoDays(last,len+spread),spread}}
+ // 2.18.15: a hormonal IUD (e.g. Mirena) often makes bleeding light, irregular or absent while
+ // most users keep ovulating, so period-start-based phases are only rough. Display text only.
+ if(hormonalIudEnabled()){if(lengths.length)confidence="Rough (hormonal IUD)";detail+=" With a hormonal IUD such as Mirena, bleeding is often lighter, irregular or absent, while most users still ovulate. Phases are counted from logged period starts, so treat them as rough.";}
  return {starts,entries,intervals,recent,excludedIntervals:intervals.filter(x=>x.likelyMissedLog).length,typicalCycleLength:typical,completedCycles:lengths.length,meanCycleLength:mean,sd,bleedingDays,lutealDays:CYCLE_LUTEAL_DAYS,next,confidence,detail};
 }
 function cycleEstimateSummary(model){
@@ -10295,6 +10867,7 @@ function analyticsWeightRangeSummary(entries,start,end,unit="lb"){
  return {count:ranged.length,latest:{date:latest.date,value:kgToWeight(Number(latest.kg),unit)},first:{date:first.date,value:kgToWeight(Number(first.kg),unit)},change};
 }
 function renderAnalyticsWeightSummary(start,end,profileData=analyticsCurrentProfileData(),unit="lb"){
+ renderWeighInExplanation();
  const host=document.getElementById("weightStats"),rangeLabel=document.getElementById("weightStatsRange");if(!host)return;
  const preset=document.getElementById("analyticsRangePreset")?.value||"all",summary=analyticsWeightRangeSummary(profileData.weightEntries,start,end,unit);
  if(rangeLabel)rangeLabel.textContent=preset==="all"?"All recorded data":validIsoDate(start)&&validIsoDate(end)?analyticsFormatDateRange(start,end):"Selected date range";
@@ -10939,6 +11512,7 @@ function renderAnalyticsScreen(){
  const profileContext=document.getElementById("analyticsProfileContext");if(profileContext)profileContext.textContent=`Showing ${profileData.profileName}'s data`;
  renderAnalyticsOverview(start,end,profileData,rangeInvalid);
  if(analyticsActiveTab==="overview")renderAnalyticsPatterns(start,end,profileData,rangeInvalid);
+ if(analyticsActiveTab==="overview"){renderDateRangesPanel();renderMaintenanceEstimatedShare(start,end,rangeInvalid)}
  if(analyticsActiveTab==="overview")renderAnalyticsMaintenanceTdee(start,end,profileData,rangeInvalid);
  renderAnalyticsFoodSources(start,end,profileData,rangeInvalid);
  const compareDefs=ANALYTICS_COMPARE_SERIES;
@@ -11383,6 +11957,8 @@ function editCycleEntry(id){const e=cycleEntries.find(x=>x.id===id);if(!e)return
 function deleteCycleEntry(id){if(!confirm("Delete this cycle entry?"))return;cycleEntries=cycleEntries.filter(x=>x.id!==id);persist();renderCycleScreen();showToast("Cycle entry deleted.")}
 function clearCycleHistory(){if(!cycleEntries.length){showToast("No cycle records to delete.");return}if(!confirm("Delete all cycle tracking records from this device? This cannot be undone."))return;cycleEntries=[];persist();resetCycleForm();renderCycleScreen();showToast("Cycle records deleted.")}
 function renderCycleScreen(){
+ const iudSwitch=document.getElementById("cycleHormonalIud");if(iudSwitch)iudSwitch.checked=hormonalIudEnabled();
+ renderCyclePhaseMatchedWeights();
  const starts=cycleStarts(),lengths=starts.slice(1).map((e,i)=>({date:e.date,days:dayDifference(starts[i].date,e.date)})).filter(x=>x.days>0&&x.days<100),average=lengths.length?lengths.reduce((s,x)=>s+x.days,0)/lengths.length:null;
  document.getElementById("cycleStartCount").textContent=starts.length+(starts.length===1?" period start":" period starts");
  document.getElementById("cycleStats").innerHTML=`<div class="tracking-stat"><div class="label">Period starts</div><div class="value">${starts.length}</div></div><div class="tracking-stat"><div class="label">Average cycle</div><div class="value">${average==null?"—":fmt(average)+" days"}</div></div>`;
@@ -11478,7 +12054,7 @@ function validateFullBackup(backup){
   totalChars+=key.length+value.length;
   if(totalChars>12*1024*1024)throw new Error("The backup is too large to restore safely.");
  }
- const expectArray=[STORAGE_KEY,"macrotrack_saved_foods_v1","macrotrack_recent_foods_v1",WEIGHT_KEY,CYCLE_KEY,WORKOUT_TYPES_KEY,WORKOUT_ENTRIES_KEY,LOGGING_QUALITY_KEY,DIAG_KEY];
+ const expectArray=[STORAGE_KEY,"macrotrack_saved_foods_v1","macrotrack_recent_foods_v1",WEIGHT_KEY,CYCLE_KEY,WORKOUT_TYPES_KEY,WORKOUT_ENTRIES_KEY,LOGGING_QUALITY_KEY,LIFE_CONTEXT_KEY,DIAG_KEY];
  for(const key of expectArray){if(storage[key]!==undefined){let value;try{value=JSON.parse(storage[key])}catch{throw new Error("The backup contains damaged data ("+key+").")};if(!Array.isArray(value))throw new Error("The backup contains an invalid list ("+key+").")}}
  if(storage[LOGGING_QUALITY_KEY]!==undefined){const rows=JSON.parse(storage[LOGGING_QUALITY_KEY]),ids=new Set();if(rows.length>100000)throw new Error("The backup contains too many logging-quality events.");for(const row of rows){if(!loggingQualityEventIsValid(row)||ids.has(row.id))throw new Error("The backup contains an invalid or duplicate logging-quality event.");ids.add(row.id)}}
  if(storage[ENERGY_MODEL_INPUTS_KEY]!==undefined){let value;try{value=JSON.parse(storage[ENERGY_MODEL_INPUTS_KEY])}catch{throw new Error("The backup contains damaged energy-model inputs.")};if(!energyModelInputsStorageIsValid(value))throw new Error("The backup contains invalid energy-model inputs.")}
@@ -12245,9 +12821,9 @@ function exportCSV(){
  const dailyRows=[...sortedDates].sort().map(date=>{
   const dayFoods=foods.filter(f=>f.date===date),w=weightEntries.find(x=>x.date===date),c=cycleEntries.find(x=>x.date===date),workout=workoutForDate(date);
   const hasFood=dayFoods.length>0,sum=key=>hasFood?dayFoods.reduce((n,f)=>n+(Number(f[key])||0),0):"";const sodium=hasFood?dayFoods.reduce((n,f)=>n+(f.sodium!=null?Number(f.sodium)||0:(Number(f.salt)||0)*400),0):"",salt=hasFood?dayFoods.reduce((n,f)=>n+(f.salt!=null?Number(f.salt)||0:(Number(f.sodium)||0)/400),0):"";const starts=cycleStarts().filter(x=>x.date<=date),lastStart=starts[starts.length-1],estimate=getCycleEstimateForDate(date);
-  return [date,sum("calories"),sum("carbs"),sum("fat"),sum("protein"),sum("fiber"),sum("sugar"),sum("satFat"),sum("polyFat"),sum("monoFat"),sum("transFat"),salt,sodium,sum("cholesterol"),sum("addedSugar"),sum("potassium"),sum("vitaminA"),sum("vitaminC"),sum("calcium"),sum("iron"),w?Number(w.kg):"",w?Number(w.kg)/0.45359237:"",c?.flow||"",c?.periodStart?"Yes":"No",lastStart?dayDifference(lastStart.date,date)+1:"",estimate?.phase||"",estimate?.cycleDay??"",estimate?.ovulationDate||"",estimate?.confidence||"",estimate?.source||"",(c?.symptoms||[]).join("; "),c?.notes||"",workout?.type?.name||"",workout?.type?.icon||"",getLoggingCompleteness(date),getLoggingCalibrationDecision(date)];
+  return [date,sum("calories"),sum("carbs"),sum("fat"),sum("protein"),sum("fiber"),sum("sugar"),sum("satFat"),sum("polyFat"),sum("monoFat"),sum("transFat"),salt,sodium,sum("cholesterol"),sum("addedSugar"),sum("potassium"),sum("vitaminA"),sum("vitaminC"),sum("calcium"),sum("iron"),w?Number(w.kg):"",w?Number(w.kg)/0.45359237:"",c?.flow||"",c?.periodStart?"Yes":"No",lastStart?dayDifference(lastStart.date,date)+1:"",estimate?.phase||"",estimate?.cycleDay??"",estimate?.ovulationDate||"",estimate?.confidence||"",estimate?.source||"",(c?.symptoms||[]).join("; "),c?.notes||"",workout?.type?.name||"",workout?.type?.icon||"",getLoggingCompleteness(date),getLoggingCalibrationDecision(date),...csvDayQualityCells(dayFoods,date)];
  });
- const dailyHeaders=["Date","Calories (kcal)","Carbs (g)","Fat (g)","Protein (g)","Fiber (g)","Total sugars (g)","Saturated fat (g)","Polyunsaturated fat (g)","Monounsaturated fat (g)","Trans fat (g)","Salt (g)","Sodium (mg)","Cholesterol (mg)","Added sugars (g)","Potassium (mg)","Vitamin A (% DV)","Vitamin C (% DV)","Calcium (% DV)","Iron (% DV)","Weight (kg)","Weight (lb)","Bleeding flow","Period start","Cycle day from last logged start","Estimated cycle phase","Estimated cycle day","Estimated ovulation date","Estimate confidence","Phase basis","Symptoms","Cycle notes","Workout type","Workout icon","Diary completeness","Future calibration decision"];
+ const dailyHeaders=["Date","Calories (kcal)","Carbs (g)","Fat (g)","Protein (g)","Fiber (g)","Total sugars (g)","Saturated fat (g)","Polyunsaturated fat (g)","Monounsaturated fat (g)","Trans fat (g)","Salt (g)","Sodium (mg)","Cholesterol (mg)","Added sugars (g)","Potassium (mg)","Vitamin A (% DV)","Vitamin C (% DV)","Calcium (% DV)","Iron (% DV)","Weight (kg)","Weight (lb)","Bleeding flow","Period start","Cycle day from last logged start","Estimated cycle phase","Estimated cycle day","Estimated ovulation date","Estimate confidence","Phase basis","Symptoms","Cycle notes","Workout type","Workout icon","Diary completeness","Future calibration decision",...csvDayQualityHeaders()];
  const foodHeaders=["Date","Food","Brand","Serving size","Portion logged","Calories (kcal)","Carbs (g)","Fat (g)","Protein (g)","Salt (g)","Sodium (mg)","Fiber (g)","Total sugars (g)","Saturated fat (g)","Cholesterol (mg)","Added sugars (g)","Potassium (mg)","Polyunsaturated fat (g)","Monounsaturated fat (g)","Trans fat (g)","Vitamin A (% DV)","Vitamin C (% DV)","Calcium (% DV)","Iron (% DV)"];
  const foodRows=foods.map(f=>[f.date,f.name,f.brand||"",f.serving||"",f.portionLabel||f.multiplier,f.calories,f.carbs,f.fat,f.protein,f.salt??(Number(f.sodium||0)/400),f.sodium??(Number(f.salt||0)*400),f.fiber,f.sugar,f.satFat,f.cholesterol,f.addedSugar,f.potassium,f.polyFat,f.monoFat,f.transFat,f.vitaminA,f.vitaminC,f.calcium,f.iron]);
  const weightRows=[...weightEntries].sort((a,b)=>a.date.localeCompare(b.date)).map(w=>[w.date,w.kg,kgToWeight(w.kg,"lb"),w.valueAtEntry,w.unitAtEntry,w.note||""]);
@@ -12283,7 +12859,7 @@ const SHARED_DEVICE_ID_KEY = "macrotrack_shared_device_id_v1";
 // profile only. Appearance is intentionally device-local so both profiles use the
 // same light/dark choice on a given installation. Saved/recent foods are shared.
 const SHARED_PROFILE_KEYS = [
- STORAGE_KEY, GOAL_KEY, WEIGHT_KEY, CYCLE_KEY, WORKOUT_TYPES_KEY, WORKOUT_ENTRIES_KEY, LOGGING_QUALITY_KEY, ENERGY_MODEL_INPUTS_KEY,
+ STORAGE_KEY, GOAL_KEY, WEIGHT_KEY, CYCLE_KEY, WORKOUT_TYPES_KEY, WORKOUT_ENTRIES_KEY, LOGGING_QUALITY_KEY, ENERGY_MODEL_INPUTS_KEY, LIFE_CONTEXT_KEY,
  "macrotrack_weight_unit_v1", "macrotrack_cycle_estimate_refreshed_at_v1",
  "macrotrack_gemini_enabled_v1", "macrotrack_gemini_worker_url_v1", LABEL_READER_MODE_KEY,
  ANALYTICS_FILTERS_KEY
@@ -12482,14 +13058,15 @@ function markCurrentProfileChanges() {
     [WORKOUT_TYPES_KEY]:workoutTypes,
     [WORKOUT_ENTRIES_KEY]:workoutEntries,
     [LOGGING_QUALITY_KEY]:loggingQualityEvents,
-    [ANALYTICS_FILTERS_KEY]:loadAnalyticsCustomFilters()
+    [ANALYTICS_FILTERS_KEY]:loadAnalyticsCustomFilters(),
+    [LIFE_CONTEXT_KEY]:loadLifeContext()
   };
   const now=new Date().toISOString();
   for(const [key,current] of Object.entries(collections)){
     // Custom filters write to localStorage before persist() reaches this hook.
     // Compare them with the last encrypted profile snapshot so a deletion is
     // still detected and can become a shared-workspace tombstone.
-    const previousRaw=key===ANALYTICS_FILTERS_KEY
+    const previousRaw=key===ANALYTICS_FILTERS_KEY||key===LIFE_CONTEXT_KEY
       ?(profile.storage?.[key]??localStorage.getItem(key))
       :localStorage.getItem(key);
     let previous=[];try{previous=JSON.parse(previousRaw||"[]")}catch{}
@@ -12509,7 +13086,7 @@ function markCurrentProfileChanges() {
     }
     // loadAnalyticsCustomFilters() returns normalized copies; persist any
     // conflict timestamps assigned above before the profile snapshot is taken.
-    if(key===ANALYTICS_FILTERS_KEY){
+    if(key===ANALYTICS_FILTERS_KEY||key===LIFE_CONTEXT_KEY){
       try{localStorage.setItem(key,JSON.stringify(current||[]))}catch{}
     }
   }
@@ -13316,17 +13893,11 @@ function commitFoodLog(base,existingRecentId=null,recentAction="new"){
   const multiplier=getMultiplier();
   if(multiplier<=0||!Number.isFinite(multiplier)){showToast("Enter a valid portion size.");return;}
   const now=new Date().toISOString();
-  const entry={id:editingId||(crypto.randomUUID?crypto.randomUUID():String(Date.now())),date:selectedDate,name:base.name,brand:base.brand||"",serving:base.serving,portionLabel:getPortionLabel(),portionUnit:document.getElementById("portionUnit")?.value||"serving",portionAmount:number("portionAmount"),servingGrams:base.servingGrams,piecesPerServing:base.piecesPerServing,piecesPerServingText:base.piecesPerServingText,piecesPerServingEstimated:Boolean(base.piecesPerServingEstimated),sourceServingOptions:base.sourceServingOptions||[],packageWeightG:base.packageWeightG||0,packagePieceCount:base.packagePieceCount||0,source:base.source,multiplier,calories:base.calories*multiplier,protein:base.protein*multiplier,carbs:base.carbs*multiplier,fat:base.fat*multiplier,salt:base.salt*multiplier,sodium:base.sodium*multiplier,fiber:base.fiber*multiplier,sugar:base.sugar*multiplier,satFat:base.satFat*multiplier,cholesterol:base.cholesterol*multiplier,addedSugar:base.addedSugar*multiplier,potassium:base.potassium*multiplier,polyFat:base.polyFat*multiplier,monoFat:base.monoFat*multiplier,transFat:base.transFat*multiplier,vitaminA:base.vitaminA*multiplier,vitaminC:base.vitaminC*multiplier,calcium:base.calcium*multiplier,iron:base.iron*multiplier,timestamp:now,updatedAt:now};
+  const entry={id:editingId||(crypto.randomUUID?crypto.randomUUID():String(Date.now())),date:selectedDate,name:base.name,brand:base.brand||"",serving:base.serving,portionLabel:getPortionLabel(),portionUnit:document.getElementById("portionUnit")?.value||"serving",portionAmount:number("portionAmount"),servingGrams:base.servingGrams,piecesPerServing:base.piecesPerServing,piecesPerServingText:base.piecesPerServingText,piecesPerServingEstimated:Boolean(base.piecesPerServingEstimated),sourceServingOptions:base.sourceServingOptions||[],packageWeightG:base.packageWeightG||0,packagePieceCount:base.packagePieceCount||0,source:base.source,multiplier,calories:base.calories*multiplier,protein:base.protein*multiplier,carbs:base.carbs*multiplier,fat:base.fat*multiplier,salt:base.salt*multiplier,sodium:base.sodium*multiplier,fiber:base.fiber*multiplier,sugar:base.sugar*multiplier,satFat:base.satFat*multiplier,cholesterol:base.cholesterol*multiplier,addedSugar:base.addedSugar*multiplier,potassium:base.potassium*multiplier,polyFat:base.polyFat*multiplier,monoFat:base.monoFat*multiplier,transFat:base.transFat*multiplier,vitaminA:base.vitaminA*multiplier,vitaminC:base.vitaminC*multiplier,calcium:base.calcium*multiplier,iron:base.iron*multiplier,timestamp:now,updatedAt:now,...foodEntryQualityFields(base,document.getElementById("foodEstimated")?.checked===true)};
   if(editingId)foods=foods.map(f=>f.id===editingId?entry:f);else foods.push(entry);
   if(String(base.name||"").trim())upsertRecentFoodRecord(base,existingRecentId);
+  // 2.18.15: no success toast; the new diary row confirms the log without covering the log buttons.
   persist();recordDiagnostic("food_logged");closeFoodModal();render();
-  const active=activeSharedProfile();
-  const prefix=`Food logged to ${active?.name||"this profile"}.`;
-  if(!String(base.name||"").trim())showToast(`Quick add logged to ${active?.name||"this profile"}.`);
-  else if(recentAction==="overwritten")showToast(`${prefix} Existing recent food information updated.`);
-  else if(recentAction==="separate")showToast(`${prefix} Saved as a separate recent food.`);
-  else if(existingRecentId)showToast(`${prefix} Recent food information updated.`);
-  else showToast(`${prefix} Saved and recent foods are shared.`);
 }
 saveFood=function(){
   const base=currentBaseFood();
@@ -14026,8 +14597,8 @@ function logSavedMeal(id,amountEaten=1){
  const totals=Object.fromEntries(MEAL_NUTRIENTS.map(key=>[key,per[key]*amount]));
  const active=activeSharedProfile(),now=new Date().toISOString(),servingGrams=mealServingWeightGrams(meal);
  const serving=servingGrams>0?`Meal (${fmt(servingGrams)} g)`:"1 meal serving";
- const entry={id:crypto.randomUUID?crypto.randomUUID():String(Date.now()),date:selectedDate,name:meal.name,brand:"",serving,servingGrams,portionLabel:`${fmtMealAmount(amount)}×`,portionUnit:"serving",portionAmount:amount,source:"Saved meal",multiplier:amount,mealId:meal.id,...totals,timestamp:now,updatedAt:now};
- foods.push(entry);persist();render();document.getElementById("mealEditorScreen").classList.add("hidden");document.getElementById("mealsScreen").classList.add("hidden");mealDraft=null;mealDraftOriginal="";showToast(`Logged ${meal.name} to ${active?.name||"this profile"}.`);
+ const entry={id:crypto.randomUUID?crypto.randomUUID():String(Date.now()),date:selectedDate,name:meal.name,brand:"",serving,servingGrams,portionLabel:`${fmtMealAmount(amount)}×`,portionUnit:"serving",portionAmount:amount,source:"Saved meal",multiplier:amount,mealId:meal.id,...totals,...mealUnreportedField(meal),timestamp:now,updatedAt:now};
+ foods.push(entry);persist();render();document.getElementById("mealEditorScreen").classList.add("hidden");document.getElementById("mealsScreen").classList.add("hidden");mealDraft=null;mealDraftOriginal="";
 }
 function mealFoodCandidates(){
  const byIdentity=new Map(),lastUsedByIdentity=new Map();
@@ -15107,6 +15678,316 @@ persist=function(){macroTrackPersistBeforePasskey();schedulePasskeyRecoveryPacka
   window.visualViewport.addEventListener("scroll",()=>{if(activeTip)closeInfoTip();},{passive:true});
  }
 })();
+
+// A meal reports a nutrient only when every ingredient recorded its reporting list and reported it.
+function mealUnreportedField(meal){
+ const ingredients=Array.isArray(meal?.ingredients)?meal.ingredients:[];
+ if(!ingredients.length||!ingredients.every(row=>Array.isArray(row?.unreported)))return {};
+ return {unreported:NUTRIENT_COVERAGE_KEYS.filter(key=>ingredients.some(row=>!nutrientReported(row,key)))};
+}
+// 2.18.15 Lifestyle logging: quick estimates, the estimate mark and nutrient coverage.
+// A blank nutrient field means "not reported", which differs from a reported zero.
+// Entries saved before 2.18.15 carry no reporting list, so their zero values are
+// treated as unknown rather than as reported zeros.
+function nutrientCoverageFieldIds(key){return key==="sodium"?["foodSalt","foodSodium"]:["food"+key.charAt(0).toUpperCase()+key.slice(1)]}
+function foodEditorUnreportedKeys(){
+ return NUTRIENT_COVERAGE_KEYS.filter(key=>nutrientCoverageFieldIds(key).every(id=>{
+  const field=document.getElementById(id);if(!field)return false;
+  const raw=Object.prototype.hasOwnProperty.call(foodNutritionRawValues,id)?foodNutritionRawValues[id]:field.value;
+  return String(raw??"").trim()==="";
+ }));
+}
+function foodEntryQualityFields(base,estimated){
+ const out={};
+ if(Array.isArray(base?.unreported))out.unreported=base.unreported.filter(key=>NUTRIENT_COVERAGE_KEYS.includes(key));
+ if(estimated)out.estimated=true;
+ return out;
+}
+function nutrientReported(entry,key){
+ const value=key==="sodium"?(Number(entry?.sodium)||0)+(Number(entry?.salt)||0):(Number(entry?.[key])||0);
+ if(value>0)return true;
+ return Array.isArray(entry?.unreported)&&!entry.unreported.includes(key);
+}
+// Share of the entries' calories whose food reported this nutrient (by count when no calories).
+function nutrientCoverage(entries,key){
+ const rows=(entries||[]).filter(Boolean);if(!rows.length)return null;
+ let total=0,known=0;
+ for(const row of rows){const kcal=Math.max(0,Number(row.calories)||0);total+=kcal;if(nutrientReported(row,key))known+=kcal}
+ if(total>0)return known/total;
+ return rows.filter(row=>nutrientReported(row,key)).length/rows.length;
+}
+function estimatedCalorieShare(entries){
+ let total=0,est=0;for(const row of entries||[]){const kcal=Math.max(0,Number(row?.calories)||0);total+=kcal;if(row?.estimated)est+=kcal}
+ return total>0?est/total:null;
+}
+// CSV: percentages are shares of the day's logged calories (blank when no food was logged).
+const CSV_COVERAGE_LABELS={fiber:"Fiber",sugar:"Total sugars",satFat:"Saturated fat",polyFat:"Polyunsaturated fat",monoFat:"Monounsaturated fat",transFat:"Trans fat",sodium:"Sodium/salt",cholesterol:"Cholesterol",addedSugar:"Added sugars",potassium:"Potassium",vitaminA:"Vitamin A",vitaminC:"Vitamin C",calcium:"Calcium",iron:"Iron"};
+function csvDayQualityHeaders(){return ["Estimated (% of kcal)",...NUTRIENT_COVERAGE_KEYS.map(key=>`${CSV_COVERAGE_LABELS[key]} reported (% of kcal)`),"Date ranges"]}
+function csvDayQualityCells(dayFoods,date){
+ const pct=v=>v==null?"":Math.round(v*1000)/10;
+ const has=dayFoods.length>0;
+ return [has?pct(estimatedCalorieShare(dayFoods)??0):"",...NUTRIENT_COVERAGE_KEYS.map(key=>has?pct(nutrientCoverage(dayFoods,key)):""),dateRangesForDate(date).map(r=>r.label).join("; ")];
+}
+function estimateMarkMarkup(food){return food?.estimated?'<span class="estimate-mark" aria-hidden="true" title="Estimated">≈</span>':""}
+
+let quickEstimateEditingId=null,quickEstimateReturnFocus=null,quickEstimateRecentRows=[];
+function quickEstimateRecentValues(){
+ const seen=new Set(),out=[];
+ const rows=foods.filter(f=>f?.source===QUICK_ESTIMATE_SOURCE).sort((a,b)=>String(b.timestamp||"").localeCompare(String(a.timestamp||"")));
+ for(const f of rows){
+  const v={name:String(f.name||"").trim(),calories:Math.round(Number(f.calories)||0),protein:Math.round(Number(f.protein)||0),carbs:Math.round(Number(f.carbs)||0),fat:Math.round(Number(f.fat)||0)};
+  if(!(v.calories>0))continue;
+  const key=`${v.name.toLowerCase()}|${v.calories}|${v.protein}`;if(seen.has(key))continue;
+  seen.add(key);out.push(v);if(out.length>=4)break;
+ }
+ return out;
+}
+function renderQuickEstimateRecent(show){
+ const host=document.getElementById("quickEstimateRecent");if(!host)return;
+ quickEstimateRecentRows=show?quickEstimateRecentValues():[];
+ host.classList.toggle("hidden",!quickEstimateRecentRows.length);
+ host.innerHTML=quickEstimateRecentRows.length?`<span class="compact-label">Recent</span><div class="quick-estimate-recent-list">${quickEstimateRecentRows.map((v,i)=>`<button type="button" class="quick-estimate-chip" onclick="useQuickEstimateRecent(${i})" aria-label="Use ${escapeHTML(v.name||"Quick add")}, ${v.calories} kcal${v.protein?`, ${v.protein} g protein`:""}">${escapeHTML(v.name||"Quick add")} · ${v.calories}${v.protein?` · P ${v.protein}`:""}</button>`).join("")}</div>`:"";
+}
+function useQuickEstimateRecent(index){
+ const v=quickEstimateRecentRows[index];if(!v)return;
+ const set=(id,value)=>{const el=document.getElementById(id);if(el)el.value=value>0?String(value):""};
+ set("quickEstimateCalories",v.calories);set("quickEstimateProtein",v.protein);set("quickEstimateCarbs",v.carbs);set("quickEstimateFat",v.fat);
+ const name=document.getElementById("quickEstimateName");if(name)name.value=v.name;
+ document.getElementById("quickEstimateSubmit")?.focus();
+}
+function openQuickEstimate(editId=null){
+ if(homeActionMenuOpen)closeQuickLog({restoreFocus:false,immediate:true});
+ quickEstimateReturnFocus=document.activeElement instanceof HTMLElement?document.activeElement:null;
+ const entry=editId!=null?foods.find(f=>String(f.id)===String(editId)):null;
+ quickEstimateEditingId=entry?entry.id:null;
+ const set=(id,value)=>{const el=document.getElementById(id);if(el)el.value=value};
+ const num=value=>{const n=Math.round((Number(value)||0)*10)/10;return n>0?String(n):""};
+ set("quickEstimateCalories",entry?num(entry.calories):"");set("quickEstimateProtein",entry?num(entry.protein):"");
+ set("quickEstimateCarbs",entry?num(entry.carbs):"");set("quickEstimateFat",entry?num(entry.fat):"");
+ set("quickEstimateName",entry?String(entry.name||""):"");
+ const est=document.getElementById("quickEstimateEstimated");if(est)est.checked=entry?entry.estimated===true:true;
+ const date=entry?.date||selectedDate,dayLabel=date===today()?"today":formatShortDate(date);
+ const title=document.getElementById("quickEstimateTitle");if(title)title.textContent=entry?"Edit quick add":"Quick add";
+ const context=document.getElementById("quickEstimateContext");if(context)context.textContent=`${entry?"Logged":"Adding"} to ${dayLabel} · ${activeSharedProfile()?.name||"this profile"}`;
+ const submit=document.getElementById("quickEstimateSubmit");if(submit)submit.textContent=entry?"Save":"Log";
+ renderQuickEstimateRecent(!entry);
+ document.getElementById("quickEstimateModal")?.classList.remove("hidden");
+ document.getElementById("quickEstimateCalories")?.focus();
+}
+function closeQuickEstimate(){
+ document.getElementById("quickEstimateModal")?.classList.add("hidden");
+ quickEstimateEditingId=null;
+ const back=quickEstimateReturnFocus;quickEstimateReturnFocus=null;
+ if(back&&back.isConnected)try{back.focus({preventScroll:true})}catch{}
+}
+function quickEstimateNumber(id){const v=parseFloat(document.getElementById(id)?.value);return Number.isFinite(v)&&v>0?Math.min(v,20000):0}
+function quickEstimateValues(){
+ const protein=quickEstimateNumber("quickEstimateProtein"),carbs=quickEstimateNumber("quickEstimateCarbs"),fat=quickEstimateNumber("quickEstimateFat");
+ let calories=quickEstimateNumber("quickEstimateCalories");
+ // Calories left blank but macros entered: use 4/4/9 kcal per gram.
+ if(!(calories>0))calories=Math.round(protein*4+carbs*4+fat*9);
+ return {calories,protein,carbs,fat,name:String(document.getElementById("quickEstimateName")?.value||"").trim().slice(0,80),estimated:document.getElementById("quickEstimateEstimated")?.checked===true};
+}
+function saveQuickEstimate(){
+ const v=quickEstimateValues();
+ if(!(v.calories>0)){showToast("Enter calories, even a rough guess.");document.getElementById("quickEstimateCalories")?.focus();return}
+ const existing=quickEstimateEditingId!=null?foods.find(f=>String(f.id)===String(quickEstimateEditingId)):null;
+ const now=new Date().toISOString(),zero={};
+ for(const key of ["salt",...NUTRIENT_COVERAGE_KEYS])zero[key]=0;
+ const entry={id:existing?.id||(crypto.randomUUID?crypto.randomUUID():String(Date.now())),date:existing?.date||selectedDate,name:v.name,brand:"",serving:"quick add",portionLabel:v.estimated?"Estimated":"Quick add",portionUnit:"serving",portionAmount:1,servingGrams:0,piecesPerServing:0,piecesPerServingText:"",piecesPerServingEstimated:false,sourceServingOptions:[],packageWeightG:0,packagePieceCount:0,source:QUICK_ESTIMATE_SOURCE,multiplier:1,calories:v.calories,protein:v.protein,carbs:v.carbs,fat:v.fat,...zero,unreported:[...NUTRIENT_COVERAGE_KEYS],timestamp:existing?.timestamp||now,updatedAt:now};
+ if(v.estimated)entry.estimated=true;
+ if(existing)foods=foods.map(f=>f.id===existing.id?entry:f);else foods.push(entry);
+ persist();recordDiagnostic("food_logged");closeQuickEstimate();render();
+}
+function quickEstimateMoreDetail(){
+ const v=quickEstimateValues(),editing=quickEstimateEditingId,data={};
+ if(v.name)data.name=v.name;
+ for(const key of ["calories","protein","carbs","fat"])if(v[key]>0)data[key]=v[key];
+ closeQuickEstimate();
+ openFoodModal(false,Object.keys(data).length?data:null);
+ if(editing!=null)editingId=editing;
+ const est=document.getElementById("foodEstimated");if(est)est.checked=v.estimated;
+}
+document.addEventListener("keydown",event=>{if(event.key==="Escape"&&!document.getElementById("quickEstimateModal")?.classList.contains("hidden")){event.preventDefault();event.stopPropagation();closeQuickEstimate()}},true);
+
+// 2.18.15 Life context: named date ranges (holidays, trips, sick weeks) and the
+// hormonal-IUD cycle setting. Stored as an array of id'd rows so the shared
+// workspace merges them per row, with tombstones for deletions.
+function loadLifeContext(){
+ try{
+  const value=JSON.parse(localStorage.getItem(LIFE_CONTEXT_KEY)||"[]");if(!Array.isArray(value))return [];
+  return value.map(row=>{
+   if(!row||typeof row.id!=="string"||!row.id)return null;
+   const updatedAt=String(row.updatedAt||"");
+   if(row.kind==="range"){
+    const label=String(row.label||"").trim().slice(0,40),start=String(row.start||""),end=String(row.end||"");
+    if(!label||!validIsoDate(start)||(end&&(!validIsoDate(end)||end<start)))return null;
+    return {id:row.id.slice(0,90),kind:"range",label,start,end,updatedAt};
+   }
+   if(row.kind==="setting"&&row.id==="cycle-contraception")return {id:row.id,kind:"setting",value:row.value==="hormonal_iud"?"hormonal_iud":"none",updatedAt};
+   return null;
+  }).filter(Boolean);
+ }catch{return []}
+}
+function saveLifeContext(rows){
+ try{localStorage.setItem(LIFE_CONTEXT_KEY,JSON.stringify(rows));persist();return true}
+ catch{showToast("Could not save. Check available storage.");return false}
+}
+function dateRanges(){return loadLifeContext().filter(row=>row.kind==="range").sort((a,b)=>b.start.localeCompare(a.start))}
+function dateRangesForDate(date){return dateRanges().filter(row=>date>=row.start&&(!row.end||date<=row.end))}
+function hormonalIudEnabled(){return isPinkProfileActive()&&loadLifeContext().some(row=>row.id==="cycle-contraception"&&row.value==="hormonal_iud")}
+function setHormonalIud(enabled){
+ const rows=loadLifeContext().filter(row=>row.id!=="cycle-contraception");
+ rows.push({id:"cycle-contraception",kind:"setting",value:enabled?"hormonal_iud":"none",updatedAt:new Date().toISOString()});
+ if(saveLifeContext(rows)){renderAnalyticsScreen();showToast(enabled?"Hormonal IUD noted. Phase estimates are marked as rough.":"Hormonal IUD setting turned off.")}
+}
+
+function lifeWeightUnit(){return document.getElementById("weightChartUnit")?.value==="kg"?"kg":"lb"}
+function formatSignedWeight(kg,unit=lifeWeightUnit(),digits=1){const v=kgToWeight(kg,unit);const r=Number(v.toFixed(digits));return `${r>0?"+":r<0?"−":""}${Math.abs(r).toFixed(digits)} ${weightUnitLabel(unit)}`}
+function dailyCaloriesByDate(){const map=new Map();for(const f of foods){if(!validIsoDate(f?.date))continue;map.set(f.date,(map.get(f.date)||0)+Math.max(0,Number(f.calories)||0))}return map}
+function meanKgBetween(from,to){const rows=weightEntries.filter(w=>w.date>=from&&w.date<=to&&Number(w.kg)>0);return rows.length?rows.reduce((n,w)=>n+Number(w.kg),0)/rows.length:null}
+
+// Descriptive only: compares the range with the four weeks before it. It does not
+// change D1/D2 or any stored record.
+function dateRangeReport(range){
+ const now=today();
+ if(range.start>now)return {state:"upcoming",lines:[`Starts ${formatShortDate(range.start)}.`]};
+ const ended=!!range.end&&range.end<now,last=ended?range.end:now,days=dayDifference(range.start,last)+1;
+ const kcal=dailyCaloriesByDate(),inRange=[],before=[];
+ for(let i=0;i<days;i++){const d=addIsoDays(range.start,i);if(kcal.has(d))inRange.push(kcal.get(d))}
+ for(let i=1;i<=28;i++){const d=addIsoDays(range.start,-i);if(kcal.has(d))before.push(kcal.get(d))}
+ const avg=inRange.length?inRange.reduce((a,b)=>a+b,0)/inRange.length:null,usual=before.length>=7?before.reduce((a,b)=>a+b,0)/before.length:null;
+ const rangeFoods=foods.filter(f=>f.date>=range.start&&f.date<=last),estShare=estimatedCalorieShare(rangeFoods);
+ const lines=[];let headline="";
+ if(avg==null)lines.push("No food logged in these dates yet.");
+ else lines.push(`Ate about ${fmtWhole(avg)} kcal/day (${inRange.length} of ${days} day${days===1?"":"s"} logged)${usual!=null?`, against a usual ${fmtWhole(usual)}`:""}${estShare!=null&&estShare>=0.05?` (${Math.round(estShare*100)}% estimated)`:""}.`);
+ let tissueKg=null;
+ if(avg!=null&&usual!=null){
+  const extra=(avg-usual)*inRange.length;tissueKg=extra/KCAL_PER_KG_TISSUE;
+  lines.push(`Energy math: ${extra>=0?"+":"−"}${fmtWhole(Math.abs(extra))} kcal versus usual, at most about ${formatSignedWeight(tissueKg)} of body tissue.`);
+  if(Math.abs(kgToWeight(tissueKg,lifeWeightUnit()))>=0.05)headline=`up to ${formatSignedWeight(tissueKg)}`;
+ }else if(avg!=null)lines.push("Log at least a week in the four weeks before to compare with your usual intake.");
+ const beforeKg=meanKgBetween(addIsoDays(range.start,-7),addIsoDays(range.start,-1));
+ const latest=[...weightEntries].filter(w=>w.date>=range.start&&w.date<=addIsoDays(last,3)&&w.date<=now&&Number(w.kg)>0).sort((a,b)=>b.date.localeCompare(a.date))[0];
+ if(beforeKg!=null&&latest){
+  const change=Number(latest.kg)-beforeKg;
+  lines.push(`Scale: ${formatSignedWeight(change)} by ${formatShortDate(latest.date)}, compared with the week before.`);
+  if(!headline)headline=`Scale ${formatSignedWeight(change)}`;
+  if(tissueKg!=null&&change-Math.max(0,tissueKg)>0.3)lines.push("Most of the difference is likely water, stored carbohydrate and food still in the gut. It usually settles within a week or two of normal eating.");
+ }else lines.push("Weigh in during the week before and during the dates to see the scale change.");
+ if(!ended&&!range.end)lines.push("Still going. Add an end date when it’s over.");
+ return {state:ended?"ended":"ongoing",lines,headline};
+}
+
+// The estimators treat estimated entries like weighed ones; say so when they matter.
+function renderMaintenanceEstimatedShare(start,end,rangeInvalid){
+ const host=document.getElementById("analyticsMaintenanceEstimatedShare");if(!host)return;
+ const share=rangeInvalid?null:estimatedCalorieShare(foods.filter(f=>(!start||f.date>=start)&&(!end||f.date<=end)));
+ const show=share!=null&&share>=0.1;host.classList.toggle("hidden",!show);
+ host.textContent=show?`About ${Math.round(share*100)}% of the calories in this date range were logged as estimates. The estimates use them like weighed entries, so allow a little more uncertainty.`:"";
+}
+let dateRangeEditingId=null;
+function renderDateRangesPanel(){
+ const host=document.getElementById("analyticsDateRangeList");if(!host)return;
+ const rows=dateRanges();
+ host.innerHTML=rows.length?rows.map(range=>{
+  const report=dateRangeReport(range),dates=`${formatShortDate(range.start)} – ${range.end?formatShortDate(range.end):"now"}`;
+  return `<details class="date-range-item"><summary><span class="min-w-0"><span class="date-range-name">${escapeHTML(range.label)}</span><span class="date-range-dates">${escapeHTML(dates)}</span></span>${report.headline?`<span class="date-range-headline">${escapeHTML(report.headline)}</span>`:""}</summary><div class="date-range-body">${report.lines.map(line=>`<p>${escapeHTML(line)}</p>`).join("")}<div class="date-range-actions"><button type="button" class="secondary rounded-xl" onclick="openDateRangeForm('${escapeHTML(encodeURIComponent(range.id))}')">Edit</button></div></div></details>`;
+ }).join(""):'<p class="text-sm muted">Mark a holiday, trip or sick week once. Afterwards you’ll see what it did: intake against your usual, the energy math, and how much of the scale change is likely water.</p>';
+}
+function openDateRangeForm(encodedId=""){
+ const id=encodedId?decodeURIComponent(encodedId):"",range=id?dateRanges().find(row=>row.id===id):null;
+ dateRangeEditingId=range?range.id:null;
+ document.getElementById("dateRangeLabel").value=range?.label||"";
+ document.getElementById("dateRangeStart").value=range?.start||today();
+ document.getElementById("dateRangeEnd").value=range?.end||"";
+ document.getElementById("dateRangeDelete")?.classList.toggle("hidden",!range);
+ document.getElementById("dateRangeForm")?.classList.remove("hidden");
+ document.getElementById("dateRangeAddButton")?.classList.add("hidden");
+ document.getElementById("dateRangeLabel")?.focus();
+}
+function closeDateRangeForm(){
+ dateRangeEditingId=null;
+ document.getElementById("dateRangeForm")?.classList.add("hidden");
+ const add=document.getElementById("dateRangeAddButton");if(add){add.classList.remove("hidden");add.focus()}
+}
+function pickDateRangeLabel(label){const field=document.getElementById("dateRangeLabel");if(field){field.value=label;field.focus()}}
+function saveDateRangeForm(){
+ const label=String(document.getElementById("dateRangeLabel").value||"").trim().slice(0,40),start=document.getElementById("dateRangeStart").value,end=document.getElementById("dateRangeEnd").value||"";
+ if(!label){showToast("Give the dates a name, like Holidays.");document.getElementById("dateRangeLabel").focus();return}
+ if(!validIsoDate(start)){showToast("Choose a start date.");return}
+ if(end&&(!validIsoDate(end)||end<start)){showToast("The end date must be on or after the start date.");return}
+ const rows=loadLifeContext(),now=new Date().toISOString(),id=dateRangeEditingId||makeLocalId("range");
+ const next=rows.filter(row=>row.id!==id);next.push({id,kind:"range",label,start,end,updatedAt:now});
+ const editing=!!dateRangeEditingId;
+ if(saveLifeContext(next)){closeDateRangeForm();renderDateRangesPanel();showToast(editing?"Dates updated.":`${label} marked.`)}
+}
+function deleteDateRange(){
+ const id=dateRangeEditingId;if(!id)return;
+ const range=dateRanges().find(row=>row.id===id);if(!confirm(`Remove “${range?.label||"these dates"}”? Your food and weight records are not affected.`))return;
+ if(saveLifeContext(loadLifeContext().filter(row=>row.id!==id))){closeDateRangeForm();renderDateRangesPanel();showToast("Dates removed.")}
+}
+
+// 2.18.15 Zero-input weight context. Descriptive only; D1/D2 are unchanged.
+function dayIntakeTotals(date){
+ const rows=foods.filter(f=>f.date===date);if(!rows.length)return null;
+ const sum=key=>rows.reduce((n,f)=>n+(Number(f[key])||0),0);
+ const sodium=rows.reduce((n,f)=>n+(Number(f.sodium)>0?Number(f.sodium):(Number(f.salt)||0)*400),0);
+ return {calories:sum("calories"),carbs:sum("carbs"),sodium,sodiumCoverage:nutrientCoverage(rows,"sodium")};
+}
+function weighInExplanation(){
+ const sorted=[...weightEntries].filter(w=>validIsoDate(w?.date)&&Number(w.kg)>0&&w.date<=today()).sort((a,b)=>a.date.localeCompare(b.date));
+ if(sorted.length<2)return null;
+ const latest=sorted[sorted.length-1],previous=sorted[sorted.length-2];
+ if(dayDifference(previous.date,latest.date)>10)return null;
+ const change=Number(latest.kg)-Number(previous.kg),dayBefore=addIsoDays(latest.date,-1),lines=[];
+ const before=dayIntakeTotals(dayBefore),usualRows=[];
+ for(let i=2;i<=15;i++){const t=dayIntakeTotals(addIsoDays(latest.date,-i));if(t)usualRows.push(t)}
+ if(before&&usualRows.length>=4){
+  const avg=key=>usualRows.reduce((n,t)=>n+t[key],0)/usualRows.length;
+  const carbDiff=before.carbs-avg("carbs"),kcalDiff=before.calories-avg("calories");
+  if(Math.abs(carbDiff)>=50)lines.push(`Carbs the day before were about ${fmtWhole(Math.abs(carbDiff))} g ${carbDiff>0?"above":"below"} your usual. Stored carbohydrate holds water, so the scale tends to move the same way.`);
+  const goodSodium=before.sodiumCoverage!=null&&before.sodiumCoverage>=0.8&&usualRows.every(t=>t.sodiumCoverage!=null&&t.sodiumCoverage>=0.8);
+  if(goodSodium){const sodiumDiff=before.sodium-avg("sodium");if(Math.abs(sodiumDiff)>=1000)lines.push(`Sodium the day before was about ${fmtWhole(Math.abs(sodiumDiff))} mg ${sodiumDiff>0?"above":"below"} usual. Salt changes how much water you hold for a day or two.`)}
+  if(Math.abs(kcalDiff)>=500)lines.push(`You ate about ${fmtWhole(Math.abs(kcalDiff))} kcal ${kcalDiff>0?"more":"less"} than usual the day before, so there was ${kcalDiff>0?"more":"less"} food still in the gut.`);
+ }else if(!before)lines.push("No food logged the day before, so intake can’t be compared.");
+ if(isPinkProfileActive()){
+  const estimate=getCycleEstimateForDate(latest.date);
+  if(estimate&&((estimate.phase==="Menstrual"&&estimate.cycleDay<=3)||estimate.lateLuteal))lines.push(`Cycle day ${estimate.cycleDay}${hormonalIudEnabled()?" (rough with a hormonal IUD)":""}: bloating is most often reported just before and on the first day of a period.`);
+ }
+ const ranges=[...new Set([...dateRangesForDate(latest.date),...dateRangesForDate(dayBefore)].map(r=>r.label))];
+ if(ranges.length)lines.push(`During ${ranges.join(" and ")}.`);
+ if(!lines.length)lines.push("Nothing stands out in carbs, salt or calories the day before. Small day-to-day changes are mostly water and gut contents; the trend over weeks is what counts.");
+ return {latest,previous,change,lines};
+}
+function renderWeighInExplanation(){
+ const host=document.getElementById("weighInExplanation"),section=document.getElementById("weighInExplanationPanel");if(!host||!section)return;
+ const info=weighInExplanation();section.classList.toggle("hidden",!info);if(!info)return;
+ const unit=lifeWeightUnit();
+ document.getElementById("weighInExplanationMeta").textContent=`${formatShortDate(info.previous.date)} → ${formatShortDate(info.latest.date)}`;
+ host.innerHTML=`<div class="weigh-in-change">${escapeHTML(formatSignedWeight(info.change,unit))}</div>${info.lines.map(line=>`<p>${escapeHTML(line)}</p>`).join("")}`;
+}
+// Same point in each cycle: mean weight on cycle days 5–10, when reported bloating is lowest
+// (White et al. 2011), so cycle-to-cycle comparisons carry less water noise than week-to-week ones.
+const CYCLE_MATCHED_FIRST_DAY=5,CYCLE_MATCHED_LAST_DAY=10;
+function cyclePhaseMatchedWeights(){
+ const starts=[...new Set(cycleStarts().map(e=>e.date).filter(validIsoDate))].sort(),out=[];
+ starts.forEach((start,i)=>{
+  const from=addIsoDays(start,CYCLE_MATCHED_FIRST_DAY-1);let to=addIsoDays(start,CYCLE_MATCHED_LAST_DAY-1);
+  if(starts[i+1]&&starts[i+1]<=to)to=addIsoDays(starts[i+1],-1);
+  if(from>today()||to<from)return;
+  const rows=weightEntries.filter(w=>w.date>=from&&w.date<=to&&Number(w.kg)>0);
+  if(rows.length)out.push({start,kg:rows.reduce((n,w)=>n+Number(w.kg),0)/rows.length,count:rows.length});
+ });
+ return out.slice(-6);
+}
+function renderCyclePhaseMatchedWeights(){
+ const host=document.getElementById("cyclePhaseMatched");if(!host)return;
+ const rows=cyclePhaseMatchedWeights(),unit=lifeWeightUnit();
+ if(rows.length<2){host.innerHTML=`<p class="text-sm muted">Weigh in a few times on days ${CYCLE_MATCHED_FIRST_DAY}–${CYCLE_MATCHED_LAST_DAY} after a period starts. After two cycles, this compares like with like.</p>`;return}
+ const first=rows[0],last=rows[rows.length-1];
+ host.innerHTML=`<div class="weigh-in-change">${escapeHTML(formatSignedWeight(last.kg-first.kg,unit))}<span class="text-xs muted font-normal"> over ${rows.length} cycles</span></div><ol class="cycle-matched-list">${[...rows].reverse().map((row,i,arr)=>{const prev=arr[i+1];return `<li><span>Cycle from ${escapeHTML(formatShortDate(row.start))}</span><span>${escapeHTML(formatWeightDisplay(kgToWeight(row.kg,unit)))} ${weightUnitLabel(unit)}${prev?` <span class="muted">(${escapeHTML(formatSignedWeight(row.kg-prev.kg,unit))})</span>`:""}</span></li>`}).join("")}</ol>`;
+}
 
 applyHomeProfileSwipeSetting();
 applyHomeDateEdgeSwipeSetting();
