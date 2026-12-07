@@ -464,6 +464,13 @@
     @media(hover:none) and (pointer:coarse){:where(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),select,textarea){font-size:16px!important}}
     #homeScreen.home-profile-swipe-enabled{touch-action:pan-y}
     #homeScreen.home-date-edge-swipe-enabled{touch-action:pan-y}
+    /* Home swipe hardening: nothing on Home may widen the page while a day slides in, the page itself
+       never rubber-bands sideways, and the root scroll indicator stays hidden so it cannot be grabbed
+       at the right edge instead of starting a day swipe. */
+    html,body{overscroll-behavior-x:none}
+    html{scrollbar-width:none}
+    html::-webkit-scrollbar,body::-webkit-scrollbar{display:none;width:0;height:0}
+    #homeScreen{overflow-x:clip}
     .detail-header{height:76px;flex-shrink:0;display:grid;grid-template-columns:76px 1fr 76px;align-items:center;padding:0 12px;border-bottom:1px solid #303442}
     .detail-tabs{display:grid;grid-template-columns:repeat(3,1fr);flex-shrink:0;border-bottom:1px solid #303442}
     .detail-tab{padding:16px 4px;text-align:center;color:#cbd5e1;border-bottom:3px solid transparent}
@@ -925,6 +932,16 @@
     /* Since start weight, All and Custom slide out of the way while the spans are open. */
     .analytics-range-extra{transition:transform .42s cubic-bezier(.22,.9,.24,1),opacity .22s ease,background-color .2s ease,border-color .2s ease,color .2s ease}
     .analytics-range-row.is-open .analytics-range-extra{opacity:0;transform:translateX(40px);pointer-events:none}
+    /* 2.18.20 spring: no fades to wait for. The track stretches with a slight overshoot (rubber band), the
+       spans pop in from small with a springy scale in a quick stagger, and the side pills spring aside. */
+    .analytics-range-track{transition:width .56s cubic-bezier(.3,1.42,.52,1),padding .56s cubic-bezier(.3,1.42,.52,1),background-color .2s ease,box-shadow .2s ease}
+    .analytics-range-chip{transition:flex-grow .56s cubic-bezier(.3,1.42,.52,1),padding .4s ease,margin .4s ease,border-width .2s ease,opacity .1s linear,transform .5s cubic-bezier(.34,1.6,.6,1),background-color .2s ease,border-color .2s ease,color .2s ease}
+    .analytics-range-periods .analytics-range-chip{transform:scale(.45)}
+    .analytics-range-periods .analytics-range-chip.is-current{transform:none}
+    .analytics-range-track.is-open .analytics-range-periods .analytics-range-chip{transform:none;transition-delay:0s,0s,0s,0s,calc(var(--chip-order,0) * 22ms),calc(var(--chip-order,0) * 22ms),0s,0s,0s}
+    .analytics-range-track.is-open .analytics-range-periods .analytics-range-placeholder{transform:scale(.45);transition-delay:0s}
+    .analytics-range-extra{transition:transform .5s cubic-bezier(.34,1.45,.6,1),opacity .12s linear,background-color .2s ease,border-color .2s ease,color .2s ease}
+    .analytics-range-chip.analytics-range-extra.has-dates{max-width:150px;overflow:hidden;text-overflow:ellipsis}
     /* The filled tab sits behind the pill's right edge; only a sliver with a broad arrow peeks out. */
     .analytics-range-knob{position:absolute;z-index:0;right:0;top:50%;display:flex;align-items:center;justify-content:flex-end;width:36px;height:32px;margin-top:-16px;padding:0 4px 0 0;border:0;border-radius:0 999px 999px 0;background:color-mix(in srgb,var(--mt-accent,#3b82f6) 42%,transparent);color:var(--mt-accent-text,#93c5fd);cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;transition:opacity .18s ease,transform .3s cubic-bezier(.22,.9,.24,1)}
     .analytics-range-knob::before{content:"";position:absolute;inset:-6px -6px -6px 16px}
@@ -932,14 +949,16 @@
     .analytics-range-knob:active{transform:translateX(2px)}
     .analytics-range-track.is-open .analytics-range-knob{opacity:0;transform:translateX(-14px);pointer-events:none}
     .analytics-range-knob:focus-visible,.analytics-range-chip:focus-visible,.analytics-range-reset:focus-visible{outline:3px solid var(--mt-accent-text,#93c5fd);outline-offset:1px}
-    .analytics-range-reset{display:inline-flex;align-items:center;gap:4px;flex:0 0 auto;min-height:32px;padding:4px 10px;border:1px solid var(--mt-line,#253247);border-radius:999px;background:transparent;color:var(--mt-accent-text,#93c5fd);font-size:12px;font-weight:700;white-space:nowrap;cursor:pointer;touch-action:manipulation}
-    .analytics-range-reset svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+    /* Undo zoom is a text link at the end of the date-range sentence: no extra row, no extra height. */
+    .analytics-range-reset{display:inline;margin:-8px 0;padding:8px 2px 8px 3px;border:0;background:none;color:var(--mt-accent-text,#93c5fd);font:inherit;font-weight:700;white-space:nowrap;cursor:pointer;touch-action:manipulation}
     .analytics-range-reset.hidden{display:none}
+    .analytics-expand-button.analytics-chart-undo-zoom{color:var(--mt-accent-text,#93c5fd)}
+    body[data-color-mode="light"] .analytics-expand-button.analytics-chart-undo-zoom{color:var(--mt-accent,#2563eb)}
     body[data-color-mode="light"] .analytics-range-chip{border-color:color-mix(in srgb,var(--mt-accent,#4097f5) 28%,#cbd5e1)}
     body[data-color-mode="light"] .analytics-range-chip:not([aria-pressed="true"]){color:#475569}
     body[data-color-mode="light"] .analytics-range-chip[aria-pressed="true"]{color:#fff;border-color:var(--mt-accent,#4097f5);background:var(--mt-accent,#4097f5)}
     /* Phones: the side pills and the "Select…" pill tighten slightly so the whole row stays on screen
-       without scrolling. Reset zoom sits on the date-range line below. */
+       without scrolling. Undo zoom is a link at the end of the date-range line below. */
     @media(max-width:420px){.analytics-range-row{gap:4px}.analytics-range-extra{padding:4px 9px;font-size:12px}.analytics-range-track.is-idle:not(.is-open){width:86px}.analytics-range-placeholder{font-size:12px}}
     @media(prefers-reduced-motion:reduce){.analytics-range-track,.analytics-range-chip,.analytics-range-knob,.analytics-range-extra,.analytics-range-reset{transition:none!important}}
     .analytics-range-select-proxy{position:absolute;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none}
@@ -2844,7 +2863,7 @@ body[data-color-mode="light"][data-profile-theme="pink"] #analyticsScreen [fill=
         <div class="date-field-cell"><label class="compact-label" for="analyticsStartDate">From</label><input id="analyticsStartDate" type="date" class="field" onchange="handleAnalyticsCustomDateChange()"></div>
         <div class="date-field-cell"><label class="compact-label" for="analyticsEndDate">To</label><input id="analyticsEndDate" type="date" class="field" onchange="handleAnalyticsCustomDateChange()"></div>
       </div>
-      <div class="analytics-range-meta-row"><p class="analytics-range-meta"><span id="analyticsProfileContext">Showing this device's data</span> · <span id="analyticsRangeSummary">Showing all recorded data.</span></p><button id="analyticsRangeResetZoom" type="button" class="analytics-range-reset hidden" onclick="resetAnalyticsChartRangeZoom()" aria-label="Reset zoom to the date range before zooming"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3.5 8a4.5 4.5 0 1 0 1.4-3.3M3.5 2.5v2.6h2.6"/></svg>Reset zoom</button></div>
+      <div class="analytics-range-meta-row"><p class="analytics-range-meta"><span id="analyticsProfileContext" hidden>Showing this device's data</span><span id="analyticsRangeSummary">Showing all recorded data.</span> <button id="analyticsRangeResetZoom" type="button" class="analytics-range-reset hidden" onclick="resetAnalyticsChartRangeZoom()" aria-label="Undo zoom: return to the date range before zooming">Undo zoom</button></p></div>
     </section>
     <div id="analyticsTabList" class="analytics-tabs" role="tablist" aria-label="Analytics sections" data-visible-tabs="4">
       <button id="analyticsOverviewTabButton" type="button" role="tab" class="analytics-tab-button active" aria-selected="true" aria-controls="analyticsOverviewTab" tabindex="0" onclick="setAnalyticsTab('overview')" onkeydown="handleAnalyticsTabKeydown(event)">Overview</button>
@@ -3626,6 +3645,32 @@ body[data-color-mode="light"][data-profile-theme="pink"] #analyticsScreen [fill=
         </label>
       </div>
 
+      <div class="border-t border-slate-700 pt-4">
+        <div class="flex items-center gap-2 mb-2">
+          <h3 class="font-semibold">Chart gestures</h3>
+          <details class="info-tip info-tip-centered">
+            <summary aria-label="Chart gesture information" title="Information">i</summary>
+            <div class="info-tip-popover">Gestures on the Analytics date charts, saved on this device only. Selecting dates on a chart sets the date range for every tab; Undo zoom returns to the dates before. With a gesture off, that touch scrolls the page instead. Tapping a point still shows its values.</div>
+          </details>
+        </div>
+        <label class="flex items-center gap-3 text-sm mb-2" for="chartGestureDragSelect">
+          <input id="chartGestureDragSelect" type="checkbox" class="w-5 h-5 accent-blue-500">
+          Drag across a chart to select dates
+        </label>
+        <label class="flex items-center gap-3 text-sm mb-2" for="chartGestureHoldSelect">
+          <input id="chartGestureHoldSelect" type="checkbox" class="w-5 h-5 accent-blue-500">
+          Press and hold, then drag to select dates
+        </label>
+        <label class="flex items-center gap-3 text-sm mb-2" for="chartGestureDragRead">
+          <input id="chartGestureDragRead" type="checkbox" class="w-5 h-5 accent-blue-500">
+          Drag from a point to read values
+        </label>
+        <label class="flex items-center gap-3 text-sm" for="chartGesturePinchZoom">
+          <input id="chartGesturePinchZoom" type="checkbox" class="w-5 h-5 accent-blue-500">
+          Pinch a chart to zoom in
+        </label>
+      </div>
+
 
         <div id="settingsSectionFood" class="settings-category-heading">Food &amp; AI</div>
       <div class="border-t border-slate-700 pt-4">
@@ -4025,8 +4070,8 @@ body[data-color-mode="light"][data-profile-theme="pink"] #analyticsScreen [fill=
 </div>
 <div id="analyticsChartExpandOverlay" class="analytics-chart-expand-overlay" hidden onclick="handleAnalyticsChartExpandBackdrop(event)" role="presentation">
   <section id="analyticsChartExpandDialog" class="analytics-chart-expand-dialog" role="dialog" aria-modal="true" aria-labelledby="analyticsChartExpandTitle" tabindex="-1">
-    <div class="analytics-chart-expand-header"><h2 id="analyticsChartExpandTitle" class="font-semibold">Expanded chart</h2><div class="analytics-chart-expand-actions"><button id="analyticsChartExpandReset" type="button" class="analytics-range-reset hidden" onclick="resetAnalyticsChartRangeZoom()" aria-label="Reset zoom to the date range before zooming"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3.5 8a4.5 4.5 0 1 0 1.4-3.3M3.5 2.5v2.6h2.6"/></svg>Reset view</button><button id="analyticsChartExpandClose" type="button" class="secondary rounded-full px-3 py-2 text-sm" onclick="closeExpandedAnalyticsChart()">Done</button></div></div>
-    <p id="analyticsChartExpandHint" class="analytics-chart-expand-hint hidden">Drag from empty space to zoom to those dates · drag from a point to read values · pinch to zoom in or out</p>
+    <div class="analytics-chart-expand-header"><h2 id="analyticsChartExpandTitle" class="font-semibold">Expanded chart</h2><div class="analytics-chart-expand-actions"><button id="analyticsChartExpandReset" type="button" class="analytics-range-reset hidden" onclick="resetExpandedAnalyticsChartView()" aria-label="Reset the chart view and the date range before zooming"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3.5 8a4.5 4.5 0 1 0 1.4-3.3M3.5 2.5v2.6h2.6"/></svg>Reset view</button><button id="analyticsChartExpandClose" type="button" class="secondary rounded-full px-3 py-2 text-sm" onclick="closeExpandedAnalyticsChart()">Done</button></div></div>
+    <p id="analyticsChartExpandHint" class="analytics-chart-expand-hint hidden">Pinch to zoom in · drag from empty space to set those dates · press and hold, then drag to set dates · drag from a point to read values</p>
     <div id="analyticsChartExpandContent" class="analytics-chart-expand-content"></div>
     <div id="analyticsChartExpandLegend" class="analytics-legend px-3 pb-3"></div>
   </section>
@@ -4160,7 +4205,7 @@ let analyticsWeightView="timeline",analyticsWeightMovingAverage=false;
 let analyticsComparePreset="weightCalories";
 let analyticsActiveTab="overview",analyticsRangeInitialized=false,analyticsRangeProfileId="";
 // 2.18.18 range bubble state and the chart drag-to-zoom history (each entry is the range before a zoom).
-let analyticsRangePickerOpen=false,analyticsRangePickerCloseTimer=null;const analyticsChartRangeZoomStack=[];
+let analyticsRangePickerOpen=false,analyticsRangePickerCloseTimer=null,analyticsCustomDatesEditing=false;const analyticsChartRangeZoomStack=[];
 let workoutManagementOpen=false,weightManagementOpen=false,cycleManagementOpen=false;
 let analyticsMetricPickerOpen=false,analyticsExpandedChartOpen=false,analyticsOverlayReturnFocus=null,analyticsModalPreviousOverflow="",analyticsSelectedChartPoint=null;
 const analyticsLastAnimatedValues=new Map();
@@ -5761,7 +5806,12 @@ function renderLoggingQuality(){
  renderHomeLoggingQualityDisclosure();
  const home=document.getElementById("homeDayStatus");
  if(home&&dayStatusPlacement()!=="pill")home.innerHTML="";
- else if(home){const previous=home.querySelector("#homeDayStatusPill")?.dataset.status;home.innerHTML=homeDayStatusPillMarkup(selectedDate);const pill=home.querySelector("#homeDayStatusPill");if(previous&&pill&&previous!==pill.dataset.status&&!analyticsReducedMotion())pill.classList.add("is-changed")}
+ else if(home){
+  // Bounce only when the status of the same day changes, never when another day is shown.
+  const before=home.querySelector("#homeDayStatusPill"),previous=before?.dataset.status,sameDay=home.dataset.date===selectedDate;
+  home.innerHTML=homeDayStatusPillMarkup(selectedDate);home.dataset.date=selectedDate;
+  const pill=home.querySelector("#homeDayStatusPill");if(sameDay&&previous&&pill&&previous!==pill.dataset.status&&!analyticsReducedMotion())pill.classList.add("is-changed");
+ }
 }
 
 function openFoodDiaryScreen(){
@@ -8904,7 +8954,7 @@ function applyParallelHomeSwipeDelta(state,delta){
  state.element.style.transform=`translate3d(${positions.incoming.toFixed(1)}px,0,0)`;
 }
 function finishParallelHomeSwipe(state,commit){
- if(!state||state.settling||activeParallelHomeSwipe!==state)return;state.settling=true;
+ if(!state||state.settling||activeParallelHomeSwipe!==state)return;state.settling=true;state.settleStartedAt=performance.now();
  const dx=state.currentDelta,width=state.width,positions=parallelSwipeOffsets(dx,width,state.direction);
  const destination=commit?{outgoing:positions.outgoingEnd,incoming:0}:{outgoing:0,incoming:state.incomingStart};
  const remaining=commit?Math.max(0,width-Math.abs(dx)):Math.abs(dx);
@@ -8916,7 +8966,9 @@ function finishParallelHomeSwipe(state,commit){
   outgoingAnimation=state.clone.animate([{transform:`translate3d(${positions.outgoing}px,0,0)`},{transform:`translate3d(${destination.outgoing}px,0,0)`}],options);
   incomingAnimation=state.element.animate([{transform:`translate3d(${positions.incoming}px,0,0)`},{transform:`translate3d(${destination.incoming}px,0,0)`}],options);
  }catch(error){console.warn("Parallel swipe animation unavailable; committing without motion.",error);outgoingAnimation=incomingAnimation=null;}
+ let cleaned=false;
  const cleanup=()=>{
+  if(cleaned)return;cleaned=true;clearTimeout(state.watchdog);
   outgoingAnimation?.cancel();incomingAnimation?.cancel();
   if(state.scope==="week-strip"){
    if(!commit){homeVisibleWeekStart=state.previousWeekStart;renderHomeWeekStrip();}
@@ -8925,9 +8977,23 @@ function finishParallelHomeSwipe(state,commit){
   state.stage.remove();document.body.classList.remove("parallel-swipe-active");
   if(activeParallelHomeSwipe===state)activeParallelHomeSwipe=null;
  };
+ state.forceCleanup=cleanup;
  if(!outgoingAnimation||!incomingAnimation){cleanup();return;}
+ // iOS can drop "finished" when the app is backgrounded or a frame is skipped; a stuck swipe left the
+ // diary translated off screen with pointer events off (a blank Home). The watchdog always settles it.
+ state.watchdog=setTimeout(cleanup,duration+350);
  Promise.all([outgoingAnimation.finished.catch(()=>null),incomingAnimation.finished.catch(()=>null)]).then(cleanup);
 }
+// Settles a day or week swipe whose finger was lost (no pointerup/pointercancel arrived), or that
+// the page left mid-gesture. A swipe already animating is completed at once.
+function settleStrandedParallelHomeSwipe(){
+ const state=activeParallelHomeSwipe;if(!state)return false;
+ if(state.settling){state.forceCleanup?.();if(activeParallelHomeSwipe===state){state.stage?.remove();clearSwipeElementStyles(state.element);state.element.style.removeProperty("pointer-events");document.body.classList.remove("parallel-swipe-active");activeParallelHomeSwipe=null;}return true;}
+ homeDateEdgeSwipePointer=null;homeWeekStripPointer=null;
+ finishParallelHomeSwipe(state,Math.abs(state.currentDelta)>=state.width*.4);state.forceCleanup?.();return true;
+}
+document.addEventListener("visibilitychange",()=>{if(document.hidden)settleStrandedParallelHomeSwipe()});
+window.addEventListener("pagehide",()=>settleStrandedParallelHomeSwipe());
 function animateParallelHomeTransition(element,offset,scope="content"){
  const state=beginParallelHomeSwipe(element,offset,0,scope);if(!state)return false;
  finishParallelHomeSwipe(state,true);return true;
@@ -9099,6 +9165,10 @@ function switchProfileFromHomeSwipe(dx){
 }
 document.addEventListener("pointerdown",event=>{
  homeProfileSwipePointer=null;
+ // A new first finger means any earlier one has lifted: a swipe still waiting for its pointerup is stranded.
+ const swipeOwner=homeDateEdgeSwipePointer||homeWeekStripPointer;
+ if(event.isPrimary!==false&&event.pointerType!=="mouse"&&activeParallelHomeSwipe&&!activeParallelHomeSwipe.settling&&swipeOwner?.pointerId!==event.pointerId)settleStrandedParallelHomeSwipe();
+ else if(event.isPrimary!==false&&activeParallelHomeSwipe?.settling&&performance.now()-(activeParallelHomeSwipe.settleStartedAt||0)>700)settleStrandedParallelHomeSwipe();
  if(activeParallelHomeSwipe||!homeProfileSwipeEnabled()||event.isPrimary===false||event.pointerType==="mouse"||!Number.isFinite(event.clientX))return;
  if(event.clientX<=HOME_PROFILE_SWIPE_EDGE_GUARD||event.clientX>=window.innerWidth-HOME_PROFILE_SWIPE_EDGE_GUARD)return;
  const target=event.target instanceof Element?event.target:null;if(!homeProfileSwipeCanStart(target))return;
@@ -9117,6 +9187,8 @@ document.addEventListener("pointermove",event=>{
 document.addEventListener("pointerup",event=>{
  const state=homeProfileSwipePointer;if(!state||event.pointerId!==state.pointerId)return;homeProfileSwipePointer=null;
  const dx=event.clientX-state.startX;
+ // One gesture changes one thing: never switch the profile while a day or week swipe is in flight.
+ if(activeParallelHomeSwipe||homeDateEdgeSwipePointer||homeWeekStripPointer?.horizontal){clearSwipeElementStyles(state.content);return;}
  if(homeProfileSwipeQualifies(state.startX,state.startY,event.clientX,event.clientY,window.innerWidth)){
   if(event.cancelable)event.preventDefault();
   clearSwipeElementStyles(state.content);switchProfileFromHomeSwipe(dx);
@@ -9147,10 +9219,11 @@ document.addEventListener("pointerdown",event=>{
  const target=event.target instanceof Element?event.target:null;if(!homeDateEdgeSwipeCanStart(target))return;
  const content=document.getElementById("homeSwipeContent");if(content?.dataset.swipeTransitioning==="true")return;
  try{content?.setPointerCapture?.(event.pointerId)}catch{}
- homeDateEdgeSwipePointer={pointerId:event.pointerId,startX:event.clientX,startY:event.clientY,edge:leftEdge?"left":"right",horizontal:false,content,startDate:selectedDate,offset:0,parallel:null};
+ homeDateEdgeSwipePointer={pointerId:event.pointerId,startX:event.clientX,startY:event.clientY,lastX:event.clientX,lastY:event.clientY,edge:leftEdge?"left":"right",horizontal:false,content,startDate:selectedDate,offset:0,parallel:null};
 },{capture:true,passive:true});
 document.addEventListener("pointermove",event=>{
  const state=homeDateEdgeSwipePointer;if(!state||event.pointerId!==state.pointerId)return;
+ state.lastX=event.clientX;state.lastY=event.clientY;state.lastMoveAt=performance.now();
  const dx=event.clientX-state.startX,dy=event.clientY-state.startY,inwardDx=state.edge==="left"?dx:-dx;
  if(!state.horizontal){
   if(inwardDx>=10&&inwardDx>Math.abs(dy)*1.35)state.horizontal=true;
@@ -9164,15 +9237,49 @@ document.addEventListener("pointermove",event=>{
   if(event.cancelable)event.preventDefault();
  }
 },{capture:true,passive:false});
-document.addEventListener("pointerup",event=>{
- const state=homeDateEdgeSwipePointer;if(!state||event.pointerId!==state.pointerId)return;homeDateEdgeSwipePointer=null;
- const offset=homeDateEdgeSwipeQualifies(state.startX,state.startY,event.clientX,event.clientY,window.innerWidth);
+function endHomeDateEdgeSwipe(state,endX,endY,cancelled=false){
+ if(!state||homeDateEdgeSwipePointer!==state)return;homeDateEdgeSwipePointer=null;
+ const offset=cancelled?0:homeDateEdgeSwipeQualifies(state.startX,state.startY,endX,endY,window.innerWidth);
  if(state.parallel)finishParallelHomeSwipe(state.parallel,offset===state.offset&&offset!==0);
  else if(offset)setSelectedDate(homeDateShift(state.startDate,offset),{animate:false});
+}
+document.addEventListener("pointerup",event=>{
+ const state=homeDateEdgeSwipePointer;if(!state||event.pointerId!==state.pointerId)return;endHomeDateEdgeSwipe(state,event.clientX,event.clientY);
 },{capture:true});
 document.addEventListener("pointercancel",event=>{
- if(homeDateEdgeSwipePointer&&event.pointerId===homeDateEdgeSwipePointer.pointerId){const state=homeDateEdgeSwipePointer;homeDateEdgeSwipePointer=null;if(state.parallel)finishParallelHomeSwipe(state.parallel,false);}
+ const state=homeDateEdgeSwipePointer;if(state&&event.pointerId===state.pointerId)endHomeDateEdgeSwipe(state,state.lastX,state.lastY,true);
 },{capture:true});
+// Losing pointer capture without a pointerup (iOS can do this when the system takes the touch) must
+// not leave the day half-swiped: settle it from the last known finger position.
+document.addEventListener("lostpointercapture",event=>{
+ const state=homeDateEdgeSwipePointer;if(!state||event.pointerId!==state.pointerId)return;
+ // Document listeners keep receiving moves without capture, so only a finger that has gone quiet is settled.
+ const lostAt=performance.now();setTimeout(()=>{if(homeDateEdgeSwipePointer===state&&!((state.lastMoveAt||0)>lostAt))endHomeDateEdgeSwipe(state,state.lastX,state.lastY)},250);
+},{capture:true});
+// iOS treats a touch that starts at the screen edge as a back/forward navigation swipe whenever the
+// page has history (Analytics overlays add entries), which showed a browser-style page sliding in.
+// Claim edge touches on Home before iOS does; vertical movement still scrolls the page by hand.
+let homeEdgeTouch=null;
+document.addEventListener("touchstart",event=>{
+ homeEdgeTouch=null;if(event.touches.length!==1||!homeDateEdgeSwipeEnabled())return;
+ const touch=event.touches[0],width=window.innerWidth;
+ if(touch.clientX>HOME_DATE_EDGE_SWIPE_ZONE&&touch.clientX<width-HOME_DATE_EDGE_SWIPE_ZONE)return;
+ const target=event.target instanceof Element?event.target:null;if(!homeDateEdgeSwipeCanStart(target))return;
+ if(event.cancelable){event.preventDefault();homeEdgeTouch={id:touch.identifier,lastY:touch.clientY};}
+},{capture:true,passive:false});
+document.addEventListener("touchmove",event=>{
+ const edge=homeEdgeTouch;if(!edge)return;
+ const touch=[...event.changedTouches].find(item=>item.identifier===edge.id);if(!touch)return;
+ const dy=touch.clientY-edge.lastY;edge.lastY=touch.clientY;
+ if(event.cancelable)event.preventDefault();
+ if(!homeDateEdgeSwipePointer?.horizontal&&!activeParallelHomeSwipe&&dy)window.scrollBy(0,-dy);
+},{capture:true,passive:false});
+document.addEventListener("touchend",event=>{
+ if(homeEdgeTouch&&![...event.touches].some(item=>item.identifier===homeEdgeTouch.id))homeEdgeTouch=null;
+ // Fallback when the touch ends but pointerup never follows: settle the day swipe shortly after.
+ const state=homeDateEdgeSwipePointer;if(state&&!event.touches.length){const touch=event.changedTouches[0];setTimeout(()=>endHomeDateEdgeSwipe(state,touch?touch.clientX:state.lastX,touch?touch.clientY:state.lastY),120);}
+},{capture:true});
+document.addEventListener("touchcancel",()=>{homeEdgeTouch=null;const state=homeDateEdgeSwipePointer;if(state)setTimeout(()=>endHomeDateEdgeSwipe(state,state.lastX,state.lastY,true),120)},{capture:true});
 function setDetailTab(){renderNutritionDetails()}
 function dailyNutrientTotals(){
  const keys=["calories","protein","carbs","fat","fiber","sugar","satFat","cholesterol","sodium","salt","addedSugar","potassium","polyFat","monoFat","transFat","vitaminA","vitaminC","calcium","iron"];
@@ -9239,7 +9346,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.18.19";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.18.20";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -9257,6 +9364,17 @@ function dayStatusCalendarColorsEnabled(){try{return localStorage.getItem(DAY_ST
 const HOME_DATE_EDGE_SWIPE_KEY="macrotrack_home_date_edge_swipe_enabled_v1";
 function homeProfileSwipeEnabled(){try{return localStorage.getItem(HOME_PROFILE_SWIPE_KEY)==="true"}catch{return false}}
 function applyHomeProfileSwipeSetting(){document.getElementById("homeScreen")?.classList.toggle("home-profile-swipe-enabled",homeProfileSwipeEnabled())}
+// Analytics chart gestures (DEC-045): each can be switched off on this device; all default to on.
+const ANALYTICS_CHART_GESTURE_KEYS={dragSelect:"macrotrack_chart_drag_select_v1",holdSelect:"macrotrack_chart_hold_select_v1",dragRead:"macrotrack_chart_drag_read_v1",pinchZoom:"macrotrack_chart_pinch_zoom_v1"};
+const ANALYTICS_CHART_GESTURE_INPUTS={dragSelect:"chartGestureDragSelect",holdSelect:"chartGestureHoldSelect",dragRead:"chartGestureDragRead",pinchZoom:"chartGesturePinchZoom"};
+function analyticsChartGestureEnabled(name){try{return localStorage.getItem(ANALYTICS_CHART_GESTURE_KEYS[name])!=="false"}catch{return true}}
+function analyticsChartGestureHint(){
+ const parts=[];if(analyticsChartGestureEnabled("pinchZoom"))parts.push("Pinch to zoom in");
+ if(analyticsChartGestureEnabled("dragSelect"))parts.push("drag from empty space to set those dates");
+ if(analyticsChartGestureEnabled("holdSelect"))parts.push("press and hold, then drag to set dates");
+ if(analyticsChartGestureEnabled("dragRead"))parts.push("drag from a point to read values");
+ const text=parts.join(" · ");return text?text[0].toUpperCase()+text.slice(1):"";
+}
 function homeDateEdgeSwipeEnabled(){try{return localStorage.getItem(HOME_DATE_EDGE_SWIPE_KEY)==="true"}catch{return false}}
 function applyHomeDateEdgeSwipeSetting(){document.getElementById("homeScreen")?.classList.toggle("home-date-edge-swipe-enabled",homeDateEdgeSwipeEnabled())}
 let settingsInitialSnapshot=null;
@@ -9679,6 +9797,7 @@ function openSettings(){
  document.getElementById("appearanceMode").value=getSavedAppearanceMode();
  document.getElementById("homeProfileSwipeEnabled").checked=homeProfileSwipeEnabled();
  document.getElementById("homeDateEdgeSwipeEnabled").checked=homeDateEdgeSwipeEnabled();
+ Object.entries(ANALYTICS_CHART_GESTURE_INPUTS).forEach(([name,id])=>{const input=document.getElementById(id);if(input)input.checked=analyticsChartGestureEnabled(name)});
  document.getElementById("diaryEntryAnimationEnabled").checked=diaryEntryAnimationEnabled();
  document.getElementById("dayStatusPlacement").value=dayStatusPlacement();
  document.getElementById("dayStatusCalendarColors").checked=dayStatusCalendarColorsEnabled();
@@ -9751,6 +9870,7 @@ function saveSettings(){
   localStorage.setItem(APPEARANCE_KEY,["system","light","dark"].includes(appearance)?appearance:"dark");
   localStorage.setItem(HOME_PROFILE_SWIPE_KEY,document.getElementById("homeProfileSwipeEnabled").checked?"true":"false");
   localStorage.setItem(HOME_DATE_EDGE_SWIPE_KEY,document.getElementById("homeDateEdgeSwipeEnabled").checked?"true":"false");
+  Object.entries(ANALYTICS_CHART_GESTURE_INPUTS).forEach(([name,id])=>{const input=document.getElementById(id);if(input)localStorage.setItem(ANALYTICS_CHART_GESTURE_KEYS[name],input.checked?"true":"false")});
   localStorage.setItem(DIARY_ENTRY_ANIMATION_KEY,document.getElementById("diaryEntryAnimationEnabled").checked?"true":"false");
   localStorage.setItem(DAY_STATUS_PLACEMENT_KEY,document.getElementById("dayStatusPlacement").value==="diary"?"diary":"pill");
   localStorage.setItem(DAY_STATUS_CALENDAR_COLORS_KEY,document.getElementById("dayStatusCalendarColors").checked?"true":"false");
@@ -10716,6 +10836,7 @@ function renderAnalyticsRangePresetAvailability(){
  const option=select.querySelector('option[value="sinceStartingWeight"]');if(option)option.disabled=!hasWeight;
  syncAnalyticsRangeChips();
 }
+const ANALYTICS_LONG_DATE_FORMAT=iso=>{const [y,m,d]=String(iso).split("-").map(Number);return new Date(Date.UTC(y,m-1,d)).toLocaleDateString(undefined,{month:"long",day:"numeric",year:"numeric",timeZone:"UTC"})};
 const ANALYTICS_RANGE_TOGGLE_LABELS=Object.freeze({"1week":"1 week","1month":"1 month","2months":"2 months","3months":"3 months","6months":"6 months","1year":"1 year",sinceStartingWeight:"Since starting weight",all:"All",custom:"Custom"});
 const ANALYTICS_RANGE_PERIOD_PRESETS=Object.freeze(["1week","1month","2months","3months","6months","1year"]);
 function syncAnalyticsRangeChips(){
@@ -10724,6 +10845,12 @@ function syncAnalyticsRangeChips(){
  document.querySelectorAll("#analyticsRangeChips .analytics-range-chip").forEach(chip=>{
   const preset=chip.dataset.rangePreset,option=select.querySelector(`option[value="${preset}"]`),pressed=select.value===preset;
   chip.disabled=!!option?.disabled;chip.setAttribute("aria-pressed",String(pressed));
+  if(preset==="custom"){
+   const start=document.getElementById("analyticsStartDate")?.value||"",end=document.getElementById("analyticsEndDate")?.value||"",dated=pressed&&analyticsCustomRangeIsSet();
+   chip.textContent=dated?analyticsShortDateRangeLabel(start,end):"Custom";chip.classList.toggle("has-dates",dated);
+   if(dated){chip.setAttribute("aria-label",`Custom dates ${ANALYTICS_LONG_DATE_FORMAT(start)} to ${ANALYTICS_LONG_DATE_FORMAT(end)}. Tap to ${analyticsCustomDatesEditing?"hide":"edit"} the dates`);chip.setAttribute("aria-expanded",String(analyticsCustomDatesEditing))}
+   else{chip.removeAttribute("aria-label");chip.removeAttribute("aria-expanded")}
+  }
   if(chip.classList.contains("analytics-range-extra"))return;
   // The folded pill shows the selected time span, or "Select…" while Since start weight, All or Custom is on.
   const current=chip.classList.contains("analytics-range-placeholder")?!periodSelected:preset===select.value;chip.classList.toggle("is-current",current);
@@ -10768,14 +10895,28 @@ function tapAnalyticsRangeChip(preset){
 }
 function selectAnalyticsRangeChip(preset){
  const select=document.getElementById("analyticsRangePreset");if(!select)return;
- analyticsChartRangeZoomStack.length=0;
- if(preset==="custom"&&select.value==="custom"){document.getElementById("analyticsStartDate")?.focus();return}
+ // Custom with dates shows them on its chip; tapping it opens or folds the From/To fields.
+ if(preset==="custom"&&select.value==="custom"){
+  analyticsCustomDatesEditing=!analyticsCustomDatesEditing||!analyticsCustomRangeIsSet();setAnalyticsRangePresetVisibility();
+  if(analyticsCustomDatesEditing)requestAnimationFrame(()=>document.getElementById("analyticsStartDate")?.focus({preventScroll:true}));
+  return;
+ }
+ analyticsChartRangeZoomStack.length=0;analyticsCustomDatesEditing=preset==="custom";
  select.value=preset;handleAnalyticsRangePresetChange();
  if(preset==="custom")requestAnimationFrame(()=>document.getElementById("analyticsStartDate")?.focus({preventScroll:true}));
 }
+function analyticsCustomRangeIsSet(){const start=document.getElementById("analyticsStartDate")?.value||"",end=document.getElementById("analyticsEndDate")?.value||"";return validIsoDate(start)&&validIsoDate(end)&&start<=end}
+function analyticsShortDateRangeLabel(start,end){
+ const [sy,sm,sd]=start.split("-").map(Number),[ey,em,ed]=end.split("-").map(Number),month=m=>["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][m-1];
+ if(sy!==ey)return `${month(sm)} ${sd} ’${String(sy).slice(2)} – ${month(em)} ${ed} ’${String(ey).slice(2)}`;
+ return sm===em?`${month(sm)} ${sd}–${ed}`:`${month(sm)} ${sd} – ${month(em)} ${ed}`;
+}
 function setAnalyticsRangePresetVisibility(){
  const select=document.getElementById("analyticsRangePreset"),fields=document.getElementById("analyticsCustomDateFields");
- if(fields)fields.classList.toggle("hidden",select?.value!=="custom");
+ // The From/To fields show only while editing a custom range (or until it has valid dates), so a
+ // zoom or a chosen range does not push the charts down.
+ const custom=select?.value==="custom";if(!custom)analyticsCustomDatesEditing=false;
+ if(fields)fields.classList.toggle("hidden",!custom||(!analyticsCustomDatesEditing&&analyticsCustomRangeIsSet()));
  syncAnalyticsRangeChips();
 }
 function applyAnalyticsRangePreset(preset){
@@ -10796,7 +10937,7 @@ function applyAnalyticsRangePreset(preset){
  }
  select.value=preset;start.value=range.start;end.value=range.end;setAnalyticsRangePresetVisibility();saveAnalyticsViewPreferences({rangePreset:preset,start:range.start,end:range.end});renderAnalyticsScreen();return true;
 }
-function handleAnalyticsRangePresetChange(){analyticsChartRangeZoomStack.length=0;applyAnalyticsRangePreset(document.getElementById("analyticsRangePreset")?.value||"all")}
+function handleAnalyticsRangePresetChange(){analyticsChartRangeZoomStack.length=0;const value=document.getElementById("analyticsRangePreset")?.value||"all";if(value==="custom")analyticsCustomDatesEditing=true;applyAnalyticsRangePreset(value)}
 function handleAnalyticsCustomDateChange(){analyticsChartRangeZoomStack.length=0;const select=document.getElementById("analyticsRangePreset"),start=document.getElementById("analyticsStartDate")?.value||"",end=document.getElementById("analyticsEndDate")?.value||"";if(select)select.value="custom";setAnalyticsRangePresetVisibility();if(validIsoDate(start)&&validIsoDate(end)&&start<=end)saveAnalyticsViewPreferences({rangePreset:"custom",start,end});else saveAnalyticsViewPreferences({rangePreset:"custom",start:"",end:""});renderAnalyticsScreen()}
 function isPinkProfileActive(){
  const profile=activeSharedProfile();
@@ -10833,6 +10974,7 @@ function setAnalyticsTab(tab,options={}){
  else if(next==="weight")renderWeightScreen();
  else if(next==="cycle")renderCycleScreen();
  else renderAnalyticsScreen();
+ renderAnalyticsRangeZoomControls();
 }
 // Horizontal swipe across an Analytics tab moves to the neighbouring tab. Charts,
 // horizontal scrollers, controls and the screen edges keep their own gestures.
@@ -11901,13 +12043,13 @@ function analyticsBrushDateAt(svg,clientX){
  const pt=analyticsSvgPointFromEvent(svg,{clientX,clientY:0});if(!pt)return null;
  const left=Number(svg.dataset.plotLeft),right=Number(svg.dataset.plotRight),days=Number(svg.dataset.rangeDays),start=svg.dataset.rangeStart;
  if(!validIsoDate(start)||!(right>left)||!(days>0))return null;
- const x=Math.min(right,Math.max(left,pt.x)),raw=(x-left)/(right-left)*days,floor=svg.dataset.rangeRounding==="floor";
+ const x=analyticsViewToOriginalX(svg,Math.min(right,Math.max(left,pt.x))),raw=(x-left)/(right-left)*days,floor=svg.dataset.rangeRounding==="floor";
  const offset=floor?Math.min(days-1,Math.max(0,Math.floor(raw))):Math.min(days,Math.max(0,Math.round(raw)));
  return {date:addIsoDays(start,offset),x};
 }
 function analyticsBrushX(svg,date){
  const left=Number(svg.dataset.plotLeft),right=Number(svg.dataset.plotRight),days=Number(svg.dataset.rangeDays),start=svg.dataset.rangeStart,floor=svg.dataset.rangeRounding==="floor";
- const offset=Math.max(0,Math.min(days,dayDifference(start,date)+(floor?.5:0)));return left+offset/days*(right-left);
+ const offset=Math.max(0,Math.min(days,dayDifference(start,date)+(floor?.5:0)));return analyticsOriginalToViewX(svg,left+offset/days*(right-left));
 }
 function analyticsPlotVerticalBounds(svg){
  const grid=[...svg.querySelectorAll("line")].filter(line=>Math.abs(Number(line.getAttribute("y1"))-Number(line.getAttribute("y2")))<.5&&Number(line.getAttribute("x2"))>Number(line.getAttribute("x1"))).map(line=>Number(line.getAttribute("y1"))).filter(Number.isFinite);
@@ -11919,6 +12061,7 @@ function drawAnalyticsBrush(svg,fromDate,toDate,options={}){
  const lo=fromDate<=toDate?fromDate:toDate,hi=fromDate<=toDate?toDate:fromDate,{top,bottom}=analyticsPlotVerticalBounds(svg);
  let x1=analyticsBrushX(svg,lo),x2=analyticsBrushX(svg,hi);
  if(svg.dataset.rangeRounding==="floor"){const step=(Number(svg.dataset.plotRight)-Number(svg.dataset.plotLeft))/Number(svg.dataset.rangeDays);x1-=step/2;x2+=step/2}
+ x1=Math.max(Number(svg.dataset.plotLeft),x1);x2=Math.min(Number(svg.dataset.plotRight),x2);
  if(x2-x1<2){const mid=(x1+x2)/2;x1=mid-1;x2=mid+1}
  const [band,edgeA,edgeB]=group.children,label=group.querySelector("text");
  band.setAttribute("x",x1.toFixed(1));band.setAttribute("y",top);band.setAttribute("width",(x2-x1).toFixed(1));band.setAttribute("height",Math.max(1,bottom-top));
@@ -11930,7 +12073,7 @@ function drawAnalyticsBrush(svg,fromDate,toDate,options={}){
 function clearAnalyticsBrush(svg){svg?.querySelectorAll?.(".analytics-brush").forEach(node=>node.remove())}
 function analyticsCurrentRangeSnapshot(){return {preset:document.getElementById("analyticsRangePreset")?.value||"all",start:document.getElementById("analyticsStartDate")?.value||"",end:document.getElementById("analyticsEndDate")?.value||""}}
 function restoreAnalyticsRangeSnapshot(snapshot){
- if(!snapshot)return;
+ if(!snapshot)return;analyticsCustomDatesEditing=false;
  if(snapshot.preset!=="custom"&&ANALYTICS_RANGE_PRESETS.has(snapshot.preset)){applyAnalyticsRangePreset(snapshot.preset)}
  else{const select=document.getElementById("analyticsRangePreset"),start=document.getElementById("analyticsStartDate"),end=document.getElementById("analyticsEndDate");if(select)select.value="custom";if(start)start.value=snapshot.start;if(end)end.value=snapshot.end;setAnalyticsRangePresetVisibility();saveAnalyticsViewPreferences({rangePreset:"custom",start:snapshot.start,end:snapshot.end});renderAnalyticsScreen()}
  if(analyticsExpandedChartOpen)fillExpandedAnalyticsChart();
@@ -11942,7 +12085,7 @@ function applyAnalyticsChartRangeZoom(fromDate,toDate){
  const current=analyticsCurrentRangeSnapshot();if(current.preset==="custom"&&current.start===lo&&current.end===hi)return false;
  analyticsChartRangeZoomStack.push(current);
  const select=document.getElementById("analyticsRangePreset"),start=document.getElementById("analyticsStartDate"),end=document.getElementById("analyticsEndDate");
- if(select)select.value="custom";if(start)start.value=lo;if(end)end.value=hi;setAnalyticsRangePresetVisibility();
+ analyticsCustomDatesEditing=false;if(select)select.value="custom";if(start)start.value=lo;if(end)end.value=hi;setAnalyticsRangePresetVisibility();
  saveAnalyticsViewPreferences({rangePreset:"custom",start:lo,end:hi});renderAnalyticsScreen();
  if(analyticsExpandedChartOpen)fillExpandedAnalyticsChart();
  renderAnalyticsRangeZoomControls();return true;
@@ -11951,10 +12094,26 @@ function resetAnalyticsChartRangeZoom(){const base=analyticsChartRangeZoomStack[
 function stepBackAnalyticsChartRangeZoom(){const previous=analyticsChartRangeZoomStack.pop();if(!previous)return false;restoreAnalyticsRangeSnapshot(previous);return true}
 function renderAnalyticsRangeZoomControls(){
  const zoomed=analyticsChartRangeZoomStack.length>0;
- document.getElementById("analyticsRangeResetZoom")?.classList.toggle("hidden",!zoomed);
- document.getElementById("analyticsChartExpandReset")?.classList.toggle("hidden",!zoomed);
+ // Undo zoom sits beside Expand on every date chart (where the zoom was made) while a zoom is active.
+ // The link at the end of the date-range line is only a fallback for a tab with no date chart.
+ let chartUndoVisible=false;
+ document.querySelectorAll("#analyticsScreen .analytics-expand-button:not(.analytics-chart-undo-zoom)").forEach(expand=>{
+  const id=(expand.getAttribute("onclick")||"").match(/expandAnalyticsChart\('([^']+)'/)?.[1],chart=id&&document.getElementById(id);
+  const show=zoomed&&!!chart?.querySelector("svg.tracking-chart[data-range-start]");
+  let undo=expand.previousElementSibling?.classList.contains("analytics-chart-undo-zoom")?expand.previousElementSibling:null;
+  if(!undo&&!show)return;
+  if(!undo){
+   undo=document.createElement("button");undo.type="button";undo.className="analytics-expand-button analytics-chart-undo-zoom";
+   undo.textContent="Undo zoom";undo.setAttribute("aria-label","Undo zoom: return to the date range before zooming");
+   undo.addEventListener("click",()=>resetAnalyticsChartRangeZoom());expand.before(undo);
+  }
+  undo.classList.toggle("hidden",!show);if(show&&undo.offsetParent)chartUndoVisible=true;
+ });
+ document.getElementById("analyticsRangeResetZoom")?.classList.toggle("hidden",!zoomed||chartUndoVisible);
+ const viewSvg=document.querySelector("#analyticsChartExpandContent svg.tracking-chart[data-range-start]");
+ document.getElementById("analyticsChartExpandReset")?.classList.toggle("hidden",!zoomed&&!(Number(viewSvg?.dataset.viewK||1)>1.001));
  const hint=document.getElementById("analyticsChartExpandHint"),content=document.getElementById("analyticsChartExpandContent");
- if(hint)hint.classList.toggle("hidden",!content?.querySelector("svg.tracking-chart[data-range-start]"));
+ if(hint){const text=analyticsChartGestureHint();hint.textContent=text;hint.classList.toggle("hidden",!text||!content?.querySelector("svg.tracking-chart[data-range-start]"))}
 }
 function analyticsNearestPointByX(svg,clientX,clientY){
  const cursor=analyticsSvgPointFromEvent(svg,{clientX,clientY});if(!cursor)return null;
@@ -11982,10 +12141,12 @@ function startAnalyticsBrush(g,arming=false){
   if(analyticsChartGesture){cancelAnalyticsChartGesture();return}// a second finger: leave it to pinch
   if(event.isPrimary===false||(event.pointerType==="mouse"&&event.button!==0))return;
   const svg=event.target?.closest?.("svg.tracking-chart");if(!analyticsSvgIsBrushable(svg)||!inScope(svg))return;
-  const onData=analyticsGestureStartsOnData(svg,event);
-  const g={svg,pointerId:event.pointerId,pointerType:event.pointerType,startX:event.clientX,startY:event.clientY,onData,mode:"pending",holdTimer:null};
+  const dragSelect=analyticsChartGestureEnabled("dragSelect"),holdSelect=analyticsChartGestureEnabled("holdSelect")&&event.pointerType!=="mouse";
+  const onData=analyticsChartGestureEnabled("dragRead")&&analyticsGestureStartsOnData(svg,event);
+  if(!onData&&!dragSelect&&!holdSelect)return;
+  const g={svg,pointerId:event.pointerId,pointerType:event.pointerType,startX:event.clientX,startY:event.clientY,onData,dragSelect,mode:"pending",holdTimer:null};
   analyticsChartGesture=g;
-  if(event.pointerType!=="mouse")g.holdTimer=setTimeout(()=>{if(analyticsChartGesture===g&&g.mode==="pending")startAnalyticsBrush(g,true)},HOLD_MS);
+  if(holdSelect)g.holdTimer=setTimeout(()=>{if(analyticsChartGesture===g&&g.mode==="pending")startAnalyticsBrush(g,true)},HOLD_MS);
  },true);
  document.addEventListener("pointermove",event=>{
   const g=analyticsChartGesture;if(!g||event.pointerId!==g.pointerId)return;
@@ -11993,7 +12154,7 @@ function startAnalyticsBrush(g,arming=false){
   if(g.mode==="pending"){
    if(Math.hypot(dx,dy)<(g.pointerType==="mouse"?4:SLOP))return;
    if(Math.abs(dy)>Math.abs(dx)&&g.pointerType!=="mouse"){cancelAnalyticsChartGesture();return}// vertical: let the page scroll
-   if(g.onData){g.mode="scrub";clearTimeout(g.holdTimer)}else startAnalyticsBrush(g);
+   if(g.onData){g.mode="scrub";clearTimeout(g.holdTimer)}else if(g.dragSelect)startAnalyticsBrush(g);else{cancelAnalyticsChartGesture();return}
   }
   if(g.mode==="scrub"){showAnalyticsScrubPoint(g.svg,event.clientX,event.clientY);return}
   if(g.mode==="brush"){const at=analyticsBrushDateAt(g.svg,event.clientX);if(at){g.toDate=at.date;drawAnalyticsBrush(g.svg,g.fromDate,g.toDate)}}
@@ -12012,12 +12173,12 @@ function startAnalyticsBrush(g,arming=false){
  document.addEventListener("click",event=>{if(Date.now()<analyticsChartSuppressClickUntil&&event.target?.closest?.("svg.tracking-chart")){event.stopPropagation();event.preventDefault()}},true);
  document.addEventListener("contextmenu",event=>{if(analyticsChartGesture&&event.target?.closest?.("svg.tracking-chart"))event.preventDefault()},true);
 })();
-// Pinch inside the expanded chart (2.18.13). A date-axis chart now pinches its date range instead
-// of magnifying the picture, so the axes stay readable: spreading two fingers previews and then
-// applies a narrower range around them; pinching closed steps back to the previous range. Charts
-// without a date axis keep the visual magnifier: two fingers scale around their midpoint, one
-// finger pans while zoomed, a double tap resets. Ctrl/trackpad wheel does the same on desktop.
-const analyticsChartZoom={scale:1,tx:0,ty:0,pinch:null,pan:null,lastTap:0,rangePinch:null};
+// Pinch inside the expanded chart. A date-axis chart zooms visually (2.18.20, DEC-045): two fingers
+// stretch the time axis around their midpoint and pan as they move; the y-axis and gridlines stay
+// fixed, data is clipped to the plot, and the date labels are redrawn for the visible span. Dragging
+// still scrubs or selects dates (mapped through the view). Reset view or a double tap returns to the
+// full chart. Charts without a date axis keep the picture magnifier (one finger pans while zoomed).
+const analyticsChartZoom={scale:1,tx:0,ty:0,pinch:null,pan:null,lastTap:0,viewPinch:null};
 function analyticsChartZoomHost(){return document.getElementById("analyticsChartExpandContent")}
 function applyAnalyticsChartZoom(){
  const host=analyticsChartZoomHost(),target=host?.firstElementChild,z=analyticsChartZoom;if(!host)return;
@@ -12026,41 +12187,123 @@ function applyAnalyticsChartZoom(){
  const zoomed=z.scale>1.001;if(target){target.style.transformOrigin="0 0";target.style.transform=zoomed?`translate(${z.tx}px,${z.ty}px) scale(${z.scale})`:""}
  host.classList.toggle("is-zoomed",zoomed);host.dataset.zoom=z.scale.toFixed(2);
 }
-function resetAnalyticsChartZoom(){Object.assign(analyticsChartZoom,{scale:1,tx:0,ty:0,pinch:null,pan:null,rangePinch:null});applyAnalyticsChartZoom()}
+function resetAnalyticsChartZoom(){Object.assign(analyticsChartZoom,{scale:1,tx:0,ty:0,pinch:null,pan:null,viewPinch:null});applyAnalyticsChartZoom()}
 function zoomAnalyticsChartAt(nextScale,px,py){
  const z=analyticsChartZoom,cx=(px-z.tx)/z.scale,cy=(py-z.ty)/z.scale;z.scale=Math.min(5,Math.max(1,nextScale));z.tx=px-cx*z.scale;z.ty=py-cy*z.scale;applyAnalyticsChartZoom();
 }
-function analyticsRangePinchWindow(rp,factor){
- const days=Number(rp.svg.dataset.rangeDays),span=Math.max(1,Math.round(days/Math.max(1,factor))),center=analyticsBrushDateAt(rp.svg,rp.midX)?.date;if(!center)return null;
- const start=rp.svg.dataset.rangeStart,end=addIsoDays(start,days-(rp.svg.dataset.rangeRounding==="floor"?1:0));
- let lo=addIsoDays(center,-Math.floor(span/2)),hi=addIsoDays(lo,span);
- if(lo<start){lo=start;hi=addIsoDays(lo,span)}if(hi>end){hi=end;lo=addIsoDays(hi,-span);if(lo<start)lo=start}
- return {lo,hi};
+function analyticsViewToOriginalX(svg,x){const k=Number(svg?.dataset.viewK||1);if(!(k>1.001))return x;return Number(svg.dataset.viewX0)+(x-Number(svg.dataset.plotLeft))/k}
+function analyticsOriginalToViewX(svg,x){const k=Number(svg?.dataset.viewK||1);if(!(k>1.001))return x;return Number(svg.dataset.plotLeft)+(x-Number(svg.dataset.viewX0))*k}
+const analyticsChartViewOriginals=new WeakMap();
+function analyticsChartViewElements(svg){
+ let state=analyticsChartViewOriginals.get(svg);if(state)return state;
+ const left=Number(svg.dataset.plotLeft),right=Number(svg.dataset.plotRight),{top,bottom}=analyticsPlotVerticalBounds(svg),num=(el,name)=>Number(el.getAttribute(name));
+ const mapped=[],xLabels=[],grid=[],yLabels=[];let bars=false;
+ const visit=node=>{for(const el of [...node.children]){
+  const tag=el.tagName.toLowerCase();if(tag==="title"||tag==="defs"||tag==="clippath"||el.classList.contains("analytics-brush")||el.classList.contains("analytics-view-ticks"))continue;
+  if(tag==="g"){visit(el);continue}
+  if(tag==="line"){const x1=num(el,"x1"),x2=num(el,"x2"),y1=num(el,"y1"),y2=num(el,"y2"),full=Math.min(x1,x2)<=left+1&&Math.max(x1,x2)>=right-1;
+   if(full&&!el.classList.contains("analytics-goal-line")){grid.push(y1);continue}
+   mapped.push({el,attrs:full?{y1,y2}:{x1,x2,y1,y2}});continue}
+  if(tag==="text"){const x=num(el,"x"),y=num(el,"y");
+   if(x<=left&&el.getAttribute("text-anchor")==="end"){yLabels.push({el,y,text:el.textContent});continue}
+   if(y>bottom+2){xLabels.push(el);continue}if(y<top-2)continue;
+   mapped.push({el,attrs:x>=right-2?{y}:{x,y}});continue}
+  if(tag==="circle"||tag==="ellipse"){mapped.push({el,attrs:{cx:num(el,"cx"),cy:num(el,"cy")}});continue}
+  if(tag==="rect"){bars=true;mapped.push({el,attrs:{x:num(el,"x"),width:num(el,"width"),y:num(el,"y"),height:num(el,"height")}});continue}
+  if(tag==="polyline"||tag==="polygon"){mapped.push({el,points:(el.getAttribute("points")||"").trim().split(/\s+/).map(pair=>pair.split(",").map(Number))});continue}
+ }};
+ visit(svg);
+ // A y-axis can be relabelled only when every label is a plain number on a gridline.
+ const parse=text=>{const m=/^(-?[\d,]*\.?\d+)(k?)$/i.exec(String(text).trim());return m?Number(m[1].replace(/,/g,""))*(m[2]?1000:1):NaN};
+ const kilo=yLabels.some(label=>/k$/i.test(String(label.text).trim()));
+ const values=yLabels.map(label=>({y:label.y,value:parse(label.text),decimals:kilo?0:(String(label.text).split(".")[1]||"").length}));
+ let fit=null;if(values.length>=2&&values.every(v=>Number.isFinite(v.value))){const n=values.length,my=values.reduce((t,v)=>t+v.y,0)/n,mv=values.reduce((t,v)=>t+v.value,0)/n,sxy=values.reduce((t,v)=>t+(v.y-my)*(v.value-mv),0),sxx=values.reduce((t,v)=>t+(v.y-my)**2,0);if(sxx>0){const slope=sxy/sxx;fit={slope,intercept:mv-slope*my,decimals:Math.max(...values.map(v=>v.decimals)),kilo}}}
+ state={mapped,xLabels,yLabels,top,bottom,bars,fit};analyticsChartViewOriginals.set(svg,state);return state;
+}
+function applyAnalyticsChartView(svg,k,x0){
+ if(!analyticsSvgIsBrushable(svg))return;
+ const left=Number(svg.dataset.plotLeft),right=Number(svg.dataset.plotRight),width=right-left,days=Number(svg.dataset.rangeDays);
+ const maxK=Math.max(1,Math.min(40,days/3));k=Math.min(maxK,Math.max(1,k));if(k<1.02)k=1;
+ x0=Math.min(right-width/k,Math.max(left,x0));
+ const zoomed=k>1;svg.dataset.viewK=zoomed?k.toFixed(4):"1";svg.dataset.viewX0=zoomed?x0.toFixed(3):String(left);
+ const state=analyticsChartViewElements(svg),{top,bottom}=state,f=x=>zoomed?left+(x-x0)*k:x;
+ // Fit the y-axis to what is visible (bars keep their baseline), when the axis can be relabelled.
+ let yLo=top,yHi=bottom;
+ if(zoomed&&state.fit){
+  const ys=[];const visible=x=>{const v=f(x);return v>=left-1&&v<=right+1};
+  for(const item of state.mapped){if(item.points){for(const [x,y] of item.points)if(visible(x))ys.push(y)}else if("cx" in item.attrs){if(visible(item.attrs.cx))ys.push(item.attrs.cy)}else if("height" in item.attrs){if(visible(item.attrs.x+item.attrs.width/2))ys.push(item.attrs.y)}}
+  if(ys.length){let lo=Math.min(...ys),hi=state.bars?bottom:Math.max(...ys);const pad=Math.max(6,(hi-lo)*.12);lo=Math.max(top,lo-pad);hi=state.bars?bottom:Math.min(bottom,hi+pad);if(hi-lo>4){yLo=lo;yHi=hi}}
+ }
+ const g=y=>top+(y-yLo)*(bottom-top)/(yHi-yLo),scaleY=(bottom-top)/(yHi-yLo);
+ let clip=svg.querySelector("clipPath.analytics-view-clip");
+ if(zoomed&&!clip){const id=`analyticsViewClip${Math.random().toString(36).slice(2,8)}`;clip=document.createElementNS("http://www.w3.org/2000/svg","clipPath");clip.setAttribute("id",id);clip.setAttribute("class","analytics-view-clip");clip.innerHTML=`<rect x="${left-5}" y="${top-10}" width="${width+10}" height="${bottom-top+20}"/>`;svg.insertBefore(clip,svg.firstChild)}
+ const clipRef=zoomed&&clip?`url(#${clip.id})`:null;
+ for(const item of state.mapped){
+  const el=item.el;
+  if(item.points)el.setAttribute("points",item.points.map(([x,y])=>`${f(x)},${g(y)}`).join(" "));
+  else for(const [name,value] of Object.entries(item.attrs)){
+   const next=name==="width"?value*(zoomed?k:1):name==="height"?value*scaleY:name==="x"||name==="x1"||name==="x2"||name==="cx"?f(value):g(value);
+   el.setAttribute(name,String(next));
+  }
+  if(clipRef)el.setAttribute("clip-path",clipRef);else el.removeAttribute("clip-path");
+ }
+ // Relabel the y-axis gridlines for the fitted window, or restore the originals.
+ for(const label of state.yLabels){
+  if(!zoomed||!state.fit||(yLo===top&&yHi===bottom)){label.el.textContent=label.text;continue}
+  const gy=label.y-4,origY=yLo+(gy-top)*(yHi-yLo)/(bottom-top),value=state.fit.intercept+state.fit.slope*origY;
+  label.el.textContent=state.fit.kilo&&Math.abs(value)>=1000?`${(value/1000).toFixed(1)}k`:value.toLocaleString(undefined,{minimumFractionDigits:state.fit.decimals,maximumFractionDigits:state.fit.decimals});
+ }
+ // Date labels for the visible span replace the full-range ones while zoomed.
+ svg.querySelector(".analytics-view-ticks")?.remove();
+ state.xLabels.forEach(label=>label.style.display=zoomed?"none":"");
+ if(zoomed){
+  const sample=state.xLabels[0],y=sample?.getAttribute("y")||String((svg.viewBox?.baseVal?.height||240)-8),group=document.createElementNS("http://www.w3.org/2000/svg","g");
+  group.setAttribute("class","analytics-view-ticks");group.setAttribute("aria-hidden","true");
+  const month=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"],seen=new Set();
+  for(const share of [.08,.36,.64,.92]){
+   const sx=left+width*share,ox=x0+(sx-left)/k,raw=(ox-left)/width*days,offset=svg.dataset.rangeRounding==="floor"?Math.min(days-1,Math.max(0,Math.floor(raw))):Math.min(days,Math.max(0,Math.round(raw))),date=addIsoDays(svg.dataset.rangeStart,offset);
+   if(seen.has(date))continue;seen.add(date);const [,m,d]=date.split("-").map(Number);
+   const text=document.createElementNS("http://www.w3.org/2000/svg","text");text.setAttribute("x",sx.toFixed(1));text.setAttribute("y",y);text.setAttribute("text-anchor","middle");
+   if(sample?.getAttribute("class"))text.setAttribute("class",sample.getAttribute("class"));for(const name of ["fill","font-size","font-weight"])if(sample?.getAttribute(name))text.setAttribute(name,sample.getAttribute(name));
+   text.textContent=`${month[m-1]} ${d}`;group.appendChild(text);
+  }
+  svg.appendChild(group);
+ }
+ svg.classList.toggle("is-view-zoomed",zoomed);
+ renderAnalyticsRangeZoomControls();
+}
+function resetAnalyticsChartView(svg){if(svg&&Number(svg.dataset.viewK||1)>1.001)applyAnalyticsChartView(svg,1,Number(svg.dataset.plotLeft))}
+function resetExpandedAnalyticsChartView(){
+ const svg=document.querySelector("#analyticsChartExpandContent svg.tracking-chart[data-range-start]");resetAnalyticsChartView(svg);
+ if(analyticsChartRangeZoomStack.length)resetAnalyticsChartRangeZoom();else renderAnalyticsRangeZoomControls();
 }
 (function installAnalyticsChartPinchZoom(){
  const inHost=e=>{const host=analyticsChartZoomHost();return host&&host.contains(e.target)?host:null};
  const dist=(a,b)=>Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY),mid=(a,b,r)=>({x:(a.clientX+b.clientX)/2-r.left,y:(a.clientY+b.clientY)/2-r.top});
  document.addEventListener("touchstart",e=>{const host=inHost(e);if(!host)return;const z=analyticsChartZoom,r=host.getBoundingClientRect();
   if(e.touches.length===2){
+   if(!analyticsChartGestureEnabled("pinchZoom"))return;
    cancelAnalyticsChartGesture();hideAnalyticsChartTooltip();e.preventDefault();
    const svg=e.target?.closest?.("svg.tracking-chart")||host.querySelector("svg.tracking-chart[data-range-start]");
-   if(analyticsSvgIsBrushable(svg)){z.rangePinch={svg,d:dist(e.touches[0],e.touches[1])||1,midX:(e.touches[0].clientX+e.touches[1].clientX)/2,factor:1};z.pinch=null;z.pan=null;return}
+   if(analyticsSvgIsBrushable(svg)){const m=analyticsSvgPointFromEvent(svg,{clientX:(e.touches[0].clientX+e.touches[1].clientX)/2,clientY:0});z.viewPinch={svg,d:dist(e.touches[0],e.touches[1])||1,k:Number(svg.dataset.viewK||1),anchor:analyticsViewToOriginalX(svg,m?.x??Number(svg.dataset.plotLeft))};z.pinch=null;z.pan=null;return}
    z.pinch={d:dist(e.touches[0],e.touches[1])||1,scale:z.scale,tx:z.tx,ty:z.ty,m:mid(e.touches[0],e.touches[1],r)};z.pan=null;
   }
   else if(e.touches.length===1&&z.scale>1.001)z.pan={x:e.touches[0].clientX,y:e.touches[0].clientY,tx:z.tx,ty:z.ty};
  },{passive:false,capture:true});
  document.addEventListener("touchmove",e=>{const host=inHost(e);if(!host)return;const z=analyticsChartZoom;
-  if(z.rangePinch&&e.touches.length===2){e.preventDefault();const rp=z.rangePinch;rp.factor=dist(e.touches[0],e.touches[1])/rp.d;if(rp.factor>1.08){const w=analyticsRangePinchWindow(rp,rp.factor);if(w)drawAnalyticsBrush(rp.svg,w.lo,w.hi,{preview:true})}else clearAnalyticsBrush(rp.svg);return}
+  if(z.viewPinch&&e.touches.length===2){e.preventDefault();const vp=z.viewPinch,svg=vp.svg,left=Number(svg.dataset.plotLeft);
+   const k=vp.k*dist(e.touches[0],e.touches[1])/vp.d,m=analyticsSvgPointFromEvent(svg,{clientX:(e.touches[0].clientX+e.touches[1].clientX)/2,clientY:0});
+   const mx=m?.x??left;applyAnalyticsChartView(svg,k,vp.anchor-(mx-left)/Math.max(1,k));return}
   if(z.pinch&&e.touches.length===2){e.preventDefault();const r=host.getBoundingClientRect(),m=mid(e.touches[0],e.touches[1],r),p=z.pinch,cx=(p.m.x-p.tx)/p.scale,cy=(p.m.y-p.ty)/p.scale;z.scale=Math.min(5,Math.max(1,p.scale*dist(e.touches[0],e.touches[1])/p.d));z.tx=m.x-cx*z.scale;z.ty=m.y-cy*z.scale;applyAnalyticsChartZoom()}
   else if(z.pan&&e.touches.length===1){e.preventDefault();e.stopPropagation();z.tx=z.pan.tx+e.touches[0].clientX-z.pan.x;z.ty=z.pan.ty+e.touches[0].clientY-z.pan.y;applyAnalyticsChartZoom()}
  },{passive:false,capture:true});
  document.addEventListener("touchend",e=>{const host=inHost(e);if(!host)return;const z=analyticsChartZoom;
-  if(z.rangePinch&&e.touches.length<2){const rp=z.rangePinch;z.rangePinch=null;clearAnalyticsBrush(rp.svg);analyticsChartSuppressClickUntil=Date.now()+400;
-   if(rp.factor>=1.2){const w=analyticsRangePinchWindow(rp,rp.factor);if(w)applyAnalyticsChartRangeZoom(w.lo,w.hi)}else if(rp.factor<=.83)stepBackAnalyticsChartRangeZoom();return}
+  if(z.viewPinch&&e.touches.length<2){z.viewPinch=null;analyticsChartSuppressClickUntil=Date.now()+400;z.lastTap=0;return}
+  if(!e.touches.length&&e.changedTouches?.length===1){const svg=host.querySelector("svg.tracking-chart.is-view-zoomed"),now=Date.now();if(svg){if(now-z.lastTap<300){e.preventDefault();resetAnalyticsChartView(svg);z.lastTap=0;return}z.lastTap=now}}
   if(e.touches.length<2)z.pinch=null;if(!e.touches.length){z.pan=null;const now=Date.now();if(now-z.lastTap<300&&z.scale>1.001){e.preventDefault();resetAnalyticsChartZoom()}z.lastTap=now}},{passive:false,capture:true});
  // iOS Safari: stop its native page pinch while the expanded chart is open.
  ["gesturestart","gesturechange"].forEach(type=>document.addEventListener(type,e=>{if(analyticsExpandedChartOpen)e.preventDefault()},{passive:false}));
- document.addEventListener("wheel",e=>{const host=inHost(e);if(!host||!e.ctrlKey)return;e.preventDefault();const r=host.getBoundingClientRect();zoomAnalyticsChartAt(analyticsChartZoom.scale*Math.exp(-e.deltaY/200),e.clientX-r.left,e.clientY-r.top)},{passive:false});
+ document.addEventListener("wheel",e=>{const host=inHost(e);if(!host||!e.ctrlKey||!analyticsChartGestureEnabled("pinchZoom"))return;e.preventDefault();const r=host.getBoundingClientRect();zoomAnalyticsChartAt(analyticsChartZoom.scale*Math.exp(-e.deltaY/200),e.clientX-r.left,e.clientY-r.top)},{passive:false});
 })();
 function handleAnalyticsChartExpandBackdrop(event){if(event.target===event.currentTarget)closeExpandedAnalyticsChart()}
 function handleAnalyticsOverlayKeydown(event){
@@ -13295,7 +13538,7 @@ const SHARED_PROFILE_KEYS = [
 // recovery, or workspace-control values into encrypted shared profile storage.
 const OPAQUE_PROFILE_STORAGE_EXCLUSIONS = new Set([
  APPEARANCE_KEY, "macrotrack_active_profile_theme_v1", HOME_PROFILE_SWIPE_KEY, HOME_DATE_EDGE_SWIPE_KEY, DIARY_ENTRY_ANIMATION_KEY,
- DAY_STATUS_PLACEMENT_KEY, DAY_STATUS_CALENDAR_COLORS_KEY,
+ DAY_STATUS_PLACEMENT_KEY, DAY_STATUS_CALENDAR_COLORS_KEY, ...Object.values(ANALYTICS_CHART_GESTURE_KEYS),
  "macrotrack_saved_foods_v1", "macrotrack_recent_foods_v1", RECENT_FOOD_TOMBSTONES_KEY, MEALS_KEY,
  ANALYTICS_VIEW_PREFERENCES_KEY, "macrotrack_weight_chart_unit_v1", "macrotrack_food_search_market_override_v1",
  "macrotrack_fdc_key_v1", "macrotrack_gemini_app_token_v1", "macrotrack_gemini_connection_test_v1",
