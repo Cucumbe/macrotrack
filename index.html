@@ -328,7 +328,8 @@
     .quick-log-overlay{position:fixed;inset:0;z-index:90;display:flex;align-items:flex-end;justify-content:center;padding:max(16px,env(safe-area-inset-top,0px)) 0 0;background:#020617ad;opacity:0;pointer-events:none;transition:opacity .22s ease;overscroll-behavior:contain;-webkit-tap-highlight-color:transparent}
     .quick-log-overlay[hidden]{display:none!important}
     .quick-log-overlay.is-open{opacity:1;pointer-events:auto}
-    .quick-log-sheet{position:relative;display:flex;flex-direction:column;width:100%;max-width:576px;max-height:calc(92dvh - var(--quick-log-bottom-inset,0px));margin-bottom:var(--quick-log-bottom-inset,0px);border-bottom-width:0;border-radius:28px 28px 0 0;box-shadow:0 -12px 40px #0008;outline:none;overflow:hidden;transform:translate3d(0,104%,0);transition:transform .34s cubic-bezier(.2,.8,.2,1),margin-bottom .18s ease}
+    .quick-log-sheet{position:relative;display:flex;flex-direction:column;width:100%;max-width:576px;max-height:calc(92dvh - var(--quick-log-bottom-inset,0px));margin-bottom:var(--quick-log-bottom-inset,0px);border-bottom-width:0;border-radius:28px 28px 0 0;box-shadow:0 -12px 40px #0008;outline:none;overflow:hidden;transform:translate3d(0,104%,0);transition:transform .34s cubic-bezier(.2,.8,.2,1)}
+    /* The keyboard lift (margin-bottom) is never animated: an animated lift made the sheet slide as if opening again each time the keyboard appeared or closed. */
     .quick-log-overlay.is-open .quick-log-sheet{transform:translate3d(0,var(--quick-log-drag,0px),0)}
     .quick-log-sheet.is-dragging{transition:none}
     .quick-log-grabber{display:flex;justify-content:center;flex:0 0 auto;padding:8px 0 2px;touch-action:pinch-zoom;cursor:grab}
@@ -465,11 +466,8 @@
     #homeScreen.home-profile-swipe-enabled{touch-action:pan-y}
     #homeScreen.home-date-edge-swipe-enabled{touch-action:pan-y}
     /* Home swipe hardening: nothing on Home may widen the page while a day slides in, the page itself
-       never rubber-bands sideways, and the root scroll indicator stays hidden so it cannot be grabbed
-       at the right edge instead of starting a day swipe. */
+       never rubber-bands sideways. (The scroll indicator stays visible by choice, DEC-045.) */
     html,body{overscroll-behavior-x:none}
-    html{scrollbar-width:none}
-    html::-webkit-scrollbar,body::-webkit-scrollbar{display:none;width:0;height:0}
     #homeScreen{overflow-x:clip}
     .detail-header{height:76px;flex-shrink:0;display:grid;grid-template-columns:76px 1fr 76px;align-items:center;padding:0 12px;border-bottom:1px solid #303442}
     .detail-tabs{display:grid;grid-template-columns:repeat(3,1fr);flex-shrink:0;border-bottom:1px solid #303442}
@@ -934,13 +932,16 @@
     .analytics-range-row.is-open .analytics-range-extra{opacity:0;transform:translateX(40px);pointer-events:none}
     /* 2.18.20 spring: no fades to wait for. The track stretches with a slight overshoot (rubber band), the
        spans pop in from small with a springy scale in a quick stagger, and the side pills spring aside. */
-    .analytics-range-track{transition:width .56s cubic-bezier(.3,1.42,.52,1),padding .56s cubic-bezier(.3,1.42,.52,1),background-color .2s ease,box-shadow .2s ease}
-    .analytics-range-chip{transition:flex-grow .56s cubic-bezier(.3,1.42,.52,1),padding .4s ease,margin .4s ease,border-width .2s ease,opacity .1s linear,transform .5s cubic-bezier(.34,1.6,.6,1),background-color .2s ease,border-color .2s ease,color .2s ease}
+    /* Collapsing has a light iOS-style bounce so the pill does not scrunch; opening keeps a livelier spring. */
+    .analytics-range-track{transition:width .26s cubic-bezier(.3,1.2,.5,1),padding .26s cubic-bezier(.3,1.2,.5,1),background-color .2s ease,box-shadow .2s ease}
+    .analytics-range-chip{transition:flex-grow .26s cubic-bezier(.3,1.2,.5,1),padding .2s ease,margin .2s ease,border-width .2s ease,opacity .1s linear,transform .22s cubic-bezier(.34,1.24,.6,1),background-color .2s ease,border-color .2s ease,color .2s ease}
+    .analytics-range-track.is-open{transition:width .3s cubic-bezier(.3,1.42,.52,1),padding .3s cubic-bezier(.3,1.42,.52,1),background-color .2s ease,box-shadow .2s ease}
+    .analytics-range-track.is-open .analytics-range-chip{transition:flex-grow .3s cubic-bezier(.3,1.42,.52,1),padding .22s ease,margin .22s ease,border-width .2s ease,opacity .1s linear,transform .26s cubic-bezier(.34,1.6,.6,1),background-color .2s ease,border-color .2s ease,color .2s ease}
     .analytics-range-periods .analytics-range-chip{transform:scale(.45)}
     .analytics-range-periods .analytics-range-chip.is-current{transform:none}
-    .analytics-range-track.is-open .analytics-range-periods .analytics-range-chip{transform:none;transition-delay:0s,0s,0s,0s,calc(var(--chip-order,0) * 22ms),calc(var(--chip-order,0) * 22ms),0s,0s,0s}
+    .analytics-range-track.is-open .analytics-range-periods .analytics-range-chip{transform:none;transition-delay:0s,0s,0s,0s,calc(var(--chip-order,0) * 10ms),calc(var(--chip-order,0) * 10ms),0s,0s,0s}
     .analytics-range-track.is-open .analytics-range-periods .analytics-range-placeholder{transform:scale(.45);transition-delay:0s}
-    .analytics-range-extra{transition:transform .5s cubic-bezier(.34,1.45,.6,1),opacity .12s linear,background-color .2s ease,border-color .2s ease,color .2s ease}
+    .analytics-range-extra{transition:transform .24s cubic-bezier(.34,1.22,.6,1),opacity .12s linear,background-color .2s ease,border-color .2s ease,color .2s ease}
     .analytics-range-chip.analytics-range-extra.has-dates{max-width:150px;overflow:hidden;text-overflow:ellipsis}
     /* The filled tab sits behind the pill's right edge; only a sliver with a broad arrow peeks out. */
     .analytics-range-knob{position:absolute;z-index:0;right:0;top:50%;display:flex;align-items:center;justify-content:flex-end;width:36px;height:32px;margin-top:-16px;padding:0 4px 0 0;border:0;border-radius:0 999px 999px 0;background:color-mix(in srgb,var(--mt-accent,#3b82f6) 42%,transparent);color:var(--mt-accent-text,#93c5fd);cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;transition:opacity .18s ease,transform .3s cubic-bezier(.22,.9,.24,1)}
@@ -964,6 +965,8 @@
     .analytics-range-select-proxy{position:absolute;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none}
     .analytics-range-meta-row{display:flex;align-items:center;gap:8px;margin-top:6px}
     .analytics-range-meta-row .analytics-range-meta{flex:1 1 auto;min-width:0;margin-top:0}
+    .analytics-custom-dates-done{grid-column:1/-1;justify-self:end;min-height:34px;padding:6px 16px;border:1px solid var(--mt-line,#253247);border-radius:999px;background:transparent;color:var(--mt-accent-text,#93c5fd);font-size:13px;font-weight:700;touch-action:manipulation}
+    body[data-color-mode="light"] .analytics-custom-dates-done{color:var(--mt-accent,#2563eb)}
     .analytics-range-meta{margin-top:6px;color:#94a3b8;font-size:12px;line-height:1.35}
     .analytics-sticky-head .analytics-tabs{margin-bottom:8px}
     .analytics-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:4px;margin:0 0 14px;background:#0b1320;border:1px solid #29384d;border-radius:13px}
@@ -2862,6 +2865,7 @@ body[data-color-mode="light"][data-profile-theme="pink"] #analyticsScreen [fill=
       <div id="analyticsCustomDateFields" class="grid grid-cols-2 gap-2 mt-2 hidden">
         <div class="date-field-cell"><label class="compact-label" for="analyticsStartDate">From</label><input id="analyticsStartDate" type="date" class="field" onchange="handleAnalyticsCustomDateChange()"></div>
         <div class="date-field-cell"><label class="compact-label" for="analyticsEndDate">To</label><input id="analyticsEndDate" type="date" class="field" onchange="handleAnalyticsCustomDateChange()"></div>
+        <button id="analyticsCustomDatesDone" type="button" class="analytics-custom-dates-done" onclick="finishAnalyticsCustomDates()">Done</button>
       </div>
       <div class="analytics-range-meta-row"><p class="analytics-range-meta"><span id="analyticsProfileContext" hidden>Showing this device's data</span><span id="analyticsRangeSummary">Showing all recorded data.</span> <button id="analyticsRangeResetZoom" type="button" class="analytics-range-reset hidden" onclick="resetAnalyticsChartRangeZoom()" aria-label="Undo zoom: return to the date range before zooming">Undo zoom</button></p></div>
     </section>
@@ -9346,7 +9350,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.18.20";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.18.21";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -10891,7 +10895,7 @@ function tapAnalyticsRangeChip(preset){
  const same=select.value===preset;
  if(!same)selectAnalyticsRangeChip(preset);
  clearTimeout(analyticsRangePickerCloseTimer);
- analyticsRangePickerCloseTimer=setTimeout(()=>setAnalyticsRangePickerOpen(false,{focus:true}),same||analyticsReducedMotion()?0:140);
+ analyticsRangePickerCloseTimer=setTimeout(()=>setAnalyticsRangePickerOpen(false,{focus:true}),same||analyticsReducedMotion()?0:90);
 }
 function selectAnalyticsRangeChip(preset){
  const select=document.getElementById("analyticsRangePreset");if(!select)return;
@@ -10904,6 +10908,12 @@ function selectAnalyticsRangeChip(preset){
  analyticsChartRangeZoomStack.length=0;analyticsCustomDatesEditing=preset==="custom";
  select.value=preset;handleAnalyticsRangePresetChange();
  if(preset==="custom")requestAnimationFrame(()=>document.getElementById("analyticsStartDate")?.focus({preventScroll:true}));
+}
+// Done folds the From/To fields once both dates are valid (iOS date pickers can swallow a tap on the chip).
+function finishAnalyticsCustomDates(){
+ document.activeElement?.blur?.();
+ if(!analyticsCustomRangeIsSet()){document.getElementById("analyticsStartDate")?.focus({preventScroll:true});return false}
+ analyticsCustomDatesEditing=false;setAnalyticsRangePresetVisibility();syncAnalyticsRangeChips();return true;
 }
 function analyticsCustomRangeIsSet(){const start=document.getElementById("analyticsStartDate")?.value||"",end=document.getElementById("analyticsEndDate")?.value||"";return validIsoDate(start)&&validIsoDate(end)&&start<=end}
 function analyticsShortDateRangeLabel(start,end){
