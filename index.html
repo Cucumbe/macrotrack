@@ -1201,6 +1201,13 @@
     .gemini-food-main{flex:1;min-width:0}
     .gemini-food-sub{font-size:11px;color:#94a3b8;margin-top:3px}
     .gemini-food-macros{font-size:11px;color:#aab8ca;margin-top:6px;display:flex;flex-wrap:wrap;gap:8px}
+    .food-portion-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+    .food-web-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+    .food-web-actions button{min-height:44px}
+    .food-portion-chip{min-height:32px;padding:5px 10px;border-radius:999px;border:1px solid #3a4b66;background:transparent;color:#cbd5e1;font-size:12px;line-height:1.25;text-align:left;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+    .food-portion-chip[aria-pressed="true"]{border-color:var(--mt-accent,#3b82f6);background:var(--mt-accent-soft,#3b82f626);color:var(--mt-accent-text,#93c5fd);font-weight:600}
+    body[data-color-mode="light"] .food-portion-chip{border-color:#cbd5e1;color:#334155}
+    body[data-color-mode="light"] .food-portion-chip[aria-pressed="true"]{border-color:var(--mt-accent,#4097f5);color:var(--mt-accent-text,#2563eb)}
     .gemini-food-action{flex:0 0 auto;align-self:center;padding:8px 11px;font-size:12px;border-radius:10px}
     .gemini-food-actions{display:flex;flex-direction:column;align-items:stretch;justify-content:center;gap:6px;flex:0 0 auto;min-width:76px}
     .gemini-customize-trigger{background:#22344c;color:#cbd5e1;border:1px solid #40536c}
@@ -6090,6 +6097,8 @@ function deriveSingleUnitSourcePortion(portion){
  // controls and must not create duplicate or misleading options.
  if(/^(?:g|grm|grams?|kg|kilograms?|mg|milligrams?|ml|millilit(?:er|re)s?|l|lit(?:er|re)s?|oz|ounces?|fl\s?oz|fluid\s+ounces?)$/i.test(sourceUnit))return null;
  if(/[\d/]/.test(sourceUnit)||sourceUnit.length>70)return null;
+ // "12 inch sub" is one 12-inch sub, not twelve "inch subs".
+ if(/^(?:-?inch(?:es)?|in\.?|cm|"|″)(?:\s|$)/i.test(sourceUnit))return null;
  const singleUnit=singularSourcePortionUnit(sourceUnit);
  if(!singleUnit||!/[a-z]/i.test(singleUnit))return null;
  const weight=totalWeight/count;
@@ -6109,7 +6118,7 @@ function normalizeSourceServingOptions(options){
   const withoutWeight=rawDescription.replace(/\s*\(\s*\d+(?:[.,]\d+)?\s*g\s*\)\s*$/i,"").trim();
   const description=withoutWeight.replace(/\s+/g," ").trim().slice(0,100);
   const weight=Number(raw?.weight_g??raw?.weightG??raw?.gramWeight);
-  if(!description||/^(?:\d+(?:[.,]\d+)?\s*)?(?:fruit|fruits|item|items|portion|portions|serving|servings)$/i.test(description)||!Number.isFinite(weight)||weight<=0||weight>5000)continue;
+  if(!description||/^(?:\d+(?:[.,]\d+)?\s*)?(?:item|items|portion|portions|serving|servings)$/i.test(description)||!Number.isFinite(weight)||weight<=0||weight>5000)continue;
   const id=String(raw?.id||`source-portion-${index+1}`).replace(/[^a-z0-9_-]/gi,"").slice(0,60)||`source-portion-${index+1}`;
   const key=`${foodSearchNorm(description)}|${Math.round(weight*100)}`;
   if(seen.has(key))continue;
@@ -6136,20 +6145,8 @@ function getActiveSourcePortionOption(unitValue=document.getElementById("portion
  return match?activeSourcePortionOptions.find(option=>option.id===match[1])||null:null;
 }
 function sourcePortionDisplayDescription(portion){
- const description=String(portion?.description||"").trim();
- // The Domino's guide explicitly defines specialty-pizza servings as a
- // fraction of the named pizza (e.g. the 14-inch large Extravaganzza is 1/8
- // pizza). Present that source fact in familiar slice language without
- // changing the stored source description or measured gram weight.
- const pizzaFraction=description.match(/^(\d+\s*\/\s*\d+)\s+(?:of\s+)?pizza$/i);
- if(pizzaFraction){
-  const foodName=document.getElementById("foodName")?.value||"";
-  const diameter=foodName.match(/\b(10|12|14|16)\s*["″]/);
-  const fraction=pizzaFraction[1].replace(/\s+/g,"");
-  return `1 slice (${fraction} of ${diameter?`${diameter[1]}\" `:""}pizza)`;
- }
- if(/^1 whole without shell egg$/i.test(description))return "1 egg";
- return description;
+ // 2.18.25: the source's own wording is shown as is (no "1 egg" or "1 slice" rewrites).
+ return String(portion?.description||"").trim();
 }
 function sourcePortionAmountDescription(portion,amount){
  const description=sourcePortionDisplayDescription(portion);
@@ -7237,8 +7234,9 @@ function selectFoodSearchResult(kind,index){
  if(kind==="browse-online")closeFoodBrowse();
  const diagnosticId=String(food._foodSearchDiagnosticId||"");
  if(diagnosticId)recordFoodSearchTrace(diagnosticId,{client:{selectedResult:{foodName:food.name||"",brand:food.brand||"",source:food.source||"",sourceUrl:food._usdaSourceUrl||food.sourceUrl||"",serving:food.serving||"",servingGrams:food.servingGrams||0,nutrition:{calories:food.calories,protein:food.protein,carbs:food.carbs,fat:food.fat}}}});
- const data={...food};delete data._localKind;delete data._label;delete data._searchScore;delete data._brandMatch;for(const key of Object.keys(data))if(key.startsWith("_gemini"))delete data[key];
+ const data={...food};delete data._localKind;delete data._label;delete data._searchScore;delete data._brandMatch;delete data._cardPortion;for(const key of Object.keys(data))if(key.startsWith("_gemini"))delete data[key];
  openFoodModal(false,data);
+ if(!isLocal)applyFoodResultPortionChoice(food);
  document.getElementById("foodModalTitle").textContent=isLocal?(food._localKind==="saved"?"Review saved food":food._localKind==="ingredient"?"Review recipe ingredient":food._localKind==="shared"?"Review shared food":"Review recent food"):`Review ${food.sourceLabel||"online result"}`;
 }
 function setFoodSearchStatus(text,targetId="foodSearchStatus"){const el=document.getElementById(targetId);if(el){el.textContent=text;el.classList.remove("hidden")}}
@@ -7568,22 +7566,52 @@ function geminiNutrientSourceMarkup(food){
  const unique=[...new Map(rows.map(row=>[`${row.label}|${row.source.title}|${row.source.url}`,row])).values()];
  return `<details class="gemini-nutrient-source-details"><summary>Nutrition source attribution</summary><div>${unique.map(row=>`<div><span>${escapeHTML(row.label)}:</span> ${escapeHTML(row.source.title)}</div>`).join("")}</div></details>`;
 }
+function foodSearchResultPortions(food){
+ // Sizes offered on a result card: the source's own measured sizes (not the
+ // per-unit ones the editor derives), shown only when they can scale the values.
+ const basis=String(food?._geminiBasis||"").toLowerCase();
+ const baseGrams=Number(food?.servingGrams)||Number(parseServingMeta(food?.serving||"").grams)||0;
+ if(basis==="per_100ml"||!(baseGrams>0))return {portions:[],baseGrams:0};
+ const portions=normalizeSourceServingOptions(food?.sourceServingOptions||food?.source_serving_options||[])
+  .filter(option=>!option.derivedFromSourcePortionId&&Number(option.weight_g)>0&&Number(option.weight_g)/baseGrams<=50);
+ return {portions,baseGrams};
+}
 function foodSearchRecommendedServing(food){
  const portions=normalizeSourceServingOptions(food?.sourceServingOptions||food?.source_serving_options||[]);
- const portion=portions.find(option=>option.defaultSelected);
+ const chosen=String(food?._cardPortion||"");
+ const portion=chosen==="base"?null:(chosen&&portions.find(option=>option.id===chosen))||portions.find(option=>option.defaultSelected);
  const basis=String(food?._geminiBasis||"").toLowerCase();
  const baseGrams=Number(food?.servingGrams)||Number(parseServingMeta(food?.serving||"").grams)||0;
  if(!portion||!(Number(portion.weight_g)>0)||basis==="per_100ml"||!(baseGrams>0))return {label:String(food?.serving||"Serving basis unknown"),multiplier:1,weightG:0,recommended:false};
- let description=String(portion.description||"1 serving").trim();
- if(/^1 whole without shell egg$/i.test(description))description="1 egg";
- if(/^1\s*\/\s*\d+\s+(?:of\s+)?pizza$/i.test(description)){
-  const diameter=String(food?.name||"").match(new RegExp("\\b(10|12|14|16)\\s*[\\x22\\u2033]"));
-  const diameterText=diameter?` · ${diameter[1]} inch`:"";
-  description=`1 slice (${description.replace(/\s+of\s+/i," of ")}${diameterText})`;
- }
+ const description=sourcePortionDisplayDescription(portion)||"1 serving";
  const weightG=Number(portion.weight_g),multiplier=weightG/baseGrams;
  if(!(Number.isFinite(multiplier)&&multiplier>0&&multiplier<=50))return {label:String(food?.serving||"Serving basis unknown"),multiplier:1,weightG:0,recommended:false};
- return {label:`${description} (${fmt(weightG)} g)`,multiplier,weightG,recommended:true};
+ return {label:`${description} (${fmt(weightG)} g)`,multiplier,weightG,recommended:true,portionId:portion.id};
+}
+function foodSearchPortionChipsMarkup(food,index,scope,recommended){
+ const {portions}=foodSearchResultPortions(food);
+ if(!portions.length)return "";
+ const selected=recommended.portionId||"base";
+ const chip=(id,label)=>`<button type="button" class="food-portion-chip" aria-pressed="${id===selected}" onclick="setFoodResultPortion(${index},'${scope}','${escapeHTML(id)}')">${escapeHTML(label)}</button>`;
+ const baseLabel=String(food?.serving||"100 g");
+ return `<div class="food-portion-chips" role="group" aria-label="Size for ${escapeHTML(food.name||"this food")}">${[...portions.filter(option=>option.defaultSelected),...portions.filter(option=>!option.defaultSelected)].slice(0,6).map(option=>chip(option.id,`${sourcePortionDisplayDescription(option)} · ${fmt(option.weight_g)} g`)).join("")}${chip("base",baseLabel)}</div>`;
+}
+function setFoodResultPortion(index,scope,id){
+ const state=geminiResultsForScope(scope),food=state.matches[index];if(!food)return;
+ food._cardPortion=String(id||"");
+ rerenderGeminiScope(scope);
+}
+// Carry the size chosen on a result card into the food editor. The base
+// serving opens in grams so any weight can be typed.
+function applyFoodResultPortionChoice(food){
+ const chosen=String(food?._cardPortion||"");if(!chosen)return;
+ const unit=document.getElementById("portionUnit"),amount=document.getElementById("portionAmount");if(!unit||!amount)return;
+ const {baseGrams}=foodSearchResultPortions(food);
+ const value=chosen==="base"?(baseGrams>0?"gram":"serving"):`sourcePortion:${chosen}`;
+ if(![...unit.options].some(option=>option.value===value))return;
+ unit.value=value;amount.value=chosen==="base"&&baseGrams>0?String(fmt(baseGrams)):"1";
+ markFoodPortionControlsTouched();
+ updatePreview();
 }
 function geminiFoodCardMarkup(food,index,scope){
  const confidence=food._geminiConfidence||"low";
@@ -7601,7 +7629,7 @@ function geminiFoodCardMarkup(food,index,scope){
  const action=scope==="meal"?`selectMealGeminiIngredient(${index})`:`selectFoodSearchResult('${scope==="library"?"browse-online":"online"}',${index})`;
  const customize=food._geminiCustomization?`<button type="button" class="secondary gemini-food-action gemini-customize-trigger" onclick="toggleGeminiFoodCustomization(${index},'${scope}')">${food._geminiCustomizing?"Hide options":"Customize"}</button>`:"";
  const panel=food._geminiCustomizing?renderGeminiCustomizationPanel(food,index,scope):"";
- return `<article class="gemini-food-result"><div class="gemini-food-main"><div class="font-semibold text-sm break-words">${escapeHTML(food.name||"Food")}${brand}</div><div class="gemini-food-sub">${escapeHTML(basis)} · ${calories} kcal</div><div class="gemini-food-macros">${macros}</div>${summary}${matchNote}<div class="gemini-food-meta"><span class="gemini-confidence">${confidenceLabel}</span></div>${confidenceNote}${geminiNutrientSourceMarkup(food)}</div><div class="gemini-food-actions"><button type="button" class="primary gemini-food-action" onclick="${action}">Use</button>${customize}</div>${panel}</article>`;
+ return `<article class="gemini-food-result"><div class="gemini-food-main"><div class="font-semibold text-sm break-words">${escapeHTML(food.name||"Food")}${brand}</div><div class="gemini-food-sub">${escapeHTML(basis)} · ${calories} kcal</div><div class="gemini-food-macros">${macros}</div>${foodSearchPortionChipsMarkup(food,index,scope,recommended)}${summary}${matchNote}<div class="gemini-food-meta"><span class="gemini-confidence">${confidenceLabel}</span></div>${confidenceNote}${geminiNutrientSourceMarkup(food)}</div><div class="gemini-food-actions"><button type="button" class="primary gemini-food-action" onclick="${action}">Use</button>${customize}</div>${panel}</article>`;
 }
 function renderGeminiFoodResults(targetId,context,results,meta,noMatchText=""){
  const root=document.getElementById(targetId);if(!root)return;
@@ -7609,14 +7637,21 @@ function renderGeminiFoodResults(targetId,context,results,meta,noMatchText=""){
  const heading=context==="meal"?"Food ingredients":"Food search results";
  const emptyState=results.length?"":`<div class="text-sm muted py-3">${escapeHTML(noMatchText||"No reliable match found. Try a more specific name or enter the food manually.")}</div>`;
  const widerEligible=context==="main"&&meta?.providerMode==="auto"&&meta?.providerPath==="automatic_usda";
- // Database answers can still be the wrong food: offer web research under
- // results too, not only when nothing was found.
+ // 2.18.25: automatic search never waits on web research. Two optional
+ // lookups follow the results: Google in the browser (instant; values are
+ // typed in by hand) and the AI lookup (15-40 s; fills the values in).
+ const webNote=meta?.webSuggested==="restaurant"
+  ?`<div class="text-xs muted mb-1">${escapeHTML(meta.restaurant||"Restaurant")} item: these database results may not match the current menu.</div>`:"";
  const searchWider=!widerEligible?""
-  :!results.length
-  ? `<div class="mt-2"><button type="button" class="secondary w-full" onclick="searchGeminiFoods('main','',{providerMode:'web',wider:true})">Search wider</button><div class="text-xs muted mt-1">Optional Tavily web search and Cloudflare AI. To avoid charges, use a no-card free-tier Tavily key; MacroTrack cannot verify account billing.</div></div>`
-  : `<div class="mt-2"><button type="button" id="foodSearchWiderButton" class="secondary w-full text-sm" onclick="searchGeminiFoods('main','',{providerMode:'web',wider:true})">Not it? Search the web</button></div>`;
+  :`<div class="mt-2">${webNote}<div class="food-web-actions"><button type="button" id="foodSearchGoogleButton" class="secondary text-sm" onclick="openFoodSearchGoogle()">Search Google</button><button type="button" id="foodSearchWiderButton" class="secondary text-sm" onclick="searchGeminiFoods('main','',{providerMode:'web',wider:true})">AI web lookup</button></div><div class="text-xs muted mt-1">${results.length?"Not it? ":""}Google opens in your browser. AI web lookup fills in the nutrition but takes 15–40 s (Tavily and Cloudflare AI free tiers).</div></div>`;
  root.innerHTML=`<div class="flex items-center justify-between gap-2 mb-2"><div class="text-xs font-bold muted uppercase tracking-wide">${heading}</div>${market?`<span class="text-xs muted">${escapeHTML(market)}</span>`:""}</div>${results.map((food,index)=>geminiFoodCardMarkup(food,index,context)).join("")}${emptyState}${searchWider}`;
  renderGeminiSources(root,meta,context);
+}
+function openFoodSearchGoogle(){
+ const query=String(onlineFoodSearchMeta?.query||document.getElementById(geminiSearchTargets("main").input)?.value||"").trim().slice(0,160);
+ if(!query)return;
+ // Ask for the full label (fats, sodium, fiber, sugars, cholesterol), not just calories and macros.
+ window.open(`https://www.google.com/search?q=${encodeURIComponent(`${query} full nutrition facts saturated fat sodium fiber sugar cholesterol`)}`,"_blank","noopener");
 }
 function geminiResultsForScope(scope){
  if(scope==="meal")return {matches:mealGeminiFoodSearchMatches,meta:mealGeminiFoodSearchMeta,target:"mealIngredientGeminiResults",context:"meal"};
@@ -7845,7 +7880,7 @@ async function searchGeminiFoods(context="main",retryOfRequestId="",searchOption
    return normalizedItem;
   }).filter(Boolean).slice(0,4);
   const serverDiagnostics=payload?.diagnostics&&typeof payload.diagnostics==="object"?payload.diagnostics:{};
-  const meta={market,marketCode:String(payload.marketCode||""),citations,query,providerMode:requestProviderMode,providerPath:String(payload.providerPath||serverDiagnostics.providerPath||"")};
+  const meta={market,marketCode:String(payload.marketCode||""),citations,query,providerMode:requestProviderMode,providerPath:String(payload.providerPath||serverDiagnostics.providerPath||""),webSuggested:["restaurant","no_match"].includes(String(payload.webSuggested||""))?String(payload.webSuggested):"",restaurant:String(payload.restaurant||"").slice(0,60)};
   recordFoodSearchTrace(searchDiagnosticId,{status:normalized.length?"succeeded":"no_match",finishedAt:new Date().toISOString(),request:{query,context},client:{httpStatus:response.status,contentType:response.headers.get("content-type")||"",cfRay:response.headers.get("cf-ray")||"",retryAfter:response.headers.get("retry-after")||"",responseCharacters:responseText.length,responseParseMs:Math.max(0,Math.round(performance.now()-responseReceivedPerf)),elapsedMs:Math.max(0,Math.round(performance.now()-searchStartedAt)),rawResultCount:rawResults.length,normalizedResultCount:normalized.length,normalizationAudit,citations},server:{market,marketCode:meta.marketCode,marketSource:payload.marketSource||"",providerPath:payload.providerPath||serverDiagnostics.providerPath||"",noMatchReason:payload.noMatchReason||"",diagnostics:serverDiagnostics}});
   if(context==="meal"){
    mealGeminiFoodSearchMatches=normalized;mealGeminiFoodSearchMeta=meta;
@@ -7905,9 +7940,10 @@ function renderOnlineFoodResults(targetId="foodSearchOnline",context="main"){
 }
 function selectMealGeminiIngredient(index){
  const food=mealGeminiFoodSearchMatches[index];if(!food||!mealDraft)return;
- const data={...food};for(const key of Object.keys(data))if(key.startsWith("_gemini"))delete data[key];
+ const data={...food};delete data._cardPortion;for(const key of Object.keys(data))if(key.startsWith("_gemini"))delete data[key];
  closeMealIngredientPicker();
  openMealIngredientFood(data,null);
+ applyFoodResultPortionChoice(food);
  document.getElementById("foodModalTitle").textContent="Review AI ingredient";
 }
 window.addEventListener("online",()=>{setFoodSearchStatus("Internet available. Search your foods instantly or tap Search for online results.");resumePendingFoodSearch()});
@@ -9354,7 +9390,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.18.24";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.18.25";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
