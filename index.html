@@ -302,7 +302,9 @@
     #foodList .food-swipe-item .food-swipe-front{padding-right:0;background:var(--food-swipe-row-bg,#131c2b)}
     body[data-profile-theme="pink"] #foodList .food-swipe-item .food-swipe-front{--food-swipe-row-bg:#211722}
     body[data-color-mode="light"] #foodList .food-swipe-item .food-swipe-front{--food-swipe-row-bg:#fff}
-    .home-diary-row{display:flex;align-items:center;gap:14px;min-height:66px;padding:12px 18px;cursor:pointer;outline:none;transition:background-color .14s ease}
+    .home-diary-row{display:flex;flex-wrap:wrap;align-items:center;gap:14px;row-gap:6px;min-height:66px;padding:12px 18px;cursor:pointer;outline:none;transition:background-color .14s ease}
+    .home-diary-macro-bar{flex:0 0 100%;min-width:0}
+    .food-diary-entry-macro-bar{margin-top:10px}
     .home-diary-row:active{background:var(--mt-inset)}
     .home-diary-row:focus-visible{box-shadow:inset 0 0 0 2px var(--mt-accent)}
     .home-diary-name{overflow:hidden;font-size:16px;font-weight:700;line-height:1.25;white-space:nowrap;text-overflow:ellipsis}
@@ -6125,7 +6127,7 @@ function renderFoods(){
  if(expandedDate){const d=new Date(selectedDate+"T12:00:00");expandedDate.textContent=d.toLocaleDateString(undefined,{weekday:"long",year:"numeric",month:"long",day:"numeric"});}
  const empty='<div class="home-diary-empty text-center muted text-sm py-7">No food logged yet.<br><button type="button" class="home-diary-empty-action" onclick="openQuickLog(this)" aria-haspopup="dialog" aria-controls="quickLogSheet">＋ Log your first food</button></div>';
  const rows=entries.length?entries.map(f=>{
-  const content=`<div class="food-row"><div class="flex justify-between gap-3"><div class="min-w-0 flex-1"><div class="food-title-line"><span class="font-semibold text-sm break-words">${escapeHTML(String(f.name||"").trim()||"Quick add")}</span>${f.brand?`<span class="food-brand-inline">· ${escapeHTML(f.brand)}</span>`:""}</div><div class="text-xs muted mt-1">${escapeHTML(f.portionLabel||`${fmt(f.multiplier)}× serving`)} · ${escapeHTML(f.serving||"Serving")}</div><div class="flex gap-3 text-xs muted mt-2 flex-wrap">${macroInlineMarkup(f,{sep:""})}</div></div><div class="text-right shrink-0"><div class="font-bold">${estimateMarkMarkup(f)}${fmtWhole(f.calories)}</div><div class="text-xs muted">kcal</div><div class="flex items-center justify-end gap-2 mt-2"><button type="button" onclick="editDiaryFood(decodeURIComponent(this.closest('.food-swipe-item').dataset.foodId))" class="text-xs text-blue-300 p-1">Edit</button><button type="button" onclick="deleteFood(decodeURIComponent(this.closest('.food-swipe-item').dataset.foodId))" class="text-xs text-red-400 p-1">Delete</button></div></div></div></div>`;
+  const macroBar=foodMacroBarMarkup(f);const content=`<div class="food-row"><div class="flex justify-between gap-3"><div class="min-w-0 flex-1"><div class="food-title-line"><span class="font-semibold text-sm break-words">${escapeHTML(String(f.name||"").trim()||"Quick add")}</span>${f.brand?`<span class="food-brand-inline">· ${escapeHTML(f.brand)}</span>`:""}</div><div class="text-xs muted mt-1">${escapeHTML(f.portionLabel||`${fmt(f.multiplier)}× serving`)} · ${escapeHTML(f.serving||"Serving")}</div><div class="flex gap-3 text-xs muted mt-2 flex-wrap">${macroInlineMarkup(f,{sep:""})}</div></div><div class="text-right shrink-0"><div class="font-bold">${estimateMarkMarkup(f)}${fmtWhole(f.calories)}</div><div class="text-xs muted">kcal</div><div class="flex items-center justify-end gap-2 mt-2"><button type="button" onclick="editDiaryFood(decodeURIComponent(this.closest('.food-swipe-item').dataset.foodId))" class="text-xs text-blue-300 p-1">Edit</button><button type="button" onclick="deleteFood(decodeURIComponent(this.closest('.food-swipe-item').dataset.foodId))" class="text-xs text-red-400 p-1">Delete</button></div></div></div>${macroBar?`<div class="food-diary-entry-macro-bar">${macroBar}</div>`:""}</div>`;
   return foodSwipeRow(f,"diary",content,false);
  }).join(""):empty;
  const mainList=document.getElementById("foodList"),expandedList=document.getElementById("foodDiaryExpandedList");
@@ -6133,7 +6135,7 @@ function renderFoods(){
  const homeEmpty='<div class="home-diary-empty">No food logged yet.<button type="button" class="home-diary-empty-action" onclick="openQuickLog(this)" aria-haspopup="dialog" aria-controls="quickLogSheet">＋ Log your first food</button></div>';
  const homeRows=entries.length?entries.map(f=>{
   const name=String(f.name||"").trim()||"Quick add",detail=f.portionLabel||`${fmt(f.multiplier)}× serving`;
-  const content=`<div class="home-diary-row" role="button" tabindex="0" data-home-diary-edit aria-label="Edit ${escapeHTML(name)}, ${f.estimated?"about ":""}${fmtWhole(f.calories)} kcal${f.estimated?", estimated":""}"><div class="min-w-0 flex-1"><div class="home-diary-name">${escapeHTML(name)}${f.brand?`<span class="home-diary-brand"> · ${escapeHTML(f.brand)}</span>`:""}</div><div class="home-diary-detail">${escapeHTML(detail)}<span class="home-diary-macros"> · ${macroInlineMarkup(f,{unit:"",sep:" "})}</span></div></div><div class="home-diary-kcal">${estimateMarkMarkup(f)}${fmtWhole(f.calories)} <span>kcal</span></div></div>`;
+  const macroBar=foodMacroBarMarkup(f);const content=`<div class="home-diary-row" role="button" tabindex="0" data-home-diary-edit aria-label="Edit ${escapeHTML(name)}, ${f.estimated?"about ":""}${fmtWhole(f.calories)} kcal${f.estimated?", estimated":""}"><div class="min-w-0 flex-1"><div class="home-diary-name">${escapeHTML(name)}${f.brand?`<span class="home-diary-brand"> · ${escapeHTML(f.brand)}</span>`:""}</div><div class="home-diary-detail">${escapeHTML(detail)}<span class="home-diary-macros"> · ${macroInlineMarkup(f,{unit:"",sep:" "})}</span></div></div><div class="home-diary-kcal">${estimateMarkMarkup(f)}${fmtWhole(f.calories)} <span>kcal</span></div>${macroBar?`<div class="home-diary-macro-bar">${macroBar}</div>`:""}</div>`;
   return foodSwipeRow(f,"diary",content,false);
  }).join(""):homeEmpty;
  if(mainList)mainList.innerHTML=homeRows;
@@ -10074,7 +10076,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.18.33";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.18.34";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
