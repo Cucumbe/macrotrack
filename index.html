@@ -94,13 +94,13 @@
     .meal-picker-check-label{display:flex;align-items:center;gap:12px;min-width:0;flex:1;cursor:pointer}
     .meal-picker-add-action{color:#93c5fd;flex:0 0 auto;padding:8px 2px;font-size:14px;font-weight:600}
     body[data-profile-theme="pink"] .meal-picker-check:checked{background:#db2777;border-color:#db2777}
-    body[data-profile-theme="pink"] .meal-picker-add-action{color:#f9a8d4}
+    body[data-profile-theme="pink"] .meal-picker-add-action{color:#fff}
     body[data-color-mode="light"][data-profile-theme="blue"] .meal-picker-check{border-color:#9bbce5}
     body[data-color-mode="light"][data-profile-theme="blue"] .meal-picker-check:checked{background:#4097f5;border-color:#3187e4}
-    body[data-color-mode="light"][data-profile-theme="blue"] .meal-picker-add-action{color:#3187e4}
+    body[data-color-mode="light"][data-profile-theme="blue"] .meal-picker-add-action{color:#fff}
     body[data-color-mode="light"][data-profile-theme="pink"] .meal-picker-check{border-color:#d9a7bd}
     body[data-color-mode="light"][data-profile-theme="pink"] .meal-picker-check:checked{background:#f28ab7;border-color:#e978a8}
-    body[data-color-mode="light"][data-profile-theme="pink"] .meal-picker-add-action{color:#d95791}
+    body[data-color-mode="light"][data-profile-theme="pink"] .meal-picker-add-action{color:#fff}
     .meal-builder-actions{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
     /* 2.18.31 (2.18.32: header Save, tiles above ingredient cards, macro split, gram logging) meal editor: name first, live per-serving summary, steppers, icon tiles to add
        ingredients, and a footer that saves or logs without scrolling. */
@@ -145,7 +145,7 @@
     .meal-gram-field span{color:var(--mt-muted);font-size:14px}
     .meal-ingredient-list{display:flex;flex-direction:column;gap:8px;margin-top:12px}
     .meal-ingredient-list:empty::before{content:"No ingredients yet. Add the foods that make up this meal.";display:block;padding:10px 0 4px;color:var(--mt-muted);font-size:13px;text-align:center}
-    .meal-ingredient-row{display:flex;align-items:center;gap:10px;padding:10px 10px 10px 14px;border:1px solid var(--mt-line);border-radius:14px;background:var(--mt-inset)}
+    .meal-ingredient-row.ql-food-card{margin:0}
     .meal-ingredient-main{flex:1 1 auto;min-width:0;text-align:left;background:none;border:0;color:inherit;padding:0}
     .meal-ingredient-kcal{display:block;margin-top:3px;font-size:12px;color:var(--mt-muted);font-variant-numeric:tabular-nums}
     .meal-ingredient-kcal strong{color:inherit;font-weight:700}
@@ -462,6 +462,10 @@
     .ql-food-actions{flex:0 0 auto;display:flex;flex-direction:column;gap:6px}
     .ql-log-button{min-width:58px;min-height:34px;padding:6px 12px;border-radius:999px;background:var(--mt-accent,#3b82f6);color:#fff;font-size:13px;font-weight:750}
     .ql-edit-button{min-width:58px;min-height:28px;padding:3px 10px;border-radius:999px;background:transparent;color:var(--mt-muted);font-size:12px;font-weight:650;border:1px solid rgba(148,163,184,.3)}
+    .meal-picker-row.ql-food-card{margin:0 0 8px}
+    .meal-picker-check-label .ql-food-main{flex:1 1 auto}
+    .meal-picker-add-action.ql-log-button{min-width:58px;min-height:34px;padding:6px 12px;border-radius:999px;background:var(--mt-accent,#3b82f6);color:#fff;font-size:13px;font-weight:750}
+    .meal-gemini-food-result{margin:0 0 9px;min-width:0}
     .ql-meal-card{padding:12px;background:linear-gradient(135deg,rgba(129,140,248,.18),rgba(129,140,248,.06));box-shadow:inset 0 0 0 1px rgba(129,140,248,.28)}
     .ql-meal-main{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:11px;text-align:left;color:inherit;background:none;padding:0}
     .ql-meal-icon{flex:0 0 auto;display:grid;place-items:center;width:42px;height:42px;border-radius:13px;background:rgba(129,140,248,.25);color:#818cf8}
@@ -8279,6 +8283,11 @@ function geminiFoodCardMarkup(food,index,scope){
  const action=scope==="meal"?`selectMealGeminiIngredient(${index})`:`selectFoodSearchResult('${scope==="library"?"browse-online":"online"}',${index})`;
  const customize=food._geminiCustomization?`<button type="button" class="secondary gemini-food-action gemini-customize-trigger" onclick="toggleGeminiFoodCustomization(${index},'${scope}')">${food._geminiCustomizing?"Hide options":"Customize"}</button>`:"";
  const panel=food._geminiCustomizing?renderGeminiCustomizationPanel(food,index,scope):"";
+ if(scope==="meal"){
+  const scaled={...food};["protein","carbs","fat"].forEach(key=>{scaled[key]=(Number(food[key])||0)*recommended.multiplier});
+  const addBrand=food.brand?`<span class="food-brand-inline">· ${escapeHTML(food.brand)}</span>`:"";
+  return `<article class="ql-food-card meal-gemini-food-result"><div class="ql-food-main"><div class="food-title-line"><span class="ql-food-name">${escapeHTML(food.name||"Food")}</span>${addBrand}</div><div class="ql-food-meta"><strong>${calories}</strong> kcal · ${escapeHTML(basis)} · ${macros}</div>${foodMacroBarMarkup(scaled)}${foodSearchPortionChipsMarkup(food,index,scope,recommended)}</div><div class="ql-food-actions gemini-food-actions"><button type="button" class="ql-log-button" onclick="${action}" aria-label="Add ${escapeHTML(food.name||"food")}">Add</button>${customize}</div>${panel}</article>`;
+ }
  return `<article class="gemini-food-result"><div class="gemini-food-main"><div class="font-semibold text-sm break-words">${escapeHTML(food.name||"Food")}${brand}</div><div class="gemini-food-sub">${escapeHTML(basis)} · ${calories} kcal</div><div class="gemini-food-macros">${macros}</div>${foodSearchPortionChipsMarkup(food,index,scope,recommended)}</div><div class="gemini-food-actions"><button type="button" class="primary gemini-food-action" onclick="${action}">Use</button>${customize}</div>${panel}</article>`;
 }
 // Badge info bubble: the Worker's reason and what to check; results from an older Worker
@@ -10065,7 +10074,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.18.32";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.18.33";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -16322,6 +16331,13 @@ function closeMealEditor(){
  document.getElementById("mealEditorScreen").classList.add("hidden");mealDraft=null;mealDraftOriginal="";
  if(mealEditorReturnTo==="meals")openMealsScreen();
 }
+function mealIngredientCardMarkup(ingredient){
+ const id=escapeHTML(ingredient.id),name=String(ingredient.name||"ingredient"),multiplier=Math.max(0,Number(ingredient.multiplier)||0),scaled={...ingredient};
+ ["calories","protein","carbs","fat"].forEach(key=>{scaled[key]=(Number(ingredient[key])||0)*multiplier});
+ const portion=ingredient.portionLabel||`${fmt(multiplier)} × ${ingredient.serving||"serving"}`;
+ const brand=ingredient.brand?`<span class="food-brand-inline">· ${escapeHTML(ingredient.brand)}</span>`:"";
+ return `<div class="ql-food-card meal-ingredient-row"><button type="button" class="ql-food-main meal-ingredient-main" onclick="editMealIngredient('${id}')" aria-label="Open ${escapeHTML(name)}"><div class="food-title-line"><span class="ql-food-name">${escapeHTML(name)}</span>${brand}</div><div class="ql-food-meta"><strong>${fmtWhole(scaled.calories)}</strong> kcal · ${escapeHTML(portion)} · ${macroInlineMarkup(scaled,{unit:""})}</div>${foodMacroBarMarkup(scaled)}</button><div class="ql-food-actions meal-ingredient-actions"><button type="button" class="ql-edit-button meal-ingredient-edit" onclick="editMealIngredient('${id}')" aria-label="Edit ${escapeHTML(name)}">Edit</button><button type="button" class="meal-ingredient-remove" onclick="removeMealIngredient('${id}')" aria-label="Remove ${escapeHTML(name)}">×</button></div></div>`;
+}
 function renderMealEditor(){
  if(!mealDraft)return;
  const root=document.getElementById("mealEditorIngredients"),items=mealDraft.ingredients||[],totals=mealPerServingTotals(mealDraft),servings=mealRecipeServings(mealDraft);
@@ -16343,7 +16359,7 @@ function renderMealEditor(){
  const amountInput=document.getElementById("mealAmountEatenInput");if(amountInput&&document.activeElement!==amountInput)amountInput.value=mealAmountEaten?String(mealAmountEaten):"";
  const logButton=document.getElementById("mealSaveLogButton");if(logButton)logButton.textContent=`Save & log ${selectedDate===today()?"today":formatShortDate(selectedDate)}`;
  updateMealAmountPreview();
- root.innerHTML=items.map(ingredient=>{const id=escapeHTML(ingredient.id),name=escapeHTML(ingredient.name||"ingredient"),kcal=(Number(ingredient.calories)||0)*(Number(ingredient.multiplier)||0);return `<div class="meal-ingredient-row"><button type="button" class="meal-ingredient-main" onclick="editMealIngredient('${id}')" aria-label="Open ${name}"><div class="font-semibold text-sm break-words">${mealFoodText(ingredient)}</div><span class="meal-ingredient-kcal">${escapeHTML(ingredient.portionLabel||`${fmt(ingredient.multiplier)} × ${ingredient.serving||"serving"}`)} · <strong>${fmtWhole(kcal)} kcal</strong></span></button><div class="meal-ingredient-actions"><button type="button" class="meal-ingredient-edit" onclick="editMealIngredient('${id}')" aria-label="Edit ${name}">Edit</button><button type="button" class="meal-ingredient-remove" onclick="removeMealIngredient('${id}')" aria-label="Remove ${name}">×</button></div></div>`}).join("");
+ root.innerHTML=items.map(mealIngredientCardMarkup).join("");
 }
 function stepMealServings(delta){
  if(!mealDraft)return;const input=document.getElementById("mealServingsInput");
@@ -16516,7 +16532,8 @@ function renderMealIngredientPicker(){
  mealPickerCandidates=matches;
  root.innerHTML=matches.length?matches.map((food,index)=>{
   const key=foodIdentityKey(food),checked=mealPickerSelectedKeys.has(key);
-  return `<div class="panel meal-picker-row"><label class="meal-picker-check-label"><input type="checkbox" class="meal-picker-check" aria-label="Select ${escapeHTML(food.name||"food")}" ${checked?"checked":""} onchange="toggleMealIngredientCandidate(${index},this.checked)"><span class="min-w-0"><span class="block font-semibold text-sm break-words">${mealFoodText(food)}</span><span class="block text-xs muted mt-1">${escapeHTML(food.serving||"per serving")} · ${fmt(food.calories)} kcal · ${macroInlineMarkup(food,{format:fmt})}</span></span></label><button type="button" class="meal-picker-add-action" onclick="selectMealIngredientCandidate(${index})">Add ›</button></div>`;
+  const brand=food.brand?`<span class="food-brand-inline">· ${escapeHTML(food.brand)}</span>`:"";
+  return `<div class="ql-food-card meal-picker-row"><label class="meal-picker-check-label"><input type="checkbox" class="meal-picker-check" aria-label="Select ${escapeHTML(food.name||"food")}" ${checked?"checked":""} onchange="toggleMealIngredientCandidate(${index},this.checked)"><span class="ql-food-main"><span class="food-title-line"><span class="ql-food-name">${escapeHTML(food.name||"Unnamed food")}</span>${brand}</span><span class="ql-food-meta"><strong>${fmtWhole(food.calories)}</strong> kcal · ${escapeHTML(food.serving||"per serving")} · ${macroInlineMarkup(food,{unit:""})}</span>${foodMacroBarMarkup(food)}</span></label><button type="button" class="ql-log-button meal-picker-add-action" onclick="selectMealIngredientCandidate(${index})" aria-label="Add ${escapeHTML(food.name||"food")}">Add</button></div>`;
  }).join(""):'<div class="text-center muted text-sm py-4">No saved or recent matches.</div>';
  updateMealIngredientPickerActions();
 }
