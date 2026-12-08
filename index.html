@@ -526,8 +526,8 @@ body[data-color-mode="light"] .home-checkin-status svg{stroke:#16a34a}
 .home-checkin-section .home-checkin-button{min-height:64px}
 @media(prefers-reduced-motion:reduce){.home-checkin-button,.home-checkin-status,.home-checkin-status svg{transition:none!important}}
 .activity-checkin-content:focus{outline:none}
-.activity-checkin-footer{grid-template-columns:minmax(0,1fr)}
-.activity-checkin-footer.has-clear{grid-template-columns:minmax(0,1fr) minmax(0,2fr)}
+.activity-checkin-footer{grid-template-columns:minmax(0,1fr) minmax(0,1.3fr)}
+.activity-checkin-footer.has-clear{grid-template-columns:minmax(0,.7fr) minmax(0,1fr) minmax(0,1.15fr)}
 .checkin-reminder-slot{display:grid;grid-template-columns:minmax(0,1fr) 132px;align-items:center;gap:8px}
 .checkin-reminder-slot .field{min-height:40px;padding-top:6px;padding-bottom:6px}
 .checkin-reminder-days{display:flex;gap:5px;grid-column:1/-1}
@@ -3913,6 +3913,7 @@ body[data-color-mode="light"] .home-cardio-indicator[data-effort="hard"]{color:#
     </div></div>
     <div id="activityCheckinFooter" class="food-modal-footer activity-checkin-footer">
       <button type="button" id="activityCheckinClear" class="secondary rounded-xl hidden" onclick="clearActivityCheckin()">Clear</button>
+      <button type="button" id="activityCheckinPaste" class="secondary rounded-xl" onclick="pasteActivityFromHealth()" aria-label="Paste steps and sleep copied by the MacroTrack Health shortcut">Paste from Health</button>
       <button type="submit" id="activityCheckinSave" class="primary rounded-xl">Save check-in</button>
     </div>
   </form>
@@ -10076,7 +10077,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.18.34";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.18.35";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -18043,6 +18044,25 @@ function closeActivityCheckin(){
  if(wasOpen)setPageScrollLock(false);
  const back=activityCheckinReturnFocus;activityCheckinReturnFocus=null;
  if(back&&back.isConnected)try{back.focus({preventScroll:true})}catch{}
+}
+// "Paste from Health": an iPhone Shortcut reads Health and copies "MT:steps=8200;sleep=7.5". The button
+// reads the clipboard (iOS asks to allow the paste) and fills the fields; nothing is saved until Save.
+function parseHealthClipboard(text){
+ const raw=String(text??"");if(!/^\s*MT\s*:/i.test(raw))return null;
+ const field=name=>{const m=raw.match(new RegExp(`\\b${name}\\s*=\\s*([0-9][0-9.,\\s]*)`,"i"));return m?m[1].trim():null};
+ const number=value=>{if(value===null)return null;let v=value.replace(/\s/g,"");if(/^\d{1,3}([.,]\d{3})+$/.test(v))v=v.replace(/[.,]/g,"");else v=v.replace(",",".");const n=Number(v);return Number.isFinite(n)?n:null};
+ const stepsValue=number(field("steps")),sleepValue=number(field("sleep"));
+ const steps=stepsValue!==null&&stepsValue>=0&&stepsValue<=100000?Math.round(stepsValue):null,sleep=sleepValue!==null&&sleepValue>0&&sleepValue<=24?Math.round(sleepValue*100)/100:null;
+ return steps===null&&sleep===null?null:{steps,sleep};
+}
+async function pasteActivityFromHealth(){
+ let text="";try{text=await navigator.clipboard.readText()}catch{showToast("Couldn\u0027t read the clipboard. Allow pasting and try again.");return}
+ const parsed=parseHealthClipboard(text);
+ if(!parsed){showToast("Run the MacroTrack Health shortcut first, then paste.");return}
+ const steps=document.getElementById("activityStepsInput"),sleep=document.getElementById("activitySleepInput"),filled=[];
+ if(parsed.steps!==null&&steps){steps.value=String(parsed.steps);filled.push(`${fmtWhole(parsed.steps)} steps`)}
+ if(parsed.sleep!==null&&sleep){sleep.value=String(parsed.sleep);filled.push(`${formatSleepHours(parsed.sleep)} sleep`)}
+ showToast(`Filled ${filled.join(" and ")}. Check, then save.`);
 }
 function saveActivityCheckin(){
  const date=activityCheckinDate||selectedDate;
