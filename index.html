@@ -3222,6 +3222,11 @@ body[data-color-mode="light"] .home-cardio-indicator[data-effort="hard"]{color:#
             <span class="label">Average calories</span><span class="value" id="analyticsOverviewCaloriesValue" data-analytics-value-key="overview-calories">—</span><span class="analytics-card-trend"><span class="analytics-sparkline" id="analyticsOverviewCaloriesSpark" aria-hidden="true"></span><span class="analytics-change-chip hidden" id="analyticsOverviewCaloriesChange"></span></span><span class="meta" id="analyticsOverviewCaloriesMeta">Per food-logged day</span><span class="analytics-overview-card-action">View Nutrition →</span>
           </button>
           <button type="button" class="analytics-overview-remove" onclick="removeAnalyticsOverviewCard('calories')" aria-label="Remove this card from the Overview">×</button></div>
+          <div class="analytics-overview-slot" data-overview-card="completeDayIntake">
+          <button id="analyticsOverviewCompleteDayIntakeCard" type="button" class="tracking-stat analytics-overview-card analytics-overview-action" data-analytics-destination="nutrition" onclick="openAnalyticsOverviewDestination('nutrition')" aria-label="Open Nutrition analytics from Complete-day intake">
+            <span class="label">Complete-day intake</span><span class="value" id="analyticsOverviewCompleteDayIntakeValue" data-analytics-value-key="overview-complete-day-intake">—</span><span class="meta" id="analyticsOverviewCompleteDayIntakeMeta">Explicitly Complete days only</span><span class="analytics-overview-card-action">View Nutrition →</span>
+          </button>
+          <button type="button" class="analytics-overview-remove" onclick="removeAnalyticsOverviewCard('completeDayIntake')" aria-label="Remove this card from the Overview">×</button></div>
           <div class="analytics-overview-slot" data-overview-card="protein">
           <button id="analyticsOverviewProteinCard" type="button" class="tracking-stat analytics-overview-card analytics-overview-action" data-analytics-destination="nutrition" onclick="openAnalyticsOverviewDestination('nutrition')" aria-label="Open Nutrition analytics from average protein">
             <span class="label">Average protein</span><span class="value" id="analyticsOverviewProteinValue" data-analytics-value-key="overview-protein">—</span><span class="analytics-card-trend"><span class="analytics-sparkline" id="analyticsOverviewProteinSpark" aria-hidden="true"></span><span class="analytics-change-chip hidden" id="analyticsOverviewProteinChange"></span></span><span class="meta" id="analyticsOverviewProteinMeta">Per food-logged day</span><span class="analytics-overview-card-action">View Nutrition →</span>
@@ -3309,7 +3314,7 @@ body[data-color-mode="light"] .home-cardio-indicator[data-effort="hard"]{color:#
           <div id="analyticsOverviewAddList" class="analytics-overview-add-list" role="group" aria-label="Cards you can add"></div>
           <button type="button" class="analytics-overview-reset" onclick="resetAnalyticsOverviewCards()">Reset to default</button>
         </div>
-        <p class="text-xs muted mt-3" data-info-note>Calorie and protein averages use food-logged days and are compared with your daily goals. The Median switch shows the middle food-logged day instead of the average for calories, protein, carbs, fat and protein per body weight, so one unusual day moves it less. Coverage uses calendar days. Weight change uses the first and last measurements in the selected range. Tap Edit to add, remove or reorder cards. Near calorie goal counts food-logged days within 10% of the calorie goal. Weekly weight rate is the least-squares slope across the weigh-ins in the range (3 or more, spanning at least 7 days). Protein per body weight divides average protein by the average weigh-in in the range (or the latest one before it). Aerobic minutes count moderate minutes once and hard minutes twice (WHO 2020); easy minutes are not counted.</p>
+        <p class="text-xs muted mt-3" data-info-note>Calorie and protein averages use food-logged days and are compared with your daily goals. Complete-day intake is a separate arithmetic mean of recorded calories on explicitly Complete, eligible days; excluded, Partial, unconfirmed and integrity-blocked days are not treated as zero. It includes an explicitly Complete day with no food entries as zero, and its value is withheld when profile-wide diary integrity issues exist. It is descriptive intake, not expenditure or energy balance. The Median switch shows the middle food-logged day instead of the average for calories, protein, carbs, fat and protein per body weight; it does not affect Complete-day intake. Coverage uses calendar days. Weight change uses the first and last measurements in the selected range. Tap Edit to add, remove or reorder cards. Near calorie goal counts food-logged days within 10% of the calorie goal. Weekly weight rate is the least-squares slope across the weigh-ins in the range (3 or more, spanning at least 7 days). Protein per body weight divides average protein by the average weigh-in in the range (or the latest one before it). Aerobic minutes count moderate minutes once and hard minutes twice (WHO 2020); easy minutes are not counted.</p>
       </section>
       <section class="panel p-4 mb-4" aria-label="Detected patterns">
         <div class="flex items-center justify-between gap-2 mb-2"><h3 class="font-semibold">Detected patterns</h3><span id="analyticsPatternsMeta" class="text-xs muted"></span></div>
@@ -10077,7 +10082,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.18.40";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.18.41";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -11951,7 +11956,7 @@ function applyAnalyticsHistoryLimit(host){
 // cards appear only on a cycle-tracking profile. All values are descriptive.
 const ANALYTICS_OVERVIEW_CARDS_KEY="macrotrack_device_analytics_overview_cards_v1";
 const ANALYTICS_OVERVIEW_CARD_DEFS=Object.freeze([
- {key:"calories",name:"Average calories"},{key:"protein",name:"Average protein"},{key:"weight",name:"Weight change"},
+ {key:"calories",name:"Average calories"},{key:"completeDayIntake",name:"Complete-day intake"},{key:"protein",name:"Average protein"},{key:"weight",name:"Weight change"},
  {key:"steps",name:"Steps & sleep",activity:true},{key:"coverage",name:"Food-logging coverage"},{key:"workouts",name:"Workout days"},
  {key:"nearGoal",name:"Near calorie goal"},{key:"carbs",name:"Average carbs"},{key:"fat",name:"Average fat"},
  {key:"weightRate",name:"Weekly weight rate"},{key:"proteinPerWeight",name:"Protein per body weight"},{key:"streak",name:"Logging streak"},
@@ -12065,10 +12070,33 @@ function analyticsLeastSquaresSlope(points){
  const n=points.length;if(n<2)return null;const mx=points.reduce((t,p)=>t+p.x,0)/n,my=points.reduce((t,p)=>t+p.y,0)/n,sxx=points.reduce((t,p)=>t+(p.x-mx)**2,0);
  return sxx>0?points.reduce((t,p)=>t+(p.x-mx)*(p.y-my),0)/sxx:null;
 }
+function analyticsCompleteDayIntakeSummary(profileData,start,end){
+ const calendarDays=validIsoDate(start)&&validIsoDate(end)&&start<=end?dayDifference(start,end)+1:0;
+ if(!calendarDays)return {available:false,meanKcalPerDay:null,eligibleDays:0,completeDays:0,excludedDays:0,integrityBlockedDays:0,calendarDays:0,globalIntegrity:{total:0}};
+ const source=profileData&&typeof profileData==="object"?profileData:{},sourceFoods=Array.isArray(source.foods)?source.foods:[],events=Array.isArray(source.loggingQualityEvents)?source.loggingQualityEvents:[],eventsByDate=maintenanceLatestEvents(events),globalIntegrity=getLoggingGlobalIntegrityIssues(sourceFoods);
+ let completeDays=0,excludedDays=0,integrityBlockedDays=0;const eligible=[];
+ for(let offset=0;offset<calendarDays;offset++){
+  const date=addIsoDays(start,offset),day=maintenanceDayDecision(date,sourceFoods,eventsByDate,globalIntegrity);
+  if(day.status!=="complete")continue;
+  completeDays++;
+  if(day.decision==="exclude"){excludedDays++;continue}
+  if(getLoggingEntryIntegrityFlags(date,sourceFoods).length){integrityBlockedDays++;continue}
+  const total=loggingQualityDayTotal(date,sourceFoods);
+  if(total===null){integrityBlockedDays++;continue}
+  eligible.push({date,kcal:total});
+ }
+ const available=globalIntegrity.total===0&&eligible.length>0;
+ return {available,meanKcalPerDay:available?eligible.reduce((sum,item)=>sum+item.kcal,0)/eligible.length:null,eligibleDays:eligible.length,completeDays,excludedDays,integrityBlockedDays,calendarDays,coveragePct:eligible.length/calendarDays*100,globalIntegrity};
+}
 function renderAnalyticsOverviewOptionalCards(start,end,profileData=analyticsCurrentProfileData(),current=null,unit="lb"){
- const valid=validIsoDate(start)&&validIsoDate(end)&&start<=end,names=["Steps","NearGoal","Carbs","Fat","WeightRate","ProteinPerWeight","Streak","Aerobic","CycleDay","NextPeriod","CycleLength","TopSymptom"];
+ const valid=validIsoDate(start)&&validIsoDate(end)&&start<=end,names=["CompleteDayIntake","Steps","NearGoal","Carbs","Fat","WeightRate","ProteinPerWeight","Streak","Aerobic","CycleDay","NextPeriod","CycleLength","TopSymptom"];
  if(!valid){names.forEach(name=>analyticsOverviewSetCard(name,"—","Choose a valid date range"));applyAnalyticsOverviewLayout();return}
  const rows=analyticsDailyRows(start,end,profileData),foodRows=rows.filter(row=>row.hasFood),plural=(n,word)=>`${n} ${word}${n===1?"":"s"}`;
+ // Descriptive arithmetic mean on explicitly Complete, eligible diary days only.
+ const completeIntake=analyticsCompleteDayIntakeSummary(profileData,start,end);
+ const completeIntakeMeta=completeIntake.globalIntegrity.total? `Profile-wide diary integrity issue · ${completeIntake.eligibleDays}/${completeIntake.calendarDays} eligible calendar days`:
+  `${completeIntake.eligibleDays}/${completeIntake.calendarDays} eligible calendar days · Complete only`;
+ analyticsOverviewSetCard("CompleteDayIntake",completeIntake.available?`${analyticsFormatNumber(Math.round(completeIntake.meanKcalPerDay))} kcal`:"—",completeIntakeMeta);
  // Steps & sleep and aerobic minutes (activity tracking).
  if(typeof activityTrackingEnabled==="function"&&activityTrackingEnabled()){
   const a=activitySummaryForRange(start,end),parts=[],what=[];
