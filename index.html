@@ -4768,6 +4768,7 @@ function defaultWorkoutTypes(){return [
  {id:"leg_day",name:"Leg Day",icon:"sketch-barbell-squat",order:2,active:true,createdAt:"",updatedAt:""}
 ]}
 const ANALYTICS_FILTERS_KEY="macrotrack_analytics_custom_filters_v1";
+const RECENT_FOODS_LIMIT=300;
 const RECENT_FOOD_TOMBSTONES_KEY="macrotrack_recent_food_tombstones_v1";
 const defaultOtherNutrientGoals={fiber:38,sugar:75,satFat:22,polyFat:null,monoFat:null,transFat:0,cholesterol:300,sodium:2300,potassium:3500,vitaminA:100,vitaminC:100,calcium:100,iron:100};
 const defaultGoals={calories:2000,protein:150,carbs:200,fat:65,macroMode:"grams",macroPercent:{carbs:40,fat:30,protein:30},otherNutrients:{...defaultOtherNutrientGoals}};
@@ -5796,7 +5797,7 @@ function renderQuickLogRecent(options={}){
  }).join("")+(quickLogRecentHasMore?'<div class="quick-log-recent-more" aria-hidden="true"><span>Keep scrolling for more</span></div>':"");
  if(options.keepLimit)list.scrollLeft=scroll;
 }
-// Scrolling to the end of Recently logged loads the next 12 (the store keeps the latest 50).
+// Scrolling to the end of Recently logged loads the next 12, up to RECENT_FOODS_LIMIT.
 document.getElementById("quickLogRecentList")?.addEventListener("scroll",event=>{
  const list=event.currentTarget;if(!quickLogRecentHasMore||list.scrollLeft+list.clientWidth<list.scrollWidth-60)return;
  quickLogRecentLimit+=12;renderQuickLogRecent({keepLimit:true});
@@ -7451,7 +7452,7 @@ function addToRecents(base){
  if(!key||key==="|")return;
  recentFoods=recentFoods.filter(f=>foodIdentityKey(f)!==key);
  recentFoods.unshift({...base,id:"recent-"+(crypto.randomUUID?crypto.randomUUID():Date.now()),lastUsed:new Date().toISOString()});
- recentFoods=recentFoods.slice(0,50);
+ recentFoods=recentFoods.slice(0,RECENT_FOODS_LIMIT);
 }
 function saveFoodTemplate(){
  const base=currentBaseFood();
@@ -10076,7 +10077,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.18.37";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.18.38";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -14857,7 +14858,7 @@ function mergeSharedArray(key,a,b,tombstones=[]) {
   if(key==="macrotrack_recent_foods_v1"){
     const dedup=new Map();
     result.sort((x,y)=>sharedRecordStamp(y)-sharedRecordStamp(x)).forEach(row=>{const k=foodIdentityKey(row);if(!dedup.has(k))dedup.set(k,row)});
-    result=[...dedup.values()].slice(0,50);
+    result=[...dedup.values()].slice(0,RECENT_FOODS_LIMIT);
   }
   return result;
 }
@@ -14883,7 +14884,7 @@ function mergeSharedFoodRows(a,b,kind="saved",tombstones=[]){
     }
   }
   const rows=[...byIdentity.values()].sort((x,y)=>kind==="recent"?sharedRecordStamp(y)-sharedRecordStamp(x):String(x.name||"").localeCompare(String(y.name||"")));
-  return kind==="recent"?rows.slice(0,50):rows.slice(0,500);
+  return kind==="recent"?rows.slice(0,RECENT_FOODS_LIMIT):rows.slice(0,500);
 }
 function mergeSharedMealRows(a,b,tombstones=[]){
   const byId=new Map();
@@ -15617,7 +15618,7 @@ function upsertRecentFoodRecord(base,existingId=null){
   const id=existing?.id||("recent-"+(crypto.randomUUID?crypto.randomUUID():Date.now()));
   recentFoods=recentFoods.filter(f=>String(f.id)!==String(id)&&foodIdentityKey(f)!==key);
   const record={...base,id,lastUsed:now,updatedAt:now};
-  recentFoods.unshift(record);recentFoods=recentFoods.slice(0,50);
+  recentFoods.unshift(record);recentFoods=recentFoods.slice(0,RECENT_FOODS_LIMIT);
   return record;
 }
 function showRecentFoodDuplicatePrompt(base,candidate){
@@ -16681,7 +16682,7 @@ function saveRecentFoodChanges(){
  const now=new Date().toISOString();
  const updated={...base,id,lastUsed:old.lastUsed||old.timestamp||old.updatedAt||now,updatedAt:now};
  recentFoods=recentFoods.filter(item=>String(item.id)!==String(id)&&foodIdentityKey(item)!==key);
- recentFoods.unshift(updated);recentFoods=recentFoods.slice(0,50);
+ recentFoods.unshift(updated);recentFoods=recentFoods.slice(0,RECENT_FOODS_LIMIT);
  editingRecentFoodId=null;editingRecentFoodOriginal=null;
  persist();closeFoodModal();render();
  if(!document.getElementById("foodLibraryScreen").classList.contains("hidden"))renderFoodBrowse();
