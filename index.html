@@ -3602,26 +3602,6 @@ body[data-color-mode="light"] .home-cardio-indicator[data-effort="hard"]{color:#
       <div id="analyticsWeightChart"></div><div id="analyticsWeightLegend" class="analytics-legend"></div>
       <p id="analyticsWeightMethodNote" class="text-xs muted mt-3" data-info-note>Points are original scale measurements. The separate robust trend summarizes nearby measurements; missing dates are not filled with invented observations.</p>
     </section>
-    <section id="analyticsCalendarWeightTrendsPanel" class="panel p-4 mb-4" aria-labelledby="analyticsCalendarWeightTrendsTitle">
-      <div class="flex items-center justify-between gap-2 mb-2">
-        <div class="flex items-center gap-2 min-w-0">
-          <h3 id="analyticsCalendarWeightTrendsTitle" class="font-semibold">Weight progress trends</h3>
-          <details class="info-tip"><summary aria-label="About calendar-based weight trends" title="Information">i</summary><div class="info-tip-popover">Weeks run Monday–Sunday. Each weekly point is the median of that week’s distinct weigh-in days. The long-term line is a Theil–Sen fit to weekly medians; the recent line is a trailing four-calendar-week median requiring at least three populated weeks. Missing weeks are not filled. These display-only summaries do not change original records or Maintenance &amp; TDEE estimates.</div></details>
-        </div>
-      </div>
-      <div class="mt-3">
-        <div class="flex items-center justify-between gap-2 mb-1"><h4 class="font-semibold text-sm">Long-term progress</h4><button type="button" class="analytics-expand-button" onclick="expandAnalyticsChart('analyticsCalendarWeightLongChart','Long-term weight progress','analyticsCalendarWeightLongLegend')" aria-label="Expand long-term weight progress chart">Expand</button></div>
-        <p id="analyticsCalendarWeightLongSummary" class="text-xs muted mb-2">Weekly medians and a robust long-term rate.</p>
-        <div id="analyticsCalendarWeightLongChart"></div>
-        <div id="analyticsCalendarWeightLongLegend" class="analytics-legend"><span class="analytics-legend-static"><i style="background:#60a5fa"></i>Weekly median</span><span class="analytics-legend-static"><i style="background:#f59e0b"></i>Robust long-term fit</span></div>
-      </div>
-      <div class="mt-3 pt-3" style="border-top:1px solid rgba(148,163,184,.25)">
-        <div class="flex items-center justify-between gap-2 mb-1"><h4 class="font-semibold text-sm">Recent progress</h4><button type="button" class="analytics-expand-button" onclick="expandAnalyticsChart('analyticsCalendarWeightRecentChart','Recent weight progress','analyticsCalendarWeightRecentLegend')" aria-label="Expand recent weight progress chart">Expand</button></div>
-        <p id="analyticsCalendarWeightRecentSummary" class="text-xs muted mb-2">A rolling four-calendar-week median.</p>
-        <div id="analyticsCalendarWeightRecentChart"></div>
-        <div id="analyticsCalendarWeightRecentLegend" class="analytics-legend"><span class="analytics-legend-static"><i style="background:#60a5fa"></i>Weekly median</span><span class="analytics-legend-static"><i style="background:#34d399"></i>Trailing 4-week median</span></div>
-      </div>
-    </section>
     <section id="analyticsGoalProjectionPanel" class="panel p-4 mb-4 hidden" aria-labelledby="analyticsGoalProjectionTitle">
       <div class="flex items-center justify-between gap-2 mb-2"><h3 id="analyticsGoalProjectionTitle" class="font-semibold">Goal projection</h3><span id="analyticsGoalProjectionMeta" class="text-xs muted"></span></div>
       <p id="analyticsGoalProjectionSummary" class="goal-projection-summary"></p>
@@ -10097,7 +10077,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.18.39";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.18.40";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -12292,111 +12272,6 @@ function analyticsRobustWeightTrendPoints(entries,unit="lb",options={}){
  }
  return points;
 }
-// Calendar-based weight summaries (2.18.39). Derived on demand; raw records and D1/D2 inputs stay untouched.
-function analyticsMondayWeightWeekStart(date){
- const localNoon=new Date(date+"T12:00:00");
- return addIsoDays(date,-((localNoon.getDay()+6)%7));
-}
-function analyticsCalendarWeightTrendData(entries,start="",end=""){
- const measurements=analyticsUniqueWeightMeasurements(entries).filter(point=>(!start||point.date>=start)&&(!end||point.date<=end));
- const byWeek=new Map();
- for(const point of measurements){
-  const weekStart=analyticsMondayWeightWeekStart(point.date);
-  if(!byWeek.has(weekStart))byWeek.set(weekStart,[]);
-  byWeek.get(weekStart).push(point);
- }
- const weeks=[...byWeek.entries()].sort((a,b)=>a[0].localeCompare(b[0])).map(([weekStart,points])=>({
-  weekStart,date:points[points.length-1].date,kg:medianValue(points.map(point=>point.kg)),
-  count:points.length,rawRecordCount:points.reduce((sum,point)=>sum+(Number(point.sourceCount)||1),0)
- }));
- const rolling=weeks.map(current=>{
-  const window=weeks.filter(point=>{const age=dayDifference(point.weekStart,current.weekStart);return age>=0&&age<=21});
-  if(window.length<3)return null;
-  return {date:current.date,weekStart:current.weekStart,kg:medianValue(window.map(point=>point.kg)),
-   populatedWeeks:window.length,measurementDays:window.reduce((sum,point)=>sum+point.count,0)};
- }).filter(Boolean);
- const spanDays=weeks.length>1?dayDifference(weeks[0].date,weeks[weeks.length-1].date):0;
- const longFit=weeks.length>=4&&spanDays>=21?analyticsTheilSenFitAtDate(weeks,weeks[0].date):null;
- let recentMedianKg=null,recentPopulatedWeeks=0,recentMeasurementDays=0,previousMedianKg=null,previousPopulatedWeeks=0;
- if(weeks.length){
-  const latest=weeks[weeks.length-1];
-  const ageFromLatest=week=>dayDifference(week.weekStart,latest.weekStart);
-  const recent=weeks.filter(week=>{const age=ageFromLatest(week);return age>=0&&age<=21});
-  const previous=weeks.filter(week=>{const age=ageFromLatest(week);return age>=28&&age<=49});
-  recentPopulatedWeeks=recent.length;
-  recentMeasurementDays=recent.reduce((sum,week)=>sum+week.count,0);
-  if(recent.length>=3)recentMedianKg=medianValue(recent.map(week=>week.kg));
-  previousPopulatedWeeks=previous.length;
-  if(previous.length>=3)previousMedianKg=medianValue(previous.map(week=>week.kg));
- }
- return {weeks,rolling,longFit,spanDays,recentMedianKg,recentPopulatedWeeks,recentMeasurementDays,previousMedianKg,previousPopulatedWeeks};
-}
-function analyticsCalendarWeightTrendSvg(weeks,rolling,unit,mode,fit){
- const first=weeks[0],last=weeks[weeks.length-1],span=Math.max(1,dayDifference(first.date,last.date));
- const scaleValues=[...weeks.map(point=>kgToWeight(point.kg,unit)),...(mode==="recent"?rolling.map(point=>kgToWeight(point.kg,unit)):[])];
- const {lo,hi}=trackingYScale(scaleValues,unit),W=640,H=250,L=54,R=14,T=18,B=42,plotW=W-L-R,plotH=H-T-B;
- const xDay=date=>L+dayDifference(first.date,date)/span*plotW,yVal=value=>T+(hi-value)/(hi-lo)*plotH;
- let grid="";
- for(let i=0;i<=4;i++){const y=T+i*plotH/4,value=hi-i*(hi-lo)/4;grid+=`<line x1="${L}" y1="${y}" x2="${W-R}" y2="${y}" stroke="#2b394e" stroke-opacity=".65"/><text x="${L-8}" y="${y+4}" text-anchor="end">${formatWeightDisplay(value)}</text>`}
- const tickDates=[first.date,addIsoDays(first.date,Math.round(span/2)),last.date];
- const ticks=[...new Set(tickDates)].map((date,index,all)=>`<text x="${xDay(date)}" y="${H-13}" text-anchor="${index===0?"start":index===all.length-1?"end":"middle"}">${formatShortDate(date)}</text>`).join("");
- const weeklySegments=analyticsSplitWeightSeries(weeks,14).filter(segment=>segment.length>1);
- const weeklyLines=weeklySegments.map(segment=>`<polyline points="${segment.map(point=>`${xDay(point.date)},${yVal(kgToWeight(point.kg,unit))}`).join(" ")}" fill="none" stroke="#60a5fa" stroke-width="1.6" stroke-opacity="${mode==="recent"?".35":".65"}" stroke-linecap="round" stroke-linejoin="round"/>`).join("");
- const weeklyDots=weeks.map(point=>`<circle cx="${xDay(point.date)}" cy="${yVal(kgToWeight(point.kg,unit))}" r="${mode==="recent"?"3.4":"4.2"}" fill="#60a5fa"><title>Week ending ${point.date}: ${formatWeightDisplay(kgToWeight(point.kg,unit))} ${unit} · ${point.count} distinct weigh-in days</title></circle>`).join("");
- let overlay="";
- if(mode==="long"&&fit){
-  const startValue=kgToWeight(fit.interceptKg,unit),endValue=kgToWeight(fit.interceptKg+fit.slopeKgPerDay*span,unit);
-  overlay=`<line x1="${xDay(first.date)}" y1="${yVal(startValue)}" x2="${xDay(last.date)}" y2="${yVal(endValue)}" stroke="#f59e0b" stroke-width="2.6" stroke-dasharray="7 5" stroke-linecap="round"><title>Robust Theil–Sen fit to weekly medians</title></line>`;
- }else if(mode==="recent"&&rolling.length){
-  const segments=analyticsSplitWeightSeries(rolling,14).filter(segment=>segment.length>1);
-  const lines=segments.map(segment=>`<polyline points="${segment.map(point=>`${xDay(point.date)},${yVal(kgToWeight(point.kg,unit))}`).join(" ")}" fill="none" stroke="#34d399" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>`).join("");
-  const dots=rolling.map(point=>`<circle cx="${xDay(point.date)}" cy="${yVal(kgToWeight(point.kg,unit))}" r="4" fill="#34d399"><title>Week ending ${point.date}: trailing four-calendar-week median ${formatWeightDisplay(kgToWeight(point.kg,unit))} ${unit} · ${point.populatedWeeks} populated weeks</title></circle>`).join("");
-  overlay=lines+dots;
- }
- const unitLabel=unit==="kg"?"kg":"lb";
- return `<svg class="tracking-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${mode==="long"?"Weekly median weights with robust long-term trend":"Weekly median weights with trailing four-calendar-week median"}">${grid}${weeklyLines}${overlay}${weeklyDots}${ticks}<text x="${W-R}" y="11" text-anchor="end">${unitLabel}</text></svg>`;
-}
-function renderAnalyticsCalendarWeightTrendChart(host,legend,weeks,rolling,unit,mode,fit){
- if(!host)return;
- if(!weeks.length){host.innerHTML='<div class="analytics-empty-state">Log weight measurements to see calendar-based trends.</div>';if(legend)legend.innerHTML="";return}
- host.innerHTML=analyticsCalendarWeightTrendSvg(weeks,rolling,unit,mode,fit);
- if(legend)legend.innerHTML=mode==="long"
-  ?'<span class="analytics-legend-static"><i style="background:#60a5fa"></i>Weekly median</span><span class="analytics-legend-static"><i style="background:#f59e0b"></i>Robust long-term fit</span>'
-  :'<span class="analytics-legend-static"><i style="background:#60a5fa"></i>Weekly median</span><span class="analytics-legend-static"><i style="background:#34d399"></i>Trailing 4-week median</span>';
- attachAnalyticsChartInteractions(host);
-}
-function renderAnalyticsCalendarWeightTrends(entries,unit,start="",end=""){
- const longSummary=document.getElementById("analyticsCalendarWeightLongSummary"),recentSummary=document.getElementById("analyticsCalendarWeightRecentSummary");
- const longHost=document.getElementById("analyticsCalendarWeightLongChart"),recentHost=document.getElementById("analyticsCalendarWeightRecentChart");
- const longLegend=document.getElementById("analyticsCalendarWeightLongLegend"),recentLegend=document.getElementById("analyticsCalendarWeightRecentLegend");
- try{
-  const data=analyticsCalendarWeightTrendData(entries,start,end);
-  if(data.longFit){
-   const rate=kgToWeight(data.longFit.slopeKgPerDay*7,unit),sign=rate<0?"−":rate>0?"+":"";
-   if(longSummary)longSummary.textContent=`Long-term rate: ${sign}${analyticsFormatNumber(Math.abs(rate),2)} ${unit}/week · ${data.weeks.length} weekly medians · ${formatShortDate(data.weeks[0].date)}–${formatShortDate(data.weeks[data.weeks.length-1].date)}`;
-  }else if(longSummary)longSummary.textContent=data.weeks.length<4
-   ?"Long-term fit needs 4 populated weeks spanning at least 21 days."
-   :"Long-term fit needs at least 21 days between the first and last weekly observations.";
-  if(data.recentMedianKg!==null){
-   let summary=`Recent 4-week median: ${formatWeightDisplay(kgToWeight(data.recentMedianKg,unit))} ${unit} · ${data.recentPopulatedWeeks}/4 populated weeks · ${data.recentMeasurementDays} weigh-in days`;
-   if(data.previousMedianKg!==null){
-    const change=kgToWeight(data.recentMedianKg-data.previousMedianKg,unit),absolute=analyticsFormatNumber(Math.abs(change),1);
-    summary+=Math.abs(change)<0.05?" · unchanged vs preceding 4 weeks":change<0?` · ${absolute} ${unit} lower than preceding 4 weeks`:` · ${absolute} ${unit} higher than preceding 4 weeks`;
-   }else summary+=" · previous 4-week comparison not available yet";
-   if(recentSummary)recentSummary.textContent=summary;
-  }else if(recentSummary)recentSummary.textContent="Recent median needs at least 3 populated weeks in a rolling 4-week window.";
-  renderAnalyticsCalendarWeightTrendChart(longHost,longLegend,data.weeks,data.rolling,unit,"long",data.longFit);
-  renderAnalyticsCalendarWeightTrendChart(recentHost,recentLegend,data.weeks,data.rolling,unit,"recent",null);
- }catch(error){
-  const fallback='<div class="analytics-empty-state">Calendar-based trends unavailable; existing records and charts are unchanged.</div>';
-  if(longHost)longHost.innerHTML=fallback;
-  if(recentHost)recentHost.innerHTML=fallback;
-  if(longLegend)longLegend.innerHTML="";
-  if(recentLegend)recentLegend.innerHTML="";
-  if(longSummary)longSummary.textContent="Calendar-based progress is unavailable.";
-  if(recentSummary)recentSummary.textContent="Calendar-based progress is unavailable.";
- }
-}
 function analyticsObservedPeriodStartDates(profileData=analyticsCurrentProfileData()){
  const entries=Array.isArray(profileData?.cycleEntries)?profileData.cycleEntries:[];
  return [...new Set(entries.filter(entry=>entry?.periodStart&&validIsoDate(entry?.date)&&entry.date<=today()).map(entry=>entry.date))].sort();
@@ -13085,7 +12960,6 @@ function renderAnalyticsScreen(){
   if(analyticsWeightView==="timeline")renderAnalyticsWeightTimeline(weightHost,weightLegend,rows,rangedWeights,unit,profileData,start,end);
   else if(isPinkProfileActive())renderAnalyticsCycleWeightChart(weightHost,weightLegend,profileData,unit,start,end,analyticsWeightView==="cycleDay"?"cycleDay":"cyclePattern");
   else renderAnalyticsWeightTimeline(weightHost,weightLegend,rows,rangedWeights,unit,profileData,start,end);
-  renderAnalyticsCalendarWeightTrends(rangedWeights,unit,start,end);
   renderAnalyticsEnergyScatter(rangeInvalid?"9999-12-31":start,end,profileData);
   renderAnalyticsGoalProjection(profileData,unit);
  }
