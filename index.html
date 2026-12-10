@@ -1251,9 +1251,19 @@ body[data-color-mode="light"] .home-checkin-status svg{stroke:#16a34a}
     .cycle-map-phase{height:5px;margin-bottom:3px;border-radius:2px;opacity:.85}
     .cycle-map-cell.is-empty{background:transparent;box-shadow:inset 0 0 0 1px var(--mt-line);cursor:default}
     .analytics-patterns{display:grid;gap:8px}
-    .analytics-pattern{display:grid;gap:3px;width:100%;padding:11px 12px;border-radius:14px;background:rgba(148,163,184,.08);text-align:left;color:inherit}
-    .analytics-pattern-strength{justify-self:start;padding:2px 8px;border-radius:999px;background:rgba(96,165,250,.16);color:#93c5fd;font-size:11px;font-weight:700}
-    .analytics-pattern-strength.is-strong{background:rgba(52,211,153,.16);color:#6ee7b7}
+    .analytics-pattern{display:grid;gap:0;width:100%;min-width:0;padding:0;border-radius:14px;background:rgba(148,163,184,.08);text-align:left;color:inherit;overflow:hidden}
+    .analytics-pattern-toggle{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:48px;padding:11px 12px;border:0;background:transparent;color:inherit;text-align:left;cursor:pointer}
+    .analytics-pattern-summary{min-width:0;font-size:14px;font-weight:750;line-height:1.4}
+    .analytics-pattern-disclosure{flex:0 0 auto;font-size:19px;line-height:1;color:var(--mt-muted,#94a3b8);transition:transform .16s ease}
+    .analytics-pattern-toggle[aria-expanded="true"] .analytics-pattern-disclosure{transform:rotate(180deg)}
+    .analytics-pattern-toggle:focus-visible,.analytics-pattern-view:focus-visible{outline:2px solid var(--mt-accent,#3b82f6);outline-offset:-2px;border-radius:12px}
+    .analytics-pattern-detail{display:grid;gap:9px;padding:0 12px 12px;min-width:0}
+    .analytics-pattern-detail[hidden]{display:none}
+    .analytics-pattern-evidence{display:grid;gap:5px;padding-top:9px;border-top:1px solid var(--mt-line,rgba(148,163,184,.22));font-size:13px;line-height:1.4;overflow-wrap:anywhere}
+    .analytics-pattern-evidence-label{font-size:11px;font-weight:750;letter-spacing:.02em;text-transform:uppercase;color:var(--mt-muted,#94a3b8)}
+    .analytics-pattern-evidence-meta{font-size:12px;line-height:1.4;color:var(--mt-muted,#94a3b8)}
+    .analytics-pattern-caveats{display:grid;gap:4px;padding-left:18px;margin:0;font-size:12px;line-height:1.4;color:var(--mt-muted,#94a3b8);list-style:disc}
+    .analytics-pattern-view{justify-self:start;min-height:36px;padding:7px 12px;border:1px solid var(--mt-line,rgba(148,163,184,.3));border-radius:999px;background:transparent;color:var(--mt-accent-text,var(--mt-accent,#60a5fa));font-size:12px;font-weight:700;cursor:pointer}
     .settings-modal-header{position:sticky;top:0;flex-wrap:wrap;row-gap:10px;z-index:30}
     .settings-jump-nav{flex:1 0 100%;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 -18px 0 -4px;padding:0 18px 0 4px}
     .settings-jump-nav::-webkit-scrollbar{display:none}
@@ -10082,7 +10092,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.18.42";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.18.43";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -12959,6 +12969,40 @@ function analyticsDetectPatterns(start,end,profileData=analyticsCurrentProfileDa
    },start,end));
   }else skipped.push("Protein summary needs at least 7 eligible Complete days with full protein reporting.");
  }
+ if(intake&&intake.available&&intake.eligibleDays>=7){
+  const eligibleDates=new Set(intake.eligible.map(day=>day.date));
+  const eligibleRows=sourceFoods.filter(food=>eligibleDates.has(food?.date));
+  const validCalorieRows=eligibleRows.filter(food=>Number.isFinite(Number(food?.calories))&&Number(food.calories)>=0);
+  const namedRows=validCalorieRows.filter(food=>String(food?.name||"").trim());
+  const namedCalories=namedRows.reduce((sum,food)=>sum+Number(food.calories),0);
+  const allRecordedCalories=validCalorieRows.reduce((sum,food)=>sum+Number(food.calories),0);
+  if(namedRows.length&&namedCalories>0){
+   const groups=new Map();
+   for(const food of namedRows){
+    const name=String(food.name).trim().replace(/\s+/g," "),brand=String(food.brand||"").trim().replace(/\s+/g," ");
+    const key=JSON.stringify([name.toLocaleLowerCase(),brand.toLocaleLowerCase()]);
+    const group=groups.get(key)||{name,brand,calories:0,entryCount:0};
+    group.calories+=Number(food.calories);group.entryCount++;groups.set(key,group);
+   }
+   const ranked=[...groups.values()].sort((a,b)=>b.calories-a.calories||a.name.localeCompare(b.name)||a.brand.localeCompare(b.brand));
+   const contributors=ranked.slice(0,3).map(item=>({...item,shareOfNamedFoodCalories:item.calories/namedCalories}));
+   const top=contributors[0],namedCoverage=allRecordedCalories>0?namedCalories/allRecordedCalories:null;
+   const foodLabel=item=>item.name+(item.brand?" ("+item.brand+")":"");
+   const breakdown=contributors.map(item=>foodLabel(item)+" · "+analyticsFormatNumber(item.calories,0)+" kcal ("+Math.round(item.shareOfNamedFoodCalories*100)+"%)").join("; ");
+   signals.push(analyticsPatternSignal({
+    key:"food-composition",family:"food-composition",
+    summary:"Among named foods on eligible Complete days, "+foodLabel(top)+" contributed "+Math.round(top.shareOfNamedFoodCalories*100)+"% of named-food calories",
+    detail:"Largest named contributors: "+breakdown+". Named entries covered "+(namedCoverage===null?"an unavailable share":Math.round(namedCoverage*100)+"%")+" of all recorded food calories on eligible Complete days.",
+    values:{topContributors:contributors,totalNamedFoodCalories:namedCalories,totalRecordedFoodCalories:allRecordedCalories,namedFoodCaloriesOfRecordedFoodCalories:namedCoverage},
+    sample:{n:namedRows.length,namedFoodEntries:namedRows.length,distinctNamedFoods:groups.size,eligibleCompleteDays:intake.eligibleDays,calendarDays:intake.calendarDays,allRecordedFoodEntries:eligibleRows.length},
+    coverage:{namedFoodCaloriesOfRecordedFoodCalories:namedCoverage,topContributorShareOfNamedFoodCalories:top.shareOfNamedFoodCalories},
+    caveats:["This breakdown includes only named food entries with valid, non-negative recorded calories on eligible Complete days in the selected profile and date range.","Contributor percentages use named-food calories as their denominator. The separate coverage value states the share of all recorded food calories with a usable name.","Unnamed entries and foods not logged in the diary are not allocated to a contributor; this does not describe unobserved intake.","Recorded food contribution is descriptive and does not show that a food caused a weight or nutrition change."],
+    destination:"nutrition"
+   },start,end));
+  }else skipped.push("Food composition needs named food entries and a positive recorded-calorie total on at least 7 eligible Complete days.");
+ }else if(intake&&intake.available&&intake.eligibleDays<7){
+  skipped.push("Food composition needs at least 7 eligible, explicitly Complete days.");
+ }
  const weights=analyticsUniqueWeightMeasurements(profileData?.weightEntries).filter(weight=>inRange(weight.date));
  if(weights.length>=8){
   const origin=weights[0].date,x=weights.map(weight=>dayDifference(origin,weight.date)),y=weights.map(weight=>weight.kg),fit=statTheilSen(x,y);
@@ -12978,18 +13022,76 @@ function analyticsDetectPatterns(start,end,profileData=analyticsCurrentProfileDa
  }else skipped.push("Weight trend needs at least 8 distinct weigh-in dates.");
  return {signalCount:signals.length,signals,skipped};
 }
+function analyticsConsolidatePatterns(signals,start,end){
+ const unique=[],seen=new Set();
+ for(const signal of Array.isArray(signals)?signals:[]){
+  if(!signal||typeof signal.key!=="string"||seen.has(signal.key))continue;
+  seen.add(signal.key);unique.push(signal);
+ }
+ const take=key=>unique.find(signal=>signal.key===key)||null,insights=[];
+ const calorie=take("complete-day-intake"),protein=take("protein-intake"),weight=take("weight-trend"),food=take("food-composition");
+ if(weight)insights.push({key:"weight-trend",family:"weight",summary:weight.summary,signalType:weight.signalType,signals:[weight],dateRange:{start,end},destination:"weight"});
+ const nutritionSignals=[calorie,protein].filter(Boolean);
+ if(nutritionSignals.length){
+  let summary;
+  if(calorie&&protein)summary="Eligible Complete days averaged "+analyticsFormatNumber(calorie.values.meanKcalPerDay,0)+" kcal/day; protein averaged "+analyticsFormatNumber(protein.values.meanProteinGramsPerDay,1)+" g/day on "+protein.sample.n+" fully reported days.";
+  else if(calorie)summary="Recorded intake averaged "+analyticsFormatNumber(calorie.values.meanKcalPerDay,0)+" kcal/day on eligible Complete days.";
+  else summary="Recorded protein averaged "+analyticsFormatNumber(protein.values.meanProteinGramsPerDay,1)+" g/day on fully reported Complete days.";
+  insights.push({key:"nutrition-profile",family:"nutrition",summary,signalType:"descriptive",signals:nutritionSignals,dateRange:{start,end},destination:"nutrition"});
+ }
+ if(food)insights.push({key:"food-composition",family:"food-composition",summary:food.summary,signalType:food.signalType,signals:[food],dateRange:{start,end},destination:"nutrition"});
+ const known=new Set(["complete-day-intake","protein-intake","weight-trend","food-composition"]);
+ for(const signal of unique){
+  if(known.has(signal.key))continue;
+  insights.push({key:signal.key,family:signal.family||"other",summary:signal.summary||"Descriptive observation",signalType:signal.signalType||"descriptive",signals:[signal],dateRange:{start,end},destination:signal.destination||"overview"});
+ }
+ // Stable family order avoids comparing unlike units or implying a p-value ranking.
+ return {signalCount:unique.length,insightCount:insights.length,insights,skipped:[]};
+}
+function analyticsPatternSampleText(signal){
+ const sample=signal.sample||{};
+ if(signal.key==="complete-day-intake")return sample.n+" eligible Complete days";
+ if(signal.key==="protein-intake")return sample.n+" fully reported Complete days of "+sample.eligibleCompleteDays+" eligible";
+ if(signal.key==="weight-trend")return sample.n+" distinct weigh-in dates ("+sample.sourceMeasurements+" recorded measurements)";
+ if(signal.key==="food-composition")return sample.namedFoodEntries+" named food entries across "+sample.eligibleCompleteDays+" eligible Complete days";
+ return sample.n===undefined?"Sample size not available":sample.n+" observations";
+}
+function analyticsPatternCoverageText(signal){
+ const coverage=signal.coverage||{};
+ if(signal.key==="complete-day-intake")return Math.round((coverage.eligibleCompleteDaysPerCalendarDay||0)*100)+"% of calendar days were eligible Complete days";
+ if(signal.key==="protein-intake")return Math.round((coverage.fullyReportedCompleteDayShare||0)*100)+"% of eligible Complete days had full protein reporting"+(coverage.reportedCalorieShare===null||coverage.reportedCalorieShare===undefined?"":"; "+Math.round(coverage.reportedCalorieShare*100)+"% of recorded food calories had protein reporting");
+ if(signal.key==="weight-trend")return "Distinct weigh-in dates are counted once; the slope uses actual elapsed days";
+ if(signal.key==="food-composition")return coverage.namedFoodCaloriesOfRecordedFoodCalories===null?"Named-food calorie coverage is unavailable":Math.round((coverage.namedFoodCaloriesOfRecordedFoodCalories||0)*100)+"% of recorded food calories had a named food entry";
+ return "Coverage is shown in the supporting observation";
+}
+function analyticsPatternEvidenceMarkup(signal){
+ const range=signal.dateRange||{},dateText=validIsoDate(range.start)&&validIsoDate(range.end)?formatShortDate(range.start)+" – "+formatShortDate(range.end):"Selected date range";
+ const caveats=(Array.isArray(signal.caveats)?signal.caveats:[]).map(item=>"<li>"+escapeHTML(item)+"</li>").join("");
+ const uncertainty=signal.uncertainty?"Uncertainty: "+String(signal.uncertainty):"No inferential interval is estimated for this descriptive observation.";
+ return "<section class='analytics-pattern-evidence'><span class='analytics-pattern-evidence-label'>Descriptive observation</span><p>"+escapeHTML(signal.detail||signal.summary||"")+"</p><p class='analytics-pattern-evidence-meta'><strong>Date range:</strong> "+escapeHTML(dateText)+" · <strong>Sample:</strong> "+escapeHTML(analyticsPatternSampleText(signal))+"</p><p class='analytics-pattern-evidence-meta'><strong>Coverage:</strong> "+escapeHTML(analyticsPatternCoverageText(signal))+"</p><p class='analytics-pattern-evidence-meta'>"+escapeHTML(uncertainty)+"</p>"+(caveats?"<ul class='analytics-pattern-caveats'>"+caveats+"</ul>":"")+"</section>";
+}
+function toggleAnalyticsPatternCard(slug){
+ const host=document.getElementById("analyticsPatterns");if(!host)return;
+ const button=[...host.querySelectorAll("[data-pattern-slug]")].find(item=>item.dataset.patternSlug===slug);
+ const detail=button?document.getElementById(button.getAttribute("aria-controls")):null;if(!button||!detail)return;
+ const expand=button.getAttribute("aria-expanded")!=="true";
+ button.setAttribute("aria-expanded",String(expand));detail.hidden=!expand;
+}
 function renderAnalyticsPatterns(start,end,profileData=analyticsCurrentProfileData(),rangeInvalid=false){
  const host=document.getElementById("analyticsPatterns"),meta=document.getElementById("analyticsPatternsMeta");if(!host)return;
- if(rangeInvalid){host.innerHTML='<div class="analytics-empty-state">Choose a valid date range.</div>';return}
- const r=analyticsDetectPatterns(start,end,profileData),shown=r.signals.slice(0,6),extra=Math.max(0,shown.length-3);
- if(meta)meta.textContent=r.signalCount+" observations";
- const validDestinations=new Set(["weight","nutrition"]);
- host.innerHTML=shown.length?shown.map((signal,i)=>{
-  const tab=validDestinations.has(signal.destination)?signal.destination:"overview";
-  return "<button type='button' class='analytics-pattern"+(i>=3?" hidden":"")+"' data-pattern-key='"+escapeHTML(signal.key)+"' onclick=\"setAnalyticsTab('"+tab+"')\"><span class='analytics-pattern-strength'>Descriptive</span><strong>"+escapeHTML(signal.summary)+"</strong><span class='text-xs muted'>"+escapeHTML(signal.detail)+"</span></button>";
+ if(rangeInvalid){host.innerHTML='<div class="analytics-empty-state">Choose a valid date range.</div>';if(meta)meta.textContent="";return}
+ const detected=analyticsDetectPatterns(start,end,profileData),result=analyticsConsolidatePatterns(detected.signals,start,end);
+ const shown=result.insights.slice(0,6),extra=Math.max(0,shown.length-3);
+ if(meta)meta.textContent=result.insightCount+" insight"+(result.insightCount===1?"":"s");
+ host.innerHTML=shown.length?shown.map((insight,index)=>{
+  const slug="pattern-"+index,detailId="analytics-pattern-detail-"+slug;
+  const destination=insight.destination==="weight"||insight.destination==="nutrition"?insight.destination:"overview";
+  const destinationLabel=destination==="weight"?"Weight":destination==="nutrition"?"Nutrition":"Overview";
+  const evidence=insight.signals.map(analyticsPatternEvidenceMarkup).join("");
+  return "<article class='analytics-pattern"+(index>=3?" hidden":"")+"' data-pattern-key='"+escapeHTML(insight.key)+"'><button type='button' class='analytics-pattern-toggle' data-pattern-slug='"+escapeHTML(slug)+"' aria-expanded='false' aria-controls='"+detailId+"' onclick=\"toggleAnalyticsPatternCard('"+slug+"')\"><strong class='analytics-pattern-summary'>"+escapeHTML(insight.summary)+"</strong><span class='analytics-pattern-disclosure' aria-hidden='true'>⌄</span></button><div class='analytics-pattern-detail' id='"+detailId+"' hidden>"+evidence+"<button type='button' class='analytics-pattern-view' onclick=\"setAnalyticsTab('"+destination+"')\">View in "+destinationLabel+"</button></div></article>";
  }).join("")+(extra?"<button type='button' class='analytics-patterns-more' onclick=\"this.parentElement.querySelectorAll('.analytics-pattern.hidden').forEach(n=>n.classList.remove('hidden'));this.remove()\">Show "+extra+" more</button>":""):"<div class='analytics-empty-state'>No sufficiently supported descriptive observations in this range yet.</div>";
  const note=document.getElementById("analyticsPatternsNote");
- if(note)note.textContent="Descriptive summaries only; they are not causal or inferential claims. Intake signals use eligible, explicitly Complete days and reported nutrient coverage; Complete means you declared logging finished, not that intake is accurate."+(r.skipped.length?" Not available yet: "+r.skipped.join(" "):"");
+ if(note)note.textContent="Descriptive observations only; no causal or inferential claims. Intake uses eligible, explicitly Complete days and reported nutrient coverage. Complete means you declared logging finished, not that intake is accurate. Food contributors use named foods with recorded calories."+(detected.skipped.length?" Not available yet: "+detected.skipped.join(" "):"");
 }
 function renderAnalyticsScreen(){
  const profileData=analyticsCurrentProfileData(),start=document.getElementById("analyticsStartDate")?.value||"",end=document.getElementById("analyticsEndDate")?.value||"";
