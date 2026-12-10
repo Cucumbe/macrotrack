@@ -1251,19 +1251,9 @@ body[data-color-mode="light"] .home-checkin-status svg{stroke:#16a34a}
     .cycle-map-phase{height:5px;margin-bottom:3px;border-radius:2px;opacity:.85}
     .cycle-map-cell.is-empty{background:transparent;box-shadow:inset 0 0 0 1px var(--mt-line);cursor:default}
     .analytics-patterns{display:grid;gap:8px}
-    .analytics-pattern{display:grid;gap:0;width:100%;min-width:0;padding:0;border-radius:14px;background:rgba(148,163,184,.08);text-align:left;color:inherit;overflow:hidden}
-    .analytics-pattern-toggle{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:48px;padding:11px 12px;border:0;background:transparent;color:inherit;text-align:left;cursor:pointer}
-    .analytics-pattern-summary{min-width:0;font-size:14px;font-weight:750;line-height:1.4}
-    .analytics-pattern-disclosure{flex:0 0 auto;font-size:19px;line-height:1;color:var(--mt-muted,#94a3b8);transition:transform .16s ease}
-    .analytics-pattern-toggle[aria-expanded="true"] .analytics-pattern-disclosure{transform:rotate(180deg)}
-    .analytics-pattern-toggle:focus-visible,.analytics-pattern-view:focus-visible{outline:2px solid var(--mt-accent,#3b82f6);outline-offset:-2px;border-radius:12px}
-    .analytics-pattern-detail{display:grid;gap:9px;padding:0 12px 12px;min-width:0}
-    .analytics-pattern-detail[hidden]{display:none}
-    .analytics-pattern-evidence{display:grid;gap:5px;padding-top:9px;border-top:1px solid var(--mt-line,rgba(148,163,184,.22));font-size:13px;line-height:1.4;overflow-wrap:anywhere}
-    .analytics-pattern-evidence-label{font-size:11px;font-weight:750;letter-spacing:.02em;text-transform:uppercase;color:var(--mt-muted,#94a3b8)}
-    .analytics-pattern-evidence-meta{font-size:12px;line-height:1.4;color:var(--mt-muted,#94a3b8)}
-    .analytics-pattern-caveats{display:grid;gap:4px;padding-left:18px;margin:0;font-size:12px;line-height:1.4;color:var(--mt-muted,#94a3b8);list-style:disc}
-    .analytics-pattern-view{justify-self:start;min-height:36px;padding:7px 12px;border:1px solid var(--mt-line,rgba(148,163,184,.3));border-radius:999px;background:transparent;color:var(--mt-accent-text,var(--mt-accent,#60a5fa));font-size:12px;font-weight:700;cursor:pointer}
+    .analytics-pattern{display:grid;gap:3px;width:100%;padding:11px 12px;border-radius:14px;background:rgba(148,163,184,.08);text-align:left;color:inherit}
+    .analytics-pattern-strength{justify-self:start;padding:2px 8px;border-radius:999px;background:rgba(96,165,250,.16);color:#93c5fd;font-size:11px;font-weight:700}
+    .analytics-pattern-strength.is-strong{background:rgba(52,211,153,.16);color:#6ee7b7}
     .settings-modal-header{position:sticky;top:0;flex-wrap:wrap;row-gap:10px;z-index:30}
     .settings-jump-nav{flex:1 0 100%;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 -18px 0 -4px;padding:0 18px 0 4px}
     .settings-jump-nav::-webkit-scrollbar{display:none}
@@ -10092,7 +10082,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.18.44";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.18.45";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -12082,7 +12072,7 @@ function analyticsLeastSquaresSlope(points){
 }
 function analyticsCompleteDayIntakeSummary(profileData,start,end){
  const calendarDays=validIsoDate(start)&&validIsoDate(end)&&start<=end?dayDifference(start,end)+1:0;
- if(!calendarDays)return {available:false,meanKcalPerDay:null,eligibleDays:0,completeDays:0,excludedDays:0,integrityBlockedDays:0,calendarDays:0,globalIntegrity:{total:0},eligible:[]};
+ if(!calendarDays)return {available:false,meanKcalPerDay:null,eligibleDays:0,completeDays:0,excludedDays:0,integrityBlockedDays:0,calendarDays:0,globalIntegrity:{total:0}};
  const source=profileData&&typeof profileData==="object"?profileData:{},sourceFoods=Array.isArray(source.foods)?source.foods:[],events=Array.isArray(source.loggingQualityEvents)?source.loggingQualityEvents:[],eventsByDate=maintenanceLatestEvents(events),globalIntegrity=getLoggingGlobalIntegrityIssues(sourceFoods);
  let completeDays=0,excludedDays=0,integrityBlockedDays=0;const eligible=[];
  for(let offset=0;offset<calendarDays;offset++){
@@ -12096,7 +12086,7 @@ function analyticsCompleteDayIntakeSummary(profileData,start,end){
   eligible.push({date,kcal:total});
  }
  const available=globalIntegrity.total===0&&eligible.length>0;
- return {available,meanKcalPerDay:available?eligible.reduce((sum,item)=>sum+item.kcal,0)/eligible.length:null,eligibleDays:eligible.length,completeDays,excludedDays,integrityBlockedDays,calendarDays,coveragePct:eligible.length/calendarDays*100,globalIntegrity,eligible};
+ return {available,meanKcalPerDay:available?eligible.reduce((sum,item)=>sum+item.kcal,0)/eligible.length:null,eligibleDays:eligible.length,completeDays,excludedDays,integrityBlockedDays,calendarDays,coveragePct:eligible.length/calendarDays*100,globalIntegrity};
 }
 function renderAnalyticsOverviewOptionalCards(start,end,profileData=analyticsCurrentProfileData(),current=null,unit="lb"){
  const valid=validIsoDate(start)&&validIsoDate(end)&&start<=end,names=["CompleteDayIntake","Steps","NearGoal","Carbs","Fat","WeightRate","ProteinPerWeight","Streak","Aerobic","CycleDay","NextPeriod","CycleLength","TopSymptom"];
@@ -12911,220 +12901,49 @@ function renderAnalyticsEnergyScatter(start,end,profileData=analyticsCurrentProf
  attachAnalyticsChartInteractions(host);
 }
 
-// ---- Detected Patterns: eligibility-aware descriptive signals for the selected range.
-function analyticsPatternSignal(spec,start,end){
- return {key:spec.key,family:spec.family,summary:spec.summary,signalType:"descriptive",values:{...spec.values},dateRange:{start:start||null,end:end||null},sample:{...spec.sample},coverage:{...spec.coverage},uncertainty:null,caveats:[...(spec.caveats||[])],destination:spec.destination,detail:spec.detail};
-}
-// Detected patterns Stage 1: conservative, in-memory descriptive signals only.
-// Day-level p-values are withheld: ordinary tests do not account for repeated observations,
-// serial dependence, missingness or cycle-clustered records.
+// ---- Pattern finder: runs a fixed set of pre-specified tests on the selected range and reports only
+// those that survive Benjamini–Hochberg false-discovery-rate control at 5%.
 function analyticsDetectPatterns(start,end,profileData=analyticsCurrentProfileData()){
- const signals=[],skipped=[],unit=document.getElementById("weightChartUnit")?.value||"lb";
- const inRange=d=>validIsoDate(d)&&(!start||d>=start)&&(!end||d<=end);
- const validRange=validIsoDate(start)&&validIsoDate(end)&&start<=end;
- const signed=(value,digits=1)=>(value>0?"+":value<0?"−":"")+analyticsFormatNumber(Math.abs(value),digits);
- const intake=validRange?analyticsCompleteDayIntakeSummary(profileData,start,end):null;
- if(intake&&intake.globalIntegrity&&intake.globalIntegrity.total){
-  skipped.push("Profile-wide diary integrity issues withhold intake summaries.");
- }else if(!intake){
-  skipped.push("A valid selected date range is required for intake summaries.");
- }else if(intake.eligibleDays<7){
-  skipped.push("Complete-day intake needs at least 7 eligible, explicitly Complete days.");
- }else if(intake.available){
-  const kcal=intake.eligible.map(day=>day.kcal),mean=statMean(kcal),median=medianValue(kcal),mad=medianValue(kcal.map(value=>Math.abs(value-median)));
-  const coverage=intake.calendarDays?intake.eligibleDays/intake.calendarDays:0;
-  signals.push(analyticsPatternSignal({
-   key:"complete-day-intake",family:"calories",
-   summary:"Recorded intake on Complete days averaged "+analyticsFormatNumber(mean,0)+" kcal/day",
-   detail:"Mean "+analyticsFormatNumber(mean,0)+" kcal/day · median "+analyticsFormatNumber(median,0)+" kcal · median absolute deviation "+analyticsFormatNumber(mad,0)+" kcal · "+intake.eligibleDays+" eligible Complete days",
-   values:{meanKcalPerDay:mean,medianKcalPerDay:median,medianAbsoluteDeviationKcal:mad},
-   sample:{n:intake.eligibleDays,completeDays:intake.completeDays,eligibleDays:intake.eligibleDays,excludedDays:intake.excludedDays,integrityBlockedDays:intake.integrityBlockedDays,zeroKcalCompleteDays:kcal.filter(value=>value===0).length,calendarDays:intake.calendarDays},
-   coverage:{eligibleCompleteDaysPerCalendarDay:coverage},
-   caveats:["Only explicitly Complete days that remain eligible are included; Partial, Not confirmed, missing, excluded and integrity-blocked days are not zero-intake days.","A Complete declaration means logging was declared finished; it does not establish intake accuracy.","Seven eligible Complete days is a descriptive publication floor, not an inferential sample-size or statistical-power claim."],
-   destination:"nutrition"
-  },start,end));
+ const tests=[],skipped=[],unit=document.getElementById("weightChartUnit")?.value||"lb",inRange=d=>validIsoDate(d)&&(!start||d>=start)&&(!end||d<=end),fmtP=p=>p<.001?"p < 0.001":`p = ${analyticsFormatNumber(p,3)}`,ci=(r,f)=>`95% CI ${f(r.lo)} to ${f(r.hi)}`;
+ const signed=(v,d=0)=>`${v>=0?"+":"−"}${analyticsFormatNumber(Math.abs(v),d)}`;
+ const cal=new Map();for(const f of profileData.foods||[])if(inRange(f?.date))cal.set(f.date,(cal.get(f.date)||0)+(Number(f.calories)||0));
+ const days=[...cal.entries()].filter(([,v])=>v>0);
+ // 1. Intake vs weight change.
+ const pairs=analyticsWeeklyEnergyPairs(start,end,profileData),sp=pairs.length>=6?statSpearman(pairs.map(p=>p.calories),pairs.map(p=>p.changeKg)):null;
+ if(sp)tests.push({key:"energy",area:"weight",p:sp.p,title:sp.rho>0?"Higher-calorie weeks are followed by weight gain":"Higher-calorie weeks are followed by weight loss",detail:`Rank correlation ρ = ${analyticsFormatNumber(sp.rho,2)} across ${pairs.length} weeks (${fmtP(sp.p)}).`});else skipped.push("calories vs weight change (needs 6 paired weeks)");
+ // 2. Weekend vs weekday intake.
+ const dow=d=>new Date(d+"T12:00:00").getDay(),we=days.filter(([d])=>dow(d)===0||dow(d)===6).map(([,v])=>v),wd=days.filter(([d])=>dow(d)>0&&dow(d)<6).map(([,v])=>v),ww=we.length>=6&&wd.length>=10?statWelch(we,wd):null;
+ if(ww)tests.push({key:"weekend",area:"nutrition",p:ww.p,title:ww.diff>0?"You eat more on weekends":"You eat less on weekends",detail:`${signed(ww.diff)} kcal/day on Saturdays and Sundays vs weekdays (${ci(ww,v=>signed(v))}, ${fmtP(ww.p)}).`});else skipped.push("weekend vs weekday intake");
+ // 3. Workout vs rest days.
+ const wdays=new Set((profileData.workoutEntries||[]).map(w=>w?.date).filter(inRange)),on=days.filter(([d])=>wdays.has(d)).map(([,v])=>v),off=days.filter(([d])=>!wdays.has(d)).map(([,v])=>v),wo=on.length>=5&&off.length>=5?statWelch(on,off):null;
+ if(wo)tests.push({key:"workout",area:"training",p:wo.p,title:wo.diff>0?"You eat more on workout days":"You eat less on workout days",detail:`${signed(wo.diff)} kcal/day on workout days vs rest days (${ci(wo,v=>signed(v))}, ${fmtP(wo.p)}).`});else skipped.push("workout vs rest-day intake");
+ // 4. Weight trend.
+ const weights=analyticsUniqueWeightMeasurements(profileData.weightEntries).filter(w=>inRange(w.date)),mk=statMannKendall(weights.map(w=>w.kg));
+ if(mk){const ts=statTheilSen(weights.map(w=>dayDifference(weights[0].date,w.date)),weights.map(w=>w.kg)),perWeek=ts?kgToWeight(ts.slope*7,unit):0;tests.push({key:"trend",area:"weight",p:mk.p,title:perWeek<0?"Your weight is trending down":"Your weight is trending up",detail:`About ${signed(perWeek,2)} ${unit}/week across ${weights.length} weigh-ins (Mann–Kendall trend test, ${fmtP(mk.p)}).`})}else skipped.push("weight trend (needs 8 weigh-ins)");
+ // 5. Cycle relations (completed cycles only).
+ if(isPinkProfileActive()){
+  const {model,groups}=analyticsCyclePhaseRelations(start,end,profileData),g=n=>groups.find(x=>x.name===n);
+  if(model.completedCycles>=2){
+   const lut=[...g("Luteal").calories,...g("Late luteal").calories],fol=g("Follicular").calories,lc=lut.length>=5&&fol.length>=5?statWelch(lut,fol):null;
+   if(lc)tests.push({key:"cycleCalories",area:"cycle",p:lc.p,title:lc.diff>0?"You eat more in the luteal phase":"You eat less in the luteal phase",detail:`${signed(lc.diff)} kcal/day in the luteal vs follicular phase (${ci(lc,v=>signed(v))}, ${fmtP(lc.p)}). A 2025 meta-analysis found about 170 kcal/day more in the luteal phase on average.`});else skipped.push("luteal vs follicular intake");
+   const peri=[...g("Late luteal").weight,...g("Menstrual").weight],rest=[...g("Follicular").weight,...g("Ovulatory window").weight],lw=peri.length>=5&&rest.length>=5?statWelch(peri,rest):null;
+   if(lw)tests.push({key:"cycleWeight",area:"cycle",p:lw.p,title:lw.diff>0?"Your weight rises around your period":"Your weight dips around your period",detail:`${signed(kgToWeight(lw.diff,unit),1)} ${unit} relative to trend in the 5 days before and during your period vs mid-cycle (${ci({lo:kgToWeight(lw.lo,unit),hi:kgToWeight(lw.hi,unit)},v=>signed(v,1))}, ${fmtP(lw.p)}). Self-reported fluid retention peaks on the first day of bleeding.`});else skipped.push("weight around your period");
+   const total=groups.reduce((n,x)=>n+x.loggedDays,0),names=new Set(groups.flatMap(x=>[...x.symptoms.keys()]));
+   for(const name of names){const k=groups.reduce((n,x)=>n+(x.symptoms.get(name)||0),0);if(k<4||total<10)continue;for(const x of groups){if(!x.loggedDays)continue;const c=x.symptoms.get(name)||0,p=statBinomialUpperP(c,k,x.loggedDays/total);tests.push({key:`symptom:${name}:${x.name}`,area:"cycle",p,title:`${name} cluster in the ${x.name.toLowerCase()} phase`,detail:`${c} of ${k} logged ${name.toLowerCase()} days fall in this phase, which holds ${Math.round(x.loggedDays/total*100)}% of your logged cycle days (exact binomial test, ${fmtP(p)}).`})}}
+  }else skipped.push("cycle patterns (needs 2 completed cycles)");
  }
- const sourceFoods=Array.isArray(profileData?.foods)?profileData.foods:[];
- if(intake&&intake.available){
-  const proteinDays=[];
-  for(const day of intake.eligible){
-   const rows=sourceFoods.filter(food=>food?.date===day.date);
-   if(rows.every(row=>nutrientReported(row,"protein"))){
-    proteinDays.push({date:day.date,grams:rows.reduce((sum,row)=>sum+Math.max(0,Number(row.protein)||0),0)});
-   }
-  }
-  const eligibleFoods=intake.eligible.flatMap(day=>sourceFoods.filter(food=>food?.date===day.date));
-  const reportedCalorieShare=eligibleFoods.length?nutrientCoverage(eligibleFoods,"protein"):null;
-  if(proteinDays.length>=7){
-   const values=proteinDays.map(day=>day.grams),mean=statMean(values),median=medianValue(values);
-   signals.push(analyticsPatternSignal({
-    key:"protein-intake",family:"macronutrients",
-    summary:"Recorded protein averaged "+analyticsFormatNumber(mean,1)+" g/day on "+proteinDays.length+" fully reported Complete days",
-    detail:"Mean "+analyticsFormatNumber(mean,1)+" g/day · median "+analyticsFormatNumber(median,1)+" g · fully reported protein on "+proteinDays.length+"/"+intake.eligibleDays+" eligible Complete days"+(reportedCalorieShare===null?"":" · "+Math.round(reportedCalorieShare*100)+"% of recorded calories had protein reporting"),
-    values:{meanProteinGramsPerDay:mean,medianProteinGramsPerDay:median,reportedCalorieShare},
-    sample:{n:proteinDays.length,eligibleCompleteDays:intake.eligibleDays,zeroProteinDays:values.filter(value=>value===0).length},
-    coverage:{fullyReportedCompleteDayShare:proteinDays.length/intake.eligibleDays,reportedCalorieShare},
-    caveats:["A day is included only when every recorded food row reports protein; missing or unreported values are not treated as zero.","Explicitly reported zeroes are retained as zero. Food-free Complete days are retained as zero recorded intake.","Seven fully reported Complete days is a descriptive publication floor, not an inferential sample-size or statistical-power claim."],
-    destination:"nutrition"
-   },start,end));
-  }else skipped.push("Protein summary needs at least 7 eligible Complete days with full protein reporting.");
- }
- if(intake&&intake.available&&intake.eligibleDays>=7){
-  const eligibleDates=new Set(intake.eligible.map(day=>day.date));
-  const eligibleRows=sourceFoods.filter(food=>eligibleDates.has(food?.date));
-  const validCalorieRows=eligibleRows.filter(food=>Number.isFinite(Number(food?.calories))&&Number(food.calories)>=0);
-  const namedRows=validCalorieRows.filter(food=>String(food?.name||"").trim());
-  const namedCalories=namedRows.reduce((sum,food)=>sum+Number(food.calories),0);
-  const allRecordedCalories=validCalorieRows.reduce((sum,food)=>sum+Number(food.calories),0);
-  if(namedRows.length&&namedCalories>0){
-   const groups=new Map();
-   for(const food of namedRows){
-    const name=String(food.name).trim().replace(/\s+/g," "),brand=String(food.brand||"").trim().replace(/\s+/g," ");
-    const key=JSON.stringify([name.toLocaleLowerCase(),brand.toLocaleLowerCase()]);
-    const group=groups.get(key)||{name,brand,calories:0,entryCount:0};
-    group.calories+=Number(food.calories);group.entryCount++;groups.set(key,group);
-   }
-   const ranked=[...groups.values()].sort((a,b)=>b.calories-a.calories||a.name.localeCompare(b.name)||a.brand.localeCompare(b.brand));
-   const contributors=ranked.slice(0,3).map(item=>({...item,shareOfNamedFoodCalories:item.calories/namedCalories}));
-   const top=contributors[0],namedCoverage=allRecordedCalories>0?namedCalories/allRecordedCalories:null;
-   const foodLabel=item=>item.name+(item.brand?" ("+item.brand+")":"");
-   const breakdown=contributors.map(item=>foodLabel(item)+" · "+analyticsFormatNumber(item.calories,0)+" kcal ("+Math.round(item.shareOfNamedFoodCalories*100)+"%)").join("; ");
-   signals.push(analyticsPatternSignal({
-    key:"food-composition",family:"food-composition",
-    summary:"Among named foods on eligible Complete days, "+foodLabel(top)+" contributed "+Math.round(top.shareOfNamedFoodCalories*100)+"% of named-food calories",
-    detail:"Largest named contributors: "+breakdown+". Named entries covered "+(namedCoverage===null?"an unavailable share":Math.round(namedCoverage*100)+"%")+" of all recorded food calories on eligible Complete days.",
-    values:{topContributors:contributors,totalNamedFoodCalories:namedCalories,totalRecordedFoodCalories:allRecordedCalories,namedFoodCaloriesOfRecordedFoodCalories:namedCoverage},
-    sample:{n:namedRows.length,namedFoodEntries:namedRows.length,distinctNamedFoods:groups.size,eligibleCompleteDays:intake.eligibleDays,calendarDays:intake.calendarDays,allRecordedFoodEntries:eligibleRows.length},
-    coverage:{namedFoodCaloriesOfRecordedFoodCalories:namedCoverage,topContributorShareOfNamedFoodCalories:top.shareOfNamedFoodCalories},
-    caveats:["This breakdown includes only named food entries with valid, non-negative recorded calories on eligible Complete days in the selected profile and date range.","Contributor percentages use named-food calories as their denominator. The separate coverage value states the share of all recorded food calories with a usable name.","Unnamed entries and foods not logged in the diary are not allocated to a contributor; this does not describe unobserved intake.","Recorded food contribution is descriptive and does not show that a food caused a weight or nutrition change."],
-    destination:"nutrition"
-   },start,end));
-  }else skipped.push("Food composition needs named food entries and a positive recorded-calorie total on at least 7 eligible Complete days.");
- }else if(intake&&intake.available&&intake.eligibleDays<7){
-  skipped.push("Food composition needs at least 7 eligible, explicitly Complete days.");
- }
- const weights=analyticsUniqueWeightMeasurements(profileData?.weightEntries).filter(weight=>inRange(weight.date));
- if(weights.length>=8){
-  const origin=weights[0].date,x=weights.map(weight=>dayDifference(origin,weight.date)),y=weights.map(weight=>weight.kg),fit=statTheilSen(x,y);
-  if(fit){
-   const kgPerWeek=fit.slope*7,rate=kgToWeight(kgPerWeek,unit),roundedRate=Number(rate.toFixed(2)),direction=roundedRate>0?"increasing":roundedRate<0?"decreasing":"broadly level";
-   signals.push(analyticsPatternSignal({
-    key:"weight-trend",family:"weight",
-    summary:"Recorded weight is "+direction+" (about "+signed(rate,2)+" "+unit+"/week)",
-    detail:weights.length+" distinct weigh-in dates · "+formatShortDate(weights[0].date)+"–"+formatShortDate(weights[weights.length-1].date)+" · descriptive Theil–Sen slope",
-    values:{slopeKgPerDay:fit.slope,kgPerWeek,ratePerWeek:rate,unit,direction},
-    sample:{n:weights.length,unit:"distinct weigh-in dates",sourceMeasurements:weights.reduce((sum,weight)=>sum+weight.sourceCount,0),dateSpanDays:dayDifference(weights[0].date,weights[weights.length-1].date)},
-    coverage:{distinctWeighInDates:weights.length},
-    caveats:["Same-date weigh-ins are summarized to their median and the slope uses actual elapsed days.","This is a descriptive slope only; no p-value, confidence interval or causal claim is made.","The existing eight-distinct-date display floor is retained as a conservative product threshold, not a statistical-power claim.","Water, timing and gaps can affect recorded weight."],
-    destination:"weight"
-   },start,end));
-  }else skipped.push("Weight trend could not be summarized from these measurements.");
-  if(validRange){
-   const splitDate=addIsoDays(start,Math.floor(dayDifference(start,end)/2));
-   const earlier=weights.filter(item=>item.date<=splitDate),recent=weights.filter(item=>item.date>splitDate);
-   if(earlier.length>=8&&recent.length>=8){
-    const fitSegment=items=>{
-     const segmentOrigin=items[0].date;
-     return statTheilSen(items.map(item=>dayDifference(segmentOrigin,item.date)),items.map(item=>item.kg));
-    };
-    const earlierFit=fitSegment(earlier),recentFit=fitSegment(recent);
-    if(earlierFit&&recentFit){
-     const earlierRate=kgToWeight(earlierFit.slope*7,unit),recentRate=kgToWeight(recentFit.slope*7,unit);
-     if(Number(earlierRate.toFixed(2))!==Number(recentRate.toFixed(2))){
-      const earlierStart=earlier[0].date,earlierEnd=earlier[earlier.length-1].date;
-      const recentStart=recent[0].date,recentEnd=recent[recent.length-1].date;
-      signals.push(analyticsPatternSignal({
-       key:"weight-rate-comparison",family:"weight",
-       summary:"Earlier vs recent recorded-weight rates: "+signed(earlierRate,2)+" then "+signed(recentRate,2)+" "+unit+"/week",
-       detail:"Earlier segment ("+formatShortDate(earlierStart)+"–"+formatShortDate(earlierEnd)+"): "+signed(earlierRate,2)+" "+unit+"/week across "+earlier.length+" distinct weigh-in dates. Recent segment ("+formatShortDate(recentStart)+"–"+formatShortDate(recentEnd)+"): "+signed(recentRate,2)+" "+unit+"/week across "+recent.length+" distinct weigh-in dates. Both are Theil–Sen slopes fitted using actual elapsed calendar days.",
-       values:{unit,earlier:{start:earlierStart,end:earlierEnd,slopeKgPerDay:earlierFit.slope,ratePerWeek:earlierRate,distinctWeighInDates:earlier.length},recent:{start:recentStart,end:recentEnd,slopeKgPerDay:recentFit.slope,ratePerWeek:recentRate,distinctWeighInDates:recent.length},rateDifferencePerWeek:recentRate-earlierRate},
-       sample:{n:earlier.length+recent.length,earlierDistinctWeighInDates:earlier.length,recentDistinctWeighInDates:recent.length,sourceMeasurements:[...earlier,...recent].reduce((sum,item)=>sum+item.sourceCount,0)},
-       coverage:{earlierSpanDays:dayDifference(earlierStart,earlierEnd)+1,recentSpanDays:dayDifference(recentStart,recentEnd)+1,splitDate},
-       caveats:["The selected date range is split at its calendar midpoint; the halves are not balanced by number of weigh-ins.","Each half needs at least eight distinct weigh-in dates, reusing the existing descriptive publication floor; this is not a statistical-power criterion.","Same-date measurements are summarized to their median, and each Theil–Sen slope uses actual elapsed calendar days.","This is a descriptive comparison, not an inferential test of acceleration, reversal or causation. Water, timing and gaps can affect recorded weight."],
-       destination:"weight"
-      },start,end));
-     }
-    }else skipped.push("Earlier/recent weight-rate comparison could not be fit from these measurements.");
-   }else skipped.push("Earlier/recent weight-rate comparison needs at least 8 distinct weigh-in dates in each half of the selected range.");
-  }
- }else skipped.push("Weight trend needs at least 8 distinct weigh-in dates.");
- return {signalCount:signals.length,signals,skipped};
-}
-function analyticsConsolidatePatterns(signals,start,end){
- const unique=[],seen=new Set();
- for(const signal of Array.isArray(signals)?signals:[]){
-  if(!signal||typeof signal.key!=="string"||seen.has(signal.key))continue;
-  seen.add(signal.key);unique.push(signal);
- }
- const take=key=>unique.find(signal=>signal.key===key)||null,insights=[];
- const calorie=take("complete-day-intake"),protein=take("protein-intake"),weight=take("weight-trend"),weightComparison=take("weight-rate-comparison"),food=take("food-composition");
- const weightSignals=[weight,weightComparison].filter(Boolean);
- if(weightSignals.length){
-  insights.push({key:"weight-trend",family:"weight",summary:(weight||weightComparison).summary,signalType:"descriptive",signals:weightSignals,dateRange:{start,end},destination:"weight"});
- }
- const nutritionSignals=[calorie,protein].filter(Boolean);
- if(nutritionSignals.length){
-  let summary;
-  if(calorie&&protein)summary="Eligible Complete days averaged "+analyticsFormatNumber(calorie.values.meanKcalPerDay,0)+" kcal/day; protein averaged "+analyticsFormatNumber(protein.values.meanProteinGramsPerDay,1)+" g/day on "+protein.sample.n+" fully reported days.";
-  else if(calorie)summary="Recorded intake averaged "+analyticsFormatNumber(calorie.values.meanKcalPerDay,0)+" kcal/day on eligible Complete days.";
-  else summary="Recorded protein averaged "+analyticsFormatNumber(protein.values.meanProteinGramsPerDay,1)+" g/day on fully reported Complete days.";
-  insights.push({key:"nutrition-profile",family:"nutrition",summary,signalType:"descriptive",signals:nutritionSignals,dateRange:{start,end},destination:"nutrition"});
- }
- if(food)insights.push({key:"food-composition",family:"food-composition",summary:food.summary,signalType:food.signalType,signals:[food],dateRange:{start,end},destination:"nutrition"});
- const known=new Set(["complete-day-intake","protein-intake","weight-trend","weight-rate-comparison","food-composition"]);
- for(const signal of unique){
-  if(known.has(signal.key))continue;
-  insights.push({key:signal.key,family:signal.family||"other",summary:signal.summary||"Descriptive observation",signalType:signal.signalType||"descriptive",signals:[signal],dateRange:{start,end},destination:signal.destination||"overview"});
- }
- // Stable family order avoids comparing unlike units or implying a p-value ranking.
- return {signalCount:unique.length,insightCount:insights.length,insights,skipped:[]};
-}
-function analyticsPatternSampleText(signal){
- const sample=signal.sample||{};
- if(signal.key==="complete-day-intake")return sample.n+" eligible Complete days";
- if(signal.key==="protein-intake")return sample.n+" fully reported Complete days of "+sample.eligibleCompleteDays+" eligible";
- if(signal.key==="weight-trend")return sample.n+" distinct weigh-in dates ("+sample.sourceMeasurements+" recorded measurements)";
- if(signal.key==="weight-rate-comparison")return sample.earlierDistinctWeighInDates+" earlier + "+sample.recentDistinctWeighInDates+" recent distinct weigh-in dates";
- if(signal.key==="food-composition")return sample.namedFoodEntries+" named food entries across "+sample.eligibleCompleteDays+" eligible Complete days";
- return sample.n===undefined?"Sample size not available":sample.n+" observations";
-}
-function analyticsPatternCoverageText(signal){
- const coverage=signal.coverage||{};
- if(signal.key==="complete-day-intake")return Math.round((coverage.eligibleCompleteDaysPerCalendarDay||0)*100)+"% of calendar days were eligible Complete days";
- if(signal.key==="protein-intake")return Math.round((coverage.fullyReportedCompleteDayShare||0)*100)+"% of eligible Complete days had full protein reporting"+(coverage.reportedCalorieShare===null||coverage.reportedCalorieShare===undefined?"":"; "+Math.round(coverage.reportedCalorieShare*100)+"% of recorded food calories had protein reporting");
- if(signal.key==="weight-trend")return "Distinct weigh-in dates are counted once; the slope uses actual elapsed days";
- if(signal.key==="weight-rate-comparison")return "Earlier segment spans "+coverage.earlierSpanDays+" calendar days; recent segment spans "+coverage.recentSpanDays+" calendar days; each slope uses actual elapsed days";
- if(signal.key==="food-composition")return coverage.namedFoodCaloriesOfRecordedFoodCalories===null?"Named-food calorie coverage is unavailable":Math.round((coverage.namedFoodCaloriesOfRecordedFoodCalories||0)*100)+"% of recorded food calories had a named food entry";
- return "Coverage is shown in the supporting observation";
-}
-function analyticsPatternEvidenceMarkup(signal){
- const range=signal.dateRange||{},dateText=validIsoDate(range.start)&&validIsoDate(range.end)?formatShortDate(range.start)+" – "+formatShortDate(range.end):"Selected date range";
- const caveats=(Array.isArray(signal.caveats)?signal.caveats:[]).map(item=>"<li>"+escapeHTML(item)+"</li>").join("");
- const uncertainty=signal.uncertainty?"Uncertainty: "+String(signal.uncertainty):"No inferential interval is estimated for this descriptive observation.";
- return "<section class='analytics-pattern-evidence'><span class='analytics-pattern-evidence-label'>Descriptive observation</span><p>"+escapeHTML(signal.detail||signal.summary||"")+"</p><p class='analytics-pattern-evidence-meta'><strong>Date range:</strong> "+escapeHTML(dateText)+" · <strong>Sample:</strong> "+escapeHTML(analyticsPatternSampleText(signal))+"</p><p class='analytics-pattern-evidence-meta'><strong>Coverage:</strong> "+escapeHTML(analyticsPatternCoverageText(signal))+"</p><p class='analytics-pattern-evidence-meta'>"+escapeHTML(uncertainty)+"</p>"+(caveats?"<ul class='analytics-pattern-caveats'>"+caveats+"</ul>":"")+"</section>";
-}
-function toggleAnalyticsPatternCard(slug){
- const host=document.getElementById("analyticsPatterns");if(!host)return;
- const button=[...host.querySelectorAll("[data-pattern-slug]")].find(item=>item.dataset.patternSlug===slug);
- const detail=button?document.getElementById(button.getAttribute("aria-controls")):null;if(!button||!detail)return;
- const expand=button.getAttribute("aria-expanded")!=="true";
- button.setAttribute("aria-expanded",String(expand));detail.hidden=!expand;
+ const q=statBenjaminiHochberg(tests.map(t=>t.p));tests.forEach((t,i)=>t.q=q[i]);
+ return {tested:tests.length,findings:tests.filter(t=>t.q<.05).sort((a,b)=>a.q-b.q),skipped};
 }
 function renderAnalyticsPatterns(start,end,profileData=analyticsCurrentProfileData(),rangeInvalid=false){
  const host=document.getElementById("analyticsPatterns"),meta=document.getElementById("analyticsPatternsMeta");if(!host)return;
- if(rangeInvalid){host.innerHTML='<div class="analytics-empty-state">Choose a valid date range.</div>';if(meta)meta.textContent="";return}
- const detected=analyticsDetectPatterns(start,end,profileData),result=analyticsConsolidatePatterns(detected.signals,start,end);
- const shown=result.insights.slice(0,6),extra=Math.max(0,shown.length-3);
- if(meta)meta.textContent=result.insightCount+" insight"+(result.insightCount===1?"":"s");
- host.innerHTML=shown.length?shown.map((insight,index)=>{
-  const slug="pattern-"+index,detailId="analytics-pattern-detail-"+slug;
-  const destination=insight.destination==="weight"||insight.destination==="nutrition"?insight.destination:"overview";
-  const destinationLabel=destination==="weight"?"Weight":destination==="nutrition"?"Nutrition":"Overview";
-  const evidence=insight.signals.map(analyticsPatternEvidenceMarkup).join("");
-  return "<article class='analytics-pattern"+(index>=3?" hidden":"")+"' data-pattern-key='"+escapeHTML(insight.key)+"'><button type='button' class='analytics-pattern-toggle' data-pattern-slug='"+escapeHTML(slug)+"' aria-expanded='false' aria-controls='"+detailId+"' onclick=\"toggleAnalyticsPatternCard('"+slug+"')\"><strong class='analytics-pattern-summary'>"+escapeHTML(insight.summary)+"</strong><span class='analytics-pattern-disclosure' aria-hidden='true'>⌄</span></button><div class='analytics-pattern-detail' id='"+detailId+"' hidden>"+evidence+"<button type='button' class='analytics-pattern-view' onclick=\"setAnalyticsTab('"+destination+"')\">View in "+destinationLabel+"</button></div></article>";
- }).join("")+(extra?"<button type='button' class='analytics-patterns-more' onclick=\"this.parentElement.querySelectorAll('.analytics-pattern.hidden').forEach(n=>n.classList.remove('hidden'));this.remove()\">Show "+extra+" more</button>":""):"<div class='analytics-empty-state'>No sufficiently supported descriptive observations in this range yet.</div>";
+ if(rangeInvalid){host.innerHTML='<div class="analytics-empty-state">Choose a valid date range.</div>';return}
+ const r=analyticsDetectPatterns(start,end,profileData),tabFor={weight:"weight",nutrition:"nutrition",training:"training",cycle:"cycle"};
+ if(meta)meta.textContent=`${r.tested} checked`;
+ const shown=r.findings.slice(0,6),extra=Math.max(0,shown.length-3);
+ host.innerHTML=r.findings.length?shown.map((f,i)=>`<button type="button" class="analytics-pattern${i>=3?" hidden":""}" data-pattern-key="${escapeHTML(f.key)}" onclick="setAnalyticsTab('${tabFor[f.area]||"overview"}')"><span class="analytics-pattern-strength ${f.q<.01?"is-strong":""}">${f.q<.01?"Strong evidence":"Evidence"}</span><strong>${escapeHTML(f.title)}</strong><span class="text-xs muted">${escapeHTML(f.detail)}</span></button>`).join("")+(extra?`<button type="button" class="analytics-patterns-more" onclick="this.parentElement.querySelectorAll('.analytics-pattern.hidden').forEach(n=>n.classList.remove('hidden'));this.remove()">Show ${extra} more</button>`:""):`<div class="analytics-empty-state">${r.tested?"No clear patterns in this range yet. Everything checked could plausibly be chance.":"Not enough data in this range to test for patterns yet."}</div>`;
  const note=document.getElementById("analyticsPatternsNote");
- if(note)note.textContent="Descriptive observations only; no causal or inferential claims. Intake uses eligible, explicitly Complete days and reported nutrient coverage. Complete means you declared logging finished, not that intake is accurate. Food contributors use named foods with recorded calories."+(detected.skipped.length?" Not available yet: "+detected.skipped.join(" "):"");
+ if(note)note.textContent=`Each pattern is a pre-set statistical test; only results that pass a 5% false-discovery-rate check across all ${r.tested} tests are shown. They describe associations in your logs, not causes.${r.skipped.length?` Not enough data yet for: ${r.skipped.join(", ")}.`:""}`;
 }
 function renderAnalyticsScreen(){
  const profileData=analyticsCurrentProfileData(),start=document.getElementById("analyticsStartDate")?.value||"",end=document.getElementById("analyticsEndDate")?.value||"";
