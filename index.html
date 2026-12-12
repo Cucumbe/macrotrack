@@ -10223,7 +10223,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.18.52";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.18.53";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -13992,7 +13992,7 @@ function analyticsSeriesSvg(rows,active,unit,options={}){
   const lastPoint=[...rows].reverse().find(r=>Number.isFinite(r[s.key]));
   if(options.endLabels!==false&&active.length<=4&&lastPoint){const lx=x(lastPoint.date),ly=y(lastPoint[s.key]);labels+=`<text class="analytics-end-label" x="${Math.min(W-R,lx)}" y="${Math.max(T+10,ly-9)}" text-anchor="end" fill="${s.color}" style="fill:${s.color}">${escapeHTML(s.short||s.label)}</text>`}
  });
- const validRows=rows.map(r=>({date:r.date,x:x(r.date),valid:active.some(s=>Number.isFinite(r[s.key]))})).filter(p=>p.valid);
+ const tickSet=Array.isArray(options.tickDates)?new Set(options.tickDates):null,validRows=rows.map(r=>({date:r.date,x:x(r.date),valid:tickSet?tickSet.has(r.date):active.some(s=>Number.isFinite(r[s.key]))})).filter(p=>p.valid);
  const tickRows=validRows.length?[validRows[0],validRows[Math.floor((validRows.length-1)/2)],validRows[validRows.length-1]]:[];
  const ticks=[...new Map(tickRows.map(p=>[p.date,p])).values()].map((p,i,arr)=>`<text x="${p.x}" y="${H-10}" text-anchor="${i===0?"start":i===arr.length-1?"end":"middle"}">${formatShortDate(p.date)}</text>`).join("");
  const brush=rows.length>1?analyticsRangeBrushAttributes(minDate,spanDays,L,W-R,"round"):"";
@@ -14006,8 +14006,9 @@ function renderAnalyticsSeriesChart(hostId,legendId,rows,chartKey,series,unit,op
  const vals=active.flatMap(s=>available.map(r=>r[s.key]).filter(v=>Number.isFinite(v)));
  if(!vals.length){host.innerHTML='<div class="analytics-empty-state">All series are hidden. Open Choose metrics to select one.</div>';legend.innerHTML=analyticsCompareLegendMarkup(chartKey,series);if(chartKey==="compare")renderAnalyticsMetricPickerStatus();return}
  if(options.smallMultiples&&active.length>1){
-  // Mixed units: one compact chart per measure, all sharing the same date axis.
-  host.innerHTML=`<div class="analytics-small-multiples">${active.map(s=>{const own=rows.filter(r=>Number.isFinite(r[s.key]));if(!own.length)return `<div class="analytics-small-multiple"><div class="analytics-small-multiple-title" style="color:${s.color}">${escapeHTML(s.label)}</div><div class="analytics-empty-state">No ${escapeHTML(s.label.toLowerCase())} recorded in this range.</div></div>`;return `<div class="analytics-small-multiple"><div class="analytics-small-multiple-title" style="color:${s.color}">${escapeHTML(s.label)} <span class="muted">${escapeHTML(s.unit||"")}</span></div>${analyticsSeriesSvg(rows,[s],s.unit||"",{...options,tightScale:s.source==="weightKg",height:150,endLabels:false,unitLabel:"",goals:(options.goals||[]).filter(g=>g.seriesKey===s.key),ariaLabel:`${s.label} over time`})}</div>`}).join("")}</div>`;
+  // Mixed units: one compact chart per measure, all sharing the same date axis; the date labels come from every shown measure, and each scale fits its own data (not forced to start at 0).
+  const sharedTickDates=rows.filter(r=>active.some(s=>Number.isFinite(r[s.key]))).map(r=>r.date);
+  host.innerHTML=`<div class="analytics-small-multiples">${active.map(s=>{const own=rows.filter(r=>Number.isFinite(r[s.key]));if(!own.length)return `<div class="analytics-small-multiple"><div class="analytics-small-multiple-title" style="color:${s.color}">${escapeHTML(s.label)}</div><div class="analytics-empty-state">No ${escapeHTML(s.label.toLowerCase())} recorded in this range.</div></div>`;return `<div class="analytics-small-multiple"><div class="analytics-small-multiple-title" style="color:${s.color}">${escapeHTML(s.label)} <span class="muted">${escapeHTML(s.unit||"")}</span></div>${analyticsSeriesSvg(rows,[s],s.unit||"",{...options,tightScale:true,tickDates:sharedTickDates,height:150,endLabels:false,unitLabel:"",goals:(options.goals||[]).filter(g=>g.seriesKey===s.key),ariaLabel:`${s.label} over time`})}</div>`}).join("")}</div>`;
  }else host.innerHTML=analyticsSeriesSvg(rows,active,unit,{...options,goals:(options.goals||[]).filter(g=>!g.seriesKey||active.some(s=>s.key===g.seriesKey)),ariaLabel:options.ariaLabel||`${chartKey} over time`});
  legend.innerHTML=analyticsCompareLegendMarkup(chartKey,series);
  attachAnalyticsChartInteractions(host);animateAnalyticsChartElements(host);
