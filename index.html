@@ -10082,7 +10082,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.18.45";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.18.46";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -12857,18 +12857,25 @@ function analyticsWeeklyEnergyPairs(start,end,profileData=analyticsCurrentProfil
  const dates=[...cal.keys(),...weights.map(w=>w.date)].sort();if(!dates.length)return [];
  const first=new Date(dates[0]+"T12:00:00");first.setDate(first.getDate()-((first.getDay()+6)%7));
  const weeks=[];for(let ws=dateString(first);ws<=dates[dates.length-1];ws=addIsoDays(ws,7)){const we=addIsoDays(ws,6),c=[...cal.entries()].filter(([d,v])=>d>=ws&&d<=we&&v>0).map(([,v])=>v),w=weights.filter(p=>p.date>=ws&&p.date<=we).map(p=>p.kg);weeks.push({start:ws,calories:c.length>=4?statMean(c):null,foodDays:c.length,kg:w.length>=2?statMean(w):null})}
- const pairs=[];for(let i=0;i+1<weeks.length;i++){const a=weeks[i],b=weeks[i+1];if(a.calories!==null&&a.kg!==null&&b.kg!==null)pairs.push({week:a.start,calories:a.calories,changeKg:b.kg-a.kg,foodDays:a.foodDays})}
+ // The change between two weekly mean weights is driven by every day from the first week to the second, most by
+ // the days around the boundary: day k of the pair counts (k+1) in week one and (13-k) in week two. Weighting the
+ // logged calories the same way makes each dot's calories match its weight change, so the fit no longer depends
+ // on how days fall into Monday weeks.
+ const pairs=[];for(let i=0;i+1<weeks.length;i++){const a=weeks[i],b=weeks[i+1];if(a.calories===null||a.kg===null||b.kg===null)continue;
+  let sw=0,sc=0;for(let k=0;k<13;k++){const v=cal.get(addIsoDays(a.start,k));if(v>0){const wt=k<7?k+1:13-k;sw+=wt;sc+=wt*v}}
+  pairs.push({week:a.start,calories:sc/sw,changeKg:b.kg-a.kg,foodDays:a.foodDays})}
  return pairs;
 }
 const KCAL_PER_KG_TISSUE=7700;
 // 2.18.29: the calorie level where the weekly fit crosses zero change ("break-even"), with an 80%
-// range from Sen's slope interval, and how often weeks on each side lost or gained. Descriptive only;
+// range: the break-evens of every slope in Sen's 80% slope interval (so it always contains the estimate;
+// none when that interval reaches zero), and how often weeks on each side lost or gained. Descriptive only;
 // the D1/D2 maintenance estimators are separate and unchanged.
 function analyticsEnergyBreakEven(pairs,unit){
  const pts=pairs.map(p=>({x:p.calories,y:kgToWeight(p.changeKg,unit)})),fit=analyticsTheilSenWithInterval(pts);if(!fit||!(fit.slope>0))return null;
  const cross=s=>{if(!(s>0))return null;const b=medianValue(pts.map(p=>p.y-s*p.x));return -b/s};
  const x=cross(fit.slope),xs=pts.map(p=>p.x),min=Math.min(...xs),max=Math.max(...xs);if(x===null||x<min-150||x>max+150)return null;
- const a=cross(fit.lo),b=cross(fit.hi),range=a!==null&&b!==null?[Math.min(a,b),Math.max(a,b)]:null;
+ let range=null;if(fit.lo>0){const c=[x];for(let k=0;k<=40;k++)c.push(cross(fit.lo+(fit.hi-fit.lo)*k/40));range=[Math.min(...c),Math.max(...c)]}
  const below=pts.filter(p=>p.x<x),above=pts.filter(p=>p.x>=x);
  return {x,range,below:{n:below.length,lost:below.filter(p=>p.y<0).length},above:{n:above.length,gained:above.filter(p=>p.y>0).length}};
 }
@@ -12897,7 +12904,7 @@ function renderAnalyticsEnergyScatter(start,end,profileData=analyticsCurrentProf
  const xs=pairs.map(p=>p.calories),ys=pairs.map(p=>kgToWeight(p.changeKg,unit)),fit=statTheilSen(xs,ys),sp=statSpearman(xs,ys),per100=fit?fit.slope*100:null,ref=kgToWeight(700/KCAL_PER_KG_TISSUE,unit);
  const be=analyticsEnergyBreakEven(pairs,unit),round10=v=>fmtWhole(Math.round(v/10)*10);
  if(summary)summary.innerHTML=be?`<strong>Break-even ≈ ${round10(be.x)} kcal/day</strong>${be.range?` · likely ${round10(be.range[0])}–${round10(be.range[1])}`:" · range unclear"}`:(fit&&fit.slope>0?"No clear break-even inside the calories you've logged.":"No clear relationship yet between calories and next-week weight.");
- if(note)note.textContent=`Each dot is one week: average calories per logged day against how much your average weight changed by the next week (darker is more recent; green lost, amber gained). Break-even is where the blue Theil–Sen line crosses zero change; the grey band is an 80% range from Sen's slope interval. ${pairs.length} weeks. ${per100!==null?`Each extra 100 kcal/day went with ${per100>=0?"+":"−"}${analyticsFormatNumber(Math.abs(per100),2)} ${unit}/week (blue line); the 7,700 kcal/kg rule of thumb predicts about +${analyticsFormatNumber(ref,2)} ${unit}/week (dashed grey). That rule is a simplification: early changes and leaner bodies shift more water and lean tissue, so real weight often moves more per calorie.`:""}${sp?` Rank correlation ρ = ${analyticsFormatNumber(sp.rho,2)}${sp.p<.05?" (unlikely to be chance, p "+(sp.p<.001?"< 0.001":"= "+analyticsFormatNumber(sp.p,3))+")":" (could be chance)"}.`:""} Logging gaps, water and timing add noise; this is a description, not a maintenance estimate.`;
+ if(note)note.textContent=`Each dot is one week: calories per logged day (weighted toward the days that drive the change) against how much your average weight changed by the next week (darker is more recent; green lost, amber gained). Break-even is where the blue Theil–Sen line crosses zero change; the grey band is an 80% range from Sen's slope interval. ${pairs.length} weeks. ${per100!==null?`Each extra 100 kcal/day went with ${per100>=0?"+":"−"}${analyticsFormatNumber(Math.abs(per100),2)} ${unit}/week (blue line); the 7,700 kcal/kg rule of thumb predicts about +${analyticsFormatNumber(ref,2)} ${unit}/week (dashed grey). That rule is a simplification: early changes and leaner bodies shift more water and lean tissue, so real weight often moves more per calorie.`:""}${sp?` Rank correlation ρ = ${analyticsFormatNumber(sp.rho,2)}${sp.p<.05?" (unlikely to be chance, p "+(sp.p<.001?"< 0.001":"= "+analyticsFormatNumber(sp.p,3))+")":" (could be chance)"}.`:""} Logging gaps, water and timing add noise; this is a description, not a maintenance estimate.`;
  attachAnalyticsChartInteractions(host);
 }
 
