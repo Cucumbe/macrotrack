@@ -112,6 +112,8 @@
     .meal-field-label{display:block;font-size:12px;font-weight:650;color:var(--mt-muted);text-transform:uppercase;letter-spacing:.04em}
     .meal-name-field{width:100%;padding:4px 0 6px;border:0;border-bottom:2px solid var(--mt-line);border-radius:0;background:transparent;color:inherit;font-size:24px!important;font-weight:800;line-height:1.2;outline:none}
     .meal-name-field:focus{border-bottom-color:var(--mt-accent)}
+    /* A logged meal edits its own recipe copy; the description belongs to the saved recipe. */
+    .meal-entry-mode .meal-note-field{display:none}
     .meal-note-field{width:100%;margin-top:8px;padding:4px 0;border:0;background:transparent;color:var(--mt-muted);font-size:15px!important;outline:none}
     .meal-summary-card,.meal-editor-card{padding:14px 16px;border-radius:20px}
     .meal-summary-top{display:flex;align-items:flex-end;justify-content:space-between;gap:12px}
@@ -3120,7 +3122,7 @@ body[data-color-mode="light"] .home-cardio-indicator[data-effort="hard"]{color:#
   <div class="detail-header">
     <button type="button" onclick="closeMealEditor()" class="secondary rounded-full w-12 h-12 text-2xl" aria-label="Back to meals">‹</button>
     <h2 class="text-center text-lg font-bold" id="mealEditorTitle">New meal</h2>
-    <button type="button" id="mealHeaderSaveButton" class="meal-header-save" onclick="saveMealDraft()">Save</button>
+    <button type="button" id="mealHeaderSaveButton" class="meal-header-save" onclick="mealEditorHeaderSave()">Save</button>
   </div>
   <div class="detail-body meal-editor-body">
     <div class="max-w-xl mx-auto space-y-3">
@@ -3176,14 +3178,14 @@ body[data-color-mode="light"] .home-cardio-indicator[data-effort="hard"]{color:#
   </div>
   <div class="meal-editor-footer">
     <div class="meal-eat-row">
-      <label for="mealAmountEatenInput" class="meal-eat-label">Log</label>
+      <label for="mealAmountEatenInput" id="mealAmountEatenLabel" class="meal-eat-label">Log</label>
       <div class="meal-stepper meal-stepper-small"><button type="button" onclick="stepMealAmount(-1)" aria-label="Less">−</button><input id="mealAmountEatenInput" type="number" min="0.1" max="10000" step="0.1" value="1" inputmode="decimal" oninput="updateMealAmountPreview()"><button type="button" onclick="stepMealAmount(1)" aria-label="More">+</button></div>
       <div class="meal-unit-seg" role="group" aria-label="Log unit"><button type="button" id="mealUnitServing" aria-pressed="true" onclick="setMealLogUnit('serving')">srv</button><button type="button" id="mealUnitGram" aria-pressed="false" onclick="setMealLogUnit('gram')">g</button></div>
       <p id="mealAmountPreview" class="meal-eat-preview">1 serving · 0 kcal</p>
     </div>
     <div class="meal-footer-actions">
-      <button type="button" id="mealSaveOnlyButton" class="secondary" onclick="saveMealDraft()">Save to My meals</button>
-      <button type="button" id="mealSaveLogButton" class="primary" onclick="saveMealAndLog()">Save &amp; log today</button>
+      <button type="button" id="mealSaveOnlyButton" class="secondary" onclick="mealEditorSecondaryAction()">Save to My meals</button>
+      <button type="button" id="mealSaveLogButton" class="primary" onclick="mealEditorPrimaryAction()">Save &amp; log today</button>
     </div>
   </div>
 </div>
@@ -4858,11 +4860,14 @@ const MY_FOODS_LIMIT=300;
 const LEGACY_FOOD_KEYS=["macrotrack_saved_foods_v1","macrotrack_recent_foods_v1","macrotrack_recent_food_tombstones_v1"];
 const MY_FOOD_ORIGINS=["custom","edited","database","scan"];
 const MY_FOOD_META_FIELDS=new Set(["id","aliases","starred","starredAt","lastUsed","useCount","useCounts","lastAmount","origin","createdAt","updatedAt","savedAt","timestamp","date","multiplier","portionLabel","portionUnit","portionAmount","estimated","estimateLevel","mealId"]);
+const MEAL_NUTRIENTS=["calories","protein","carbs","fat","salt","sodium","fiber","sugar","satFat","cholesterol","addedSugar","potassium","polyFat","monoFat","transFat","vitaminA","vitaminC","calcium","iron"];
+// Diary entries logged from a saved meal (recipe). See "MEAL FORMAT" below.
+const LOGGED_MEAL_SOURCE="Saved meal";
 const defaultOtherNutrientGoals={fiber:38,sugar:75,satFat:22,polyFat:null,monoFat:null,transFat:0,cholesterol:300,sodium:2300,potassium:3500,vitaminA:100,vitaminC:100,calcium:100,iron:100};
 const defaultGoals={calories:2000,protein:150,carbs:200,fat:65,macroMode:"grams",macroPercent:{carbs:40,fat:30,protein:30},otherNutrients:{...defaultOtherNutrientGoals}};
 let goals=loadGoals(),foods=loadFoods(),weightEntries=loadWeightEntries(),cycleEntries=loadCycleEntries(),meals=loadMeals(),myFoods=loadMyFoods(),loggingQualityEvents=loadLoggingQualityEvents(),energyModelInputs=loadEnergyModelInputs(),selectedDate=today(),editingId=null,editingWeightId=null,editingCycleId=null,toastTimer=null,weightCycleView="timeline";
 let workoutTypes=loadWorkoutTypes(),workoutEntries=loadWorkoutEntries(),editingWorkoutTypeId=null,workoutDraftIcon="dumbbell",workoutManagerOpen=false;
-let mealDraft=null,mealDraftOriginal="",mealPickerCandidates=[],mealPickerSelectedKeys=new Set(),mealIngredientCaptureMode=false,mealIngredientTargetId=null,mealEditorReturnTo="meals",mealLogUnit="serving",mealAmountEaten=1;
+let mealDraft=null,mealDraftOriginal="",mealPickerCandidates=[],mealPickerSelectedKeys=new Set(),mealIngredientCaptureMode=false,mealIngredientTargetId=null,mealEditorReturnTo="meals",mealLogUnit="serving",mealAmountEaten=1,mealEditorEntryId=null;
 let pendingLabelPhotoUrl=null; // Legacy first-photo alias; temporary URLs are never persisted.
 let pendingLabelPhotoUrls=[]; // Ordered originals selected for this scan.
 let pendingLabelPhotoIndex=0; // Retained when the full-screen viewer is closed and reopened.
@@ -4959,7 +4964,7 @@ function loadGoals(){
   return {...defaultGoals,...s,macroMode:s.macroMode==="percent"?"percent":"grams",macroPercent:{...defaultGoals.macroPercent,...(s.macroPercent||{})},otherNutrients:{...defaultOtherNutrientGoals,...(s.otherNutrients||{})}};
  }catch{return {...defaultGoals,macroPercent:{...defaultGoals.macroPercent},otherNutrients:{...defaultOtherNutrientGoals}}}
 }
-function loadFoods(){try{const s=JSON.parse(localStorage.getItem(STORAGE_KEY));return Array.isArray(s)?s:[]}catch{return []}}
+function loadFoods(){let rows=[];try{const s=JSON.parse(localStorage.getItem(STORAGE_KEY));if(Array.isArray(s))rows=s}catch{}return migrateLoggedMeals(rows,loadMeals())}
 // ---------------- MY FOODS ----------------
 // One stored list per profile. Each record is a food definition (name, brand, serving,
 // nutrients, source) plus personal metadata: starred, lastUsed, useCount (per-device
@@ -5192,7 +5197,73 @@ function restoreMyFood(record,now=new Date().toISOString()){
 }
 function loadWeightEntries(){try{const s=JSON.parse(localStorage.getItem(WEIGHT_KEY)||"[]");return Array.isArray(s)?s:[]}catch{return []}}
 function loadCycleEntries(){try{const s=JSON.parse(localStorage.getItem(CYCLE_KEY)||"[]");return Array.isArray(s)?s:[]}catch{return []}}
-function loadMeals(){try{const s=JSON.parse(localStorage.getItem(MEALS_KEY)||"[]");return Array.isArray(s)?s:[]}catch{return []}}
+function loadMeals(){let rows=[];try{const s=JSON.parse(localStorage.getItem(MEALS_KEY)||"[]");if(Array.isArray(s))rows=s}catch{}return rows.map(normalizeMealRecipe)}
+// ---------------- MEAL FORMAT ----------------
+// Recipe (My meals, shared by both profiles): {id,name,description,servings,servingSizeGrams?,
+// ingredients,createdAt,updatedAt}. Each ingredient is a copy of a food (nutrients per one
+// serving of that food) with its own id and portion: multiplier (servings of that food),
+// portionLabel, portionUnit and portionAmount.
+// Logged meal (a diary entry with source "Saved meal"): the usual diary fields, mealId (the
+// recipe it came from) and `recipe`, its own copy of the recipe as eaten: {name,servings,
+// servingSizeGrams?,ingredients}. Its nutrient totals are always derived from that copy times
+// the servings eaten (`multiplier`). Editing the entry never changes the recipe unless the
+// user chooses "Save to recipe", and editing a recipe never changes logged meals.
+function mealIngredientNewId(){return "ing_"+(crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2))}
+// Gives every ingredient a unique id (deterministic, so two devices agree) and drops empty
+// slots. Idempotent; returns the same object when nothing changes.
+function normalizeMealRecipe(meal){
+ if(!meal||typeof meal!=="object"||Array.isArray(meal))return meal;
+ const source=Array.isArray(meal.ingredients)?meal.ingredients:[],seen=new Set();
+ let changed=!Array.isArray(meal.ingredients);
+ const ingredients=[];
+ source.forEach((row,index)=>{
+  if(!row||typeof row!=="object"||Array.isArray(row)){changed=true;return}
+  let id=row.id!=null?String(row.id):"";
+  if(!id||seen.has(id)){let n=0;do{id=`ing_${String(meal.id??"meal")}_${index}${n?"_"+n:""}`;n++}while(seen.has(id))}
+  seen.add(id);
+  if(id!==row.id){changed=true;ingredients.push({...row,id})}else ingredients.push(row);
+ });
+ return changed?{...meal,ingredients}:meal;
+}
+function mealRecipeSnapshot(meal){
+ const normal=normalizeMealRecipe(meal)||{};
+ const recipe={name:String(normal.name||""),servings:mealRecipeServings(normal),ingredients:JSON.parse(JSON.stringify(normal.ingredients||[]))};
+ const grams=Number(normal.servingSizeGrams);if(Number.isFinite(grams)&&grams>0&&grams<=10000)recipe.servingSizeGrams=grams;
+ return recipe;
+}
+function isLoggedMeal(entry){return Boolean(entry&&typeof entry==="object"&&entry.source===LOGGED_MEAL_SOURCE)}
+function loggedMealHasRecipe(entry){return Boolean(entry?.recipe&&typeof entry.recipe==="object"&&Array.isArray(entry.recipe.ingredients))}
+function loggedMealTotals(recipe,servings){const per=mealPerServingTotals(recipe);return Object.fromEntries(MEAL_NUTRIENTS.map(key=>[key,per[key]*servings]))}
+function loggedMealRecipeMatches(entry,recipe,servings){
+ if(!(recipe?.ingredients||[]).length)return false;
+ const totals=loggedMealTotals(recipe,servings);
+ return ["calories","protein","carbs","fat"].every(key=>Math.abs((Number(entry[key])||0)-totals[key])<=Math.max(.05,Math.abs(totals[key])*.001));
+}
+// A meal logged before entries kept their recipe: one ingredient holding exactly the logged
+// nutrients per serving eaten, so the entry's totals never change.
+function legacyLoggedMealRecipe(entry,servings){
+ const ingredient={id:`ing_${String(entry.id??"entry")}_logged`,name:String(entry.name||"Meal").trim()||"Meal",brand:"",serving:String(entry.serving||"1 meal serving"),source:"Logged meal",multiplier:1,portionLabel:"1 serving as logged",portionUnit:"serving",portionAmount:1};
+ for(const key of MEAL_NUTRIENTS)if(entry[key]!=null&&entry[key]!=="")ingredient[key]=(Number(entry[key])||0)/servings;
+ const grams=Number(entry.servingGrams);if(Number.isFinite(grams)&&grams>0)ingredient.servingGrams=grams;
+ if(Array.isArray(entry.unreported))ingredient.unreported=[...entry.unreported];
+ return {name:ingredient.name,servings:1,ingredients:[ingredient]};
+}
+// Gives each logged meal without a recipe copy its own: the saved recipe's ingredients when
+// they still reproduce the logged totals, otherwise one "as logged" ingredient. Only adds
+// `recipe`; every entry and every logged value is kept. Idempotent.
+function migrateLoggedMeals(entries,recipes=[]){
+ if(!Array.isArray(entries))return [];
+ const byId=new Map();for(const row of Array.isArray(recipes)?recipes:[])if(row&&row.id!=null)byId.set(String(row.id),row);
+ return entries.map(entry=>{
+  if(!isLoggedMeal(entry)||loggedMealHasRecipe(entry))return entry;
+  const servings=Number(entry.multiplier)>0?Number(entry.multiplier):1;
+  const saved=entry.mealId!=null?byId.get(String(entry.mealId)):null;
+  let recipe=saved?mealRecipeSnapshot(saved):null;
+  if(!recipe||!loggedMealRecipeMatches(entry,recipe,servings))recipe=legacyLoggedMealRecipe(entry,servings);
+  recipe.name=String(entry.name||recipe.name||"");
+  return {...entry,recipe};
+ });
+}
 function loadLoggingQualityEvents(){try{const s=JSON.parse(localStorage.getItem(LOGGING_QUALITY_KEY)||"[]");return Array.isArray(s)?s:[]}catch{return []}}
 function defaultEnergyModelInputs(){
  return {schemaVersion:1,ageYears:null,heightCm:null,modelSexParameterization:null,physicalActivityLevel:null,initialBodyFatPercent:null,initialBodyFatMeasurementDate:null,measuredRestingMetabolicRateKcalPerDay:null,measuredRestingMetabolicRateDate:null,baselineCarbohydrateEnergyFraction:0.5,updatedAt:null};
@@ -7854,6 +7925,7 @@ function configureFoodModalButtons(){
 function editDiaryFood(id){
  const entry=foods.find(f=>String(f.id)===String(id));if(!entry)return;
  if(entry.source===QUICK_ESTIMATE_SOURCE){openQuickEstimate(entry.id);return}
+ if(isLoggedMeal(entry)){openLoggedMealEditor(entry.id);return}
  const multiplier=Number(entry.multiplier)||1,divisor=multiplier>0?multiplier:1;
  const selection=resolveDiaryPortionSelection(entry);
  const base={...entry,calories:(Number(entry.calories)||0)/divisor,protein:(Number(entry.protein)||0)/divisor,carbs:(Number(entry.carbs)||0)/divisor,fat:(Number(entry.fat)||0)/divisor,salt:entry.salt==null?"":Number(entry.salt)/divisor,sodium:entry.sodium==null?"":Number(entry.sodium)/divisor,fiber:(Number(entry.fiber)||0)/divisor,sugar:(Number(entry.sugar)||0)/divisor,satFat:(Number(entry.satFat)||0)/divisor,cholesterol:(Number(entry.cholesterol)||0)/divisor,addedSugar:(Number(entry.addedSugar)||0)/divisor,potassium:(Number(entry.potassium)||0)/divisor,polyFat:(Number(entry.polyFat)||0)/divisor,monoFat:(Number(entry.monoFat)||0)/divisor,transFat:(Number(entry.transFat)||0)/divisor,vitaminA:(Number(entry.vitaminA)||0)/divisor,vitaminC:(Number(entry.vitaminC)||0)/divisor,calcium:(Number(entry.calcium)||0)/divisor,iron:(Number(entry.iron)||0)/divisor};
@@ -10294,7 +10366,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.18.54";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.18.55";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -15645,7 +15717,7 @@ function persistSharedWorkspaceLocal(){if(sharedWorkspaceState)localStorage.setI
 function readSharedWorkspaceLocal(){try{const x=JSON.parse(localStorage.getItem(SHARED_WORKSPACE_KEY)||"null");return x?.format==="MacroTrack-shared-workspace"&&Array.isArray(x.profiles)?x:null}catch{return null}}
 function syncSharedMealsFromState(){
   if(!sharedWorkspaceState)return;
-  meals=mergeSharedMealRows(sharedWorkspaceState.sharedMeals||[],[],sharedWorkspaceState.sharedMealTombstones||[]);
+  meals=mergeSharedMealRows(sharedWorkspaceState.sharedMeals||[],[],sharedWorkspaceState.sharedMealTombstones||[]).map(normalizeMealRecipe);
   try{localStorage.setItem(MEALS_KEY,JSON.stringify(meals))}catch{}
 }
 function captureSharedMealsToState(){
@@ -16796,7 +16868,6 @@ window.addEventListener("touchcancel",()=>{resetMacroTrackPullRefreshGesture();h
 
 
 // ---------------- MEALS ----------------
-const MEAL_NUTRIENTS=["calories","protein","carbs","fat","salt","sodium","fiber","sugar","satFat","cholesterol","addedSugar","potassium","polyFat","monoFat","transFat","vitaminA","vitaminC","calcium","iron"];
 function mealId(){return "meal_"+(crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2));}
 function mealTotals(meal){
  const totals=Object.fromEntries(MEAL_NUTRIENTS.map(key=>[key,0]));
@@ -16878,7 +16949,7 @@ function renderMealsScreen(){
  root.innerHTML=list.length?list.map(meal=>{const per=mealPerServingTotals(meal),n=(meal.ingredients||[]).length,id=escapeHTML(meal.id),name=escapeHTML(meal.name);return `<section class="ql-meal-card meal-library-card"><div class="meal-library-row"><button type="button" class="ql-meal-main" onclick="openMealEditor('${id}')" aria-label="Open ${name}"><span class="ql-meal-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 11h16a8 8 0 0 1-16 0Z"/><path d="M7 7c1.2-1.6 2.8-2.4 5-2.4S15.8 5.4 17 7M8 19h8"/></svg></span><span class="ql-meal-text"><span class="ql-meal-name">${name}</span><span class="ql-meal-meta"><strong>${fmtWhole(per.calories)}</strong> kcal per serving · ${n} ${n===1?"ingredient":"ingredients"}</span><span class="ql-meal-meta">${macroInlineMarkup(per,{unit:"",format:fmt})}</span>${foodMacroBarMarkup(per)}${meal.description?`<span class="ql-meal-desc">${escapeHTML(meal.description)}</span>`:""}</span></button><div class="ql-food-actions"><button type="button" class="ql-log-button" onclick="openMealLogSheet('${id}')" aria-label="Add ${name} to diary">Log</button><button type="button" class="ql-edit-button" onclick="openMealEditor('${id}')" aria-label="Edit ${name}">Edit</button></div></div><div class="meal-library-more"><button type="button" onclick="duplicateSavedMeal('${id}')" aria-label="Duplicate ${name}">Duplicate</button><button type="button" class="is-danger" onclick="deleteSavedMeal('${id}')" aria-label="Delete ${name}">Delete</button></div></section>`}).join(""):'<div class="panel p-5 text-center muted text-sm">No meals match your search. Create a meal to get started.</div>';
 }
 function openMealEditor(id=null){
- mealAmountEaten=1;mealLogUnit="serving";
+ mealAmountEaten=1;mealLogUnit="serving";mealEditorEntryId=null;
  mealEditorReturnTo=document.getElementById("mealsScreen").classList.contains("hidden")?"home":"meals";
  const existing=id?meals.find(x=>String(x.id)===String(id)):null;
  mealDraft=existing?JSON.parse(JSON.stringify(existing)):{id:mealId(),name:"",description:"",servings:1,ingredients:[],createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()};
@@ -16890,13 +16961,96 @@ function openMealEditor(id=null){
  document.getElementById("mealDescriptionInput").value=mealDraft.description||"";
  document.getElementById("mealServingsInput").value=String(mealRecipeServings(mealDraft));
  document.getElementById("mealServingSizeInput").value=mealDraft.servingSizeGrams>0?String(mealDraft.servingSizeGrams):"";
- renderMealEditor();renderMealLabelReaderToggle();document.getElementById("mealEditorScreen").classList.remove("hidden");
+ configureMealEditorMode();renderMealEditor();renderMealLabelReaderToggle();document.getElementById("mealEditorScreen").classList.remove("hidden");
+}
+// A logged meal opens in the same editor, on its own copy of the recipe. The portion eaten
+// is part of the entry, so it counts as an unsaved change too.
+function mealEditorState(){return JSON.stringify(mealEditorEntryId!=null?{draft:mealDraft,amount:mealAmountEaten,unit:mealLogUnit}:mealDraft)}
+function mealEditorDirty(){return Boolean(mealDraft)&&mealEditorState()!==mealDraftOriginal}
+function mealEditorEntry(){return mealEditorEntryId!=null?foods.find(f=>String(f.id)===String(mealEditorEntryId))||null:null}
+function configureMealEditorMode(){
+ const entryMode=mealEditorEntryId!=null,saved=entryMode&&mealDraft?meals.some(x=>String(x.id)===String(mealDraft.id)):false;
+ document.getElementById("mealEditorScreen")?.classList.toggle("meal-entry-mode",entryMode);
+ const header=document.getElementById("mealHeaderSaveButton");if(header)header.setAttribute("aria-label",entryMode?"Save for this entry":"Save meal");
+ const secondary=document.getElementById("mealSaveOnlyButton");if(secondary)secondary.textContent=entryMode?(saved?"Save to recipe":"Save as new recipe"):"Save to My meals";
+ const label=document.getElementById("mealAmountEatenLabel");if(label)label.textContent=entryMode?"Eaten":"Log";
+}
+function openLoggedMealEditor(id){
+ const entry=foods.find(f=>String(f.id)===String(id));if(!isLoggedMeal(entry))return false;
+ const copy=loggedMealHasRecipe(entry)?entry:migrateLoggedMeals([entry],meals)[0];
+ const saved=entry.mealId!=null?meals.find(x=>String(x.id)===String(entry.mealId)):null;
+ selectedDate=entry.date||selectedDate;renderDate();
+ mealEditorEntryId=entry.id;mealEditorReturnTo="home";
+ mealLogUnit=entry.portionUnit==="gram"&&mealLogAmountValue(entry.portionAmount,"gram")?"gram":"serving";
+ mealAmountEaten=mealLogUnit==="gram"?mealLogAmountValue(entry.portionAmount,"gram"):(mealLogAmountValue(entry.portionAmount,"serving")||mealLogAmountValue(entry.multiplier,"serving")||1);
+ const recipe=mealRecipeSnapshot({...copy.recipe,id:entry.mealId??entry.id});
+ mealDraft={id:entry.mealId!=null?String(entry.mealId):mealId(),name:String(entry.name||recipe.name||""),description:String(saved?.description||""),servings:recipe.servings,ingredients:recipe.ingredients,...(recipe.servingSizeGrams?{servingSizeGrams:recipe.servingSizeGrams}:{})};
+ document.getElementById("mealsScreen").classList.add("hidden");
+ document.getElementById("mealEditorTitle").textContent="Logged meal";
+ const backButton=document.querySelector("#mealEditorScreen .detail-header button");if(backButton)backButton.setAttribute("aria-label","Back to dashboard");
+ document.getElementById("mealNameInput").value=mealDraft.name;
+ document.getElementById("mealDescriptionInput").value=mealDraft.description;
+ document.getElementById("mealServingsInput").value=String(mealRecipeServings(mealDraft));
+ document.getElementById("mealServingSizeInput").value=mealDraft.servingSizeGrams>0?String(mealDraft.servingSizeGrams):"";
+ const amountInput=document.getElementById("mealAmountEatenInput");if(amountInput)amountInput.value=String(mealAmountEaten);
+ configureMealEditorMode();renderMealEditor();renderMealLabelReaderToggle();
+ mealDraftOriginal=mealEditorState();
+ document.getElementById("mealEditorScreen").classList.remove("hidden");
+ return true;
+}
+function leaveMealEditor(){
+ document.getElementById("mealEditorScreen").classList.add("hidden");mealDraft=null;mealDraftOriginal="";
+ if(mealEditorEntryId!=null){mealEditorEntryId=null;configureMealEditorMode();}
 }
 function closeMealEditor(){
- if(mealDraft&&JSON.stringify(mealDraft)!==mealDraftOriginal&&!confirm("Discard unsaved changes to this meal?"))return;
- document.getElementById("mealEditorScreen").classList.add("hidden");mealDraft=null;mealDraftOriginal="";
+ if(mealEditorDirty()&&!confirm(mealEditorEntryId!=null?"Discard unsaved changes to this entry?":"Discard unsaved changes to this meal?"))return;
+ leaveMealEditor();
  if(mealEditorReturnTo==="meals")openMealsScreen();
 }
+// The diary fields of a logged meal, all derived from its recipe copy and the amount eaten.
+function loggedMealFields(recipe,amount,unit){
+ const servingGrams=mealServingWeightGrams(recipe),servings=mealLogServings(recipe,amount,unit);
+ return {name:recipe.name,brand:"",serving:servingGrams>0?`Meal (${fmt(servingGrams)} g)`:"1 meal serving",servingGrams,portionLabel:unit==="gram"?`${fmt(amount)} g`:`${fmtMealAmount(amount)}×`,portionUnit:unit,portionAmount:amount,source:LOGGED_MEAL_SOURCE,multiplier:servings,...loggedMealTotals(recipe,servings),...mealUnreportedField(recipe),recipe};
+}
+function readMealDraftInputs(){
+ mealDraft.name=String(document.getElementById("mealNameInput").value||"").trim();
+ mealDraft.description=String(document.getElementById("mealDescriptionInput").value||"").trim();
+ mealDraft.servings=mealRecipeServings({...mealDraft,servings:document.getElementById("mealServingsInput").value});
+ const servingSizeValue=Number(document.getElementById("mealServingSizeInput")?.value);
+ if(Number.isFinite(servingSizeValue)&&servingSizeValue>0&&servingSizeValue<=10000)mealDraft.servingSizeGrams=servingSizeValue;else delete mealDraft.servingSizeGrams;
+}
+// "Save for this entry" changes only this diary entry. "Save to recipe" also writes the
+// name, ingredients and servings to the saved recipe (or saves it as a new recipe when it
+// was deleted). Other diary entries keep their own copies either way.
+function saveLoggedMealEntry(toRecipe=false){
+ if(!mealDraft||mealEditorEntryId==null)return false;
+ const entry=mealEditorEntry();if(!entry){showToast("This diary entry no longer exists.");leaveMealEditor();render();return false;}
+ readMealDraftInputs();
+ const name=mealDraft.name;if(!name){showToast("Enter a name for this meal.");document.getElementById("mealNameInput").focus();return false;}
+ if(!(mealDraft.ingredients||[]).length){showToast("Add at least one ingredient, or delete the entry from the diary.");return false;}
+ const unit=mealLogUnit,amount=mealLogAmountValue(document.getElementById("mealAmountEatenInput")?.value,unit);
+ if(!amount){showToast("Enter an amount greater than zero.");document.getElementById("mealAmountEatenInput")?.focus();return false;}
+ const recipe=mealRecipeSnapshot(mealDraft);
+ if(!(mealLogServings(recipe,amount,unit)>0)){showToast("This meal has no weight yet. Enter the amount in servings.");return false;}
+ const now=new Date().toISOString();let recipeId=entry.mealId;
+ if(toRecipe){
+  const index=meals.findIndex(x=>String(x.id)===String(mealDraft.id)),base=index>=0?meals[index]:{id:mealId(),createdAt:now};
+  const updated={...base,name,description:mealDraft.description,servings:recipe.servings,ingredients:JSON.parse(JSON.stringify(recipe.ingredients)),updatedAt:now};
+  if(recipe.servingSizeGrams)updated.servingSizeGrams=recipe.servingSizeGrams;else delete updated.servingSizeGrams;
+  if(index>=0)meals[index]=updated;else meals.push(updated);
+  recipeId=updated.id;
+ }
+ const fields=loggedMealFields(recipe,amount,unit),next={...entry,...fields,updatedAt:now};
+ if(!fields.unreported)delete next.unreported;
+ if(recipeId!=null)next.mealId=recipeId;
+ foods=foods.map(f=>f===entry?next:f);
+ persist();autoUpdateLoggingCompleteness(next.date);leaveMealEditor();render();renderMeals();renderMealsScreen();renderMyFoodViews();
+ if(toRecipe)showToast(`Updated the “${name}” recipe too.`);
+ return true;
+}
+function mealEditorHeaderSave(){return mealEditorEntryId!=null?saveLoggedMealEntry(false):saveMealDraft()}
+function mealEditorSecondaryAction(){return mealEditorEntryId!=null?saveLoggedMealEntry(true):saveMealDraft()}
+function mealEditorPrimaryAction(){return mealEditorEntryId!=null?saveLoggedMealEntry(false):saveMealAndLog()}
 function mealIngredientCardMarkup(ingredient){
  const id=escapeHTML(ingredient.id),name=String(ingredient.name||"ingredient"),multiplier=Math.max(0,Number(ingredient.multiplier)||0),scaled={...ingredient};
  ["calories","protein","carbs","fat"].forEach(key=>{scaled[key]=(Number(ingredient[key])||0)*multiplier});
@@ -16915,7 +17069,7 @@ function renderMealEditor(){
  document.getElementById("mealTotalProtein").textContent=fmtWhole(totals.protein)+"g";
  document.getElementById("mealTotalFat").textContent=fmtWhole(totals.fat)+"g";
  renderMealMacroSplit("mealMacroSplit","mealPct",totals);
- document.getElementById("mealManageRow")?.classList.toggle("hidden",!meals.some(x=>String(x.id)===String(mealDraft.id)));
+ document.getElementById("mealManageRow")?.classList.toggle("hidden",mealEditorEntryId!=null||!meals.some(x=>String(x.id)===String(mealDraft.id)));
  const whole=document.getElementById("mealWholeRecipe");if(whole)whole.textContent=servings!==1&&items.length?`Whole recipe ${fmtWhole(totals.calories*servings)} kcal`:"";
  const more=document.getElementById("mealMoreNutrientsList");
  if(more){
@@ -16925,7 +17079,7 @@ function renderMealEditor(){
  const servingsInput=document.getElementById("mealServingsInput");if(servingsInput&&document.activeElement!==servingsInput)servingsInput.value=String(servings);
  const servingSizeInput=document.getElementById("mealServingSizeInput");if(servingSizeInput&&document.activeElement!==servingSizeInput)servingSizeInput.value=mealDraft.servingSizeGrams>0?String(mealDraft.servingSizeGrams):"";
  const amountInput=document.getElementById("mealAmountEatenInput");if(amountInput&&document.activeElement!==amountInput)amountInput.value=mealAmountEaten?String(mealAmountEaten):"";
- const logButton=document.getElementById("mealSaveLogButton");if(logButton)logButton.textContent=`Save & log ${selectedDate===today()?"today":formatShortDate(selectedDate)}`;
+ const logButton=document.getElementById("mealSaveLogButton");if(logButton)logButton.textContent=mealEditorEntryId!=null?"Save for this entry":`Save & log ${selectedDate===today()?"today":formatShortDate(selectedDate)}`;
  updateMealAmountPreview();
  root.innerHTML=items.map(mealIngredientCardMarkup).join("");
 }
@@ -16980,16 +17134,13 @@ let lastMealLog={key:"",at:0};
 function logSavedMeal(id,amountEaten=1,unitValue="serving"){
  const meal=meals.find(x=>String(x.id)===String(id));if(!meal)return false;
  const unit=unitValue==="gram"?"gram":"serving",amount=mealLogAmountValue(amountEaten,unit);if(!amount){showToast("Enter an amount greater than zero.");return false;}
- const per=mealPerServingTotals(meal);if(!(meal.ingredients||[]).length){showToast("This meal has no ingredients yet.");return false;}
- const servingGrams=mealServingWeightGrams(meal),servings=mealLogServings(meal,amount,unit);
+ if(!(meal.ingredients||[]).length){showToast("This meal has no ingredients yet.");return false;}
+ const servings=mealLogServings(meal,amount,unit);
  if(!(servings>0)){showToast("This meal has no weight yet. Log it by servings.");return false;}
  // A repeated tap on the same meal within 1.5 s is treated as one log, never a duplicate diary line.
  const guardKey=`${meal.id}|${selectedDate}`,nowMs=Date.now();if(lastMealLog.key===guardKey&&nowMs-lastMealLog.at<1500)return false;lastMealLog={key:guardKey,at:nowMs};
- const totals=Object.fromEntries(MEAL_NUTRIENTS.map(key=>[key,per[key]*servings]));
  const now=new Date().toISOString();
- const serving=servingGrams>0?`Meal (${fmt(servingGrams)} g)`:"1 meal serving";
- const portionLabel=unit==="gram"?`${fmt(amount)} g`:`${fmtMealAmount(amount)}×`;
- const entry={id:crypto.randomUUID?crypto.randomUUID():String(Date.now()),date:selectedDate,name:meal.name,brand:"",serving,servingGrams,portionLabel,portionUnit:unit,portionAmount:amount,source:"Saved meal",multiplier:servings,mealId:meal.id,...totals,...mealUnreportedField(meal),timestamp:now,updatedAt:now};
+ const entry={id:crypto.randomUUID?crypto.randomUUID():String(Date.now()),date:selectedDate,...loggedMealFields(mealRecipeSnapshot(meal),amount,unit),mealId:meal.id,timestamp:now,updatedAt:now};
  foods.push(entry);persist();autoUpdateLoggingCompleteness(entry.date);promptYesterdayCompleteAfterFirstLog(entry.date);render();document.getElementById("mealEditorScreen").classList.add("hidden");document.getElementById("mealsScreen").classList.add("hidden");mealDraft=null;mealDraftOriginal="";
  showToast(`Added “${meal.name}” to ${entry.date===today()?"today":formatShortDate(entry.date)}.`);
  return true;
