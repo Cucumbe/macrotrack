@@ -1130,7 +1130,13 @@ body[data-color-mode="light"] .home-checkin-status svg{stroke:#16a34a}
     @media(prefers-reduced-motion:reduce){.analytics-range-track,.analytics-range-chip,.analytics-range-knob,.analytics-range-extra,.analytics-range-reset{transition:none!important}}
     .analytics-range-select-proxy{position:absolute;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none}
     .analytics-range-meta-row{display:flex;align-items:center;gap:8px;margin-top:6px}
-    .analytics-range-meta-row .analytics-range-meta{flex:1 1 auto;min-width:0;margin-top:0}
+    .analytics-range-meta-row .analytics-range-meta{flex:0 0 auto;min-width:0;margin:0 0 0 auto}
+    .analytics-view-switches{display:flex;flex-wrap:wrap;align-items:center;gap:2px 12px;min-width:0}
+    .analytics-unit-switch .analytics-stat-switch-track{background:var(--mt-accent)}
+    body[data-color-mode="light"] .analytics-unit-switch .analytics-stat-switch-track{background:var(--mt-accent)}
+    .analytics-unit-switch[aria-checked="false"] .analytics-unit-word[data-unit="lb"],.analytics-unit-switch[aria-checked="true"] .analytics-unit-word[data-unit="kg"]{color:var(--mt-text,#e5e7eb)}
+    body[data-color-mode="light"] .analytics-unit-switch[aria-checked="false"] .analytics-unit-word[data-unit="lb"],body[data-color-mode="light"] .analytics-unit-switch[aria-checked="true"] .analytics-unit-word[data-unit="kg"]{color:#0f172a}
+    .analytics-stat-switch.analytics-unit-switch[aria-checked="true"]{color:#94a3b8}
     .analytics-custom-dates-done{grid-column:1/-1;justify-self:end;min-height:34px;padding:6px 16px;border:1px solid var(--mt-line,#253247);border-radius:999px;background:transparent;color:var(--mt-accent-text,#93c5fd);font-size:13px;font-weight:700;touch-action:manipulation}
     body[data-color-mode="light"] .analytics-custom-dates-done{color:var(--mt-accent,#2563eb)}
     .analytics-range-meta{margin-top:6px;color:#94a3b8;font-size:12px;line-height:1.35}
@@ -3204,7 +3210,7 @@ body[data-color-mode="light"] .home-cardio-indicator[data-effort="hard"]{color:#
         <div class="date-field-cell"><label class="compact-label" for="analyticsEndDate">To</label><input id="analyticsEndDate" type="date" class="field" onchange="handleAnalyticsCustomDateChange()"></div>
         <button id="analyticsCustomDatesDone" type="button" class="analytics-custom-dates-done" onclick="finishAnalyticsCustomDates()">Done</button>
       </div>
-      <div class="analytics-range-meta-row"><p class="analytics-range-meta"><span id="analyticsProfileContext" hidden>Showing this device's data</span><span id="analyticsRangeSummary">Showing all recorded data.</span> <button id="analyticsRangeResetZoom" type="button" class="analytics-range-reset hidden" onclick="resetAnalyticsChartRangeZoom()" aria-label="Undo zoom: return to the date range before zooming">Undo zoom</button></p></div>
+      <div class="analytics-range-meta-row"><div id="analyticsViewSwitches" class="analytics-view-switches" role="group" aria-label="How Analytics counts days"><span id="analyticsProfileContext" hidden>Showing this device's data</span><button id="analyticsMedianToggle" type="button" class="analytics-stat-switch" role="switch" aria-checked="false" aria-label="Show medians instead of averages" onclick="setAnalyticsMedian(!analyticsUseMedian)"><span class="analytics-stat-switch-track" aria-hidden="true"></span>Median</button><button id="analyticsCompleteDaysToggle" type="button" class="analytics-stat-switch" role="switch" aria-checked="false" aria-label="Use only days marked Complete instead of all logged days" onclick="setAnalyticsCompleteDaysOnly(!analyticsCompleteDaysOnly)"><span class="analytics-stat-switch-track" aria-hidden="true"></span>Complete days only</button><button id="analyticsUnitToggle" type="button" class="analytics-stat-switch analytics-unit-switch" role="switch" aria-checked="false" aria-label="Show weights in kilograms instead of pounds" onclick="setWeightChartUnit(this.getAttribute('aria-checked')==='true'?'lb':'kg')"><span class="analytics-unit-word" data-unit="lb">lb</span><span class="analytics-stat-switch-track" aria-hidden="true"></span><span class="analytics-unit-word" data-unit="kg">kg</span></button><details class="info-tip analytics-view-switches-tip"><summary aria-label="How these switches work" title="Information">i</summary><div class="info-tip-popover">These switches apply to every Analytics tab. Median shows the middle day instead of the average, so one unusual day moves it less. Complete days only uses food from days you marked Complete; otherwise every day with food counts. Today's food and steps count once you mark today Complete, so a half-logged morning doesn't pull numbers down; until then Analytics uses the days before. lb/kg sets the weight unit. Exceptions: Maintenance &amp; TDEE (D1, D2) keep their own documented day rules, and Detected patterns and the calories-vs-weight break-even keep their statistical methods but use the same days.</div></details></div><p class="analytics-range-meta"><button id="analyticsRangeResetZoom" type="button" class="analytics-range-reset hidden" onclick="resetAnalyticsChartRangeZoom()" aria-label="Undo zoom: return to the date range before zooming">Undo zoom</button></p></div>
     </section>
     <div id="analyticsTabList" class="analytics-tabs" role="tablist" aria-label="Analytics sections" data-visible-tabs="4">
       <button id="analyticsOverviewTabButton" type="button" role="tab" class="analytics-tab-button active" aria-selected="true" aria-controls="analyticsOverviewTab" tabindex="0" onclick="setAnalyticsTab('overview')" onkeydown="handleAnalyticsTabKeydown(event)">Overview</button>
@@ -3216,7 +3222,7 @@ body[data-color-mode="light"] .home-cardio-indicator[data-effort="hard"]{color:#
 </div>
     <div id="analyticsOverviewTab" class="analytics-tab-panel" role="tabpanel" aria-labelledby="analyticsOverviewTabButton">
       <section class="panel p-4 mb-4" aria-label="Date-range overview">
-        <div class="flex items-center justify-between gap-2 mb-3"><span class="analytics-overview-head-left"><h3 class="font-semibold">Overview</h3><button id="analyticsOverviewMedianToggle" type="button" class="analytics-stat-switch" role="switch" aria-checked="false" aria-label="Show medians instead of averages" onclick="setAnalyticsOverviewMedian(!analyticsOverviewUseMedian)"><span class="analytics-stat-switch-track" aria-hidden="true"></span>Median</button></span><span class="analytics-overview-head-right"><span id="analyticsOverviewCurrentRange" class="text-xs muted text-right"></span><button id="analyticsOverviewEditButton" type="button" class="analytics-overview-edit" onclick="toggleAnalyticsOverviewEditing()" aria-pressed="false">Edit</button></span></div>
+        <div class="flex items-center justify-between gap-2 mb-3"><span class="analytics-overview-head-left"><h3 class="font-semibold">Overview</h3></span><span class="analytics-overview-head-right"><span id="analyticsOverviewCurrentRange" class="text-xs muted text-right"></span><button id="analyticsOverviewEditButton" type="button" class="analytics-overview-edit" onclick="toggleAnalyticsOverviewEditing()" aria-pressed="false">Edit</button></span></div>
         <div class="analytics-overview-grid" onkeydown="analyticsOverviewGridKeydown(event)">
           <div class="analytics-overview-slot" data-overview-card="calories">
           <button id="analyticsOverviewCaloriesCard" type="button" class="tracking-stat analytics-overview-card analytics-overview-action" data-analytics-destination="nutrition" onclick="openAnalyticsOverviewDestination('nutrition')" aria-label="Open Nutrition analytics from average calories">
@@ -3315,7 +3321,7 @@ body[data-color-mode="light"] .home-cardio-indicator[data-effort="hard"]{color:#
           <div id="analyticsOverviewAddList" class="analytics-overview-add-list" role="group" aria-label="Cards you can add"></div>
           <button type="button" class="analytics-overview-reset" onclick="resetAnalyticsOverviewCards()">Reset to default</button>
         </div>
-        <p class="text-xs muted mt-3" data-info-note>Calorie and protein averages use food-logged days and are compared with your daily goals. Complete-day intake is a separate arithmetic mean of recorded calories on explicitly Complete, eligible days; excluded, Partial, unconfirmed and integrity-blocked days are not treated as zero. It includes an explicitly Complete day with no food entries as zero, and its value is withheld when profile-wide diary integrity issues exist. It is descriptive intake, not expenditure or energy balance. The Median switch shows the middle food-logged day instead of the average for calories, protein, carbs, fat and protein per body weight; it does not affect Complete-day intake. Coverage uses calendar days. Weight change uses the first and last measurements in the selected range. Tap Edit to add, remove or reorder cards. Near calorie goal counts food-logged days within 10% of the calorie goal. Weekly weight rate is the least-squares slope across the weigh-ins in the range (3 or more, spanning at least 7 days). Protein per body weight divides average protein by the average weigh-in in the range (or the latest one before it). Aerobic minutes count moderate minutes once and hard minutes twice (WHO 2020); easy minutes are not counted.</p>
+        <p class="text-xs muted mt-3" data-info-note>Calorie and protein averages use food-logged days and are compared with your daily goals. Complete-day intake is a separate arithmetic mean of recorded calories on explicitly Complete, eligible days; excluded, Partial, unconfirmed and integrity-blocked days are not treated as zero. It includes an explicitly Complete day with no food entries as zero, and its value is withheld when profile-wide diary integrity issues exist. It is descriptive intake, not expenditure or energy balance. The Median switch (under the date range) shows the middle day instead of the average, here and on every other tab, including Complete-day intake. Today's food counts once today is marked Complete; with Complete days only, only Complete days count. Coverage uses calendar days, counting today only once it is Complete. Weight change uses the first and last measurements in the selected range. Tap Edit to add, remove or reorder cards. Near calorie goal counts food-logged days within 10% of the calorie goal. Weekly weight rate is the least-squares slope across the weigh-ins in the range (3 or more, spanning at least 7 days). Protein per body weight divides average protein by the average weigh-in in the range (or the latest one before it). Aerobic minutes count moderate minutes once and hard minutes twice (WHO 2020); easy minutes are not counted.</p>
       </section>
       <section class="panel p-4 mb-4" aria-label="Detected patterns">
         <div class="flex items-center justify-between gap-2 mb-2"><h3 class="font-semibold">Detected patterns</h3><span id="analyticsPatternsMeta" class="text-xs muted"></span></div>
@@ -3594,7 +3600,7 @@ body[data-color-mode="light"] .home-cardio-indicator[data-effort="hard"]{color:#
       <div id="weightStats" class="weight-range-summary-grid"></div>
     </section>
     <section class="panel p-4 mb-4">
-      <div class="flex items-center justify-between gap-2 mb-3"><h3 class="font-semibold">Weight trends</h3><div class="flex items-center gap-2"><button type="button" class="analytics-expand-button" onclick="expandAnalyticsChart('analyticsWeightChart','Weight trends','analyticsWeightLegend')" aria-label="Expand weight trends chart">Expand</button><select id="weightChartUnit" class="field" style="width:auto;max-width:86px;padding:7px 9px" onchange="setWeightChartUnit(this.value)"><option value="lb">lb</option><option value="kg">kg</option></select></div></div>
+      <div class="flex items-center justify-between gap-2 mb-3"><h3 class="font-semibold">Weight trends</h3><div class="flex items-center gap-2"><button type="button" class="analytics-expand-button" onclick="expandAnalyticsChart('analyticsWeightChart','Weight trends','analyticsWeightLegend')" aria-label="Expand weight trends chart">Expand</button><select id="weightChartUnit" class="field hidden" aria-hidden="true" tabindex="-1" onchange="setWeightChartUnit(this.value)"><option value="lb">lb</option><option value="kg">kg</option></select></div></div>
       <div class="tracking-view-tabs" role="tablist" aria-label="Weight graph view">
         <button type="button" id="analyticsWeightTimelineTab" class="tracking-view-tab active" aria-selected="true" onclick="setAnalyticsWeightView('timeline')">Timeline</button>
         <button type="button" id="analyticsWeightCycleDayTab" class="tracking-view-tab" aria-selected="false" onclick="setAnalyticsWeightView('cycleDay')">Cycle day</button>
@@ -10097,7 +10103,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.18.47";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.18.48";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -10701,7 +10707,8 @@ function workoutAnalyticsForRange(start,end,entries=workoutEntries,types=workout
   weeks.push({start:weekStart,end:weekEnd,rangeStart:bucketStart,rangeEnd:bucketEnd,count});
   weekStart=addIsoDays(weekStart,7);
  }
- const count=dates.length,activeWeeks=weeks.filter(week=>week.count>0).length,average=days>=7?count*7/days:null;
+ // Per week: the overall rate, or with the Median switch the median of the whole Monday weeks in range.
+ const fullWeeks=weeks.filter(week=>week.rangeStart===week.start&&week.rangeEnd===week.end),count=dates.length,activeWeeks=weeks.filter(week=>week.count>0).length,average=days<7?null:analyticsUseMedian&&fullWeeks.length?medianValue(fullWeeks.map(week=>week.count)):count*7/days;
  const distribution=[...typeCounts.values()].sort((a,b)=>b.count-a.count||a.name.localeCompare(b.name));
  return {start,end,days,count,activeWeeks,average,dates,weeks,distribution};
 }
@@ -10740,7 +10747,7 @@ function renderWorkoutComparison(start,end,metrics){
  if(rangeLabel)rangeLabel.textContent=analyticsFormatDateRange(previousRange.start,previousRange.end);
  const rows=[
   ["Workout days",metrics.count,previous.count,workoutComparisonDelta(metrics.count,previous.count,0,delta=>Math.abs(delta)===1?" day":" days"),"workoutDays"],
-  ["Average per week",currentAverage===null?"—":currentAverage.toFixed(1),previousAverage===null?"—":previousAverage.toFixed(1),currentAverage===null||previousAverage===null?"—":workoutComparisonDelta(currentAverage,previousAverage,1," / wk"),"weeklyAverage"],
+  [`${analyticsCentreWord()} per week`,currentAverage===null?"—":currentAverage.toFixed(1),previousAverage===null?"—":previousAverage.toFixed(1),currentAverage===null||previousAverage===null?"—":workoutComparisonDelta(currentAverage,previousAverage,1," / wk"),"weeklyAverage"],
   ["Active weeks",metrics.activeWeeks,previous.activeWeeks,workoutComparisonDelta(metrics.activeWeeks,previous.activeWeeks,0,delta=>Math.abs(delta)===1?" week":" weeks"),"activeWeeks"]
  ];
  host.innerHTML=`<div class="workout-comparison-row workout-comparison-head" role="row"><span role="columnheader">Metric</span><span class="number" role="columnheader">Current</span><span class="number" role="columnheader">Previous</span><span class="number" role="columnheader">Change</span></div>${rows.map(([label,current,prior,delta,key])=>`<div class="workout-comparison-row" role="row" data-workout-metric="${key}" data-current="${current}" data-previous="${prior}"><span class="metric" role="rowheader">${label}</span><span class="number" role="cell">${current}</span><span class="number" role="cell">${prior}</span><span class="number" role="cell">${delta}</span></div>`).join("")}`;
@@ -10752,7 +10759,7 @@ function renderWorkoutStats(){
  if(!validIsoDate(start)||!validIsoDate(end)||start>end){if(rangeLabel)rangeLabel.textContent="Invalid date range";host.innerHTML='<div class="text-sm muted py-4">Choose a valid date range to view workout activity.</div>';renderWorkoutWeeklyActivity(null);renderWorkoutDistribution(null);renderWorkoutComparison(start,end,null);return;}
  const metrics=workoutAnalyticsForRange(start,end);
  if(rangeLabel)rangeLabel.textContent=analyticsFormatDateRange(start,end);
- host.innerHTML=`<div class="workout-stat"><div class="value" data-analytics-value-key="training-days">${metrics.count}</div><div class="label">Workout days</div></div><div class="workout-stat"><div class="value" data-analytics-value-key="training-weeks">${metrics.activeWeeks}</div><div class="label">Active weeks</div></div><div class="workout-stat"><div class="value" data-analytics-value-key="training-average">${metrics.average===null?"—":metrics.average.toFixed(1)}</div><div class="label">Average per week</div></div>`;
+ host.innerHTML=`<div class="workout-stat"><div class="value" data-analytics-value-key="training-days">${metrics.count}</div><div class="label">Workout days</div></div><div class="workout-stat"><div class="value" data-analytics-value-key="training-weeks">${metrics.activeWeeks}</div><div class="label">Active weeks</div></div><div class="workout-stat"><div class="value" data-analytics-value-key="training-average">${metrics.average===null?"—":metrics.average.toFixed(1)}</div><div class="label">${analyticsCentreWord()} per week</div></div>`;
  renderWorkoutWeeklyActivity(metrics);renderWorkoutDistribution(metrics);renderWorkoutComparison(start,end,metrics);renderWorkoutHeatmap(start,end);animateAnalyticsDataValues(document.getElementById("workoutScreen"));animateAnalyticsChartElements(document.getElementById("workoutScreen"));
 }
 // Calendar heat-map: one column per week, one cell per day; filled cells are workout days.
@@ -10844,7 +10851,9 @@ function setWeightManagementView(open){weightManagementOpen=!!open;document.getE
 function toggleWeightManagement(){setWeightManagementView(!weightManagementOpen);if(!weightManagementOpen)renderAnalyticsScreen()}
 function openWeightScreen(){resetWeightForm();openAnalyticsScreen("weight",{management:true})}
 function closeWeightScreen(){closeAnalyticsScreen()}
-function setWeightChartUnit(unit){const next=unit==="kg"?"kg":"lb";const control=document.getElementById("weightChartUnit");if(control)control.value=next;localStorage.setItem("macrotrack_weight_chart_unit_v1",next);renderWeightScreen()}
+function setWeightChartUnit(unit){const next=unit==="kg"?"kg":"lb";const control=document.getElementById("weightChartUnit");if(control)control.value=next;try{localStorage.setItem("macrotrack_weight_chart_unit_v1",next)}catch{}document.getElementById("analyticsUnitToggle")?.setAttribute("aria-checked",String(next==="kg"));renderWeightScreen();
+ // The unit switch sits above every Analytics tab; renderWeightScreen already refreshes the Weight tab.
+ if(!document.getElementById("analyticsScreen")?.classList.contains("hidden")&&analyticsActiveTab!=="weight")renderAnalyticsScreen()}
 function setAnalyticsWeightMovingAverage(enabled){analyticsWeightMovingAverage=!!enabled;saveAnalyticsViewPreferences({weightMovingAverage:analyticsWeightMovingAverage});renderAnalyticsScreen()}
 function resetWeightForm(){editingWeightId=null;document.getElementById("weightDate").value=selectedDate;document.getElementById("weightValue").value="";document.getElementById("weightEntryUnit").value=localStorage.getItem("macrotrack_weight_unit_v1")||"lb";const chartUnit=document.getElementById("weightChartUnit"),preferred=localStorage.getItem("macrotrack_weight_chart_unit_v1");if(chartUnit)chartUnit.value=preferred==="kg"?"kg":preferred==="lb"?"lb":document.getElementById("weightEntryUnit").value;document.getElementById("weightNote").value="";document.getElementById("weightFormTitle").textContent="Log weight";document.getElementById("saveWeightButton").textContent="Save weight"}
 function clearWeightForm(){if(!window.confirm("Clear the weight form? Any unsaved weight or note will be discarded."))return false;resetWeightForm();return true}
@@ -11842,10 +11851,12 @@ function analyticsDateRangeMetrics(start,end,profileData=analyticsCurrentProfile
   const totals=foodByDate.get(date),calories=Number(food.calories),protein=Number(food.protein);
   totals.calories+=Number.isFinite(calories)?calories:0;totals.protein+=Number.isFinite(protein)?protein:0;
  }
- const foodDays=foodByDate.size,calorieTotal=[...foodByDate.values()].reduce((sum,row)=>sum+row.calories,0),proteinTotal=[...foodByDate.values()].reduce((sum,row)=>sum+row.protein,0);
+ // Averages (or medians, with the Median switch) per food-logged day; coverage is measured against
+ // calendar days whose food can count (today only once it is marked Complete).
+ const foodDays=foodByDate.size,dayTotals=[...foodByDate.values()],foodCalendarDays=analyticsFoodCalendarDays(start,end,profileData);
  const rangedWeights=profileWeights.filter(entry=>validIsoDate(entry?.date)&&entry.date>=start&&entry.date<=end&&Number.isFinite(Number(entry.kg))).slice().sort((a,b)=>a.date.localeCompare(b.date)||String(a.updatedAt||"").localeCompare(String(b.updatedAt||"")));
  const workoutDates=new Set(profileWorkouts.filter(entry=>validIsoDate(entry?.date)&&entry.date>=start&&entry.date<=end).map(entry=>entry.date));
- return {start,end,days,foodDays,coveragePct:days?foodDays/days*100:0,avgCalories:foodDays?calorieTotal/foodDays:null,avgProtein:foodDays?proteinTotal/foodDays:null,weightCount:rangedWeights.length,weightChangeKg:rangedWeights.length>=2?Number(rangedWeights[rangedWeights.length-1].kg)-Number(rangedWeights[0].kg):null,workouts:workoutDates.size};
+ return {start,end,days,foodDays,foodCalendarDays,coveragePct:foodCalendarDays?Math.min(100,foodDays/foodCalendarDays*100):0,avgCalories:analyticsCentre(dayTotals.map(row=>row.calories)),avgProtein:analyticsCentre(dayTotals.map(row=>row.protein)),weightCount:rangedWeights.length,weightChangeKg:rangedWeights.length>=2?Number(rangedWeights[rangedWeights.length-1].kg)-Number(rangedWeights[0].kg):null,workouts:workoutDates.size};
 }
 function analyticsFormatNumber(value,maximumFractionDigits=0){
  const number=Number(value);if(!Number.isFinite(number))return "—";
@@ -11864,9 +11875,9 @@ function analyticsFormatDateRange(start,end){
 }
 function analyticsOverviewComparisonRows(current,previous,unit){
  if(!current||!previous)return '<div class="text-sm muted py-3">Select a valid date range to compare date ranges.</div>';
- const priorCalories=previous.avgCalories===null?"—":`${analyticsFormatNumber(previous.avgCalories)} kcal`,priorProtein=previous.avgProtein===null?"—":`${analyticsFormatNumber(previous.avgProtein,1)} g`,priorCoverage=`${previous.foodDays}/${previous.days} days`,priorWeight=previous.weightChangeKg===null?"—":analyticsFormatSigned(kgToWeight(previous.weightChangeKg,unit),1,` ${weightUnitLabel(unit)}`),priorWorkouts=String(previous.workouts);
+ const priorCalories=previous.avgCalories===null?"—":`${analyticsFormatNumber(previous.avgCalories)} kcal`,priorProtein=previous.avgProtein===null?"—":`${analyticsFormatNumber(previous.avgProtein,1)} g`,priorCoverage=`${previous.foodDays}/${previous.foodCalendarDays} days`,priorWeight=previous.weightChangeKg===null?"—":analyticsFormatSigned(kgToWeight(previous.weightChangeKg,unit),1,` ${weightUnitLabel(unit)}`),priorWorkouts=String(previous.workouts);
  const calorieDelta=current.avgCalories===null||previous.avgCalories===null?"—":analyticsFormatSigned(current.avgCalories-previous.avgCalories,0," kcal"),proteinDelta=current.avgProtein===null||previous.avgProtein===null?"—":analyticsFormatSigned(current.avgProtein-previous.avgProtein,1," g"),coverageDelta=analyticsFormatSigned(current.foodDays-previous.foodDays,0," days")+` · ${analyticsFormatSigned(current.coveragePct-previous.coveragePct,0," pp")}`,weightDelta=current.weightChangeKg===null||previous.weightChangeKg===null?"—":analyticsFormatSigned(kgToWeight(current.weightChangeKg-previous.weightChangeKg,unit),1,` ${weightUnitLabel(unit)}`),workoutDelta=analyticsFormatSigned(current.workouts-previous.workouts,0," days");
- const rows=[["Average calories",priorCalories,calorieDelta],["Average protein",priorProtein,proteinDelta],["Food coverage",priorCoverage,coverageDelta],["Weight change",priorWeight,weightDelta],["Workout days",priorWorkouts,workoutDelta]];
+ const rows=[[`${analyticsCentreWord()} calories`,priorCalories,calorieDelta],[`${analyticsCentreWord()} protein`,priorProtein,proteinDelta],["Food coverage",priorCoverage,coverageDelta],["Weight change",priorWeight,weightDelta],["Workout days",priorWorkouts,workoutDelta]];
  return rows.map(([label,prior,difference])=>`<div class="analytics-overview-comparison-row" role="row"><span class="metric" role="rowheader">${label}</span><span class="previous" role="cell">${prior}</span><span class="difference" role="cell">${difference}</span></div>`).join("");
 }
 function openAnalyticsOverviewDestination(tab,management=false){
@@ -11879,10 +11890,10 @@ function analyticsBuildOverviewHighlights(current,previous){
  if(!current)return [];
  const items=[];
  if(current.foodDays>0){
-  const coverage=`${current.foodDays}/${current.days} days (${analyticsFormatNumber(current.coveragePct,1)}%)`;
+  const coverage=`${current.foodDays}/${current.foodCalendarDays} days (${analyticsFormatNumber(current.coveragePct,1)}%)`;
   let text=`Food was logged on ${coverage}.`;
   if(current.coveragePct<50)text+=" Nutrition averages describe logged days only.";
-  if(previous)text+=` Previous range: ${previous.foodDays}/${previous.days} days.`;
+  if(previous)text+=` Previous range: ${previous.foodDays}/${previous.foodCalendarDays} days.`;
   items.push({key:"nutrition",title:"Nutrition tracking",text,tab:"nutrition",action:"View Nutrition"});
  }else{
   items.push({key:"nutrition",title:"Nutrition tracking",text:"No food entries were recorded in this date range. Log food to establish nutrition averages.",tab:"nutrition",action:"View Nutrition"});
@@ -11907,9 +11918,9 @@ function renderAnalyticsOverviewHighlights(current,previous){
 }
 function analyticsOverviewGoalMeta(average,loggedDays,target,unit){
  if(!loggedDays)return "No food logs in this range";
- const goal=Number(target);if(!Number.isFinite(goal)||goal<=0||average===null||!Number.isFinite(Number(average)))return `Per food-logged day · ${loggedDays} days logged`;
+ const goal=Number(target);if(!Number.isFinite(goal)||goal<=0||average===null||!Number.isFinite(Number(average)))return `Per ${analyticsCompleteDaysOnly?"Complete":"food-logged"} day · ${loggedDays} days ${analyticsCompleteDaysOnly?"counted":"logged"}`;
  const percent=Number(average)/goal*100;
- return `Per logged day · ${loggedDays} days · ${analyticsFormatNumber(percent,1)}% of ${analyticsFormatNumber(goal)} ${unit} goal`;
+ return `Per ${analyticsCompleteDaysOnly?"Complete":"logged"} day · ${loggedDays} days · ${analyticsFormatNumber(percent,1)}% of ${analyticsFormatNumber(goal)} ${unit} goal`;
 }
 // ---- shared presentation helpers (display only; no estimator logic) ----
 const ANALYTICS_MACRO_COLORS=Object.freeze({carbs:"#fbbf24",fat:"#f472b6",protein:"#34d399",calories:"#818cf8",weight:"#60a5fa"});
@@ -11919,8 +11930,9 @@ function analyticsCompactNumber(value){const n=Number(value);if(!Number.isFinite
 function analyticsAggregateRows(rows,keys,start=rows[0]?.date,end=rows[rows.length-1]?.date){
  if(!rows.length||!validIsoDate(start)||!validIsoDate(end)||dayDifference(start,end)<=92)return {rows,bucket:"day"};
  const buckets=new Map();
- for(const row of rows){const index=Math.floor(dayDifference(start,row.date)/7),date=addIsoDays(start,index*7);let bucket=buckets.get(date);if(!bucket){bucket={date,sums:{},counts:{}};buckets.set(date,bucket)}for(const key of keys){const v=row[key];if(Number.isFinite(v)){bucket.sums[key]=(bucket.sums[key]||0)+v;bucket.counts[key]=(bucket.counts[key]||0)+1}}}
- return {rows:[...buckets.values()].sort((a,b)=>a.date.localeCompare(b.date)).map(bucket=>{const out={date:bucket.date};for(const key of keys)out[key]=bucket.counts[key]?bucket.sums[key]/bucket.counts[key]:null;return out}),bucket:"week"};
+ for(const row of rows){const index=Math.floor(dayDifference(start,row.date)/7),date=addIsoDays(start,index*7);let bucket=buckets.get(date);if(!bucket){bucket={date,values:{}};buckets.set(date,bucket)}for(const key of keys){const v=row[key];if(Number.isFinite(v))(bucket.values[key]||(bucket.values[key]=[])).push(v)}}
+ // Each week shows the mean of its observed days, or the median with the Median switch.
+ return {rows:[...buckets.values()].sort((a,b)=>a.date.localeCompare(b.date)).map(bucket=>{const out={date:bucket.date};for(const key of keys)out[key]=bucket.values[key]?.length?analyticsCentre(bucket.values[key]):null;return out}),bucket:"week"};
 }
 function analyticsSparklineMarkup(points,color="#60a5fa"){
  const valid=points.filter(p=>Number.isFinite(p.value));if(valid.length<2)return "";
@@ -11935,8 +11947,8 @@ function renderAnalyticsOverviewTrends(start,end,current,previous,profileData,un
  spark("analyticsOverviewCaloriesSpark","calories",ANALYTICS_MACRO_COLORS.calories);spark("analyticsOverviewProteinSpark","protein",ANALYTICS_MACRO_COLORS.protein);spark("analyticsOverviewWeightSpark","weightKg",ANALYTICS_MACRO_COLORS.weight,v=>kgToWeight(v,unit));
  for(const id of ["analyticsOverviewCoverageSpark","analyticsOverviewWorkoutsSpark"]){const host=document.getElementById(id);if(host)host.innerHTML=""}
  const chip=(id,delta,digits,suffix,label)=>{const node=document.getElementById(id);if(!node)return;const text=previous&&Number.isFinite(delta)?analyticsChangeChipText(delta,digits,suffix):"";node.textContent=text;node.classList.toggle("hidden",!text);if(text)node.setAttribute("aria-label",`${label} versus the previous date range: ${text.replace("▲","up").replace("▼","down")}`)};
- chip("analyticsOverviewCaloriesChange",current&&previous&&current.avgCalories!==null&&previous.avgCalories!==null?current.avgCalories-previous.avgCalories:NaN,0," kcal","Average calories");
- chip("analyticsOverviewProteinChange",current&&previous&&current.avgProtein!==null&&previous.avgProtein!==null?current.avgProtein-previous.avgProtein:NaN,1," g","Average protein");
+ chip("analyticsOverviewCaloriesChange",current&&previous&&current.avgCalories!==null&&previous.avgCalories!==null?current.avgCalories-previous.avgCalories:NaN,0," kcal",`${analyticsCentreWord()} calories`);
+ chip("analyticsOverviewProteinChange",current&&previous&&current.avgProtein!==null&&previous.avgProtein!==null?current.avgProtein-previous.avgProtein:NaN,1," g",`${analyticsCentreWord()} protein`);
  chip("analyticsOverviewCoverageChange",current&&previous?current.foodDays-previous.foodDays:NaN,0," days","Food-logging coverage");
  chip("analyticsOverviewWeightChange",current&&previous&&current.weightChangeKg!==null&&previous.weightChangeKg!==null?kgToWeight(current.weightChangeKg-previous.weightChangeKg,unit):NaN,1,` ${weightUnitLabel(unit)}`,"Weight change");
  chip("analyticsOverviewWorkoutsChange",current&&previous?current.workouts-previous.workouts:NaN,0," days","Workout days");
@@ -11946,10 +11958,10 @@ function renderAnalyticsNutritionSummary(start,end,profileData,rangeInvalid){
  if(rangeInvalid||!validIsoDate(start)||!validIsoDate(end)||start>end){host.innerHTML='<p class="text-sm muted">Choose a valid date range.</p>';if(meta)meta.textContent="";return}
  const rows=analyticsDailyRows(start,end,profileData).filter(r=>r.hasFood);
  if(!rows.length){host.innerHTML='<p class="text-sm muted">No food logged in this range yet. Log meals on Home and your daily averages appear here.</p>';if(meta)meta.textContent="";return}
- const avg=key=>rows.reduce((n,r)=>n+(Number(r[key])||0),0)/rows.length;
+ const avg=key=>analyticsCentre(rows.map(r=>Number(r[key])||0));
  const items=[{key:"calories",label:"Calories",unit:"kcal",color:ANALYTICS_MACRO_COLORS.calories,goal:goals?.calories},{key:"protein",label:"Protein",unit:"g",color:ANALYTICS_MACRO_COLORS.protein,goal:goals?.protein},{key:"carbs",label:"Carbs",unit:"g",color:ANALYTICS_MACRO_COLORS.carbs,goal:goals?.carbs},{key:"fat",label:"Fat",unit:"g",color:ANALYTICS_MACRO_COLORS.fat,goal:goals?.fat}];
  host.innerHTML=items.map(item=>{const value=avg(item.key),goal=Number(item.goal),pct=goal>0?value/goal*100:null;return `<div class="analytics-summary-item" data-summary-key="${item.key}"><div class="label" style="color:${item.color}">${item.label}</div><div class="value">${analyticsFormatNumber(Math.round(value))} <span class="text-xs muted">${item.unit}</span></div><div class="meta">${pct===null?"No goal set":`${analyticsFormatNumber(Math.round(pct))}% of ${analyticsFormatNumber(goal)} ${item.unit} goal`}</div>${pct===null?"":`<div class="analytics-summary-bar" aria-hidden="true"><span style="width:${Math.min(100,pct).toFixed(1)}%;background:${item.color}"></span></div>`}</div>`}).join("");
- if(meta)meta.textContent=`Per logged day · ${rows.length} day${rows.length===1?"":"s"}`;
+ if(meta)meta.textContent=`${analyticsCentreWord()} per ${analyticsCompleteDaysOnly?"Complete":"logged"} day · ${rows.length} day${rows.length===1?"":"s"}`;
 }
 // History lists show the latest five rows with a "See all" toggle placed after the list.
 const analyticsHistoryExpanded=new Set();
@@ -12059,22 +12071,65 @@ function analyticsOverviewGridKeydown(event){
  document.addEventListener("touchmove",event=>{if(drag?.active&&event.cancelable)event.preventDefault()},{passive:false,capture:true});
  document.addEventListener("contextmenu",event=>{if(analyticsOverviewEditing&&event.target.closest?.("#analyticsOverviewTab .analytics-overview-slot"))event.preventDefault()},true);
 })();
-// Overview cards show averages or medians per food-logged day; a device-only display preference.
+// Analytics view switches (device-only display preferences, shown under the date range pills):
+// Median shows medians instead of averages everywhere in Analytics; Complete days only limits food
+// data to days marked Complete. Today's food is left out until today is marked Complete, so a
+// half-logged morning never drags averages, charts or patterns down. D1/D2 keep their own day rules.
 const ANALYTICS_OVERVIEW_MEDIAN_KEY="macrotrack_device_analytics_overview_median_v1";
-let analyticsOverviewUseMedian=(()=>{try{return localStorage.getItem(ANALYTICS_OVERVIEW_MEDIAN_KEY)==="1"}catch{return false}})();
-function analyticsOverviewCentre(values){const v=values.map(Number).filter(Number.isFinite);return v.length?(analyticsOverviewUseMedian?medianValue(v):v.reduce((t,x)=>t+x,0)/v.length):null}
-function syncAnalyticsOverviewMedianLabels(){
- const word=analyticsOverviewUseMedian?"Median":"Average";
- document.getElementById("analyticsOverviewMedianToggle")?.setAttribute("aria-checked",String(analyticsOverviewUseMedian));
+const ANALYTICS_COMPLETE_DAYS_KEY="macrotrack_device_analytics_complete_days_v1";
+let analyticsUseMedian=(()=>{try{return localStorage.getItem(ANALYTICS_OVERVIEW_MEDIAN_KEY)==="1"}catch{return false}})();
+let analyticsCompleteDaysOnly=(()=>{try{return localStorage.getItem(ANALYTICS_COMPLETE_DAYS_KEY)==="1"}catch{return false}})();
+function analyticsCentre(values){const v=(Array.isArray(values)?values:[]).map(Number).filter(Number.isFinite);return v.length?(analyticsUseMedian?medianValue(v):v.reduce((t,x)=>t+x,0)/v.length):null}
+function analyticsCentreWord(capital=true){const word=analyticsUseMedian?"median":"average";return capital?word[0].toUpperCase()+word.slice(1):word}
+function analyticsCompletenessByDate(profileData){
+ const latest=maintenanceLatestEvents(Array.isArray(profileData?.loggingQualityEvents)?profileData.loggingQualityEvents:[]),out=new Map();
+ for(const [key,event] of latest)if(key.startsWith("completeness:"))out.set(event.date,event.status);
+ return out;
+}
+// Whether a day's food counts in Analytics. Today (and any later date) counts only once it is marked
+// Complete; with Complete days only, every day must be marked Complete.
+function analyticsFoodDayIncluded(date,status,todayDate=today(),completeOnly=analyticsCompleteDaysOnly){
+ if(!validIsoDate(date))return false;
+ if(status==="complete")return true;
+ return !completeOnly&&date<todayDate;
+}
+// The analytics copy of a profile: the same records, with food only on included days. The raw
+// profile still goes to D1/D2 and to the Complete-day intake card, which apply their own rules.
+function analyticsViewProfileData(profileData=analyticsCurrentProfileData()){
+ const source=profileData&&typeof profileData==="object"?profileData:{},foodsIn=Array.isArray(source.foods)?source.foods:[];
+ const status=analyticsCompletenessByDate(source),todayDate=today(),keep=new Map(),pendingToday=new Set();
+ const foodsOut=foodsIn.filter(food=>{const date=food?.date;if(!keep.has(date)){const ok=analyticsFoodDayIncluded(date,status.get(date),todayDate);keep.set(date,ok);if(!ok&&validIsoDate(date)&&date>=todayDate)pendingToday.add(date)}return keep.get(date)});
+ return {...source,foods:foodsOut,analyticsView:{raw:source,completeOnly:analyticsCompleteDaysOnly,median:analyticsUseMedian,todayLeftOut:pendingToday.has(todayDate),completeness:status}};
+}
+// Calendar days in a range that food coverage is measured against: today is not over, so it is
+// counted only once its food counts.
+function analyticsFoodCalendarDays(start,end,profileData){
+ if(!validIsoDate(start)||!validIsoDate(end)||start>end)return 0;
+ const todayDate=today(),status=profileData?.analyticsView?.completeness||analyticsCompletenessByDate(profileData);
+ const lastPast=end<todayDate?end:addIsoDays(todayDate,-1);let days=start<=lastPast?dayDifference(start,lastPast)+1:0;
+ for(let date=start>todayDate?start:todayDate;date<=end;date=addIsoDays(date,1))if(status.get(date)==="complete")days++;
+ return days;
+}
+function syncAnalyticsViewSwitches(){
+ const word=analyticsCentreWord();
+ document.getElementById("analyticsMedianToggle")?.setAttribute("aria-checked",String(analyticsUseMedian));
+ document.getElementById("analyticsCompleteDaysToggle")?.setAttribute("aria-checked",String(analyticsCompleteDaysOnly));
+ const unit=document.getElementById("weightChartUnit")?.value==="kg"?"kg":"lb";
+ document.getElementById("analyticsUnitToggle")?.setAttribute("aria-checked",String(unit==="kg"));
  for(const [name,noun] of [["Calories","calories"],["Protein","protein"],["Carbs","carbs"],["Fat","fat"]]){
   const card=document.getElementById(`analyticsOverview${name}Card`),label=card?.querySelector(".label");
   if(label)label.textContent=`${word} ${noun}`;
   if(card)card.setAttribute("aria-label",card.getAttribute("aria-label").replace(/\b(average|median)\b/,word.toLowerCase()));
  }
 }
-function setAnalyticsOverviewMedian(on){
- analyticsOverviewUseMedian=!!on;
+function setAnalyticsMedian(on){
+ analyticsUseMedian=!!on;
  try{localStorage.setItem(ANALYTICS_OVERVIEW_MEDIAN_KEY,on?"1":"0")}catch{}
+ renderAnalyticsScreen();
+}
+function setAnalyticsCompleteDaysOnly(on){
+ analyticsCompleteDaysOnly=!!on;
+ try{localStorage.setItem(ANALYTICS_COMPLETE_DAYS_KEY,on?"1":"0")}catch{}
  renderAnalyticsScreen();
 }
 function analyticsOverviewSetCard(name,value,meta,sparkMarkup=""){
@@ -12087,7 +12142,7 @@ function analyticsLeastSquaresSlope(points){
 }
 function analyticsCompleteDayIntakeSummary(profileData,start,end){
  const calendarDays=validIsoDate(start)&&validIsoDate(end)&&start<=end?dayDifference(start,end)+1:0;
- if(!calendarDays)return {available:false,meanKcalPerDay:null,eligibleDays:0,completeDays:0,excludedDays:0,integrityBlockedDays:0,calendarDays:0,globalIntegrity:{total:0}};
+ if(!calendarDays)return {available:false,meanKcalPerDay:null,medianKcalPerDay:null,eligibleDays:0,completeDays:0,excludedDays:0,integrityBlockedDays:0,calendarDays:0,globalIntegrity:{total:0}};
  const source=profileData&&typeof profileData==="object"?profileData:{},sourceFoods=Array.isArray(source.foods)?source.foods:[],events=Array.isArray(source.loggingQualityEvents)?source.loggingQualityEvents:[],eventsByDate=maintenanceLatestEvents(events),globalIntegrity=getLoggingGlobalIntegrityIssues(sourceFoods);
  let completeDays=0,excludedDays=0,integrityBlockedDays=0;const eligible=[];
  for(let offset=0;offset<calendarDays;offset++){
@@ -12101,21 +12156,21 @@ function analyticsCompleteDayIntakeSummary(profileData,start,end){
   eligible.push({date,kcal:total});
  }
  const available=globalIntegrity.total===0&&eligible.length>0;
- return {available,meanKcalPerDay:available?eligible.reduce((sum,item)=>sum+item.kcal,0)/eligible.length:null,eligibleDays:eligible.length,completeDays,excludedDays,integrityBlockedDays,calendarDays,coveragePct:eligible.length/calendarDays*100,globalIntegrity};
+ return {available,meanKcalPerDay:available?eligible.reduce((sum,item)=>sum+item.kcal,0)/eligible.length:null,medianKcalPerDay:available?medianValue(eligible.map(item=>item.kcal)):null,eligibleDays:eligible.length,completeDays,excludedDays,integrityBlockedDays,calendarDays,coveragePct:eligible.length/calendarDays*100,globalIntegrity};
 }
 function renderAnalyticsOverviewOptionalCards(start,end,profileData=analyticsCurrentProfileData(),current=null,unit="lb"){
  const valid=validIsoDate(start)&&validIsoDate(end)&&start<=end,names=["CompleteDayIntake","Steps","NearGoal","Carbs","Fat","WeightRate","ProteinPerWeight","Streak","Aerobic","CycleDay","NextPeriod","CycleLength","TopSymptom"];
  if(!valid){names.forEach(name=>analyticsOverviewSetCard(name,"—","Choose a valid date range"));applyAnalyticsOverviewLayout();return}
  const rows=analyticsDailyRows(start,end,profileData),foodRows=rows.filter(row=>row.hasFood),plural=(n,word)=>`${n} ${word}${n===1?"":"s"}`;
  // Descriptive arithmetic mean on explicitly Complete, eligible diary days only.
- const completeIntake=analyticsCompleteDayIntakeSummary(profileData,start,end);
+ const completeIntake=analyticsCompleteDayIntakeSummary(profileData?.analyticsView?.raw||profileData,start,end),completeIntakeShown=analyticsUseMedian?completeIntake.medianKcalPerDay:completeIntake.meanKcalPerDay;
  const completeIntakeMeta=completeIntake.globalIntegrity.total? `Profile-wide diary integrity issue · ${completeIntake.eligibleDays}/${completeIntake.calendarDays} eligible calendar days`:
   `${completeIntake.eligibleDays}/${completeIntake.calendarDays} eligible calendar days · Complete only`;
- analyticsOverviewSetCard("CompleteDayIntake",completeIntake.available?`${analyticsFormatNumber(Math.round(completeIntake.meanKcalPerDay))} kcal`:"—",completeIntakeMeta);
+ analyticsOverviewSetCard("CompleteDayIntake",completeIntake.available?`${analyticsFormatNumber(Math.round(completeIntakeShown))} kcal`:"—",completeIntakeMeta);
  // Steps & sleep and aerobic minutes (activity tracking).
  if(typeof activityTrackingEnabled==="function"&&activityTrackingEnabled()){
   const a=activitySummaryForRange(start,end),parts=[],what=[];
-  if(a.stepsMean!==null){parts.push(analyticsCompactNumber(a.stepsMean));what.push("steps a day")}if(a.sleepMean!==null){parts.push(`${a.sleepMean.toFixed(1)} h`);what.push("sleep a night")}
+  if(a.stepsCentre!==null){parts.push(analyticsCompactNumber(a.stepsCentre));what.push("steps a day")}if(a.sleepCentre!==null){parts.push(`${a.sleepCentre.toFixed(1)} h`);what.push("sleep a night")}
   analyticsOverviewSetCard("Steps",parts.length?parts.join(" · "):"—",what.length?`${what.join(" · ").replace(/^./,c=>c.toUpperCase())} · ${Math.max(a.steps.length,a.sleep.length)}/${a.days} days logged`:"Log them from Quick Log",a.steps.length>=2?analyticsSparklineMarkup(a.steps,"#38bdf8"):"");
   analyticsOverviewSetCard("Aerobic",a.moderateEqPerWeek===null?"—":`${fmtWhole(a.moderateEqPerWeek)} min/wk`,a.moderateEqPerWeek===null?"Needs a date range of 7+ days":a.cardioDays?`WHO-weighted · aim for 150–300 · ${plural(a.cardioDays,"cardio day")}`:"No cardio logged in this range");
  }
@@ -12127,8 +12182,8 @@ function renderAnalyticsOverviewOptionalCards(start,end,profileData=analyticsCur
  // Average carbs and fat, against their goals when set.
  for(const [name,key] of [["Carbs","carbs"],["Fat","fat"]]){
   if(!foodRows.length){analyticsOverviewSetCard(name,"—","No food logs in this range");continue}
-  const avg=analyticsOverviewCentre(foodRows.map(row=>Number(row[key])||0)),target=Number(goals?.[key]);
-  analyticsOverviewSetCard(name,`${analyticsFormatNumber(Math.round(avg))} g`,target>0?`Per logged day · ${analyticsFormatNumber(Math.round(avg/target*100))}% of ${analyticsFormatNumber(target)} g goal`:`Per logged day · ${plural(foodRows.length,"day")}`,analyticsSparklineMarkup(analyticsAggregateRows(rows,[key],start,end).rows.map(row=>({date:row.date,value:Number.isFinite(row[key])?row[key]:null})),ANALYTICS_MACRO_COLORS[key]));
+  const avg=analyticsCentre(foodRows.map(row=>Number(row[key])||0)),target=Number(goals?.[key]);
+  analyticsOverviewSetCard(name,`${analyticsFormatNumber(Math.round(avg))} g`,target>0?`Per ${analyticsCompleteDaysOnly?"Complete":"logged"} day · ${analyticsFormatNumber(Math.round(avg/target*100))}% of ${analyticsFormatNumber(target)} g goal`:`Per ${analyticsCompleteDaysOnly?"Complete":"logged"} day · ${plural(foodRows.length,"day")}`,analyticsSparklineMarkup(analyticsAggregateRows(rows,[key],start,end).rows.map(row=>({date:row.date,value:Number.isFinite(row[key])?row[key]:null})),ANALYTICS_MACRO_COLORS[key]));
  }
  // Weekly weight rate: least-squares slope across the range's weigh-ins.
  const weighIns=rows.filter(row=>Number.isFinite(row.weightKg));
@@ -12141,7 +12196,7 @@ function renderAnalyticsOverviewOptionalCards(start,end,profileData=analyticsCur
  if(refKg===null){const before=(Array.isArray(profileData?.weightEntries)?profileData.weightEntries:[]).filter(e=>validIsoDate(e?.date)&&e.date<=end&&Number(e.kg)>0).sort((a,b)=>a.date.localeCompare(b.date)).pop();refKg=before?Number(before.kg):null}
  const avgProtein=current?.overviewProtein??current?.avgProtein??null;
  if(avgProtein===null||!refKg)analyticsOverviewSetCard("ProteinPerWeight","—",avgProtein===null?"No food logs in this range":"Needs a weigh-in");
- else{const per=avgProtein/kgToWeight(refKg,unit);analyticsOverviewSetCard("ProteinPerWeight",`${per.toFixed(unit==="lb"?2:1)} g/${weightUnitLabel(unit)}`,`${analyticsOverviewUseMedian?"Median":"Average"} protein ÷ ${weighIns.length?"average":"latest"} weigh-in`)}
+ else{const per=avgProtein/kgToWeight(refKg,unit);analyticsOverviewSetCard("ProteinPerWeight",`${per.toFixed(unit==="lb"?2:1)} g/${weightUnitLabel(unit)}`,`${analyticsCentreWord()} protein ÷ ${weighIns.length?"average":"latest"} weigh-in`)}
  // Logging streak: food-logged days in a row up to the range end (today may still be in progress).
  const foodDates=new Set((Array.isArray(profileData?.foods)?profileData.foods:[]).map(food=>food?.date));
  let anchor=end>today()?today():end,streak=0;if(anchor===today()&&!foodDates.has(anchor))anchor=addIsoDays(anchor,-1);
@@ -12166,13 +12221,11 @@ function renderAnalyticsOverview(start,end,profileData=analyticsCurrentProfileDa
  if(rangeInvalid||!validIsoDate(start)||!validIsoDate(end)||start>end){put("current","Invalid date range");put("previous","—");for(const key of ["calories","protein","coverage","weight","workouts"])put(key,"—");put("caloriesMeta","Choose a valid date range");put("proteinMeta","Choose a valid date range");put("coverageMeta","Choose a valid date range");put("weightMeta","Choose a valid date range");put("workoutsMeta","Choose a valid date range");renderAnalyticsOverviewOptionalCards("","");if(comparison)comparison.innerHTML='<div class="text-sm muted py-3">Choose a start date before the end date.</div>';const highlights=document.getElementById("analyticsOverviewHighlights");if(highlights)highlights.innerHTML='<div class="text-sm muted py-2">Choose a valid date range to view highlights.</div>';return;}
  const preset=document.getElementById("analyticsRangePreset")?.value||"all",current=analyticsDateRangeMetrics(start,end,profileData),previousRange=analyticsPreviousDateRange(start,end,preset),previous=previousRange?analyticsDateRangeMetrics(previousRange.start,previousRange.end,profileData):null;
  put("current",analyticsFormatDateRange(start,end));put("previous",previousRange?`Previous ${previousRange.days} days · ${analyticsFormatDateRange(previousRange.start,previousRange.end)}`:preset==="all"?"Not available for All data":"No earlier date range");
- syncAnalyticsOverviewMedianLabels();
- const foodRows=analyticsOverviewUseMedian?analyticsDailyRows(start,end,profileData).filter(row=>row.hasFood):null;
- const shown=foodRows?{...current,overviewCalories:analyticsOverviewCentre(foodRows.map(row=>Number(row.calories)||0)),overviewProtein:analyticsOverviewCentre(foodRows.map(row=>Number(row.protein)||0))}:current;
- const shownCalories=shown.overviewCalories??current.avgCalories,shownProtein=shown.overviewProtein??current.avgProtein;
+ syncAnalyticsViewSwitches();
+ const shown=current,shownCalories=current.avgCalories,shownProtein=current.avgProtein;
  put("calories",shownCalories===null?"—":`${analyticsFormatNumber(shownCalories)} kcal`);put("caloriesMeta",analyticsOverviewGoalMeta(shownCalories,current.foodDays,goals?.calories,"kcal"));
  put("protein",shownProtein===null?"—":`${analyticsFormatNumber(shownProtein,1)} g`);put("proteinMeta",analyticsOverviewGoalMeta(shownProtein,current.foodDays,goals?.protein,"g"));
- put("coverage",`${current.foodDays}/${current.days} days`);put("coverageMeta",`${analyticsFormatNumber(current.coveragePct)}% of calendar days`);
+ put("coverage",`${current.foodDays}/${current.foodCalendarDays} days`);put("coverageMeta",`${analyticsFormatNumber(current.coveragePct)}% of calendar days`);
  put("weight",current.weightChangeKg===null?"—":analyticsFormatSigned(kgToWeight(current.weightChangeKg,unit),1,` ${weightUnitLabel(unit)}`));put("weightMeta",current.weightCount?`${current.weightCount} measurement${current.weightCount===1?"":"s"} in range`:"No weight measurements in this range");
  put("workouts",analyticsFormatNumber(current.workouts));put("workoutsMeta",`${current.workouts===1?"workout day":"workout days"} in range`);
  renderAnalyticsOverviewOptionalCards(start,end,profileData,shown,unit);
@@ -12230,7 +12283,7 @@ function analyticsTopFoodSources(nutrientKey,start,end,profileData=analyticsCurr
 const ANALYTICS_FOOD_SOURCE_LIMIT_KEY="macrotrack_device_food_source_limit_v1";
 function analyticsFoodSourceLimit(){try{const v=localStorage.getItem(ANALYTICS_FOOD_SOURCE_LIMIT_KEY);return ["5","10","20","all"].includes(v)?v:"5"}catch{return "5"}}
 function setAnalyticsFoodSourceLimit(value){if(!["5","10","20","all"].includes(String(value)))return;try{localStorage.setItem(ANALYTICS_FOOD_SOURCE_LIMIT_KEY,String(value))}catch{}renderAnalyticsFoodSources()}
-function renderAnalyticsFoodSources(start=document.getElementById("analyticsStartDate")?.value||"",end=document.getElementById("analyticsEndDate")?.value||"",profileData=analyticsCurrentProfileData(),rangeInvalid=false){
+function renderAnalyticsFoodSources(start=document.getElementById("analyticsStartDate")?.value||"",end=document.getElementById("analyticsEndDate")?.value||"",profileData=analyticsViewProfileData(),rangeInvalid=false){
  const host=document.getElementById("analyticsFoodSources"),count=document.getElementById("analyticsFoodSourceCount"),select=document.getElementById("analyticsFoodSourceNutrient");if(!host||!select)return;
  const limitSelect=document.getElementById("analyticsFoodSourceLimit"),limit=analyticsFoodSourceLimit();if(limitSelect&&limitSelect.value!==limit)limitSelect.value=limit;
  const nutrient=ANALYTICS_FOOD_SOURCE_NUTRIENTS.find(item=>item.key===select.value)||ANALYTICS_FOOD_SOURCE_NUTRIENTS.find(item=>item.key==="protein");
@@ -12269,7 +12322,7 @@ function renderAnalyticsWeightSummary(start,end,profileData=analyticsCurrentProf
 }
 function analyticsWeightMovingAveragePoints(entries,unit="lb",windowSize=7){
  const size=Math.max(2,Math.floor(Number(windowSize)||7)),sorted=(Array.isArray(entries)?entries:[]).filter(entry=>validIsoDate(entry?.date)&&Number.isFinite(Number(entry.kg))&&Number(entry.kg)>0).slice().sort((a,b)=>a.date.localeCompare(b.date));
- const points=[];for(let i=size-1;i<sorted.length;i++){const window=sorted.slice(i-size+1,i+1),meanKg=window.reduce((sum,entry)=>sum+Number(entry.kg),0)/size;points.push({date:sorted[i].date,value:kgToWeight(meanKg,unit),measurements:size})}
+ const points=[];for(let i=size-1;i<sorted.length;i++){const window=sorted.slice(i-size+1,i+1),meanKg=analyticsCentre(window.map(entry=>Number(entry.kg)));points.push({date:sorted[i].date,value:kgToWeight(meanKg,unit),measurements:size})}
  return points;
 }
 function analyticsUniqueWeightMeasurements(entries){
@@ -12360,10 +12413,10 @@ function analyticsCyclePatternHoldout(cycles){
 }
 function analyticsCycleRangeSummary(start,end,profileData=analyticsCurrentProfileData()){
  const validRange=validIsoDate(start)&&validIsoDate(end)&&start<=end,intervals=validRange?analyticsCompletedCycleIntervals(profileData).filter(item=>item.cycleLength>=15&&item.cycleLength<=60&&item.nextStart>=start&&item.nextStart<=end):[];
- const lengths=intervals.map(item=>item.cycleLength),average=lengths.length?lengths.reduce((sum,value)=>sum+value,0)/lengths.length:null,min=lengths.length?Math.min(...lengths):null,max=lengths.length?Math.max(...lengths):null,sd=lengths.length>1?Math.sqrt(lengths.reduce((sum,value)=>sum+(value-average)**2,0)/(lengths.length-1)):null;
+ const lengths=intervals.map(item=>item.cycleLength),mean=lengths.length?lengths.reduce((sum,value)=>sum+value,0)/lengths.length:null,average=analyticsCentre(lengths),min=lengths.length?Math.min(...lengths):null,max=lengths.length?Math.max(...lengths):null,sd=lengths.length>1?Math.sqrt(lengths.reduce((sum,value)=>sum+(value-mean)**2,0)/(lengths.length-1)):null;
  const bleedingCycles=intervals.filter(item=>item.bleedingDays>0),bleedingDays=bleedingCycles.reduce((sum,item)=>sum+item.bleedingDays,0),cycleEntries=(Array.isArray(profileData?.cycleEntries)?profileData.cycleEntries:[]).filter(entry=>validIsoDate(entry?.date)&&entry.date>=start&&entry.date<=end);
  const starts=[...new Set(cycleEntries.filter(entry=>entry.periodStart).map(entry=>entry.date))];
- return {validRange,completedCycles:intervals.length,averageCycleLength:average,minCycleLength:min,maxCycleLength:max,cycleLengthSd:sd,bleedingDaysLogged:bleedingDays,cyclesWithBleedingLogs:bleedingCycles.length,loggedCycleDays:new Set(cycleEntries.map(entry=>entry.date)).size,periodStarts:starts.length};
+ return {validRange,completedCycles:intervals.length,averageCycleLength:average,minCycleLength:min,maxCycleLength:max,cycleLengthSd:sd,bleedingDaysLogged:bleedingDays,cyclesWithBleedingLogs:bleedingCycles.length,bleedingDaysCentre:analyticsCentre(bleedingCycles.map(item=>item.bleedingDays)),loggedCycleDays:new Set(cycleEntries.map(entry=>entry.date)).size,periodStarts:starts.length};
 }
 function analyticsSymptomFrequency(rows){
  const records=(Array.isArray(rows)?rows:[]).filter(row=>row?.cycle),loggedDates=new Set(records.map(row=>row.date)),counts=new Map();
@@ -12374,10 +12427,10 @@ function analyticsSymptomFrequency(rows){
 function renderAnalyticsCycleOverview(start,end,profileData=analyticsCurrentProfileData()){
  const host=document.getElementById("cycleStats"),count=document.getElementById("cycleStartCount");if(!host)return;
  const summary=analyticsCycleRangeSummary(start,end,profileData),average=summary.averageCycleLength===null?"—":`${analyticsFormatNumber(summary.averageCycleLength,1)} days`;
- const bleedingAverage=summary.cyclesWithBleedingLogs?summary.bleedingDaysLogged/summary.cyclesWithBleedingLogs:null,bleedingValue=bleedingAverage===null?"—":`${analyticsFormatNumber(bleedingAverage,1)} days`,bleedingMeta=summary.cyclesWithBleedingLogs?`${summary.bleedingDaysLogged} logged days across ${summary.cyclesWithBleedingLogs} cycles`:"No positive bleeding logs in completed cycles",variationValue=summary.minCycleLength===null?"—":summary.minCycleLength===summary.maxCycleLength?`${summary.minCycleLength} days`:`${summary.minCycleLength}–${summary.maxCycleLength} days`,variation=summary.cycleLengthSd===null?"—":variationValue,variationMeta=summary.cycleLengthSd===null?"Need at least two completed cycles":`SD ${Number(summary.cycleLengthSd).toFixed(1)} days · ${summary.completedCycles} cycles`;
+ const bleedingAverage=summary.cyclesWithBleedingLogs?summary.bleedingDaysCentre:null,bleedingValue=bleedingAverage===null?"—":`${analyticsFormatNumber(bleedingAverage,1)} days`,bleedingMeta=summary.cyclesWithBleedingLogs?`${summary.bleedingDaysLogged} logged days across ${summary.cyclesWithBleedingLogs} cycles`:"No positive bleeding logs in completed cycles",variationValue=summary.minCycleLength===null?"—":summary.minCycleLength===summary.maxCycleLength?`${summary.minCycleLength} days`:`${summary.minCycleLength}–${summary.maxCycleLength} days`,variation=summary.cycleLengthSd===null?"—":variationValue,variationMeta=summary.cycleLengthSd===null?"Need at least two completed cycles":`SD ${Number(summary.cycleLengthSd).toFixed(1)} days · ${summary.completedCycles} cycles`;
  if(count)count.textContent=`${summary.periodStarts} period starts in range`;
  if(!summary.validRange){host.innerHTML='<div class="text-sm muted py-3">Choose a valid date range to view cycle summaries.</div>';return}
- host.innerHTML=`<div class="tracking-stat"><div class="label">Completed cycles</div><div class="value" data-analytics-value-key="cycle-completed">${summary.completedCycles}</div><div class="text-xs muted">Ending in selected date range</div></div><div class="tracking-stat"><div class="label">Average cycle</div><div class="value" data-analytics-value-key="cycle-average">${average}</div><div class="text-xs muted">15–60 day completed intervals</div></div><div class="tracking-stat"><div class="label">Cycle variability</div><div class="value" data-analytics-value-key="cycle-variability">${variation}</div><div class="text-xs muted">${variationMeta}</div></div><div class="tracking-stat"><div class="label">Avg. bleeding days logged</div><div class="value" data-analytics-value-key="cycle-bleeding-average">${bleedingValue}</div><div class="text-xs muted">${bleedingMeta}</div></div>`;
+ host.innerHTML=`<div class="tracking-stat"><div class="label">Completed cycles</div><div class="value" data-analytics-value-key="cycle-completed">${summary.completedCycles}</div><div class="text-xs muted">Ending in selected date range</div></div><div class="tracking-stat"><div class="label">${analyticsCentreWord()} cycle</div><div class="value" data-analytics-value-key="cycle-average">${average}</div><div class="text-xs muted">15–60 day completed intervals</div></div><div class="tracking-stat"><div class="label">Cycle variability</div><div class="value" data-analytics-value-key="cycle-variability">${variation}</div><div class="text-xs muted">${variationMeta}</div></div><div class="tracking-stat"><div class="label">${analyticsUseMedian?"Median":"Avg."} bleeding days logged</div><div class="value" data-analytics-value-key="cycle-bleeding-average">${bleedingValue}</div><div class="text-xs muted">${bleedingMeta}</div></div>`;
 }
 
 // Phase F performance: a page-owned Blob Web Worker executes the existing pure D1/D2 functions off the UI thread. This is separate from app/worker.js (the unchanged Cloudflare Worker).
@@ -12704,7 +12757,7 @@ function renderAnalyticsMaintenanceTdee(start,end,profileData=analyticsCurrentPr
   const missingRows=d2.missingDaySensitivity||[],reportingRows=d2.reportedIntakeSensitivity||[],missingScenarios=missingRows.map(item=>item.baselineExpenditureKcalPerDay).filter(Number.isFinite),reportingScenarios=reportingRows.map(item=>item.baselineExpenditureKcalPerDay).filter(Number.isFinite),missingFactors=missingRows.map(item=>Number(item.missingDayIntakeMultiplier)).filter(Number.isFinite),reportingFactors=reportingRows.map(item=>Number(item.assumedActualToRecordedIntakeMultiplier??item.assumedReportedIntakeMultiplier)).filter(Number.isFinite),heldOut=d2.weightFit?.heldOut,scenarioRange=values=>values.length?`${analyticsFormatNumber(Math.round(Math.min(...values)))}–${analyticsFormatNumber(Math.round(Math.max(...values)))} kcal/day`:"unavailable",factorRange=values=>values.length?`${Math.round(Math.min(...values)*100)}–${Math.round(Math.max(...values)*100)}%`:"unavailable";
   const missingText=d2.baselineMissingDayScenario?.missingDays?`${d2.baselineMissingDayScenario.missingDays} unobserved dates; missing-day scenarios (${factorRange(missingFactors)} of observed-day mean): ${scenarioRange(missingScenarios)}`:"No unobserved dates in the central calibration interval";
   const reportingText=`assumed actual-intake scenarios (${factorRange(reportingFactors)} of logged intake; below 100% = possible over-reporting, above 100% = possible under-reporting): ${scenarioRange(reportingScenarios)}`;
-  const holdoutText=heldOut?`Held-out prediction: ${heldOut.heldOutMeasurements} weights · RMSE ${analyticsFormatNumber(heldOut.rmseKg,2)} kg · bias ${analyticsFormatSigned(heldOut.meanBiasKg,2," kg")}`:"Held-out prediction diagnostics unavailable";
+  const holdoutText=heldOut?`Held-out prediction: ${heldOut.heldOutMeasurements} weights · RMSE ${analyticsFormatNumber(kgToWeight(heldOut.rmseKg,unit),2)} ${weightUnitLabel(unit)} · bias ${analyticsFormatSigned(kgToWeight(heldOut.meanBiasKg,unit),2,` ${weightUnitLabel(unit)}`)}`:"Held-out prediction diagnostics unavailable";
   setValue(document.getElementById("analyticsMaintenanceD2Sensitivity"),`${missingText} · ${reportingText} · ${holdoutText}`);
  }else{
   setValue(d2Value,"—");
@@ -12856,10 +12909,10 @@ function renderAnalyticsCyclePhases(start,end,profileData=analyticsCurrentProfil
  const todayEst=getCycleEstimateForDate(today(),model),next=model.next;
  const forecast=`<div class="cycle-forecast"><div><div class="label">Today</div><div class="value">${todayEst?`Day ${todayEst.cycleDay}`:"—"}</div><div class="text-xs muted">${todayEst?escapeHTML(analyticsCyclePhaseGroup(todayEst))+" (estimated)":"Period later than expected"}</div></div><div><div class="label">Next period</div><div class="value">${next?formatShortDate(next.date):"—"}</div><div class="text-xs muted">${next?`Likely ${formatShortDate(next.earliest)}–${formatShortDate(next.latest)}`:""}</div></div><div><div class="label">Typical cycle</div><div class="value">${fmt(model.typicalCycleLength)} days</div><div class="text-xs muted">${escapeHTML(model.confidence)}</div></div></div>`;
  const fmtW=kg=>{const v=kgToWeight(kg,unit);return Math.abs(v)<.05?`0 ${unit}`:`${v>0?"+":"−"}${analyticsFormatNumber(Math.abs(v),1)} ${unit}`};
- const rows=groups.map(g=>{const cal=g.calories.length?`${fmtWhole(statMean(g.calories))} kcal<small>${g.calories.length} d</small>`:"—",w=g.weight.length?`${fmtW(statMean(g.weight))}<small>${g.weight.length} d</small>`:"—",s=g.loggedDays?`${Math.round(g.symptomDays/g.loggedDays*100)}%<small>${g.loggedDays} d</small>`:"—";return `<div class="cycle-phase-row" data-phase="${escapeHTML(g.name)}"><span class="cycle-phase-name"><i style="background:${g.color}"></i>${escapeHTML(g.name)}</span><span>${cal}</span><span>${w}</span><span>${s}</span></div>`}).join("");
+ const rows=groups.map(g=>{const cal=g.calories.length?`${fmtWhole(analyticsCentre(g.calories))} kcal<small>${g.calories.length} d</small>`:"—",w=g.weight.length?`${fmtW(analyticsCentre(g.weight))}<small>${g.weight.length} d</small>`:"—",s=g.loggedDays?`${Math.round(g.symptomDays/g.loggedDays*100)}%<small>${g.loggedDays} d</small>`:"—";return `<div class="cycle-phase-row" data-phase="${escapeHTML(g.name)}"><span class="cycle-phase-name"><i style="background:${g.color}"></i>${escapeHTML(g.name)}</span><span>${cal}</span><span>${w}</span><span>${s}</span></div>`}).join("");
  const excluded=model.excludedIntervals?` ${model.excludedIntervals} interval${model.excludedIntervals===1?"":"s"} longer than ${CYCLE_MISSED_LOG_RATIO}× your typical cycle ${model.excludedIntervals===1?"looks":"look"} like a missed period log and ${model.excludedIntervals===1?"is":"are"} left out.`:"";
  host.innerHTML=`${forecast}${analyticsCyclePhaseStripMarkup(model.typicalCycleLength,model,todayEst&&todayEst.isProjected?todayEst.cycleDay:null)}<div class="cycle-phase-legend">${CYCLE_PHASE_GROUPS.map(g=>`<span><i style="background:${g.color}"></i>${escapeHTML(g.name)}</span>`).join("")}</div>
- <div class="cycle-phase-table" role="table" aria-label="Averages by cycle phase"><div class="cycle-phase-row cycle-phase-head"><span>Phase</span><span>Calories</span><span>Weight vs trend</span><span>Symptom days</span></div>${rows}</div>${analyticsCycleRatingsMarkup(groups)}
+ <div class="cycle-phase-table" role="table" aria-label="${analyticsUseMedian?"Medians":"Averages"} by cycle phase"><div class="cycle-phase-row cycle-phase-head"><span>Phase</span><span>Calories</span><span>Weight vs trend</span><span>Symptom days</span></div>${rows}</div>${analyticsCycleRatingsMarkup(groups)}
 `;
  const phasesNote=document.getElementById("analyticsCyclePhasesNote");if(phasesNote)phasesNote.textContent=`${model.detail}${excluded} Phases are placed on completed cycles only. Ovulation is estimated ${model.lutealDays} days before the next period: the luteal phase is the steadier part of the cycle (mean 12.4 days across 612,613 tracked cycles; older hormone studies found about 14). Late luteal is the 5 days before a period, the window used to diagnose PMS. Menstrual days use your usual logged bleeding length (${model.bleedingDays} days). Weight vs trend compares each weigh-in with the median of weigh-ins within ±14 days, so dieting trends are removed but water shifts remain. These are estimates for awareness, not for contraception or diagnosis. Sources: Settings › Sources. Hunger and energy come from the daily check-in, rated against your own usual; each bar splits the rated days in a phase, and a phase needs 3 rated days.`;
 }
@@ -12968,14 +13021,16 @@ function renderAnalyticsPatterns(start,end,profileData=analyticsCurrentProfileDa
  if(note)note.textContent=`Each pattern is a pre-set statistical test; only results that pass a 5% false-discovery-rate check across all ${r.tested} tests are shown. They describe associations in your logs, not causes.${r.skipped.length?` Not enough data yet for: ${r.skipped.join(", ")}.`:""}`;
 }
 function renderAnalyticsScreen(){
- const profileData=analyticsCurrentProfileData(),start=document.getElementById("analyticsStartDate")?.value||"",end=document.getElementById("analyticsEndDate")?.value||"";
+ // Everything here reads the analytics view (food only on counted days, see analyticsViewProfileData);
+ // D1/D2 get the raw profile because they apply their own day rules.
+ const rawProfileData=analyticsCurrentProfileData(),profileData=analyticsViewProfileData(rawProfileData),start=document.getElementById("analyticsStartDate")?.value||"",end=document.getElementById("analyticsEndDate")?.value||"";
  const rangeInvalid=start&&end&&start>end,rows=rangeInvalid?[]:analyticsDailyRows(start,end,profileData);
- const summary=document.getElementById("analyticsRangeSummary");if(summary)summary.textContent=rangeInvalid?"Choose a start date before the end date.":`${rows.length} date${rows.length===1?"":"s"} with recorded activity in this profile's range.`;
+ syncAnalyticsViewSwitches();
  const profileContext=document.getElementById("analyticsProfileContext");if(profileContext)profileContext.textContent=`Showing ${profileData.profileName}'s data`;
  renderAnalyticsOverview(start,end,profileData,rangeInvalid);
  if(analyticsActiveTab==="overview")renderAnalyticsPatterns(start,end,profileData,rangeInvalid);
  if(analyticsActiveTab==="overview"){renderDateRangesPanel();renderMaintenanceEstimatedShare(start,end,rangeInvalid)}
- if(analyticsActiveTab==="overview")renderAnalyticsMaintenanceTdee(start,end,profileData,rangeInvalid);
+ if(analyticsActiveTab==="overview")renderAnalyticsMaintenanceTdee(start,end,rawProfileData,rangeInvalid);
  renderAnalyticsFoodSources(start,end,profileData,rangeInvalid);
  const compareDefs=ANALYTICS_COMPARE_SERIES;
  renderAnalyticsCompareControls();
@@ -13526,7 +13581,7 @@ function renderAnalyticsSeriesChart(hostId,legendId,rows,chartKey,series,unit,op
 function renderAnalyticsMacroBars(rows,start,end){
  const host=document.getElementById("analyticsMacroBarsChart"),legend=document.getElementById("analyticsMacroBarsLegend"),unitLabel=document.getElementById("analyticsMacroBarsUnit");if(!host||!legend)return;
  const parts=MACRO_DISPLAY_ORDER.map(key=>({key,label:MACRO_DISPLAY_NAMES[key],factor:key==="fat"?9:4}));
- legend.innerHTML=parts.map(p=>`<span class="tracking-legend-item"><i class="tracking-legend-swatch" style="background:${ANALYTICS_MACRO_COLORS[p.key]}"></i>${p.label}</span>`).join("")+`<span class="tracking-legend-item"><i class="tracking-legend-swatch" style="background:#e2e8f0"></i>7-day average</span><span class="tracking-legend-item">- - Goal</span>`;
+ legend.innerHTML=parts.map(p=>`<span class="tracking-legend-item"><i class="tracking-legend-swatch" style="background:${ANALYTICS_MACRO_COLORS[p.key]}"></i>${p.label}</span>`).join("")+`<span class="tracking-legend-item"><i class="tracking-legend-swatch" style="background:#e2e8f0"></i>7-day ${analyticsCentreWord(false)}</span><span class="tracking-legend-item">- - Goal</span>`;
  const food=rows.filter(r=>r.hasFood);
  if(!validIsoDate(start)||!validIsoDate(end)||start>end||!food.length){host.innerHTML='<div class="analytics-empty-state">No food logged in this range yet. Log meals on Home and daily calories appear here.</div>';return}
  const agg=analyticsAggregateRows(food,["calories","carbs","fat","protein"],start,end),data=agg.rows.filter(r=>Number.isFinite(r.calories));
@@ -13534,12 +13589,12 @@ function renderAnalyticsMacroBars(rows,start,end){
  const goal=Number(goals?.calories),stackMax=Math.max(...data.map(r=>Math.max(r.calories,parts.reduce((n,p)=>n+(Number(r[p.key])||0)*p.factor,0))),goal>0?goal:0)*1.08||1;
  const W=640,H=230,L=46,R=14,T=16,B=36,plotW=W-L-R,plotH=H-T-B,first=start,days=Math.max(1,dayDifference(start,end)+(agg.bucket==="week"?7:1)),slot=plotW/days*(agg.bucket==="week"?7:1),barW=Math.max(2,Math.min(26,slot*.72)),x=date=>L+dayDifference(first,date)/days*plotW+slot/2,y=v=>T+(stackMax-v)/stackMax*plotH;
  let grid="";for(let i=0;i<=3;i++){const yy=T+i*plotH/3,v=stackMax-i*stackMax/3;grid+=`<line x1="${L}" y1="${yy}" x2="${W-R}" y2="${yy}" stroke="#2b394e" stroke-opacity=".55"/><text x="${L-6}" y="${yy+4}" text-anchor="end">${analyticsCompactNumber(v)}</text>`}
- const bars=data.map(r=>{let base=0;const cx=x(r.date);const segs=parts.map(p=>{const kcal=Math.max(0,Number(r[p.key])||0)*p.factor,h=kcal/stackMax*plotH,yTop=y(base+kcal);base+=kcal;return h>0?`<rect x="${(cx-barW/2).toFixed(1)}" y="${yTop.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" fill="${ANALYTICS_MACRO_COLORS[p.key]}" rx="1.5"/>`:""}).join("");const label=`${agg.bucket==="week"?`Week of ${r.date} (daily mean)`:r.date}: ${fmtWhole(r.calories)} kcal · carbs ${fmtWhole(r.carbs)} g · fat ${fmtWhole(r.fat)} g · protein ${fmtWhole(r.protein)} g`;return `<g class="analytics-macro-bar">${segs}<circle cx="${cx.toFixed(1)}" cy="${y(r.calories).toFixed(1)}" r="0.01" fill="transparent"><title>${escapeHTML(label)}</title></circle></g>`}).join("");
- const avgPoints=data.map((r,i)=>{const windowRows=data.slice(Math.max(0,i-6),i+1);return {date:r.date,value:windowRows.reduce((n,w)=>n+w.calories,0)/windowRows.length}});
+ const bars=data.map(r=>{let base=0;const cx=x(r.date);const segs=parts.map(p=>{const kcal=Math.max(0,Number(r[p.key])||0)*p.factor,h=kcal/stackMax*plotH,yTop=y(base+kcal);base+=kcal;return h>0?`<rect x="${(cx-barW/2).toFixed(1)}" y="${yTop.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" fill="${ANALYTICS_MACRO_COLORS[p.key]}" rx="1.5"/>`:""}).join("");const label=`${agg.bucket==="week"?`Week of ${r.date} (daily ${analyticsUseMedian?"median":"mean"})`:r.date}: ${fmtWhole(r.calories)} kcal · carbs ${fmtWhole(r.carbs)} g · fat ${fmtWhole(r.fat)} g · protein ${fmtWhole(r.protein)} g`;return `<g class="analytics-macro-bar">${segs}<circle cx="${cx.toFixed(1)}" cy="${y(r.calories).toFixed(1)}" r="0.01" fill="transparent"><title>${escapeHTML(label)}</title></circle></g>`}).join("");
+ const avgPoints=data.map((r,i)=>{const windowRows=data.slice(Math.max(0,i-6),i+1);return {date:r.date,value:analyticsCentre(windowRows.map(w=>w.calories))}});
  const avgLine=agg.bucket==="day"&&avgPoints.length>2?`<polyline class="analytics-average-line" points="${avgPoints.map(p=>`${x(p.date).toFixed(1)},${y(p.value).toFixed(1)}`).join(" ")}" fill="none" stroke="#e2e8f0" stroke-width="2" stroke-linejoin="round" opacity=".85"/>`:"";
  const goalLine=goal>0?`<line class="analytics-goal-line" x1="${L}" y1="${y(goal)}" x2="${W-R}" y2="${y(goal)}" stroke="#94a3b8" stroke-width="1.6" stroke-dasharray="6 5"><title>Calorie goal: ${fmtWhole(goal)} kcal</title></line><text x="${W-R}" y="${y(goal)-5}" text-anchor="end" fill="#94a3b8">Goal ${analyticsCompactNumber(goal)}</text>`:"";
  const ticks=[start,addIsoDays(start,Math.round(dayDifference(start,end)/2)),end].filter((d,i,a)=>a.indexOf(d)===i).map((d,i,a)=>`<text x="${i===0?L:i===a.length-1?W-R:L+plotW/2}" y="${H-10}" text-anchor="${i===0?"start":i===a.length-1?"end":"middle"}">${formatShortDate(d)}</text>`).join("");
- host.innerHTML=`<svg class="tracking-chart analytics-macro-bars" viewBox="0 0 ${W} ${H}" role="img" aria-label="Calories by macronutrient per ${agg.bucket==="week"?"week (daily mean)":"logged day"}"${analyticsRangeBrushAttributes(start,days,L,W-R,"floor")}>${grid}${bars}${goalLine}${avgLine}${ticks}<text x="${L}" y="11">kcal</text></svg>`;
+ host.innerHTML=`<svg class="tracking-chart analytics-macro-bars" viewBox="0 0 ${W} ${H}" role="img" aria-label="Calories by macronutrient per ${agg.bucket==="week"?`week (daily ${analyticsUseMedian?"median":"mean"})`:"logged day"}"${analyticsRangeBrushAttributes(start,days,L,W-R,"floor")}>${grid}${bars}${goalLine}${avgLine}${ticks}<text x="${L}" y="11">kcal</text></svg>`;
  attachAnalyticsChartInteractions(host);
 }
 function analyticsLegendButton(chartKey,series){const on=analyticsSeriesOn(chartKey,series.key);return `<button type="button" class="analytics-legend-toggle ${on?"":"off"}" data-chart-key="${escapeHTML(chartKey)}" data-series-key="${escapeHTML(series.key)}" aria-pressed="${on}" onclick="toggleAnalyticsSeries('${chartKey}','${series.key}')"><i class="tracking-legend-swatch" style="background:${series.color}"></i>${series.label}</button>`}
@@ -13619,7 +13674,7 @@ function renderAnalyticsWeightTimeline(host,legend,rows,entries,unit,profileData
  let grid="";for(let i=0;i<=4;i++){const y=T+i*plotH/4,value=hi-i*(hi-lo)/4;grid+=`<line x1="${L}" y1="${y}" x2="${W-R}" y2="${y}" stroke="#2b394e"/><text x="${L-8}" y="${y+4}" text-anchor="end">${formatWeightDisplay(value)}</text>`}
  const rawVisible=analyticsSeriesOn("weightCycle","weight"),rawDots=rawVisible?rawEntries.map(entry=>{const value=kgToWeight(Number(entry.kg),unit);return `<circle cx="${xDay(entry.date)}" cy="${yVal(value)}" r="4.2" fill="#60a5fa" stroke="#0b1320" stroke-width="2"><title>${entry.date}: ${formatWeightDisplay(value)} ${unit} · original recorded measurement</title></circle>`}).join(""):"";
  const trendPoints=trend.filter(point=>analyticsSeriesOn("weightCycle","trend")),trendSegments=analyticsSplitWeightSeries(trendPoints,14),trendLine=trendSegments.filter(segment=>segment.length>1).map(segment=>`<polyline points="${segment.map(point=>`${xDay(point.date)},${yVal(point.value)}`).join(" ")}" fill="none" stroke="#34d399" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`).join(""),trendDots=trendSegments.flatMap(segment=>segment.length===1?segment:[]).map(point=>`<circle cx="${xDay(point.date)}" cy="${yVal(point.value)}" r="4" fill="#34d399"><title>${point.date}: robust local trend</title></circle>`).join("");
- const movingSegments=analyticsSplitWeightSeries(movingPoints,14),movingLine=movingSegments.filter(segment=>segment.length>1).map(segment=>`<polyline points="${segment.map(point=>`${xDay(point.date)},${yVal(point.value)}`).join(" ")}" fill="none" stroke="#f59e0b" stroke-width="2.6" stroke-dasharray="6 4" stroke-linecap="round" stroke-linejoin="round"/>`).join(""),movingDots=movingPoints.map(point=>`<circle cx="${xDay(point.date)}" cy="${yVal(point.value)}" r="2.8" fill="#f59e0b"><title>${point.date}: ${formatWeightDisplay(point.value)} ${unit} · 7-measurement moving average</title></circle>`).join("");
+ const movingSegments=analyticsSplitWeightSeries(movingPoints,14),movingLine=movingSegments.filter(segment=>segment.length>1).map(segment=>`<polyline points="${segment.map(point=>`${xDay(point.date)},${yVal(point.value)}`).join(" ")}" fill="none" stroke="#f59e0b" stroke-width="2.6" stroke-dasharray="6 4" stroke-linecap="round" stroke-linejoin="round"/>`).join(""),movingDots=movingPoints.map(point=>`<circle cx="${xDay(point.date)}" cy="${yVal(point.value)}" r="2.8" fill="#f59e0b"><title>${point.date}: ${formatWeightDisplay(point.value)} ${unit} · 7-measurement moving ${analyticsCentreWord(false)}</title></circle>`).join("");
  const periodDates=isPinkProfileActive()?analyticsObservedPeriodStartDates(profileData).filter(date=>date>=minD&&date<=maxD):[],periodMarkers=analyticsSeriesOn("weightCycle","periodStarts")?periodDates.map(date=>`<line x1="${xDay(date)}" y1="${T}" x2="${xDay(date)}" y2="${H-B+2}" stroke="#d95783" stroke-width="1.5" stroke-dasharray="3 4" opacity=".8"><title>Recorded period start: ${date}</title></line>`).join(""):"";
  const tickDates=span<=3?Array.from({length:span+1},(_,i)=>addIsoDays(minD,i)):[minD,addIsoDays(minD,Math.round(span/2)),maxD],ticks=[...new Set(tickDates)].map((date,index,all)=>`<text x="${xDay(date)}" y="${H-13}" text-anchor="${index===0?"start":index===all.length-1?"end":"middle"}">${formatShortDate(date)}</text>`).join("");
  // Shaded band: the trend ± the typical scatter of measurements around it (1.4826 × the
@@ -13628,7 +13683,7 @@ function renderAnalyticsWeightTimeline(host,legend,rows,entries,unit,profileData
  const spread=analyticsWeightTrendSpread(trendPoints,uniqueEntries,unit),bandSegments=analyticsSplitWeightSeries(spread,14).filter(segment=>segment.length>1),band=bandSegments.map(segment=>`<polygon class="analytics-weight-band" points="${segment.map(p=>`${xDay(p.date)},${yVal(p.value+p.spread)}`).join(" ")} ${segment.slice().reverse().map(p=>`${xDay(p.date)},${yVal(p.value-p.spread)}`).join(" ")}" fill="#34d399" opacity=".13"><title>Typical day-to-day scale variation around the trend</title></polygon>`).join("");
  const lastTrend=trendPoints[trendPoints.length-1],endLabel=lastTrend?`<text class="analytics-end-label" x="${Math.min(W-R,xDay(lastTrend.date))}" y="${Math.max(T+10,yVal(lastTrend.value)-12)}" text-anchor="end" fill="#34d399" style="fill:#34d399">${formatWeightDisplay(lastTrend.value)} ${unit}${Number.isFinite(lastTrend.slopeKgPerWeek)?` · ${analyticsFormatSigned(kgToWeight(lastTrend.slopeKgPerWeek,unit),1,` ${unit}/wk`)}`:""}</text>`:"";
  host.innerHTML=`<svg class="tracking-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Observed weight measurements and robust local trend${periodDates.length?" with recorded period-start markers":""}"${analyticsRangeBrushAttributes(minD,span,L,W-R,"round")}>${band}${grid}${periodMarkers}${rawDots}${trendLine}${trendDots}${movingLine}${movingDots}${endLabel}${ticks}<text x="${W-R}" y="12" text-anchor="end">${unit}</text></svg>`;
- legend.innerHTML=series.map(item=>analyticsLegendButton("weightCycle",item)).join("")+(trend.length?'<span class="tracking-legend-item tracking-legend-note"><i class="tracking-legend-swatch" style="background:#34d39940"></i>Shaded: typical day-to-day variation · trend breaks over 14-day gaps</span>':'<span class="tracking-legend-item tracking-legend-note">The trend appears after 5 weigh-ins within 28 days</span>')+(movingPoints.length?'<span class="tracking-legend-item"><i class="tracking-legend-swatch" style="background:#f59e0b"></i>7-measurement moving avg</span>':"");
+ legend.innerHTML=series.map(item=>analyticsLegendButton("weightCycle",item)).join("")+(trend.length?'<span class="tracking-legend-item tracking-legend-note"><i class="tracking-legend-swatch" style="background:#34d39940"></i>Shaded: typical day-to-day variation · trend breaks over 14-day gaps</span>':'<span class="tracking-legend-item tracking-legend-note">The trend appears after 5 weigh-ins within 28 days</span>')+(movingPoints.length?`<span class="tracking-legend-item"><i class="tracking-legend-swatch" style="background:#f59e0b"></i>7-measurement moving ${analyticsUseMedian?"median":"avg"}</span>`:"");
  attachAnalyticsChartInteractions(host);animateAnalyticsChartElements(host);
 }
 // Long method text goes behind an (i) beside a one-line summary instead of filling the card (DEC-058).
@@ -13758,9 +13813,9 @@ function clearCycleHistory(){if(!cycleEntries.length){showToast("No cycle record
 function renderCycleScreen(){
  const iudSwitch=document.getElementById("cycleHormonalIud");if(iudSwitch)iudSwitch.checked=hormonalIudEnabled();
  renderCyclePhaseMatchedWeights();
- const starts=cycleStarts(),lengths=starts.slice(1).map((e,i)=>({date:e.date,days:dayDifference(starts[i].date,e.date)})).filter(x=>x.days>0&&x.days<100),average=lengths.length?lengths.reduce((s,x)=>s+x.days,0)/lengths.length:null;
+ const starts=cycleStarts(),lengths=starts.slice(1).map((e,i)=>({date:e.date,days:dayDifference(starts[i].date,e.date)})).filter(x=>x.days>0&&x.days<100),average=analyticsCentre(lengths.map(x=>x.days));
  document.getElementById("cycleStartCount").textContent=starts.length+(starts.length===1?" period start":" period starts");
- document.getElementById("cycleStats").innerHTML=`<div class="tracking-stat"><div class="label">Period starts</div><div class="value">${starts.length}</div></div><div class="tracking-stat"><div class="label">Average cycle</div><div class="value">${average==null?"—":fmt(average)+" days"}</div></div>`;
+ document.getElementById("cycleStats").innerHTML=`<div class="tracking-stat"><div class="label">Period starts</div><div class="value">${starts.length}</div></div><div class="tracking-stat"><div class="label">${analyticsCentreWord()} cycle</div><div class="value">${average==null?"—":fmt(average)+" days"}</div></div>`;
  document.getElementById("cycleEntryCount").textContent=cycleEntries.length+(cycleEntries.length===1?" entry":" entries");
  const history=[...cycleEntries].sort((a,b)=>b.date.localeCompare(a.date));
  document.getElementById("cycleHistory").innerHTML=history.length?history.map(e=>`<div class="tracking-history-row"><div class="min-w-0"><div class="font-semibold">${new Date(e.date+"T12:00:00").toLocaleDateString(undefined,{month:"short",day:"numeric",year:"numeric"})}${e.periodStart?' · <span class="cycle-history-start">Period day 1</span>':""}</div><div class="text-xs muted mt-1">${escapeHTML((e.flow||"none").replace(/^./,c=>c.toUpperCase()))}${e.symptoms?.length?" · "+escapeHTML(e.symptoms.join(", ")):""}${e.notes?" · "+escapeHTML(e.notes):""}</div></div><div class="tracking-history-actions"><button onclick="editCycleEntry('${escapeHTML(e.id)}')">Edit</button><button onclick="deleteCycleEntry('${escapeHTML(e.id)}')" class="text-red-300">Delete</button></div></div>`).join(""):'<div class="text-center muted py-5">No cycle days logged yet.</div>';
@@ -18166,12 +18221,13 @@ function segmentedArrowKeys(event,selector,activate){
 // Summaries for the selected date range. Gaps stay gaps: averages use logged days only and
 // always say how many days they cover.
 function activitySummaryForRange(start,end){
- const byDate=dailyActivityByDate(),days=dayDifference(start,end)+1,steps=[],sleep=[];
+ const byDate=dailyActivityByDate(),days=dayDifference(start,end)+1,steps=[],sleep=[],todayDate=today();
  const iconByType=new Map(workoutTypes.map(type=>[type.id,type.icon])),cardioDates=new Set(workoutEntries.filter(w=>w.date>=start&&w.date<=end&&ACTIVITY_CARDIO_ICONS.has(iconByType.get(w.typeId))).map(w=>w.date));
  let moderateEq=0,easyMinutes=0,cardioDays=0,cardioDaysWithMinutes=0;
  for(let i=0;i<days;i++){
   const date=addIsoDays(start,i),row=byDate.get(date);
-  if(Number.isFinite(row?.steps))steps.push({date,value:row.steps});
+  // Today's step count is still growing, so it counts only once today is marked Complete.
+  if(Number.isFinite(row?.steps)&&(date<todayDate||getLoggingCompleteness(date)==="complete"))steps.push({date,value:row.steps});
   if(Number.isFinite(row?.sleepHours))sleep.push({date,value:row.sleepHours});
   // A cardio-icon workout and a separate cardio entry both count; a day counts as covered
   // only when each cardio part it has carries minutes.
@@ -18189,8 +18245,8 @@ function activitySummaryForRange(start,end){
    }
   }
  }
- const mean=list=>list.length?list.reduce((sum,item)=>sum+item.value,0)/list.length:null;
- return {start,end,days,steps,sleep,stepsMean:mean(steps),sleepMean:mean(sleep),shortSleepNights:sleep.filter(item=>item.value<ACTIVITY_SHORT_SLEEP_HOURS).length,moderateEq,easyMinutes,cardioDays,cardioDaysWithMinutes,moderateEqPerWeek:days>=7?moderateEq*7/days:null};
+ const mean=list=>list.length?list.reduce((sum,item)=>sum+item.value,0)/list.length:null,centre=list=>analyticsCentre(list.map(item=>item.value));
+ return {start,end,days,steps,sleep,stepsMean:mean(steps),sleepMean:mean(sleep),stepsCentre:centre(steps),sleepCentre:centre(sleep),shortSleepNights:sleep.filter(item=>item.value<ACTIVITY_SHORT_SLEEP_HOURS).length,moderateEq,easyMinutes,cardioDays,cardioDaysWithMinutes,moderateEqPerWeek:days>=7?moderateEq*7/days:null};
 }
 // Calories on Complete days after a short night versus after 7 h or more. Descriptive: the
 // days are not independent and other things (weekends, holidays) can drive both.
@@ -18201,8 +18257,7 @@ function activitySleepIntakeComparison(start,end){
   (row.sleepHours<ACTIVITY_SHORT_SLEEP_HOURS?short:enough).push(kcal.get(date));
  }
  if(short.length<5||enough.length<5)return null;
- const mean=list=>list.reduce((a,b)=>a+b,0)/list.length;
- return {shortMean:mean(short),shortCount:short.length,enoughMean:mean(enough),enoughCount:enough.length};
+ return {shortMean:analyticsCentre(short),shortCount:short.length,enoughMean:analyticsCentre(enough),enoughCount:enough.length};
 }
 function renderActivitySleepCard(start,end){
  const host=document.getElementById("activitySleepSummary"),lines=document.getElementById("activitySleepLines"),rangeLabel=document.getElementById("activitySleepRange");if(!host||!lines)return;
@@ -18210,7 +18265,7 @@ function renderActivitySleepCard(start,end){
  const s=activitySummaryForRange(start,end);
  if(rangeLabel)rangeLabel.textContent=analyticsFormatDateRange(start,end);
  const stat=(key,value,label)=>`<div class="workout-stat"><div class="value" data-analytics-value-key="${key}">${value}</div><div class="label">${label}</div></div>`;
- host.innerHTML=stat("activity-steps",s.stepsMean===null?"—":fmtWhole(s.stepsMean),"Steps a day")+stat("activity-sleep",s.sleepMean===null?"—":`${s.sleepMean.toFixed(1)} h`,"Sleep a night")+stat("activity-aerobic",s.moderateEqPerWeek===null?"—":fmtWhole(s.moderateEqPerWeek),"Aerobic min/week");
+ host.innerHTML=stat("activity-steps",s.stepsCentre===null?"—":fmtWhole(s.stepsCentre),analyticsUseMedian?"Median steps a day":"Steps a day")+stat("activity-sleep",s.sleepCentre===null?"—":`${s.sleepCentre.toFixed(1)} h`,analyticsUseMedian?"Median sleep a night":"Sleep a night")+stat("activity-aerobic",s.moderateEqPerWeek===null?"—":fmtWhole(s.moderateEqPerWeek),"Aerobic min/week");
  const out=[];
  if(!s.steps.length&&!s.sleep.length&&!s.cardioDays)out.push("Nothing logged in this date range.");
  else{
@@ -18258,15 +18313,19 @@ function meanKgBetween(from,to){const rows=weightEntries.filter(w=>w.date>=from&
 function dateRangeReport(range){
  const now=today();
  if(range.start>now)return {state:"upcoming",lines:[`Starts ${formatShortDate(range.start)}.`]};
- const ended=!!range.end&&range.end<now,last=ended?range.end:now,days=dayDifference(range.start,last)+1;
+ const ended=!!range.end&&range.end<now,status=getLoggingCompletenessMap(),counts=d=>analyticsFoodDayIncluded(d,status.get(d),now);
+ // Same day rules as Analytics: today counts once marked Complete (and only Complete days with that switch on).
+ const last=ended?range.end:now,totalDays=dayDifference(range.start,last)+1,days=last===now&&!counts(now)?totalDays-1:totalDays;
  const kcal=dailyCaloriesByDate(),inRange=[],before=[];
- for(let i=0;i<days;i++){const d=addIsoDays(range.start,i);if(kcal.has(d))inRange.push(kcal.get(d))}
- for(let i=1;i<=28;i++){const d=addIsoDays(range.start,-i);if(kcal.has(d))before.push(kcal.get(d))}
- const avg=inRange.length?inRange.reduce((a,b)=>a+b,0)/inRange.length:null,usual=before.length>=7?before.reduce((a,b)=>a+b,0)/before.length:null;
+ for(let i=0;i<totalDays;i++){const d=addIsoDays(range.start,i);if(kcal.has(d)&&counts(d))inRange.push(kcal.get(d))}
+ for(let i=1;i<=28;i++){const d=addIsoDays(range.start,-i);if(kcal.has(d)&&counts(d))before.push(kcal.get(d))}
+ const mean=list=>list.reduce((a,b)=>a+b,0)/list.length,avg=inRange.length?mean(inRange):null,usual=before.length>=7?mean(before):null;
+ // Shown intake follows the Median switch; the energy math below needs the mean (a sum over days).
+ const shownAvg=inRange.length?analyticsCentre(inRange):null,shownUsual=before.length>=7?analyticsCentre(before):null;
  const rangeFoods=foods.filter(f=>f.date>=range.start&&f.date<=last),estShare=estimatedCalorieShare(rangeFoods);
  const lines=[];let headline="";
- if(avg==null)lines.push("No food logged in these dates yet.");
- else lines.push(`Ate about ${fmtWhole(avg)} kcal/day (${inRange.length} of ${days} day${days===1?"":"s"} logged)${usual!=null?`, against a usual ${fmtWhole(usual)}`:""}${estShare!=null&&estShare>=0.05?` (${Math.round(estShare*100)}% estimated)`:""}.`);
+ if(avg==null)lines.push(last===now&&kcal.has(now)&&!counts(now)?"Today's food counts once you mark today Complete.":"No food logged in these dates yet.");
+ else lines.push(`Ate ${analyticsUseMedian?"a median of":"about"} ${fmtWhole(shownAvg)} kcal/day (${inRange.length} of ${days} day${days===1?"":"s"} logged)${shownUsual!=null?`, against a usual ${fmtWhole(shownUsual)}`:""}${estShare!=null&&estShare>=0.05?` (${Math.round(estShare*100)}% estimated)`:""}.`);
  let tissueKg=null;
  if(avg!=null&&usual!=null){
   const extra=(avg-usual)*inRange.length;tissueKg=extra/KCAL_PER_KG_TISSUE;
