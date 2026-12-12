@@ -281,7 +281,7 @@
     .home-today-value{margin:0;font-size:48px;font-weight:800;line-height:1;letter-spacing:-.025em;font-variant-numeric:tabular-nums}
     .home-today-value.is-updated{animation:analyticsValueChange .3s ease-out}
     .home-today-sub{margin:10px 0 0;font-size:15px;line-height:1.3;color:var(--mt-muted);font-variant-numeric:tabular-nums}
-    #calorieRemaining.is-over{color:#fb7185;font-weight:700}
+    #calorieRemaining.is-over{color:var(--mt-muted);font-weight:500}
     .home-macro-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:20px;padding-top:18px;border-top:1px solid var(--mt-line)}
     .home-macro{min-width:0}
     .home-macro-label{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
@@ -974,8 +974,8 @@ body[data-color-mode="light"] .home-checkin-status svg{stroke:#16a34a}
     .analytics-metric-group .analytics-legend{margin-top:5px}
     .analytics-food-source-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;min-width:0}
     .analytics-food-source-head h3{white-space:nowrap}
-    .analytics-food-source-controls{display:flex;gap:6px;min-width:0}
-    .analytics-mini-select{appearance:none;-webkit-appearance:none;min-width:0;max-width:132px;height:30px;padding:0 24px 0 10px;border:1px solid var(--mt-line);border-radius:999px;background:var(--mt-accent-soft) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%2394a3b8' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat right 9px center/9px 6px;color:var(--mt-accent-text);font-size:12px;font-weight:650;text-overflow:ellipsis;cursor:pointer}
+    .analytics-food-source-controls{display:flex;gap:5px;min-width:0}
+    .analytics-mini-select{appearance:none;-webkit-appearance:none;min-width:0;max-width:112px;height:24px;padding:0 20px 0 8px;border:1px solid var(--mt-line);border-radius:999px;background:var(--mt-accent-soft) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%2394a3b8' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat right 7px center/8px 5px;color:var(--mt-accent-text);font-size:11px;font-weight:600;text-overflow:ellipsis;cursor:pointer}
     .analytics-mini-select:focus-visible{outline:2px solid var(--mt-accent);outline-offset:1px}
     .analytics-food-source-count{margin:8px 0 0;font-size:11px;color:var(--mt-muted)}
     .analytics-food-source-count:empty{display:none}
@@ -1215,7 +1215,8 @@ body[data-color-mode="light"] .home-checkin-status svg{stroke:#16a34a}
     .analytics-arrange-chevron.is-down{transform:translateY(-2px) rotate(135deg)}
     .analytics-arrange-move:disabled{opacity:.25}
     .is-arranging > section.panel.is-dragging{transform:scale(1.02);box-shadow:0 10px 28px rgba(0,0,0,.35);position:relative;z-index:2;cursor:grabbing}
-    .tracking-estimate-meta:empty,.weight-moving-average-meta:empty{display:none}
+    .tracking-estimate-meta:empty,.weight-moving-average-meta:empty,#analyticsCycleEstimateMeta:empty{display:none}
+    #analyticsCycleEstimateControls:has(>:empty){display:none}
     .analytics-patterns-more{width:100%;min-height:40px;border-radius:12px;border:1px dashed var(--mt-line);background:transparent;color:var(--mt-muted);font-size:13px;font-weight:650}
     .analytics-energy-summary{margin:0 0 6px;font-size:13px;line-height:1.4;color:var(--mt-muted)}
     .analytics-energy-summary:empty{display:none}
@@ -3618,7 +3619,7 @@ body[data-color-mode="light"] .home-cardio-indicator[data-effort="hard"]{color:#
       <p id="analyticsEnergyScatterSummary" class="analytics-energy-summary"></p>
       <div id="analyticsEnergyScatter"></div>
       <div id="analyticsEnergyScatterLegend" class="analytics-legend"><span class="analytics-legend-static"><i style="background:#22c55e"></i>Lost that week</span><span class="analytics-legend-static"><i style="background:#f59e0b"></i>Gained</span><span class="analytics-legend-static"><i style="background:#60a5fa"></i>Your trend</span><span class="analytics-legend-static"><i style="background:#94a3b8"></i>Rule of thumb</span></div>
-      <p id="analyticsEnergyScatterNote" data-info-note></p>
+      <p id="analyticsEnergyScatterNote" data-info-note>Each dot is one week: your average daily calories that week against how much your average weight changed the next week. Where the blue trend line crosses zero is your estimated break-even intake. Green dots lost weight, amber gained; darker dots are more recent. Needs at least 4 weeks with enough logged days and weigh-ins.</p>
     </section>
   </div>
   <div id="weightManagementView" class="analytics-feature-body hidden">
@@ -3765,11 +3766,11 @@ body[data-color-mode="light"] .home-cardio-indicator[data-effort="hard"]{color:#
       <div class="food-identity min-w-0">
         <div class="min-w-0">
           <button type="button" id="foodNameDisplay" class="identity-display" onclick="editFoodIdentity('name')" aria-label="Edit food name"><span id="foodNameDisplayText">Food name</span><span class="identity-edit-icon" aria-hidden="true">✎</span></button>
-          <input id="foodName" class="field hidden identity-input" type="text" aria-label="Food name" placeholder="Food name" autocomplete="off" onblur="finishFoodIdentityEdit('name')" onkeydown="foodIdentityKeydown(event,'name')">
+          <input id="foodName" class="field hidden identity-input" type="text" aria-label="Food name" placeholder="Food name" autocomplete="off" autocapitalize="words" onblur="finishFoodIdentityEdit('name')" onkeydown="foodIdentityKeydown(event,'name')">
         </div>
         <div class="min-w-0">
           <button type="button" id="foodBrandDisplay" class="identity-display" onclick="editFoodIdentity('brand')" aria-label="Edit brand"><span id="foodBrandDisplayText">Brand</span><span class="identity-edit-icon" aria-hidden="true">✎</span></button>
-          <input id="foodBrand" class="field hidden identity-input" type="text" aria-label="Brand" placeholder="Brand (optional)" autocomplete="off" onblur="finishFoodIdentityEdit('brand')" onkeydown="foodIdentityKeydown(event,'brand')">
+          <input id="foodBrand" class="field hidden identity-input" type="text" aria-label="Brand" placeholder="Brand (optional)" autocomplete="off" autocapitalize="words" onblur="finishFoodIdentityEdit('brand')" onkeydown="foodIdentityKeydown(event,'brand')">
         </div>
       </div>
 
@@ -6121,7 +6122,7 @@ function markNewDiaryRows(entries){
   list?.querySelectorAll(".food-swipe-item[data-food-id]").forEach(row=>{if(!previous.ids.has(row.dataset.foodId))row.classList.add("is-new-entry")});
  }
 }
-function renderHomeDateDashboard(options={}){renderDate(options);renderHomeDashboardSummary();renderFoods()}
+function renderHomeDateDashboard(options={}){renderDate(options);renderHomeDashboardSummary();renderFoods();refreshActivityCheckinChip()}
 function render(){renderDate();renderHomeDashboardSummary();renderFoods();renderSavedFoods();renderFoodSearch();renderMeals();updateAnalyticsProfileUI();applyActivityTrackingSetting();refreshActivityCheckinChip()}
 function escapeHTML(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function renderFoods(){
@@ -7346,11 +7347,11 @@ function applyMostRecentLoggedPortionDefaults(food){
  if(amount)amount.value=String(selection.amount);
  return true;
 }
-// Amount stepper: grams and millilitres move by 10, ounces and servings by a half, pieces by one.
+// Amount stepper: grams and millilitres move by 10; ounces, servings and pieces by one.
 function foodPortionStepSize(unit){
  if(unit==="gram"||/^(ml|millilit)/i.test(unit))return 10;
  if(unit==="piece"||unit==="packagePiece")return 1;
- return .5;
+ return 1;
 }
 function stepFoodPortion(direction){
  const input=document.getElementById("portionAmount"),unit=document.getElementById("portionUnit")?.value||"serving";if(!input)return;
@@ -7884,16 +7885,30 @@ function renderFoodSearch(){
  root.innerHTML=group("Recent foods",recentRows)+group("My saved foods",savedRows);
 }
 
+// Local search results show the last logged amount's calories and macros (as Recently logged does),
+// not the per-serving base values, so the card matches what the editor opens with.
+function lastLoggedEntryForFood(food){
+ const identity=foodIdentityKey(food);if(!identity||identity==="|")return null;
+ let latest=null,latestTime=-1;
+ for(const entry of diaryHistoryFoodRows()){
+  if(foodIdentityKey(entry)!==identity)continue;
+  const time=diaryEntryTimestamp(entry);
+  if(!latest||time>=latestTime){latest=entry;latestTime=time}
+ }
+ return latest;
+}
 function foodResultCard(food,index,kind,brandQuery=""){
+ const last=kind==="local"?lastLoggedEntryForFood(food):null;
  const brand=food.brand?`<span class="food-brand-inline">· ${escapeHTML(food.brand)}</span>`:"";
  const source=food.sourceLabel||food._label||food.source||"Online result";
- const basis=food.serving||"per serving";
+ const basis=(last&&String(last.portionLabel||"").trim())||food.serving||"per serving";
+ const shown=last?{...food,calories:Number(last.calories)||0,protein:Number(last.protein)||0,carbs:Number(last.carbs)||0,fat:Number(last.fat)||0}:food;
  const freshness=foodFreshnessLabel(food);
  const completeness=food.source==="Open Food Facts"&&food.completeness>0?` · record ${Math.round(food.completeness*100)}% complete` :"";
  const scans=Number(food.uniqueScans)||0;
  const popularity=scans>=1000?` · ${fmt(scans)} scans`:scans>=20?` · ${fmt(scans)} scans`:"";
  const details=`${escapeHTML(source)} · ${escapeHTML(basis)}${freshness?" · "+escapeHTML(freshness):""}${completeness}${popularity}`;
- return `<button type="button" class="secondary w-full text-left p-3 mb-2" onclick="selectFoodSearchResult('${kind}',${index})"><div class="flex justify-between gap-3"><div class="min-w-0"><div class="food-title-line"><span class="font-semibold text-sm">${escapeHTML(food.name||"Unnamed food")}</span>${brand}</div><div class="text-xs muted mt-1">${details}</div><div class="text-xs muted mt-2">${macroInlineMarkup(food)}</div></div><div class="text-right shrink-0"><div class="font-bold">${fmtWhole(food.calories)}</div><div class="text-xs muted">kcal</div><div class="text-xs accent mt-2">Select ›</div></div></div></button>`;
+ return `<button type="button" class="secondary w-full text-left p-3 mb-2" onclick="selectFoodSearchResult('${kind}',${index})"><div class="flex justify-between gap-3"><div class="min-w-0"><div class="food-title-line"><span class="font-semibold text-sm">${escapeHTML(food.name||"Unnamed food")}</span>${brand}</div><div class="text-xs muted mt-1">${details}</div><div class="text-xs muted mt-2">${macroInlineMarkup(shown)}</div></div><div class="text-right shrink-0"><div class="font-bold">${fmtWhole(shown.calories)}</div><div class="text-xs muted">kcal</div><div class="text-xs accent mt-2">Select ›</div></div></div></button>`;
 }
 function selectFoodSearchResult(kind,index){
  const isLocal=kind==="local",food=isLocal?localFoodSearchMatches[index]:onlineFoodSearchMatches[index];if(!food)return;
@@ -8340,8 +8355,8 @@ function renderGeminiFoodResults(targetId,context,results,meta,noMatchText=""){
 function openFoodSearchGoogle(){
  const query=String(onlineFoodSearchMeta?.query||document.getElementById(geminiSearchTargets("main").input)?.value||"").trim().slice(0,160);
  if(!query)return;
- // Ask for the full label (fats, sodium, fiber, sugars, cholesterol), not just calories and macros.
- window.open(`https://www.google.com/search?q=${encodeURIComponent(`${query} full nutrition facts saturated fat sodium fiber sugar cholesterol`)}`,"_blank","noopener");
+ // Ask for every nutrient on the "View full nutrition details" page, not just calories and macros.
+ window.open(`https://www.google.com/search?q=${encodeURIComponent(`${query} full nutrition facts every nutrient: calories, protein, carbs, total fat, saturated fat, trans fat, monounsaturated fat, polyunsaturated fat, cholesterol, sodium, salt, potassium, fiber, total sugars, added sugars, vitamin A, vitamin C, calcium, iron`)}`,"_blank","noopener");
 }
 function geminiResultsForScope(scope){
  if(scope==="meal")return {matches:mealGeminiFoodSearchMatches,meta:mealGeminiFoodSearchMeta,target:"mealIngredientGeminiResults",context:"meal"};
@@ -10082,7 +10097,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.18.46";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.18.47";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -12899,7 +12914,7 @@ function renderAnalyticsEnergyScatter(start,end,profileData=analyticsCurrentProf
  const host=document.getElementById("analyticsEnergyScatter"),note=document.getElementById("analyticsEnergyScatterNote");if(!host)return;
  const unit=document.getElementById("weightChartUnit")?.value||"lb",pairs=analyticsWeeklyEnergyPairs(start,end,profileData);
  const summary=document.getElementById("analyticsEnergyScatterSummary");if(summary)summary.innerHTML="";
- if(pairs.length<4){host.innerHTML=`<div class="analytics-empty-state">Needs at least 4 weeks with 4+ food-logged days and 2+ weigh-ins in the week and the week after (${pairs.length}/4 so far). Try a longer date range.</div>`;if(note)note.textContent="";return}
+ if(pairs.length<4){host.innerHTML=`<div class="analytics-empty-state">Needs at least 4 weeks with 4+ food-logged days and 2+ weigh-ins in the week and the week after (${pairs.length}/4 so far). Try a longer date range.</div>`;if(note)note.textContent="Each dot is one week: your average daily calories that week against how much your average weight changed the next week. Where the blue trend line crosses zero is your estimated break-even intake. Green dots lost weight, amber gained; darker dots are more recent. Needs at least 4 weeks with enough logged days and weigh-ins.";return}
  host.innerHTML=analyticsEnergyScatterSvg(pairs,unit);
  const xs=pairs.map(p=>p.calories),ys=pairs.map(p=>kgToWeight(p.changeKg,unit)),fit=statTheilSen(xs,ys),sp=statSpearman(xs,ys),per100=fit?fit.slope*100:null,ref=kgToWeight(700/KCAL_PER_KG_TISSUE,unit);
  const be=analyticsEnergyBreakEven(pairs,unit),round10=v=>fmtWhole(Math.round(v/10)*10);
@@ -16301,7 +16316,7 @@ function mealConvertLogAmount(meal,amount,from,to){
  if(from===to||!amount)return amount;const grams=mealServingWeightGrams(meal);if(!(grams>0))return 1;
  return to==="gram"?Math.max(1,Math.round(amount*grams)):Math.max(.1,Math.round(amount/grams*10)/10);
 }
-function mealLogStepValue(current,delta,unit){return unit==="gram"?Math.min(10000,Math.max(10,Math.round((current+delta*10)/10)*10)):Math.min(1000,Math.max(.5,Math.round((current+delta*.5)*2)/2));}
+function mealLogStepValue(current,delta,unit){return unit==="gram"?Math.min(10000,Math.max(10,Math.round((current+delta*10)/10)*10)):Math.min(1000,Math.max(1,delta>0?Math.floor(current+1e-9)+1:Math.ceil(current-1e-9)-1));}
 function mealLogDescription(meal,amount,unit){
  const servings=mealLogServings(meal,amount,unit),perGrams=mealServingWeightGrams(meal),stated=Number(meal?.servingSizeGrams)>0,calories=mealPerServingTotals(meal).calories*servings;
  const servingText=`${fmtMealAmount(servings)} ${Math.abs(servings-1)<.005?"serving":"servings"}`;
