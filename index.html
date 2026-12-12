@@ -147,6 +147,8 @@
     .meal-ingredient-list:empty::before{content:"No ingredients yet. Add the foods that make up this meal.";display:block;padding:10px 0 4px;color:var(--mt-muted);font-size:13px;text-align:center}
     .meal-ingredient-row.ql-food-card{margin:0}
     .meal-ingredient-main{flex:1 1 auto;min-width:0;text-align:left;background:none;border:0;color:inherit;padding:0}
+    .meal-ingredient-title{align-items:baseline;gap:7px}
+    .meal-ingredient-amount{flex:0 0 auto;max-width:60%;overflow:hidden;padding:2px 8px;border-radius:8px;background:var(--mt-accent-soft,#2563eb26);color:var(--mt-accent-text,#93c5fd);font-size:14px;font-weight:750;line-height:1.3;white-space:nowrap;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
     .meal-ingredient-kcal{display:block;margin-top:3px;font-size:12px;color:var(--mt-muted);font-variant-numeric:tabular-nums}
     .meal-ingredient-kcal strong{color:inherit;font-weight:700}
     body:not([data-color-mode="light"]) .meal-ingredient-kcal strong{color:#e2e8f0}
@@ -329,6 +331,30 @@
     @keyframes homeDayStatusPop{0%{transform:scale(.9)}60%{transform:scale(1.06)}100%{transform:scale(1)}}
     .home-day-status-review{display:inline-flex;align-items:center;min-height:24px;padding:2px 9px;border:1px solid rgba(245,158,11,.4);border-radius:999px;background:transparent;color:#fcd34d;font-size:11px;font-weight:700;cursor:pointer;touch-action:manipulation}
     .home-day-status-review.is-hard{border-color:rgba(248,113,113,.45);color:#fca5a5}
+    .home-day-status-review[aria-expanded="true"]{background:rgba(245,158,11,.14)}
+    .home-day-status-wrap{position:relative}
+    .home-today-card:has(.home-day-status-wrap :active){transform:none}
+    .home-review-bubble{position:absolute;top:calc(100% + 8px);left:-6px;z-index:40;box-sizing:border-box;width:min(360px,calc(100vw - 48px));max-height:min(420px,55vh);overflow:auto;overscroll-behavior:contain;padding:12px 14px 6px;background:#253247;border:1px solid #40516b;border-radius:14px;color:#e2e8f0;font-size:13px;line-height:1.4;text-align:left;box-shadow:0 12px 28px #0009;cursor:auto}
+    .home-review-bubble-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:4px}
+    .home-review-bubble-head strong{font-size:14px}
+    .home-review-list{margin:0;padding:0;list-style:none}
+    .home-review-item{padding:10px 0;border-top:1px solid rgba(148,163,184,.2)}
+    .home-review-item:first-child{border-top:0}
+    .home-review-item-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+    .home-review-item-title{font-weight:700;color:#fcd34d}
+    .home-review-item.is-hard .home-review-item-title{color:#fca5a5}
+    .home-review-item.is-reviewed .home-review-item-title{color:inherit;opacity:.7}
+    .home-review-item-done{font-size:11px;color:#86efac;white-space:nowrap}
+    .home-review-item-note{margin:3px 0 0;font-size:12px;color:#cbd5e1}
+    .home-review-item-actions{display:flex;align-items:center;justify-content:flex-end;gap:14px;margin-top:8px}
+    .home-review-ack{min-height:32px;padding:4px 14px;border:1px solid rgba(245,158,11,.5);border-radius:999px;background:rgba(245,158,11,.14);color:#fcd34d;font-size:12px;font-weight:700;touch-action:manipulation}
+    .home-review-ack.is-undo{border-color:rgba(148,163,184,.35);background:transparent;color:#cbd5e1;font-weight:600}
+    .home-review-ack:focus-visible{outline:3px solid var(--mt-accent-text,#93c5fd);outline-offset:2px}
+    body[data-color-mode="light"] .home-review-bubble{background:#fff;color:#334155;border-color:#cbd5e1;box-shadow:0 12px 28px rgba(15,23,42,.18)}
+    body[data-color-mode="light"] .home-review-item-title,body[data-color-mode="light"] .home-review-ack{color:#b45309}
+    body[data-color-mode="light"] .home-review-item.is-hard .home-review-item-title{color:#b91c1c}
+    body[data-color-mode="light"] .home-review-item-note,body[data-color-mode="light"] .home-review-ack.is-undo{color:#475569}
+    body[data-color-mode="light"] .home-review-item-done{color:#15803d}
     body[data-color-mode="light"] .home-day-status-pill{--ds-bg:rgba(100,116,139,.1);--ds-border:rgba(100,116,139,.3);--ds-text:#475569;--ds-dot:#94a3b8}
     body[data-color-mode="light"] .home-day-status-pill[data-status="complete"]{--ds-bg:rgba(22,163,74,.1);--ds-border:rgba(22,163,74,.38);--ds-text:#15803d;--ds-dot:#16a34a}
     body[data-color-mode="light"] .home-day-status-pill[data-status="partial"]{--ds-bg:rgba(202,138,4,.12);--ds-border:rgba(202,138,4,.45);--ds-text:#a16207;--ds-dot:#eab308}
@@ -438,7 +464,15 @@
     .quick-log-sheet.is-searching :is(.quick-log-recent,.quick-log-add,.quick-log-library,.quick-log-track){display:none}
     .quick-log-recent-grid{display:grid;grid-template-rows:repeat(2,1fr);grid-auto-flow:column;grid-auto-columns:clamp(138px,40vw,172px);gap:10px;margin:0 -20px;padding:0 20px 4px;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;scrollbar-width:none;touch-action:pan-x pan-y;contain:paint}
     .quick-log-recent-grid::-webkit-scrollbar{display:none}
-    .quick-log-recent-grid>.quick-log-recent-card{min-width:0;min-height:0}
+    .quick-log-recent-grid>.quick-log-recent-item{position:relative;display:flex;min-width:0;min-height:0}
+    .quick-log-recent-item>.quick-log-recent-card{flex:1 1 auto;min-width:0;border:0}
+    .quick-log-recent-icons{flex:0 0 auto;display:flex;flex-direction:column;gap:6px}
+    .quick-log-recent-edit-slot{display:block;width:26px;height:26px}
+    .quick-log-recent-edit{position:absolute;top:44px;right:12px;display:grid;place-items:center;width:26px;height:26px;padding:0;border-radius:50%;box-sizing:border-box;border:1px solid var(--mt-line);background:transparent;color:var(--mt-muted);line-height:0;touch-action:manipulation;transition:transform .14s ease}
+    .quick-log-recent-edit::before{content:"";position:absolute;inset:-9px}
+    .quick-log-recent-edit svg{display:block;width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+    .quick-log-recent-edit:active{transform:scale(.92)}
+    .quick-log-recent-edit:focus-visible{outline:3px solid var(--mt-accent);outline-offset:2px}
     .quick-log-recent-card{display:flex;flex-direction:column;align-items:stretch;gap:5px;min-width:0;padding:12px 12px 11px;border-radius:18px;background:var(--mt-inset);text-align:left;color:inherit;touch-action:manipulation;transition:transform .14s ease}
     .quick-log-recent-top{display:flex;align-items:flex-start;gap:8px;min-width:0}
     .quick-log-recent-top .quick-log-recent-name{flex:1 1 auto;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.2;min-height:2.4em}
@@ -2259,6 +2293,10 @@ body[data-color-mode="light"] .home-checkin-status svg{stroke:#16a34a}
     .logging-quality-field{display:flex;min-width:0;flex-direction:column;gap:4px;font-size:11px;color:var(--muted)}
     .logging-quality-select{width:100%;min-width:0;min-height:36px;padding:6px 26px 6px 8px;font-size:12px}
     .logging-quality-note{font-size:11px;line-height:1.4;color:var(--muted)}
+    .logging-quality-field-label{display:flex;align-items:center;gap:4px;min-height:22px}
+    .logging-quality-legend{display:flex;flex-direction:column;gap:3px;margin:0;padding:0;list-style:none;font-size:12px;line-height:1.35;color:var(--muted)}
+    .logging-quality-legend strong{color:var(--text,inherit);font-weight:650}
+    .logging-quality-decision-note{padding-top:7px;border-top:1px solid rgba(148,163,184,.18);font-size:12px}
     .logging-quality-review{border-top:1px solid rgba(148,163,184,.18);padding-top:7px}
     .logging-quality-review>summary{cursor:pointer;font-size:11px;font-weight:650;list-style:none}
     .logging-quality-review>summary::-webkit-details-marker{display:none}
@@ -5773,10 +5811,11 @@ function openFromQuickLogSearch(open){
 }
 function returnToQuickLogSearch(){
  const scroll=foodModalReturnsToQuickLog;foodModalReturnsToQuickLog=null;
- if(!scroll||!document.getElementById("foodSearchInput")?.value.trim()||document.getElementById("homeScreen")?.classList.contains("hidden"))return;
+ if(!scroll||(!scroll.edit&&!document.getElementById("foodSearchInput")?.value.trim())||document.getElementById("homeScreen")?.classList.contains("hidden"))return;
  openQuickLog(document.getElementById("homeActionFabButton"));
- const body=document.getElementById("quickLogBody"),results=document.getElementById("foodSearchResultsScroll");
- if(body)body.scrollTop=scroll.body;if(results)results.scrollTop=scroll.results;
+ if(scroll.edit&&scroll.limit>quickLogRecentLimit){quickLogRecentLimit=scroll.limit;renderQuickLogRecent({keepLimit:true})}
+ const body=document.getElementById("quickLogBody"),results=document.getElementById("foodSearchResultsScroll"),recent=document.getElementById("quickLogRecentList");
+ if(body)body.scrollTop=scroll.body;if(results&&!scroll.edit)results.scrollTop=scroll.results;if(recent&&scroll.edit)recent.scrollLeft=scroll.recent||0;
 }
 function setHomeActionMenuOpen(open){if(open)openQuickLog(document.getElementById("homeActionFabButton"));else closeQuickLog()}
 function toggleHomeActionMenu(){setHomeActionMenuOpen(!homeActionMenuOpen)}
@@ -5836,7 +5875,8 @@ function renderQuickLogRecent(options={}){
  section.classList.toggle("hidden",!quickLogRecentItems.length);
  list.innerHTML=quickLogRecentItems.map((item,index)=>{
   const name=String(item.food.name||"").trim(),source=item.last||item.food,brand=String(item.food.brand||item.last?.brand||"").trim();
-  return `<button type="button" class="quick-log-recent-card" onclick="openQuickLogRecent(${index})" aria-label="Log ${escapeHTML(name)}${brand?`, ${escapeHTML(brand)}`:""}: review amount, last ${fmtWhole(item.calories)} kcal"><span class="quick-log-recent-top"><span class="quick-log-recent-title"><span class="quick-log-recent-name">${escapeHTML(name)}</span>${brand?`<span class="quick-log-recent-brand">${escapeHTML(brand)}</span>`:""}</span><span class="quick-log-recent-plus" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M6 2v8M2 6h8"/></svg></span></span><span class="quick-log-recent-kcal"><strong>${fmtWhole(item.calories)}</strong> kcal${item.detail?` · ${escapeHTML(item.detail)}`:""}</span>${foodMacroBarMarkup(source)}</button>`;
+  // The card logs; the pencil (a sibling button, laid over the card's reserved slot) edits only.
+  return `<div class="quick-log-recent-item"><button type="button" class="quick-log-recent-card" onclick="openQuickLogRecent(${index})" aria-label="Log ${escapeHTML(name)}${brand?`, ${escapeHTML(brand)}`:""}: review amount, last ${fmtWhole(item.calories)} kcal"><span class="quick-log-recent-top"><span class="quick-log-recent-title"><span class="quick-log-recent-name">${escapeHTML(name)}</span>${brand?`<span class="quick-log-recent-brand">${escapeHTML(brand)}</span>`:""}</span><span class="quick-log-recent-icons" aria-hidden="true"><span class="quick-log-recent-plus"><svg viewBox="0 0 12 12"><path d="M6 2v8M2 6h8"/></svg></span><span class="quick-log-recent-edit-slot"></span></span></span><span class="quick-log-recent-kcal"><strong>${fmtWhole(item.calories)}</strong> kcal${item.detail?` · ${escapeHTML(item.detail)}`:""}</span>${foodMacroBarMarkup(source)}</button><button type="button" class="quick-log-recent-edit" onclick="editQuickLogRecent(${index})" aria-label="Edit ${escapeHTML(name)} without logging"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.6 2.9l2.5 2.5M3 13l.7-3.1 7.6-7.6a1.2 1.2 0 0 1 1.7 0l.8.8a1.2 1.2 0 0 1 0 1.7l-7.6 7.6z"/></svg></button></div>`;
  }).join("")+(quickLogRecentHasMore?'<div class="quick-log-recent-more" aria-hidden="true"><span>Keep scrolling for more</span></div>':"");
  if(options.keepLimit)list.scrollLeft=scroll;
 }
@@ -5846,6 +5886,14 @@ document.getElementById("quickLogRecentList")?.addEventListener("scroll",event=>
  quickLogRecentLimit+=12;renderQuickLogRecent({keepLimit:true});
 },{passive:true});
 function openQuickLogRecent(index){const item=quickLogRecentItems[index];if(item)openRecentFoodEntry(item.food)}
+// Editing a recent food from Quick Log logs nothing, so closing the editor (saved or not)
+// brings Quick Log back where it was instead of dropping to Home.
+function editQuickLogRecent(index){
+ const item=quickLogRecentItems[index];if(!item)return;
+ const scroll={body:document.getElementById("quickLogBody")?.scrollTop||0,results:0,recent:document.getElementById("quickLogRecentList")?.scrollLeft||0,edit:true,limit:quickLogRecentLimit};
+ editRecentFood(item.food);
+ foodModalReturnsToQuickLog=!document.getElementById("foodModal")?.classList.contains("hidden")?scroll:null;
+}
 function openQuickLogSearch(opener){
  openQuickLog(opener);
  const input=document.getElementById("foodSearchInput");
@@ -6454,7 +6502,9 @@ function setLoggingFlagReviewed(button){
  if(!flag)return;
  if(getLoggingFlagReviewState(selectedDate,flag)===reviewed)return;
  if(!appendLoggingQualityEvent(selectedDate,"flag_review",{flagKey:flag.key,flagCode:flag.code,ruleVersion:flag.ruleVersion,reviewed})){showToast("The review decision could not be saved.");return;}
+ const inBubble=!!button.closest?.("#homeReviewBubble");
  renderLoggingQuality();
+ if(inBubble)(document.querySelector(`#homeReviewBubble .home-review-ack[data-flag-key="${CSS.escape(flagKey)}"]`)||document.querySelector("#homeReviewBubble .home-review-ack")||document.getElementById("homeDayStatusPill"))?.focus({preventScroll:true});
 }
 function openLoggingQualityEntry(button){const id=String(button?.dataset?.entryId||"");if(id)editDiaryFood(id)}
 function loggingQualityMarkup(prefix,date){
@@ -6465,15 +6515,53 @@ function loggingQualityMarkup(prefix,date){
   const entryActions=flag.entryIds?.length===1?`<button type="button" class="logging-quality-action" data-entry-id="${escapeHTML(flag.entryIds[0])}" onclick="openLoggingQualityEntry(this)">Inspect entry</button>`:"";
   return `<div class="logging-quality-flag ${flag.severity==="hard"?"logging-quality-flag-hard":""}"><div class="flex items-center justify-between gap-2"><span class="text-xs font-semibold">${escapeHTML(flag.title)}</span><span class="text-[10px] muted">${flag.severity==="hard"?"Data issue":"Review"}</span></div><p class="logging-quality-note">${escapeHTML(flag.message)}</p><div class="logging-quality-flag-actions">${entryActions}<button type="button" class="logging-quality-action" data-flag-key="${escapeHTML(flag.key)}" data-reviewed="${flag.reviewed?"true":"false"}" onclick="setLoggingFlagReviewed(this)">${flag.reviewed?"Review again":"Acknowledge"}</button></div></div>`;
  }).join("");
- const globalMarkup=global.total?`<div class="logging-quality-flag logging-quality-flag-hard"><span class="text-xs font-semibold">Profile-wide integrity issues</span><p class="logging-quality-note">${global.invalidDates} record(s) have an invalid or missing date; ${global.duplicateIds} record(s) share a duplicate identifier. Invalid dates cannot be assigned reliably, and reused identifiers can affect shared synchronization. Original records are retained.</p></div>`:"";
+ const globalMarkup=global.total?`<div class="logging-quality-flag logging-quality-flag-hard"><span class="text-xs font-semibold">Some records need fixing</span><p class="logging-quality-note">${global.invalidDates} with a missing or invalid date. ${global.duplicateIds} sharing an ID with another record.</p><p class="logging-quality-note">Nothing was deleted. Shared sync can misbehave until they're fixed.</p></div>`:"";
  const reviewMarkup=flags.length||global.total?`<details class="logging-quality-review"><summary>Review data quality</summary>${flagMarkup}${globalMarkup}</details>`:`<p class="logging-quality-note">No automated review flags for this date.</p>`;
- const includeNote=decisionInfo.stale?`Previous decision needs review. ${decisionInfo.reason}`:decision==="include"?"Marked for possible future calibration; a later estimator must recheck current data quality and period coverage.":decision==="exclude"?"Explicitly excluded from future calibration. You can change this decision.":completeness!=="complete"?"Mark the day Complete before selecting Include.":hardIssue?"Resolve diary integrity issues before selecting Include.":"No calibration decision yet. A future estimator must perform its own completeness and data-sufficiency checks.";
- const syncCompatibility=sharedWorkspaceState?`<details class="logging-quality-review"><summary>Shared-device compatibility</summary><p class="logging-quality-note">Update every device connected to this shared profile to MacroTrack 2.17.96 or later. Older builds may omit newly introduced profile metadata when saving shared state. This app cannot verify the version running on another device.</p></details>`:"";
- return `<section class="logging-quality-panel" aria-label="Daily logging quality"><div class="logging-quality-fields"><label class="logging-quality-field" for="${prefix}LoggingCompleteness">Logging completeness<select id="${prefix}LoggingCompleteness" class="field logging-quality-select" onchange="setLoggingCompleteness(this.value)">${options}</select></label><label class="logging-quality-field" for="${prefix}CalibrationDecision">Future calibration<select id="${prefix}CalibrationDecision" class="field logging-quality-select" onchange="setLoggingCalibrationDecision(this.value)">${decisionOptions}</select></label></div><p class="logging-quality-note">Complete means you believe all relevant intake is recorded; Partial means you know some intake is missing; Not confirmed means you have not assessed the day. Logging food marks a day Partial until you mark it Complete. Complete does not verify portion accuracy or rule out consistent under-/over-logging.</p><p class="logging-quality-note">${escapeHTML(includeNote)}</p>${reviewMarkup}${syncCompatibility}</section>`;
+ // Plain-language copy: one short line per idea, with the detail behind ⓘ tips.
+ const staleReason=String(decisionInfo.reason||"").replace("The logging-quality rules changed after this decision.","The app's checks were updated since then.").replace("Diary entries changed after this decision.","Food on this day changed since then.").replace("Unresolved diary integrity issues prevent inclusion.","Some records need fixing first.");
+ const includeNote=decisionInfo.stale?`Previous decision needs review: choose again. ${staleReason}`:decision==="include"?"Included. Estimates will still check the day before using it.":decision==="exclude"?"Excluded. Maintenance estimates will leave this day out.":completeness!=="complete"?"No choice yet. Mark the day Complete to choose Include.":hardIssue?"No choice yet. Fix the records below to choose Include.":"No choice yet. Estimates use the day only if it passes their checks.";
+ const tip=(label,body)=>`<details class="info-tip info-tip-right"><summary aria-label="${label}" title="Information">i</summary><div class="info-tip-popover">${body}</div></details>`;
+ const completenessTip=tip("About logging completeness","Logging food marks a day Partial until you mark it Complete. Complete is your own judgment. It doesn't check portion sizes or catch a habit of logging too little or too much.");
+ const calibrationTip=tip("About future calibration","These choices tell MacroTrack's maintenance-calorie estimates which days to trust.<br><br><strong>Default:</strong> no choice. A day counts only if it passes the estimate's own checks.<br><strong>Include:</strong> you vouch for a Complete day. It's still checked before use.<br><strong>Exclude:</strong> leave the day out, for example a sick day or a holiday.<br><br>Your food diary never changes, and you can switch back anytime. If the day's food changes later, you'll be asked to choose again.");
+ const syncCompatibility=sharedWorkspaceState?`<details class="logging-quality-review"><summary>Shared-device compatibility</summary><p class="logging-quality-note">Update every device on this shared profile to MacroTrack 2.17.96 or later.</p><p class="logging-quality-note">Older versions can drop newer profile details when they save. This app can't see other devices' versions.</p></details>`:"";
+ const legend=`<ul class="logging-quality-legend"><li><strong>Complete</strong> means you logged everything you ate.</li><li><strong>Partial</strong> means you know something is missing.</li><li><strong>Not confirmed</strong> means you haven't checked yet.</li></ul>`;
+ return `<section class="logging-quality-panel" aria-label="Daily logging quality"><div class="logging-quality-fields"><div class="logging-quality-field"><span class="logging-quality-field-label"><label for="${prefix}LoggingCompleteness">Logging completeness</label>${completenessTip}</span><select id="${prefix}LoggingCompleteness" class="field logging-quality-select" onchange="setLoggingCompleteness(this.value)">${options}</select></div><div class="logging-quality-field"><span class="logging-quality-field-label"><label for="${prefix}CalibrationDecision">Future calibration</label>${calibrationTip}</span><select id="${prefix}CalibrationDecision" class="field logging-quality-select" onchange="setLoggingCalibrationDecision(this.value)">${decisionOptions}</select></div></div>${legend}<p class="logging-quality-note logging-quality-decision-note">${escapeHTML(includeNote)}</p>${reviewMarkup}${syncCompatibility}</section>`;
 }
 // 2.18.18: Home shows the day status as one tappable pill at the top left of the summary card
 // (DEC-042). The full logging-quality panel, review flags and the maintenance-estimate decision
-// live in the expanded diary; a Review chip beside the pill links there when something needs attention.
+// live in the expanded diary. When something needs attention a Review chip sits beside the pill;
+// tapping it opens a bubble listing each item with its Acknowledge button. The bubble stays open
+// while the person scrolls or taps inside it and closes on a tap outside it.
+let homeReviewBubbleOpen=false,homeReviewBubbleDate=null;
+function homeReviewBubbleMarkup(date,flags,global,info){
+ const items=flags.map(flag=>{
+  const inspect=flag.entryIds?.length===1?`<button type="button" class="logging-quality-action" data-entry-id="${escapeHTML(flag.entryIds[0])}" onclick="openLoggingQualityEntry(this)">Inspect entry</button>`:"";
+  return `<li class="home-review-item${flag.severity==="hard"?" is-hard":""}${flag.reviewed?" is-reviewed":""}"><div class="home-review-item-head"><span class="home-review-item-title">${escapeHTML(flag.title)}</span>${flag.reviewed?'<span class="home-review-item-done">Acknowledged</span>':""}</div><p class="home-review-item-note">${escapeHTML(flag.message)}</p><div class="home-review-item-actions">${inspect}<button type="button" class="home-review-ack${flag.reviewed?" is-undo":""}" data-flag-key="${escapeHTML(flag.key)}" data-reviewed="${flag.reviewed?"true":"false"}" onclick="setLoggingFlagReviewed(this)">${flag.reviewed?"Undo":"Acknowledge"}</button></div></li>`;
+ });
+ if(info.stale)items.push(`<li class="home-review-item"><div class="home-review-item-head"><span class="home-review-item-title">Calibration choice needs a fresh look</span></div><p class="home-review-item-note">This day changed after you chose Include or Exclude. Choose again in the food diary.</p><div class="home-review-item-actions"><button type="button" class="logging-quality-action" onclick="closeHomeReviewBubble();openFoodDiaryScreen()">Open food diary</button></div></li>`);
+ if(global.total)items.push(`<li class="home-review-item is-hard"><div class="home-review-item-head"><span class="home-review-item-title">Records need fixing</span></div><p class="home-review-item-note">${global.invalidDates} with a missing or invalid date, ${global.duplicateIds} sharing an ID. Nothing was deleted.</p></li>`);
+ const open=flags.filter(flag=>!flag.reviewed).length;
+ const heading=open?`${open} ${open===1?"item":"items"} to review`:"Needs attention";
+ return `<div id="homeReviewBubble" class="home-review-bubble" role="dialog" aria-label="Items to review for this day" onclick="event.stopPropagation()" onkeydown="event.stopPropagation();if(event.key==='Escape')closeHomeReviewBubble(true)"><div class="home-review-bubble-head"><strong>${heading}</strong><button type="button" class="logging-quality-action" onclick="closeHomeReviewBubble();openFoodDiaryScreen()">Food diary</button></div><ul class="home-review-list">${items.join("")}</ul></div>`;
+}
+function toggleHomeReviewBubble(event){
+ event?.stopPropagation();
+ homeReviewBubbleOpen=!homeReviewBubbleOpen;homeReviewBubbleDate=selectedDate;renderLoggingQuality();
+ if(homeReviewBubbleOpen)document.querySelector("#homeReviewBubble .home-review-ack,#homeReviewBubble button")?.focus({preventScroll:true});
+}
+function closeHomeReviewBubble(restoreFocus=false){
+ if(!homeReviewBubbleOpen)return;homeReviewBubbleOpen=false;renderLoggingQuality();
+ if(restoreFocus)document.querySelector("#homeDayStatus .home-day-status-review")?.focus({preventScroll:true});
+}
+// A tap anywhere outside the bubble and its chip closes it; scrolling never does.
+document.addEventListener("pointerdown",event=>{
+ if(!homeReviewBubbleOpen)return;
+ const target=event.target instanceof Element?event.target:null;
+ if(target?.closest("#homeReviewBubble,#homeDayStatus .home-day-status-review"))return;
+ // Dialogs opened from the bubble (Inspect entry) sit above it; taps there leave it alone.
+ if(target?.closest(".modal:not(.hidden),.detail-screen:not(.hidden)"))return;
+ closeHomeReviewBubble();
+},true);
 function homeDayStatusPillMarkup(date){
  const completeness=getLoggingCompleteness(date),info=getLoggingCalibrationDecisionInfo(date),flags=getLoggingQualityFlags(date),global=getLoggingGlobalIntegrityIssues();
  const hardIssue=flags.some(flag=>flag.severity==="hard")||global.total>0,attention=!!info.stale||hardIssue||flags.some(flag=>!flag.reviewed);
@@ -6481,8 +6569,9 @@ function homeDayStatusPillMarkup(date){
  const next=completeness==="complete"?(hasFood?"Partial":"Not confirmed"):"Complete";
  const hint=future?"Day status can be set from the day itself.":`Tap to mark ${next}.`;
  const pill=`<button type="button" id="homeDayStatusPill" class="home-day-status-pill" data-status="${completeness}" aria-label="Day status: ${label}. ${hint}"${future?' aria-disabled="true"':""} onclick="cycleHomeDayStatus(event)" onkeydown="event.stopPropagation()"><span class="home-day-status-dot" aria-hidden="true"></span><span class="home-day-status-label">${label}</span></button>`;
- const review=attention?`<button type="button" class="home-day-status-review${hardIssue?" is-hard":""}" aria-label="Review logging quality for this day" onclick="event.stopPropagation();openFoodDiaryScreen()" onkeydown="event.stopPropagation()">${hardIssue?"Data issue":"Review"}</button>`:"";
- return pill+review;
+ if(!attention||homeReviewBubbleDate!==date)homeReviewBubbleOpen=false;
+ const review=attention?`<button type="button" class="home-day-status-review${hardIssue?" is-hard":""}" aria-label="${hardIssue?"Data issue":"Review"}: show what needs review for this day" aria-haspopup="dialog" aria-expanded="${homeReviewBubbleOpen}" onclick="toggleHomeReviewBubble(event)" onkeydown="event.stopPropagation()">${hardIssue?"Data issue":"Review"}</button>`:"";
+ return pill+review+(homeReviewBubbleOpen?homeReviewBubbleMarkup(date,flags,global,info):"");
 }
 // "Panel below the food diary" placement: one status line that expands to the full panel
 // (the 2.18.17 layout). It opens by itself when a decision needs review or a data issue
@@ -10134,7 +10223,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.18.50";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.18.51";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -16869,9 +16958,11 @@ function closeMealEditor(){
 function mealIngredientCardMarkup(ingredient){
  const id=escapeHTML(ingredient.id),name=String(ingredient.name||"ingredient"),multiplier=Math.max(0,Number(ingredient.multiplier)||0),scaled={...ingredient};
  ["calories","protein","carbs","fat"].forEach(key=>{scaled[key]=(Number(ingredient[key])||0)*multiplier});
- const portion=ingredient.portionLabel||`${fmt(multiplier)} × ${ingredient.serving||"serving"}`;
+ const portion=String(ingredient.portionLabel||`${fmt(multiplier)} × ${ingredient.serving||"serving"}`).trim();
+ // The amount leads the row ("43 g pasta", "2 eggs"); a gram equivalent in brackets moves to the detail line.
+ const split=portion.match(/^(.+?)\s*\(([^()]+)\)$/),amount=split?split[1]:portion,extra=split?split[2]:"";
  const brand=ingredient.brand?`<span class="food-brand-inline">· ${escapeHTML(ingredient.brand)}</span>`:"";
- return `<div class="ql-food-card meal-ingredient-row"><button type="button" class="ql-food-main meal-ingredient-main" onclick="editMealIngredient('${id}')" aria-label="Open ${escapeHTML(name)}"><div class="food-title-line"><span class="ql-food-name">${escapeHTML(name)}</span>${brand}</div><div class="ql-food-meta"><strong>${fmtWhole(scaled.calories)}</strong> kcal · ${escapeHTML(portion)} · ${macroInlineMarkup(scaled,{unit:""})}</div>${foodMacroBarMarkup(scaled)}</button><div class="meal-ingredient-actions"><button type="button" class="meal-ingredient-action-hit meal-ingredient-edit" onclick="editMealIngredient('${id}')" aria-label="Edit ${escapeHTML(name)}"><span class="meal-ingredient-action-pill">Edit</span></button><button type="button" class="meal-ingredient-action-hit meal-ingredient-remove" onclick="removeMealIngredient('${id}')" aria-label="Delete ${escapeHTML(name)}"><span class="meal-ingredient-action-pill">Delete</span></button></div></div>`;
+ return `<div class="ql-food-card meal-ingredient-row"><button type="button" class="ql-food-main meal-ingredient-main" onclick="editMealIngredient('${id}')" aria-label="Open ${escapeHTML(amount)} ${escapeHTML(name)}"><div class="food-title-line meal-ingredient-title"><span class="meal-ingredient-amount">${escapeHTML(amount)}</span><span class="ql-food-name">${escapeHTML(name)}</span>${brand}</div><div class="ql-food-meta"><strong>${fmtWhole(scaled.calories)}</strong> kcal${extra?` · ${escapeHTML(extra)}`:""} · ${macroInlineMarkup(scaled,{unit:""})}</div>${foodMacroBarMarkup(scaled)}</button><div class="meal-ingredient-actions"><button type="button" class="meal-ingredient-action-hit meal-ingredient-edit" onclick="editMealIngredient('${id}')" aria-label="Edit ${escapeHTML(name)}"><span class="meal-ingredient-action-pill">Edit</span></button><button type="button" class="meal-ingredient-action-hit meal-ingredient-remove" onclick="removeMealIngredient('${id}')" aria-label="Delete ${escapeHTML(name)}"><span class="meal-ingredient-action-pill">Delete</span></button></div></div>`;
 }
 function renderMealEditor(){
  if(!mealDraft)return;
@@ -17183,8 +17274,9 @@ function addFoodSearchCandidate(index){
 }
 function editFoodSearchCandidate(index){
  const food=localFoodSearchMatches[index];if(!food)return;
- if(food._recipeIngredient)editRecipeIngredientSource(food);
- else if(food._localKind==="saved")editSavedFood(food.id);else editRecentFood(food);
+ if(food._recipeIngredient){editRecipeIngredientSource(food);return}
+ // Editing logs nothing: closing the editor returns to the same Quick Log search.
+ openFromQuickLogSearch(()=>{if(food._localKind==="saved")editSavedFood(food.id);else editRecentFood(food)});
 }
 function openRecentFoodEntry(food){
  if(!food)return;
@@ -17200,8 +17292,10 @@ function editRecentFood(value){
  openFoodModal(true,data);
  editingRecentFoodId=id;editingRecentFoodOriginal=existing?{...existing}:{...source,id};
  document.getElementById("foodModalTitle").textContent="Edit recent food";
- const saveButton=document.querySelector(".food-modal-footer button");
- if(saveButton&&!mealIngredientCaptureMode){saveButton.textContent="Save changes";saveButton.onclick=saveRecentFoodChanges;}
+ // The food editor's own primary button (an earlier .food-modal-footer belongs to the meal sheet).
+ // saveFood() routes to saveRecentFoodChanges while editingRecentFoodId is set, so nothing is logged.
+ const saveButton=document.querySelector('#foodModal .food-modal-footer button[onclick="saveFood()"]');
+ if(saveButton&&!mealIngredientCaptureMode)saveButton.textContent="Save changes";
 }
 function saveRecentFoodChanges(){
  const id=editingRecentFoodId,old=editingRecentFoodOriginal||recentFoods.find(item=>String(item.id)===String(id));
@@ -17222,6 +17316,10 @@ function saveRecentFoodChanges(){
 }
 const macroTrackRecentOriginalCloseFoodModal=closeFoodModal;
 closeFoodModal=function(){editingRecentFoodId=null;editingRecentFoodOriginal=null;return macroTrackRecentOriginalCloseFoodModal();};
+const macroTrackRecentOriginalOpenFoodModal=openFoodModal;
+openFoodModal=function(){editingRecentFoodId=null;editingRecentFoodOriginal=null;return macroTrackRecentOriginalOpenFoodModal.apply(this,arguments);};
+const macroTrackRecentOriginalSaveFood=saveFood;
+saveFood=function(){if(editingRecentFoodId!=null&&!mealIngredientCaptureMode)return saveRecentFoodChanges();return macroTrackRecentOriginalSaveFood.apply(this,arguments);};
 
 let activeFoodSwipePointer=null;
 let suppressFoodSwipeClick={row:null,until:0};
