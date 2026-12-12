@@ -4,7 +4,7 @@
  *   GEMINI_API_KEY  = existing Gemini API key for nutrition-label extraction
  *   TAVILY_API_KEY  = Tavily Search API key for web research sources
  *   USDA_FDC_API_KEY = optional data.gov key for direct USDA FoodData Central lookups
- *   APP_TOKEN       = master token for initial workspace creation and legacy access
+ *   APP_TOKEN       = master token for initial workspace creation (paired devices use their own tokens)
  * Configure the Workers AI binding as AI -> AI in wrangler.jsonc.
  *
  * Food search uses Tavily Search for source retrieval and Cloudflare Workers AI
@@ -20,14 +20,14 @@
  * R2 safety budget over a rolling 32-day window: 5,000 Class A and 50,000
  * Class B operations. No daily upload cap. An R2 operation is blocked if the
  * D1 meter is unavailable or the reservation would exceed either ceiling.
- * The Worker stores only client-encrypted backup blobs in R2. It never receives
- * the backup encryption password or plaintext nutrition/cycle data. Never put
- * either secret in index.html or a public GitHub repository.
+ * The Worker stores only passkey-encrypted backup packages in R2. It never receives
+ * the passkey-derived key or plaintext nutrition/cycle data. Never put a secret
+ * in index.html or a public GitHub repository.
  */
 const ALLOWED_ORIGIN = "https://cucumbe.github.io";
 const MODEL = "gemini-3.5-flash-lite"; // Nutrition-label photo extraction only.
 const FOOD_SEARCH_MODEL = "@cf/google/gemma-4-26b-a4b-it";
-const MACROTRACK_VERSION = "2.18.26";
+const MACROTRACK_VERSION = "2.18.59";
 const MAX_IMAGE_BASE64_CHARS = 2_100_000;
 const MAX_TOTAL_IMAGE_BASE64_CHARS = 4_400_000;
 const MAX_EXTRACT_REQUEST_BYTES = 4_700_000;
@@ -35,21 +35,16 @@ const MAX_LABEL_IMAGES = 4;
 const MAX_SHARED_DEVICES_PER_PROFILE = 2;
 const MAX_SHARED_DEVICES_PER_WORKSPACE = 4;
 
-// Cloud-backup safeguards. There is no daily upload cap.
-// Storage is bounded by retaining at most 10 snapshots, each no larger than
-// 2 MiB (20 MiB maximum at rest). Billable R2 operations are reserved through
-// D1 before each R2 call. The 32-UTC-day rolling window safely spans a maximum
-// 31-day Cloudflare billing period, including partial first/last UTC days.
-const BACKUP_PREFIX = "macrotrack-backups/";
+// Passkey backups: one client-encrypted package per passkey in R2, each at most
+// 16 MiB. Billable R2 operations are reserved through D1 before each R2 call. The
+// 32-UTC-day rolling window safely spans a maximum 31-day Cloudflare billing
+// period, including partial first/last UTC days.
 const PASSKEY_RECOVERY_PREFIX = "macrotrack-passkey-recovery/";
 const PASSKEY_RECOVERY_MAX_BYTES = 16 * 1024 * 1024;
 const PASSKEY_RECOVERY_CHALLENGE_TTL_MS = 5 * 60 * 1000;
 const PASSKEY_RECOVERY_TICKET_TTL_MS = 5 * 60 * 1000;
 const PASSKEY_RECOVERY_RP_ID = new URL(ALLOWED_ORIGIN).hostname;
 const PASSKEY_RECOVERY_PRF_DOMAIN = "MacroTrack passkey recovery PRF input v1 | cucumbe.github.io";
-const MAX_BACKUP_BYTES = 2 * 1024 * 1024;
-const MAX_BACKUPS_RETAINED = 10;
-const MAX_BACKUP_STORAGE_BYTES = MAX_BACKUP_BYTES * MAX_BACKUPS_RETAINED;
 const R2_CLASS_A_LIMIT = 5_000;
 const R2_CLASS_B_LIMIT = 50_000;
 const R2_USAGE_WINDOW_DAYS = 32;
@@ -184,7 +179,7 @@ function json(data, status = 200, origin = ALLOWED_ORIGIN) {
       "Content-Type": "application/json; charset=utf-8",
       "Cache-Control": "no-store",
       "Access-Control-Allow-Origin": origin,
-      "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
+      "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
       "Access-Control-Allow-Headers": "Content-Type, Authorization, X-MacroTrack-Credential-Id, X-MacroTrack-Package-IV, X-MacroTrack-Search-ID, X-MacroTrack-Session-ID, X-MacroTrack-Diagnostics",
       "Access-Control-Expose-Headers": "X-MacroTrack-Recovery-Meta",
       "Access-Control-Max-Age": "86400",
@@ -3045,7 +3040,7 @@ export default {
         status: 204,
         headers: {
           "Access-Control-Allow-Origin": ALLOWED_ORIGIN,
-          "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
+          "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
           "Access-Control-Allow-Headers": "Content-Type, Authorization, X-MacroTrack-Credential-Id, X-MacroTrack-Package-IV, X-MacroTrack-Search-ID, X-MacroTrack-Session-ID, X-MacroTrack-Diagnostics",
           "Access-Control-Expose-Headers": "X-MacroTrack-Recovery-Meta",
           "Access-Control-Max-Age": "86400",
@@ -3098,9 +3093,7 @@ export default {
         masterTokenConfigured: Boolean(env.APP_TOKEN),
         usageMeterConfigured: Boolean(env.USAGE_DB),
         usageMeterReady,
-        // Paired owner devices authorize backups with their revocable device token;
-        // APP_TOKEN is needed only for initial workspace creation and legacy access.
-        backupsConfigured: Boolean(env.BACKUPS && usageMeterReady),
+        passkeyBackupsConfigured: Boolean(env.BACKUPS && usageMeterReady),
         sharedWorkspaceConfigured: Boolean(env.USAGE_DB),
         sharedWorkspaceReady,
         passkeyRecoveryReady,
@@ -3111,9 +3104,7 @@ export default {
           devicesPerWorkspace: MAX_SHARED_DEVICES_PER_WORKSPACE
         },
         backupLimits: {
-          maxBackupBytes: MAX_BACKUP_BYTES,
-          maxRetainedBackups: MAX_BACKUPS_RETAINED,
-          maxRetainedBytes: MAX_BACKUP_STORAGE_BYTES,
+          maxPasskeyBackupBytes: PASSKEY_RECOVERY_MAX_BYTES,
           r2ClassAOperationsPerRollingWindow: R2_CLASS_A_LIMIT,
           r2ClassBOperationsPerRollingWindow: R2_CLASS_B_LIMIT,
           r2UsageWindowDays: R2_USAGE_WINDOW_DAYS,
@@ -4826,137 +4817,6 @@ export default {
     if (url.pathname.startsWith("/shared/")) {
       if (!env.USAGE_DB) return json({ ok: false, error: "D1 binding USAGE_DB is unavailable." }, 503);
 
-      if (url.pathname === "/shared/device/recover" && request.method === "POST") {
-        let body;
-        try { body = await request.json(); } catch { return json({ ok: false, error: "Invalid JSON body." }, 400); }
-        const priorDeviceId = body?.priorDeviceId;
-        const newDeviceId = body?.newDeviceId;
-        const deviceToken = String(body?.newDeviceToken || "");
-        if (!validSharedId(priorDeviceId) || !validSharedId(newDeviceId) || newDeviceId === priorDeviceId || !/^[a-f0-9]{64}$/i.test(deviceToken)) {
-          return json({ ok: false, error: "The recovery identifiers or replacement device token are invalid." }, 400);
-        }
-        const tokenHash = await sha256Hex(deviceToken);
-        try {
-          const device = await getSharedDevice(request, env.USAGE_DB);
-          if (!device) {
-            // A previous request may have committed just before the browser lost
-            // its response. A locally persisted pending token can safely confirm
-            // that exact replacement without reviving the old token.
-            const replacement = await env.USAGE_DB.prepare(`
-              SELECT profile_id, role FROM mt_shared_devices
-              WHERE token_hash = ? AND workspace_id = ? AND device_id = ? AND revoked_at IS NULL
-              LIMIT 1
-            `).bind(tokenHash, body?.workspaceId || "", newDeviceId).first();
-            if (replacement && replacement.profile_id === body?.profileId &&
-                await env.USAGE_DB.prepare(`SELECT device_id FROM mt_shared_devices WHERE workspace_id = ? AND profile_id = ? AND device_id = ? AND role = ? LIMIT 1`)
-                  .bind(body.workspaceId, body.profileId, priorDeviceId, replacement.role).first()) {
-              return json({ ok: true, workspaceId: body.workspaceId, profileId: replacement.profile_id, deviceId: newDeviceId, deviceToken, role: replacement.role, recoveredExistingRotation: true });
-            }
-            return json({ ok: false, error: "This device is not authorized for the shared space, and the pending replacement could not be verified." }, 401);
-          }
-          if (priorDeviceId !== device.device_id || body?.workspaceId !== device.workspace_id || body?.profileId !== device.profile_id) {
-            return json({ ok: false, error: "The recovery file does not match this authorized device or shared profile." }, 400);
-          }
-          const existingToken = await env.USAGE_DB.prepare("SELECT token_hash FROM mt_shared_devices WHERE token_hash = ? LIMIT 1").bind(tokenHash).first();
-          if (existingToken) return json({ ok: false, error: "The replacement device token has already been used. Start the recovery again from its encrypted file." }, 409);
-          const workspaceCount = await env.USAGE_DB.prepare(`
-            SELECT COUNT(*) AS n FROM mt_shared_devices
-            WHERE workspace_id = ? AND revoked_at IS NULL AND token_hash <> ?
-          `).bind(device.workspace_id, device.token_hash).first();
-          if (Number(workspaceCount?.n || 0) >= MAX_SHARED_DEVICES_PER_WORKSPACE) {
-            return json({ ok: false, error: "The shared space has no free device slot for this replacement. Revoke an obsolete installation first." }, 409);
-          }
-          const profileCount = await env.USAGE_DB.prepare(`
-            SELECT COUNT(*) AS n FROM mt_shared_devices
-            WHERE workspace_id = ? AND profile_id = ? AND revoked_at IS NULL AND token_hash <> ?
-          `).bind(device.workspace_id, device.profile_id, device.token_hash).first();
-          if (Number(profileCount?.n || 0) >= MAX_SHARED_DEVICES_PER_PROFILE) {
-            return json({ ok: false, error: "This profile has no free installation slot for the replacement." }, 409);
-          }
-          const collision = await env.USAGE_DB.prepare(`
-            SELECT device_id FROM mt_shared_devices
-            WHERE workspace_id = ? AND device_id = ? AND revoked_at IS NULL
-            LIMIT 1
-          `).bind(device.workspace_id, newDeviceId).first();
-          if (collision) return json({ ok: false, error: "The replacement device identifier is already in use. Try again." }, 409);
-          const now = new Date().toISOString();
-          // D1 batch is transactional. The INSERT is conditional on the previous
-          // UPDATE revoking exactly one active token; a recovery file cannot be replayed.
-          const results = await env.USAGE_DB.batch([
-            env.USAGE_DB.prepare(`
-              UPDATE mt_shared_devices SET revoked_at = ?
-              WHERE token_hash = ? AND workspace_id = ? AND device_id = ? AND revoked_at IS NULL
-            `).bind(now, device.token_hash, device.workspace_id, device.device_id),
-            env.USAGE_DB.prepare(`
-              INSERT INTO mt_shared_devices (token_hash, workspace_id, device_id, profile_id, role, created_at)
-              SELECT ?, ?, ?, ?, ?, ? WHERE changes() = 1
-            `).bind(tokenHash, device.workspace_id, newDeviceId, device.profile_id, device.role, now)
-          ]);
-          if (Number(results?.[0]?.meta?.changes || 0) !== 1 || Number(results?.[1]?.meta?.changes || 0) !== 1) {
-            return json({ ok: false, error: "This recovery file has already been used or its device token is no longer active." }, 409);
-          }
-          return json({ ok: true, workspaceId: device.workspace_id, profileId: device.profile_id, deviceId: newDeviceId, deviceToken, role: device.role, rotatedAt: now });
-        } catch (error) {
-          return json({ ok: false, error: "Could not replace the recovered device credential. The shared workspace was not changed. " + (error?.message || "") }, 503);
-        }
-      }
-
-      if (url.pathname === "/shared/owner/recover" && request.method === "POST") {
-        if (!env.APP_TOKEN || !safeEqual(bearerToken(request), env.APP_TOKEN)) {
-          return json({ ok: false, error: "Owner recovery requires the private APP_TOKEN." }, 401);
-        }
-        let body;
-        try { body = await request.json(); } catch { return json({ ok: false, error: "Invalid JSON body." }, 400); }
-        const workspaceId = body?.workspaceId;
-        const profileId = body?.profileId;
-        const priorDeviceId = body?.priorDeviceId;
-        const newDeviceId = body?.newDeviceId;
-        if (!validSharedId(workspaceId) || !validSharedId(profileId) || !validSharedId(priorDeviceId) || !validSharedId(newDeviceId)) {
-          return json({ ok: false, error: "Workspace, owner profile, or device identifier is invalid." }, 400);
-        }
-        if (body?.confirmRotateOwnerDevices !== true) {
-          return json({ ok: false, error: "Owner recovery requires explicit confirmation to rotate previous owner-device credentials." }, 400);
-        }
-        try {
-          const space = await env.USAGE_DB.prepare("SELECT workspace_id FROM mt_shared_spaces WHERE workspace_id = ?").bind(workspaceId).first();
-          if (!space) return json({ ok: false, error: "The existing shared space was not found. Owner recovery cannot create a replacement workspace." }, 404);
-          // The encrypted backup identifies a device that previously held the
-          // owner role. Require that historical record; never promote an arbitrary
-          // member profile or create a new owner profile through this endpoint.
-          const priorOwner = await env.USAGE_DB.prepare(`
-            SELECT device_id FROM mt_shared_devices
-            WHERE workspace_id = ? AND profile_id = ? AND device_id = ? AND role = 'owner'
-            ORDER BY created_at ASC LIMIT 1
-          `).bind(workspaceId, profileId, priorDeviceId).first();
-          if (!priorOwner) return json({ ok: false, error: "The backup does not identify a previously authorized owner installation for this shared space." }, 403);
-          const otherActive = await env.USAGE_DB.prepare(`
-            SELECT COUNT(*) AS n FROM mt_shared_devices
-            WHERE workspace_id = ? AND revoked_at IS NULL AND NOT (role = 'owner' AND profile_id = ?)
-          `).bind(workspaceId, profileId).first();
-          if (Number(otherActive?.n || 0) >= MAX_SHARED_DEVICES_PER_WORKSPACE) {
-            return json({ ok: false, error: "The shared space has no available device slot for owner recovery. Revoke an obsolete partner installation first." }, 409);
-          }
-          const deviceToken = randomHex(32);
-          const tokenHash = await sha256Hex(deviceToken);
-          const now = new Date().toISOString();
-          // D1 batch is transactional: all active owner tokens are revoked and
-          // exactly one replacement token is inserted, or neither change commits.
-          await env.USAGE_DB.batch([
-            env.USAGE_DB.prepare(`
-              UPDATE mt_shared_devices SET revoked_at = ?
-              WHERE workspace_id = ? AND profile_id = ? AND role = 'owner' AND revoked_at IS NULL
-            `).bind(now, workspaceId, profileId),
-            env.USAGE_DB.prepare(`
-              INSERT INTO mt_shared_devices (token_hash, workspace_id, device_id, profile_id, role, created_at)
-              VALUES (?, ?, ?, ?, 'owner', ?)
-            `).bind(tokenHash, workspaceId, newDeviceId, profileId, now)
-          ]);
-          return json({ ok: true, workspaceId, profileId, deviceId: newDeviceId, deviceToken, role: "owner", rotatedAt: now });
-        } catch (error) {
-          return json({ ok: false, error: "Could not recover owner access. The existing shared workspace was not replaced. " + (error?.message || "") }, 503);
-        }
-      }
-
       if (url.pathname === "/shared/create" && request.method === "POST") {
         if (!env.APP_TOKEN || !safeEqual(bearerToken(request), env.APP_TOKEN)) {
           return json({ ok: false, error: "The workspace creator must provide the private APP_TOKEN." }, 401);
@@ -5210,142 +5070,8 @@ export default {
       return json({ ok: false, error: "Unknown shared-workspace endpoint or method." }, 404);
     }
 
-    // Backup endpoints accept and return opaque encrypted blobs only. The
-    // browser encrypts the full MacroTrack backup before it reaches this Worker.
-    if (url.pathname.startsWith("/backup/")) {
-      if (!env.BACKUPS) return json({ ok: false, error: "R2 binding BACKUPS is not configured." }, 503);
-      const suppliedToken = bearerToken(request);
-      let backupAuthorized = Boolean(env.APP_TOKEN && safeEqual(suppliedToken, env.APP_TOKEN));
-      // Paired owner-profile installations can use their own revocable device token
-      // to reach the shared, client-encrypted backup vault. Member devices cannot.
-      if (!backupAuthorized && env.USAGE_DB && /^[a-f0-9]{64}$/i.test(suppliedToken)) {
-        try {
-          const device = await getSharedDevice(request, env.USAGE_DB);
-          backupAuthorized = Boolean(device && device.role === "owner");
-        } catch {
-          backupAuthorized = false;
-        }
-      }
-      if (!backupAuthorized) {
-        return json({ ok: false, error: "Access code not accepted. Cloud backups require the private APP_TOKEN or an active owner-profile device token." }, 401);
-      }
-
-      if (url.pathname === "/backup/usage" && request.method === "GET") {
-        if (!env.USAGE_DB) return json({ ok: false, error: "D1 usage meter binding USAGE_DB is not configured." }, 503);
-        try {
-          const { cutoff } = getR2UsageWindow();
-          const usage = await readR2Usage(env.USAGE_DB, cutoff);
-          return json({ ok: true, usage, storageLimits: {
-            maxBackupBytes: MAX_BACKUP_BYTES,
-            maxRetainedBackups: MAX_BACKUPS_RETAINED,
-            maxRetainedBytes: MAX_BACKUP_STORAGE_BYTES
-          }});
-        } catch {
-          return json({ ok: false, error: "Could not read the R2 usage meter. Check the D1 schema." }, 503);
-        }
-      }
-
-      if (url.pathname === "/backup/upload" && request.method === "POST") {
-        const declaredLength = Number(request.headers.get("Content-Length") || 0);
-        if (declaredLength > MAX_BACKUP_BYTES) {
-          return json({ ok: false, error: "Backup exceeds the 2 MiB per-backup limit." }, 413);
-        }
-        let bytes;
-        try { bytes = await request.arrayBuffer(); }
-        catch { return json({ ok: false, error: "Could not read backup data." }, 400); }
-        if (!bytes.byteLength || bytes.byteLength > MAX_BACKUP_BYTES) {
-          return json({ ok: false, error: "Backup must be between 1 byte and 2 MiB." }, 413);
-        }
-        if (!env.USAGE_DB) return json({ ok: false, error: "D1 usage meter binding USAGE_DB is not configured. R2 upload blocked." }, 503);
-        // A backup upload performs PutObject (Class A) plus one ListObjects
-        // call for retention (Class A). Reserve both before touching R2.
-        const reservation = await reserveR2Usage(env.USAGE_DB, 2, 0);
-        if (!reservation.ok) return json({ ok: false, error: reservation.error, usage: reservation.usage }, reservation.status);
-
-        const key = BACKUP_PREFIX + Date.now() + "-" + crypto.randomUUID() + ".mtbackup";
-        const createdAt = new Date().toISOString();
-        try {
-          await env.BACKUPS.put(key, bytes, {
-            httpMetadata: { contentType: "application/octet-stream", cacheControl: "no-store" },
-            customMetadata: { createdAt, encrypted: "true", format: "macrotrack-encrypted-backup" }
-          });
-          const listed = await env.BACKUPS.list({ prefix: BACKUP_PREFIX, limit: 1000 });
-          const objects = [...(listed.objects || [])].sort((a, b) => {
-            const at = a.uploaded instanceof Date ? a.uploaded.getTime() : Date.parse(a.uploaded || 0);
-            const bt = b.uploaded instanceof Date ? b.uploaded.getTime() : Date.parse(b.uploaded || 0);
-            return bt - at;
-          });
-          let totalBytes = objects.reduce((sum, object) => sum + (Number(object.size) || 0), 0);
-          const remove = [];
-          for (let i = objects.length - 1; i >= 0 && (objects.length - remove.length > MAX_BACKUPS_RETAINED || totalBytes > MAX_BACKUP_STORAGE_BYTES); i--) {
-            const object = objects[i];
-            if (object.key === key) continue;
-            remove.push(object.key);
-            totalBytes -= Number(object.size) || 0;
-          }
-          if (remove.length) await env.BACKUPS.delete(remove);
-          return json({ ok: true, id: key, createdAt, size: bytes.byteLength, retained: Math.min(objects.length, MAX_BACKUPS_RETAINED) });
-        } catch (error) {
-          // If retention cleanup fails, the new snapshot may still exist. Report
-          // failure so the app keeps its local copy and can retry/list backups.
-          return json({ ok: false, error: "Backup storage operation failed. Your local data has not been changed." }, 502);
-        }
-      }
-
-      if (url.pathname === "/backup/list" && request.method === "GET") {
-        if (!env.USAGE_DB) return json({ ok: false, error: "D1 usage meter binding USAGE_DB is not configured. Backup listing blocked." }, 503);
-        const reservation = await reserveR2Usage(env.USAGE_DB, 1, 0);
-        if (!reservation.ok) return json({ ok: false, error: reservation.error, usage: reservation.usage }, reservation.status);
-        try {
-          const listed = await env.BACKUPS.list({ prefix: BACKUP_PREFIX, limit: 1000 });
-          const backups = (listed.objects || []).map(object => ({
-            id: object.key,
-            createdAt: object.customMetadata?.createdAt || (object.uploaded ? new Date(object.uploaded).toISOString() : ""),
-            size: Number(object.size) || 0
-          })).sort((a, b) => Date.parse(b.createdAt || 0) - Date.parse(a.createdAt || 0));
-          return json({ ok: true, backups, limits: { maxBackupBytes: MAX_BACKUP_BYTES, maxRetainedBackups: MAX_BACKUPS_RETAINED, maxRetainedBytes: MAX_BACKUP_STORAGE_BYTES } });
-        } catch {
-          return json({ ok: false, error: "Could not list cloud backups." }, 502);
-        }
-      }
-
-      if (url.pathname === "/backup/download" && request.method === "GET") {
-        const key = url.searchParams.get("id") || "";
-        if (!/^macrotrack-backups\/\d{13}-[0-9a-f-]{36}\.mtbackup$/i.test(key)) return json({ ok: false, error: "Invalid backup identifier." }, 400);
-        if (!env.USAGE_DB) return json({ ok: false, error: "D1 usage meter binding USAGE_DB is not configured. Backup download blocked." }, 503);
-        const reservation = await reserveR2Usage(env.USAGE_DB, 0, 1);
-        if (!reservation.ok) return json({ ok: false, error: reservation.error, usage: reservation.usage }, reservation.status);
-        try {
-          const object = await env.BACKUPS.get(key);
-          if (!object) return json({ ok: false, error: "Backup not found." }, 404);
-          return new Response(object.body, { status: 200, headers: {
-            "Content-Type": "application/octet-stream",
-            "Cache-Control": "no-store",
-            "Content-Length": String(object.size),
-            "Access-Control-Allow-Origin": ALLOWED_ORIGIN,
-            "Vary": "Origin"
-          }});
-        } catch {
-          return json({ ok: false, error: "Could not download this backup." }, 502);
-        }
-      }
-
-      if (url.pathname === "/backup/delete" && request.method === "DELETE") {
-        const key = url.searchParams.get("id") || "";
-        if (!/^macrotrack-backups\/\d{13}-[0-9a-f-]{36}\.mtbackup$/i.test(key)) return json({ ok: false, error: "Invalid backup identifier." }, 400);
-        try {
-          await env.BACKUPS.delete(key);
-          return json({ ok: true });
-        } catch {
-          return json({ ok: false, error: "Could not delete this backup." }, 502);
-        }
-      }
-
-      return json({ ok: false, error: "Unknown backup endpoint or method." }, 404);
-    }
-
     if (request.method !== "POST" || url.pathname !== "/extract") {
-      return json({ ok: false, error: "Use POST /extract or a supported /backup endpoint." }, 405);
+      return json({ ok: false, error: "Use POST /extract or another supported endpoint." }, 405);
     }
     if (!env.GEMINI_API_KEY) {
       return json({ ok: false, error: "Gemini API secret is not configured." }, 503);
