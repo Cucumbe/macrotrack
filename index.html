@@ -1005,6 +1005,19 @@ body[data-color-mode="light"] .home-checkin-status svg{stroke:#16a34a}
     .analytics-chart-expand-actions{display:flex;align-items:center;gap:8px}
     .analytics-chart-expand-hint{margin:0;padding:8px 15px 0;color:var(--mt-muted,#94a3b8);font-size:11.5px;line-height:1.35}
     .analytics-chart-expand-hint.hidden{display:none}
+    /* 2.18.50 one-line reading of the expanded chart; method and caveats sit behind its (i). */
+    .analytics-chart-expand-summary{flex:0 0 auto;display:flex;align-items:flex-start;gap:8px;margin:0 15px 14px;padding:8px 10px;border:1px solid #ffffff1f;border-radius:12px;background:#ffffff0a;font-size:13px;line-height:1.35}
+    .analytics-chart-expand-summary[hidden]{display:none!important}
+    .analytics-chart-summary-kind{flex:0 0 auto;margin-top:1px;padding:1px 7px;border-radius:999px;background:#60a5fa2e;color:#bfdbfe;font-size:10.5px;font-weight:700;letter-spacing:.02em;text-transform:uppercase;white-space:nowrap}
+    .analytics-chart-expand-summary[data-summary-kind="description"] .analytics-chart-summary-kind{background:#94a3b833;color:inherit}
+    .analytics-chart-summary-text{flex:1 1 auto;min-width:0;margin:0}
+    .analytics-chart-summary-tip{margin-left:auto}
+    .info-tip-popover>p+p{margin-top:7px}
+    body[data-color-mode="light"] .analytics-chart-expand-summary{background:#0000000a;border-color:#0000001a}
+    :where(body[data-profile-theme="pink"]) .analytics-chart-summary-kind{background:#f472b62e;color:#fbcfe8}
+    body[data-color-mode="light"] .analytics-chart-summary-kind{background:#dbeafe;color:#1e3a8a}
+    body[data-color-mode="light"][data-profile-theme="pink"] .analytics-chart-summary-kind{background:#fce7f3;color:#831843}
+    body[data-color-mode="light"] .analytics-chart-expand-summary[data-summary-kind="description"] .analytics-chart-summary-kind{background:#0000000f;color:inherit}
     /* 2.18.18 date-range selection on date-axis charts (inline and expanded). */
     svg.tracking-chart[data-range-start]{touch-action:pan-y pinch-zoom;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
     .analytics-chart-expand-content svg.tracking-chart[data-range-start]{touch-action:pan-y}
@@ -4663,6 +4676,7 @@ body[data-color-mode="light"] .home-cardio-indicator[data-effort="hard"]{color:#
     <p id="analyticsChartExpandHint" class="analytics-chart-expand-hint hidden">Pinch to zoom in · drag from empty space to set those dates · press and hold, then drag to set dates · drag from a point to read values</p>
     <div id="analyticsChartExpandContent" class="analytics-chart-expand-content"></div>
     <div id="analyticsChartExpandLegend" class="analytics-legend px-3 pb-3"></div>
+    <div id="analyticsChartExpandSummary" class="analytics-chart-expand-summary" aria-live="polite" hidden></div>
   </section>
 </div>
 <div id="analyticsChartTooltip" class="analytics-chart-tooltip hidden" role="tooltip" aria-live="polite"></div>
@@ -10120,7 +10134,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.18.49";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.18.50";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -13216,7 +13230,7 @@ function fillExpandedAnalyticsChart(){
  clone.classList.add("analytics-expanded-chart-copy");content.appendChild(clone);resetAnalyticsChartZoom();
  if(info.hostId==="analyticsCompareChart"){legendHost.innerHTML=analyticsCompareExpandedLegendMarkup(source)}
  else{const legend=info.legendId?document.getElementById(info.legendId):null;if(legend?.children.length){const copy=legend.cloneNode(true);copy.removeAttribute("id");copy.querySelectorAll("[id]").forEach(node=>node.removeAttribute("id"));legendHost.appendChild(copy)}}
- attachAnalyticsChartInteractions(content);renderAnalyticsRangeZoomControls();
+ attachAnalyticsChartInteractions(content);renderAnalyticsRangeZoomControls();renderExpandedAnalyticsChartSummary(info.hostId);
  return true;
 }
 function expandAnalyticsChart(hostId,title,legendId="",trigger=null){
@@ -13229,9 +13243,236 @@ function expandAnalyticsChart(hostId,title,legendId="",trigger=null){
 }
 function closeExpandedAnalyticsChart(options={}){
  const overlay=document.getElementById("analyticsChartExpandOverlay"),content=document.getElementById("analyticsChartExpandContent"),legend=document.getElementById("analyticsChartExpandLegend");if(!overlay||!analyticsExpandedChartOpen)return;
- cancelAnalyticsChartGesture();analyticsExpandedChartOpen=false;analyticsExpandedChartSource=null;overlay.hidden=true;content?.replaceChildren();legend?.replaceChildren();hideAnalyticsChartTooltip();if(!analyticsMetricPickerOpen)analyticsUnlockModal();
+ cancelAnalyticsChartGesture();analyticsExpandedChartOpen=false;analyticsExpandedChartSource=null;overlay.hidden=true;content?.replaceChildren();legend?.replaceChildren();document.getElementById("analyticsChartExpandSummary")?.replaceChildren();hideAnalyticsChartTooltip();if(!analyticsMetricPickerOpen)analyticsUnlockModal();
  if(!options?.fromHistory)popAnalyticsOverlayHistory();
  const focus=analyticsOverlayReturnFocus;analyticsOverlayReturnFocus=null;if(focus?.isConnected)requestAnimationFrame(()=>focus.focus());
+}
+// ---- 2.18.50 expanded-chart summaries ----
+// Each expanded chart ends with one short line about the data, with the method, the science and the limits
+// behind an (i). The line is a "Takeaway" only when the data pass a stated minimum (enough days, a test or an
+// interval that excludes no change); otherwise it is a plain description of what is plotted. Descriptive only:
+// nothing here changes records, goals, weights, cycle data or the D1/D2 estimators.
+const ANALYTICS_SUMMARY_MAX_CHARS=90;
+// Wilson 1927 score interval for a proportion k/n.
+function statWilson(k,n,z=1.96){if(!(n>0))return null;const p=k/n,d=1+z*z/n,c=(p+z*z/(2*n))/d,h=z*Math.sqrt(p*(1-p)/n+z*z/(4*n*n))/d;return {lo:Math.max(0,c-h),hi:Math.min(1,c+h)}}
+// Mann–Kendall trend test with a Theil–Sen slope. Serial correlation (yesterday's value predicting today's)
+// inflates the plain test, so its variance is scaled by the effective-sample-size factor of Yue & Wang (2004),
+// here with an AR(1) model of the detrended values: n/n* = 1 + 2 Σ (1 − k/n) r1^k, applied only when r1 > 0.
+function statTrendTest(xs,ys){
+ const n=ys.length;if(n<8||xs.length!==n)return null;
+ const mk=statMannKendall(ys),ts=statTheilSen(xs,ys);if(!mk||!ts)return null;
+ const resid=ys.map((v,i)=>v-(ts.intercept+ts.slope*xs[i])),m=statMean(resid);let num=0,den=0;
+ for(let i=0;i<n;i++){den+=(resid[i]-m)**2;if(i)num+=(resid[i]-m)*(resid[i-1]-m)}
+ const r1=den>0?num/den:0;let factor=1;if(r1>0)for(let k=1;k<n;k++){const rk=r1**k;if(rk<1e-6)break;factor+=2*(1-k/n)*rk}
+ const z=mk.z/Math.sqrt(factor);return {slope:ts.slope,z,p:statTwoSidedNormalP(z),r1,effectiveN:n/factor,n};
+}
+function analyticsSummaryLine(parts){
+ // Parts are in priority order; later ones are dropped until the line fits on one row.
+ const kept=parts.filter(Boolean);while(kept.length>1&&kept.join(" · ").length>ANALYTICS_SUMMARY_MAX_CHARS)kept.pop();return kept.join(" · ");
+}
+function analyticsSummaryPlural(n,word,plural=word+"s"){return `${analyticsFormatNumber(n)} ${n===1?word:plural}`}
+function analyticsSummaryContext(){
+ const start=document.getElementById("analyticsStartDate")?.value||"",end=document.getElementById("analyticsEndDate")?.value||"";
+ const profileData=analyticsViewProfileData(analyticsCurrentProfileData()),unit=document.getElementById("weightChartUnit")?.value||"lb";
+ const invalid=!!(start&&end&&start>end);let rows=null;
+ return {start,end,invalid,profileData,unit,get rows(){if(rows===null)rows=invalid?[]:analyticsDailyRows(start,end,profileData);return rows}};
+}
+const ANALYTICS_SUMMARY_SOURCES={
+ amdr:"Institute of Medicine 2005, Dietary Reference Intakes for macronutrients",
+ protein:"Morton et al. 2018, British Journal of Sports Medicine (49-trial meta-analysis)",
+ days:"Basiotis et al. 1987, Journal of Nutrition",
+ pace:"Helms et al. 2014, Journal of the International Society of Sports Nutrition",
+ hall:"Hall 2008, International Journal of Obesity",
+ who:"WHO 2020 physical activity guidelines (Bull et al. 2020, British Journal of Sports Medicine)",
+ detraining:"Mujika & Padilla 2000, Sports Medicine",
+ figo:"FIGO 2018 (Munro et al. 2018, International Journal of Gynecology & Obstetrics)",
+ fluid:"White et al. 2011, Obstetrics and Gynecology International",
+ trend:"Mann–Kendall test with the Yue & Wang 2004 serial-correlation correction"
+};
+function analyticsSummaryMacroBars(ctx){
+ const how="How to read: each bar is one logged day (for date ranges over 92 days, one week's daily "+analyticsCentreWord(false)+"), stacked by calories from protein and carbs (4 kcal/g) and fat (9 kcal/g). Grey is calories logged without a macro split. The white line is a 7-day "+analyticsCentreWord(false)+" and the dashed line your calorie goal. Unlogged days stay empty; they are not zero.";
+ if(ctx.invalid)return {kind:"description",text:"Choose a valid date range to read this chart.",details:[how]};
+ const food=ctx.rows.filter(r=>r.hasFood&&Number.isFinite(r.calories)),n=food.length;
+ if(!n)return {kind:"description",text:"No food logged in this date range.",details:[how]};
+ const cals=food.map(r=>r.calories),total=cals.reduce((a,b)=>a+b,0),kcal={protein:0,carbs:0,fat:0};
+ food.forEach(r=>{kcal.protein+=Math.max(0,Number(r.protein)||0)*4;kcal.carbs+=Math.max(0,Number(r.carbs)||0)*4;kcal.fat+=Math.max(0,Number(r.fat)||0)*9});
+ const macroTotal=kcal.protein+kcal.carbs+kcal.fat,unsplitShare=total>0?Math.max(0,total-macroTotal)/total:0,share=key=>macroTotal>0?kcal[key]/macroTotal*100:0;
+ const fmt=analyticsFormatNumber,lo=Math.min(...cals),hi=Math.max(...cals);
+ if(n<7)return {kind:"description",text:analyticsSummaryLine([`${analyticsSummaryPlural(n,"logged day")}`,`${fmt(lo)}–${fmt(hi)} kcal a day`]),details:[how,"Why no takeaway: with fewer than 7 logged days, an average still depends mostly on which days happened to be logged, so it says little about your usual intake."]};
+ const centre=analyticsCentre(cals),mean=statMean(cals),sd=Math.sqrt(statVar(cals)),cv=mean>0?sd/mean:0,needDays=Math.ceil((1.96*cv/.1)**2),t=statTQuantile975(n-1),half=t*sd/Math.sqrt(n);
+ const goal=Number(goals?.calories),goalPct=goal>0?(centre-goal)/goal*100:null,nearGoal=goal>0?food.filter(r=>Math.abs(r.calories-goal)<=goal*.1).length:0;
+ const amdr={protein:[10,35],carbs:[45,65],fat:[20,35]},flags=unsplitShare<=.2&&macroTotal>0?MACRO_DISPLAY_ORDER.filter(key=>share(key)<amdr[key][0]||share(key)>amdr[key][1]).map(key=>`${MACRO_DISPLAY_NAMES[key].toLowerCase()} ${share(key)<amdr[key][0]?"below":"above"} ${amdr[key][0]}–${amdr[key][1]}%`):[];
+ const head=`${analyticsCentreWord()} ${fmt(centre)} kcal/day${goalPct!==null?` (${Math.abs(goalPct)<.5?"at goal":`${fmt(Math.abs(goalPct))}% ${goalPct>0?"over":"under"} goal`})`:""}`;
+ const shares=unsplitShare<=.2&&macroTotal>0?MACRO_DISPLAY_ORDER.map(key=>`${MACRO_DISPLAY_NAMES[key].toLowerCase()} ${fmt(share(key))}%${share(key)<amdr[key][0]?" (low)":share(key)>amdr[key][1]?" (high)":""}`).join(", "):`${fmt(unsplitShare*100)}% of calories have no macro split`;
+ const weights=analyticsUniqueWeightMeasurements(ctx.profileData.weightEntries).filter(w=>!ctx.end||w.date<=ctx.end),latestKg=weights.length?weights[weights.length-1].kg:null;
+ const proteinCentre=analyticsCentre(food.map(r=>Number(r.protein)||0)),gPerKg=latestKg>0&&Number.isFinite(proteinCentre)?proteinCentre/latestKg:null;
+ const details=[how,
+  `Your data: ${analyticsSummaryPlural(n,"logged day")}; daily calories varied by ±${fmt(sd)} kcal (coefficient of variation ${fmt(cv*100)}%). The 95% interval for your mean intake is ${fmt(mean-half)}–${fmt(mean+half)} kcal. At this spread about ${analyticsSummaryPlural(needDays,"logged day")} pin your usual intake within ±10% (the Basiotis method: n = (1.96 × CV ÷ 10%)²).${goal>0?` ${fmt(nearGoal)} of ${n} days were within 10% of your ${fmt(goal)} kcal goal.`:""}`,
+  unsplitShare<=.2&&macroTotal>0?`Macro shares are of calories with a macro split. Usual adult ranges (AMDR): protein 10–35%, carbohydrate 45–65%, fat 20–35% of energy.${flags.length?` Outside them here (marked low or high): ${flags.join(", ")}.`:" All three are inside them."}${unsplitShare>.02?` ${fmt(unsplitShare*100)}% of calories have no split and are left out of the shares.`:""}`:`Macro shares are not shown because ${fmt(unsplitShare*100)}% of calories were logged without a macro split, which would distort them.`,
+  gPerKg!==null?`Protein: ${fmt(proteinCentre)} g/day, about ${fmt(gPerKg,1)} g per kg of your latest weight. The adult RDA is 0.8 g/kg; with resistance training, extra protein stopped adding muscle at about 1.6 g/kg in a large meta-analysis, and higher intakes are often advised while losing weight.`:"",
+  `Limits: these are logged amounts, and food records commonly under-report intake. Daily intake is not independent from day to day, so the interval is approximate. Sources: ${ANALYTICS_SUMMARY_SOURCES.amdr}; ${ANALYTICS_SUMMARY_SOURCES.protein}; ${ANALYTICS_SUMMARY_SOURCES.days}.`].filter(Boolean);
+ return {kind:"takeaway",text:analyticsSummaryLine([head,shares]),details};
+}
+function analyticsSummaryCompare(ctx){
+ const active=ANALYTICS_COMPARE_SERIES.filter(s=>analyticsSeriesOn("compare",s.key)),unit=analyticsCompareUnit(ANALYTICS_COMPARE_SERIES),fmt=analyticsFormatNumber,wu=weightUnitLabel(ctx.unit);
+ const how=`How to read: ${unit==="index"?(active.length>1?"these measures use different units, so each has its own small chart on the same dates.":"each line starts at 100 on its first day with a value, so 110 means 10% above that first day."):`lines show daily totals in ${unit}.`} For date ranges over 92 days each point is a week's daily ${analyticsCentreWord(false)}. Unlogged days are gaps, not zeros.`;
+ if(ctx.invalid)return {kind:"description",text:"Choose a valid date range to read this chart.",details:[how]};
+ if(!active.length)return {kind:"description",text:"No measures selected. Choose metrics to add lines.",details:[how]};
+ const series=active.map(s=>{const isWeight=s.source==="weightKg",pts=ctx.rows.filter(r=>Number.isFinite(r[s.source])).map(r=>({date:r.date,value:isWeight?kgToWeight(r[s.source],ctx.unit):r[s.source]}));
+  const span=pts.length>1?dayDifference(pts[0].date,pts[pts.length-1].date):0,u=isWeight?wu:s.unit;
+  const test=pts.length>=8&&span>=14?statTrendTest(pts.map(p=>dayDifference(pts[0].date,p.date)),pts.map(p=>p.value)):null;
+  return {...s,u,pts,span,test,digits:isWeight||u==="g"?1:0}});
+ const tested=series.filter(s=>s.test),q=statBenjaminiHochberg(tested.map(s=>s.test.p));tested.forEach((s,i)=>s.q=q[i]);
+ const phrase=s=>{if(!s.pts.length)return `${s.label}: nothing logged`;if(!s.test)return `${s.label}: too few values`;const wk=s.test.slope*7;return s.q<.05?`${s.label} ${wk>0?"rising":"falling"} ${fmt(Math.abs(wk),s.digits)} ${s.u}/wk`:`${s.label}: no clear trend`};
+ const lines=series.map(s=>{if(!s.pts.length)return `${s.label}: nothing logged in this date range.`;const vals=s.pts.map(p=>p.value);const range=`${analyticsSummaryPlural(s.pts.length,"value")} from ${fmt(Math.min(...vals),s.digits)} to ${fmt(Math.max(...vals),s.digits)} ${s.u}`;
+  if(!s.test)return `${s.label}: ${range}. A trend test needs 8 values over 14 days or more.`;
+  return `${s.label}: ${range}. Theil–Sen slope ${analyticsFormatSigned(s.test.slope*7,s.digits+1,` ${s.u}`)} per week; trend p ${s.test.p<.001?"< 0.001":"= "+fmt(s.test.p,3)}, adjusted q ${s.q<.001?"< 0.001":"= "+fmt(s.q,3)} (day-to-day carry-over r = ${fmt(s.test.r1,2)}, effective n ≈ ${fmt(s.test.effectiveN)}).`});
+ const details=[how,"Your data: "+lines.join(" "),`Method: a trend is reported only when the ${ANALYTICS_SUMMARY_SOURCES.trend} passes a 5% false-discovery-rate check across the lines shown. The slope is the median of all pairwise slopes, so single odd days barely move it.`,"Limits: lines moving together over time do not show that one drives the other; any two drifting series look related. To see how intake relates to weight, use Calories and weight change on the Weight tab, which pairs each week's intake with the next week's change."];
+ const parts=series.map(phrase);
+ return {kind:tested.length?"takeaway":"description",text:analyticsSummaryLine(parts.length>3?[...parts.slice(0,3),`+${parts.length-3} more in ⓘ`]:parts),details};
+}
+function analyticsSummaryWorkoutWeekly(ctx){
+ const how="How to read: each bar is a Monday-to-Sunday week, and its number is the days with a workout logged. Weeks cut by the date range show only their days inside it. MacroTrack counts workout days, not minutes or intensity.";
+ const metrics=ctx.invalid?null:workoutAnalyticsForRange(ctx.start,ctx.end),fmt=analyticsFormatNumber;
+ if(!metrics)return {kind:"description",text:"Choose a valid date range to read this chart.",details:[how]};
+ const full=metrics.weeks.filter(w=>w.rangeStart===w.start&&w.rangeEnd===w.end);
+ if(!metrics.count)return {kind:"description",text:`No workouts logged in ${analyticsSummaryPlural(metrics.days,"day")}.`,details:[how]};
+ if(full.length<4)return {kind:"description",text:analyticsSummaryLine([`${analyticsSummaryPlural(metrics.count,"workout day")} in ${analyticsSummaryPlural(metrics.days,"day")}`,`${analyticsSummaryPlural(metrics.activeWeeks,"active week")}`]),details:[how,"Why no takeaway: a weekly habit needs at least 4 full weeks in the date range; with fewer, one busy or quiet week dominates."]};
+ const rate=metrics.average??metrics.count*7/metrics.days,twoPlus=full.filter(w=>w.count>=2).length,test=full.length>=8?statTrendTest(full.map((w,i)=>i),full.map(w=>w.count)):null;
+ let gap=0,run=0;full.forEach(w=>{run=w.count?0:run+1;gap=Math.max(gap,run)});
+ const trendText=test&&test.p<.05?(test.slope>0?"trending up":"trending down"):"";
+ const details=[how,
+  `Your data: ${analyticsSummaryPlural(metrics.count,"workout day")} over ${analyticsSummaryPlural(metrics.days,"day")} (${fmt(rate,1)} a week${analyticsUseMedian?", median of full weeks":""}). ${twoPlus} of ${analyticsSummaryPlural(full.length,"full week")} had 2 or more workout days.${test?` Week-to-week trend: ${test.p<.05?`${test.slope>0?"rising":"falling"}, about ${analyticsFormatSigned(test.slope*4,1)} workout days a week per 4 weeks (p ${test.p<.001?"< 0.001":"= "+fmt(test.p,3)})`:`no clear trend (p = ${fmt(test.p,2)})`}, Mann–Kendall test corrected for carry-over between weeks.`:" A trend test needs 8 full weeks."}${gap>=2?` Longest break: ${analyticsSummaryPlural(gap,"full week")} without a workout.`:""}`,
+  `Science: the WHO advises muscle-strengthening activity on 2 or more days a week plus 150–300 minutes of moderate (or 75–150 vigorous) aerobic activity spread across the week. These counts can check frequency only, and only if those sessions include strength work.${gap>=2?" During breaks of a few weeks, endurance fitness measurably falls while strength is largely kept.":""}`,
+  `Sources: ${ANALYTICS_SUMMARY_SOURCES.who}${gap>=2?`; ${ANALYTICS_SUMMARY_SOURCES.detraining}`:""}.`];
+ return {kind:"takeaway",text:analyticsSummaryLine([`${fmt(rate,1)} workout days a week`,`2+ days in ${twoPlus} of ${full.length} weeks`,trendText]),details};
+}
+function analyticsSummaryWorkoutDistribution(ctx){
+ const how="How to read: each row is a workout type, with its number of workout days and its share of all workout days in the date range. One workout is counted per date.";
+ const metrics=ctx.invalid?null:workoutAnalyticsForRange(ctx.start,ctx.end),fmt=analyticsFormatNumber;
+ if(!metrics)return {kind:"description",text:"Choose a valid date range to read this chart.",details:[how]};
+ const n=metrics.count,dist=metrics.distribution;if(!n||!dist.length)return {kind:"description",text:"No workouts logged in this date range.",details:[how]};
+ const top=dist[0],pct=top.count/n*100,k=dist.length;
+ if(n<8)return {kind:"description",text:analyticsSummaryLine(dist.slice(0,3).map(d=>`${d.name} ${d.count}`).concat(k>3?[`${k-3} more`]:[])),details:[how,"Why no takeaway: with fewer than 8 workout days, one or two sessions change every share a lot."]};
+ const H=-dist.reduce((s,d)=>{const p=d.count/n;return s+p*Math.log(p)},0),J=k>1?H/Math.log(k):1,ci=statWilson(top.count,n);
+ const text=k===1?`All ${analyticsSummaryPlural(n,"workout day")} were ${top.name}`:pct>=50?`Mostly ${top.name}: ${fmt(pct)}% of ${analyticsSummaryPlural(n,"workout day")}`:J>=.85?`Fairly even across ${k} types · top: ${top.name} ${fmt(pct)}%`:`Top: ${top.name}, ${fmt(pct)}% of ${analyticsSummaryPlural(n,"workout day")}`;
+ const details=[how,
+  `Your data: ${k} type${k===1?"":"s"} over ${analyticsSummaryPlural(n,"workout day")}. ${top.name} is ${fmt(pct)}% (95% Wilson interval ${fmt(ci.lo*100)}–${fmt(ci.hi*100)}%, the share you would likely see over a longer stretch of the same routine).${k>1?` Evenness ${fmt(J,2)} on a 0–1 scale, where 1 is an equal split (Shannon evenness).`:""}`,
+  "Science: training adaptations are specific to the training done, so this mix shows which qualities you are building. The WHO advises both muscle-strengthening (2+ days a week) and regular aerobic activity.",
+  `Limits: type names are your own labels; MacroTrack cannot tell what each session trained. Source: ${ANALYTICS_SUMMARY_SOURCES.who}.`];
+ return {kind:"takeaway",text:analyticsSummaryLine([text,k>1&&!/types/.test(text)?`${k} types`:""]),details};
+}
+function analyticsSummaryWeightTimeline(ctx){
+ const u=weightUnitLabel(ctx.unit),fmt=analyticsFormatNumber;
+ const how=`How to read: blue dots are your weigh-ins. The green line is a robust local trend (a Theil–Sen fit over ±14 days), and the shaded band shows the typical day-to-day scatter around it. The trend breaks across gaps of more than 14 days; missing days are never filled in.${isPinkProfileActive()?" Dashed pink lines mark logged period starts.":""}`;
+ if(ctx.invalid)return {kind:"description",text:"Choose a valid date range to read this chart.",details:[how]};
+ const weights=analyticsUniqueWeightMeasurements(ctx.profileData.weightEntries).filter(w=>(!ctx.start||w.date>=ctx.start)&&(!ctx.end||w.date<=ctx.end)),n=weights.length;
+ if(!n)return {kind:"description",text:"No weigh-ins in this date range.",details:[how]};
+ const vals=weights.map(w=>kgToWeight(w.kg,ctx.unit)),span=dayDifference(weights[0].date,weights[n-1].date);
+ if(n<6||span<14)return {kind:"description",text:analyticsSummaryLine([analyticsSummaryPlural(n,"weigh-in"),n>1?`${fmt(Math.min(...vals),1)}–${fmt(Math.max(...vals),1)} ${u}`:`${fmt(vals[0],1)} ${u}`,n>1?`over ${analyticsSummaryPlural(span,"day")}`:""]),details:[how,"Why no takeaway: a rate needs at least 6 weigh-ins over 14 days or more. Over shorter spans, water, salt, glycogen and food in the gut can move the scale more than real change does."]};
+ const pts=weights.map((w,i)=>({x:dayDifference(weights[0].date,w.date),y:vals[i]})),fit=analyticsTheilSenWithInterval(pts,1.96);
+ if(!fit)return {kind:"description",text:analyticsSummaryPlural(n,"weigh-in"),details:[how]};
+ const rate=fit.slope*7,lo=fit.lo*7,hi=fit.hi*7,meanW=statMean(vals),pct=rate/meanW*100,scatter=1.4826*medianValue(pts.map(p=>Math.abs(p.y-(fit.intercept+fit.slope*p.x))));
+ const rd=Math.max(Math.abs(lo),Math.abs(hi))<1?2:1,kcalDay=Math.abs(fit.slope*(ctx.unit==="lb"?.45359237:1)*KCAL_PER_KG_TISSUE),dir=lo>0?"up":hi<0?"down":"flat";
+ const text=dir==="flat"?analyticsSummaryLine(["No clear change",`between ${analyticsFormatSigned(lo,rd)} and ${analyticsFormatSigned(hi,rd)} ${u}/week`]):analyticsSummaryLine([`${dir==="down"?"Down":"Up"} ${fmt(Math.abs(rate),rd)} ${u}/week (${fmt(Math.abs(pct),pct<1&&pct>-1?2:1)}% of body weight)`,`likely ${fmt(Math.min(Math.abs(lo),Math.abs(hi)),rd)}–${fmt(Math.max(Math.abs(lo),Math.abs(hi)),rd)}`]);
+ const details=[how,
+  `Your data: ${analyticsSummaryPlural(n,"weigh-in")} over ${analyticsSummaryPlural(span,"day")}. The overall rate is ${analyticsFormatSigned(rate,2,` ${u}`)} a week (95% interval ${analyticsFormatSigned(lo,2)} to ${analyticsFormatSigned(hi,2)}, Sen's method)${dir==="flat"?", which includes no change":""}. Readings scatter about ±${fmt(scatter,1)} ${u} around that line, so two single weigh-ins can differ by up to about ${fmt(2.77*scatter,1)} ${u} from noise alone (1.96 × √2 × scatter). The label at the end of the green line is the latest local rate, which can differ from this whole-range rate.`,
+  dir==="flat"?"Science: day-to-day weight moves with water, salt, glycogen and gut contents, so small real changes take several weeks of weigh-ins to show.":`Science: ${dir==="down"?"losing about 0.5–1% of body weight a week is a commonly advised pace that limits muscle loss; faster loss tends to cost more lean tissue. ":""}By the 7,700 kcal/kg rule of thumb this rate matches roughly ${fmt(Math.round(kcalDay/10)*10)} kcal a day ${dir==="down"?"below":"above"} balance, but early and short-term changes are partly water and glycogen, so treat that as a rough guide.`,
+  `Limits: weigh-ins on nearby days are related, so the interval is somewhat optimistic. A straight-line rate assumes the pace held across the date range. Sources: ${dir==="down"?ANALYTICS_SUMMARY_SOURCES.pace+"; ":""}${ANALYTICS_SUMMARY_SOURCES.hall}.`];
+ return {kind:"takeaway",text,details};
+}
+function analyticsSummaryCycleWeight(ctx,mode){
+ const u=weightUnitLabel(ctx.unit),fmt=analyticsFormatNumber,data=analyticsObservedCycleWeightData(ctx.profileData,ctx.start,ctx.end);
+ const safety="Descriptive only: cycle information never adjusts your weights or the maintenance estimates, and it is not for contraception or diagnosis.";
+ if(mode==="cycleDay"){
+  const how="How to read: each colour is one completed cycle (one logged period start to the next), and each dot a weigh-in placed by its cycle day; day 1 is the period start. White dots are the median on days with weigh-ins from 2 or more cycles.";
+  const cycles=data.cyclesWithMeasurements,points=cycles.reduce((s,c)=>s+c.points.length,0);
+  if(!cycles.length)return {kind:"description",text:"No weigh-ins inside completed cycles in this date range.",details:[how,safety]};
+  return {kind:"description",text:analyticsSummaryLine([`${analyticsSummaryPlural(points,"weigh-in")} from ${analyticsSummaryPlural(cycles.length,"completed cycle")}, by cycle day`]),details:[how,"Reading it: these are actual weights, so any overall gain or loss puts cycles at different heights. To compare the shape of each cycle, switch to Cycle pattern, which centres each cycle on its own median.","Science: self-reported fluid retention is lowest mid-follicular, rises around ovulation and peaks on the first day of bleeding, so bumps around a period are expected. Source: "+ANALYTICS_SUMMARY_SOURCES.fluid+".",safety]};
+ }
+ const how="How to read: each completed cycle is centred on its own median weight, so the dots show how far each weigh-in sat above or below that cycle's usual level, by cycle day. The dashed line is zero; white dots are the median deviation on days with 2 or more cycles.";
+ const normalized=data.cyclesWithMeasurements.filter(c=>c.baselineKg!==null).map(c=>({...c,patternPoints:c.points.filter(p=>Number.isFinite(p.deviationKg))})).filter(c=>c.patternPoints.length);
+ if(!normalized.length)return {kind:"description",text:"Needs 2+ weigh-ins within a completed cycle.",details:[how,safety]};
+ const holdout=analyticsCyclePatternHoldout(normalized),devs=normalized.flatMap(c=>c.patternPoints.map(p=>kgToWeight(p.deviationKg,ctx.unit)));
+ const spreadText=`${analyticsSummaryPlural(normalized.length,"cycle")} · swings ${analyticsFormatSigned(Math.min(...devs),1)} to ${analyticsFormatSigned(Math.max(...devs),1)} ${u}`;
+ if(!holdout.assessable)return {kind:"description",text:spreadText,details:[how,"Why no takeaway: testing whether a pattern repeats needs 4 completed cycles with at least 3 weigh-ins each, so it can be checked on cycles it was not built from.",safety]};
+ let wins=0,losses=0;holdout.heldOutCases.forEach(c=>{const model=Math.abs(c.observedDeviationKg-c.predictionDeviationKg),none=Math.abs(c.observedDeviationKg);if(model<none)wins++;else if(model>none)losses++});
+ const p=statBinomialUpperP(wins,wins+losses,.5),better=holdout.improvementPct>0&&p<.05,mae=v=>fmt(kgToWeight(v,ctx.unit),2);
+ const text=better?`A repeating pattern: it predicted unseen cycles ${fmt(holdout.improvementPct)}% better than none`:"No repeating pattern beyond normal day-to-day noise yet";
+ return {kind:"takeaway",text,details:[how,`Your data: each cycle was hidden in turn and predicted from the others' median deviation on the same cycle day. Typical error ${mae(holdout.modelMaeKg)} ${u} with the pattern versus ${mae(holdout.baselineMaeKg)} ${u} assuming no pattern, over ${holdout.heldOutMeasurements} weigh-ins in ${holdout.heldOutCycles} cycles. The pattern was closer on ${wins} of ${wins+losses} weigh-ins (one-sided sign test p ${p<.001?"< 0.001":"= "+fmt(p,3)}).`,"Science: self-reported fluid retention peaks on the first day of bleeding and is lowest mid-follicular, so some people see a repeating rise around their period. Source: "+ANALYTICS_SUMMARY_SOURCES.fluid+".","Limits: weigh-ins within a cycle are related, so the sign test is approximate. "+safety]};
+}
+function analyticsSummaryEnergyScatter(ctx){
+ const u=weightUnitLabel(ctx.unit),fmt=analyticsFormatNumber;
+ const how="How to read: each dot is one week, placed by your average daily calories that week (x) and how much your average weight changed by the next week (y). Green weeks lost, amber gained; darker dots are more recent. The blue line is a robust Theil–Sen fit, and where it crosses zero is your break-even intake. The dashed grey line is the 7,700 kcal/kg rule of thumb.";
+ const pairs=ctx.invalid?[]:analyticsWeeklyEnergyPairs(ctx.start,ctx.end,ctx.profileData);
+ if(pairs.length<4)return {kind:"description",text:`${pairs.length} of 4 usable weeks so far`,details:[how,"A usable week has 4+ food-logged days and 2+ weigh-ins in it and in the next week. With fewer than 4 such weeks no line is fitted."]};
+ const xs=pairs.map(p=>p.calories),ys=pairs.map(p=>kgToWeight(p.changeKg,ctx.unit)),sp=statSpearman(xs,ys),be=analyticsEnergyBreakEven(pairs,ctx.unit),fit=statTheilSen(xs,ys),r10=v=>fmt(Math.round(v/10)*10);
+ const rhoText=sp?`ρ = ${fmt(sp.rho,2)}${sp.p<.05?"":" (could be chance)"}`:"";
+ const meaningful=sp&&sp.p<.05&&sp.rho>0;
+ const text=be&&meaningful?analyticsSummaryLine([`Break-even ≈ ${r10(be.x)} kcal/day`,be.range?`likely ${r10(be.range[0])}–${r10(be.range[1])}`:"range unclear",rhoText]):analyticsSummaryLine([`${pairs.length} weeks`,sp&&sp.p<.05?(sp.rho>0?"more calories went with more gain":"unexpected: more calories, less gain"):"no clear calorie–weight link yet",rhoText]);
+ const details=[how,
+  `Your data: ${pairs.length} weeks from ${r10(Math.min(...xs))} to ${r10(Math.max(...xs))} kcal/day.${sp?` Spearman rank correlation ρ = ${fmt(sp.rho,2)} (p ${sp.p<.001?"< 0.001":"= "+fmt(sp.p,3)}).`:""}${fit?` Each extra 100 kcal/day went with ${analyticsFormatSigned(fit.slope*100,2,` ${u}`)} a week; the rule of thumb predicts about +${fmt(kgToWeight(700/KCAL_PER_KG_TISSUE,ctx.unit),2)} ${u}.`:""}${be?` Break-even ${r10(be.x)} kcal/day${be.range?`, 80% range ${r10(be.range[0])}–${r10(be.range[1])} (Sen's slope interval)`:""}; below it you lost in ${be.below.lost} of ${be.below.n} weeks, above it gained in ${be.above.gained} of ${be.above.n}.`:" No break-even is shown because the fitted line does not cross zero within your logged calories."}`,
+  `Science: the 7,700 kcal/kg rule is a simplification; early changes and leaner bodies shift more water and lean tissue, so weight often moves more per calorie than it predicts. Source: ${ANALYTICS_SUMMARY_SOURCES.hall}.`,
+  "Limits: a takeaway needs a positive correlation unlikely to be chance (p < 0.05). Logging gaps, under-logging, water and timing add noise, which also flattens the fitted line. This is a description, not the Maintenance estimate."];
+ return {kind:be&&meaningful?"takeaway":"description",text,details};
+}
+function analyticsSummaryCycleLength(ctx){
+ const how="How to read: each dot is one completed cycle, from one logged period start to the next, placed at the date that cycle ended. The shaded band is the middle half of your cycles (from 4 cycles). Cycles shorter than 15 or longer than 60 days are left out as likely logging gaps.";
+ const safety="Descriptive, not a diagnosis and not for contraception. If your cycles change markedly, talk with a clinician.";
+ const vals=ctx.invalid?[]:analyticsCompletedCycleIntervals(ctx.profileData).filter(i=>i.cycleLength>=15&&i.cycleLength<=60&&(!ctx.start||i.nextStart>=ctx.start)&&(!ctx.end||i.nextStart<=ctx.end)).map(i=>i.cycleLength),n=vals.length,fmt=analyticsFormatNumber;
+ if(!n)return {kind:"description",text:"No completed cycles end in this date range.",details:[how,safety]};
+ const med=medianValue(vals),lo=Math.min(...vals),hi=Math.max(...vals);
+ if(n<3)return {kind:"description",text:n===1?`1 completed cycle: ${lo} days`:`2 completed cycles: ${lo} and ${hi} days`,details:[how,"Why no takeaway: judging how regular cycles are needs at least 3 completed cycles; FIGO assesses regularity over about a year.",safety]};
+ const usual=med>=24&&med<=38,spread=hi-lo;
+ const text=analyticsSummaryLine([`Median ${fmt(med)} days, ${lo}–${hi}`,usual?"within the usual 24–38 days":"outside the usual 24–38 days",spread<=7?"regular by FIGO":spread<=9?"regular by FIGO (if under 26 or over 41)":`varies ${spread} days`]);
+ return {kind:"takeaway",text,details:[how,`Your data: ${analyticsSummaryPlural(n,"completed cycle")}; median ${fmt(med)} days, shortest ${lo}, longest ${hi} (a ${spread}-day difference).`,"Science: FIGO counts 24–38 days as usual cycle frequency, and cycles as regular when the shortest and longest differ by 7 days or less at ages 26–41, or 9 days or less at other ages. Only about 13% of cycles are exactly 28 days.",`Limits: a missed period-start log makes one long and one missing cycle. Sources: ${ANALYTICS_SUMMARY_SOURCES.figo}; Bull et al. 2019, npj Digital Medicine. ${safety}`]};
+}
+function analyticsSummaryBleeding(ctx){
+ const how="How to read: each point is a date with a cycle record, at its logged bleeding level (0 none, 1 spotting, 2 light, 3 medium, 4 heavy). Dates without a record are unknown, not zero.";
+ const safety="Descriptive, not a diagnosis. Heavy bleeding is judged by volume and its effect on daily life, which these levels can't measure; see a clinician if bleeding concerns you.";
+ const records=ctx.invalid?[]:ctx.rows.filter(r=>r.cycle),fmt=analyticsFormatNumber;
+ if(!records.length)return {kind:"description",text:"No cycle dates logged in this date range.",details:[how,safety]};
+ const bleeding=records.filter(r=>["light","medium","heavy"].includes(r.cycle.flow)).map(r=>r.date).sort(),spotting=records.filter(r=>r.cycle.flow==="spotting").length,heavy=records.filter(r=>r.cycle.flow==="heavy").length;
+ // Episodes: logged bleeding dates no more than 2 days apart (one unlogged or spotting day inside a period is allowed).
+ const episodes=[];bleeding.forEach(d=>{const last=episodes[episodes.length-1];if(last&&dayDifference(last.end,d)<=2)last.end=d;else episodes.push({start:d,end:d})});
+ const lengths=episodes.map(e=>dayDifference(e.start,e.end)+1),base=[`${analyticsSummaryPlural(bleeding.length,"bleeding date")}`,spotting?`${spotting} spotting`:""];
+ if(episodes.length<2)return {kind:"description",text:analyticsSummaryLine([...base,`${analyticsSummaryPlural(records.length,"logged date")}`]),details:[how,"Why no takeaway: describing typical period length needs at least 2 logged periods in the date range.",safety]};
+ const med=medianValue(lengths),long=lengths.filter(l=>l>8).length;
+ const text=analyticsSummaryLine([`${episodes.length} periods, median ${analyticsSummaryPlural(med,"day")} of bleeding`,long?`${long} longer than 8 days`:"all within the usual 8 days or less",heavy?`${heavy} heavy`:""]);
+ return {kind:"takeaway",text,details:[how,`Your data: ${analyticsSummaryPlural(bleeding.length,"date")} with light, medium or heavy bleeding form ${episodes.length} periods (dates up to 2 days apart are grouped), lasting ${lengths.join(", ")} days. ${spotting} spotting and ${heavy} heavy dates.`,`Science: FIGO counts bleeding lasting up to 8 days as usual duration. Source: ${ANALYTICS_SUMMARY_SOURCES.figo}.`,"Limits: an unlogged day inside a period shortens or splits it here. "+safety]};
+}
+function analyticsSummarySymptoms(ctx){
+ const how="How to read: each bar is the share of dates with a cycle record on which that symptom was logged. Several symptoms can share a date, so shares can add up to more than 100%.";
+ const s=ctx.invalid?{loggedCycleDays:0,symptomDays:0,items:[]}:analyticsSymptomFrequency(ctx.rows),fmt=analyticsFormatNumber,visible=s.items.filter(i=>analyticsSeriesOn("symptoms",i.key));
+ if(!s.loggedCycleDays)return {kind:"description",text:"No cycle dates logged in this date range.",details:[how]};
+ if(!s.items.length)return {kind:"description",text:`No symptoms on ${analyticsSummaryPlural(s.loggedCycleDays,"logged date")}`,details:[how]};
+ const top=(visible[0]||s.items[0]),n=s.loggedCycleDays;
+ if(n<10)return {kind:"description",text:analyticsSummaryLine([`${top.label} on ${top.count} of ${n} logged dates`,`${analyticsSummaryPlural(s.items.length,"symptom")} logged`]),details:[how,"Why no takeaway: with fewer than 10 logged dates, one or two entries change every share a lot."]};
+ const ci=statWilson(top.count,n);
+ return {kind:"takeaway",text:analyticsSummaryLine([`${top.label} on ${fmt(top.sharePct)}% of logged dates (likely ${fmt(ci.lo*100)}–${fmt(ci.hi*100)}%)`,`${analyticsSummaryPlural(s.items.length,"symptom")}`]),details:[how,`Your data: ${s.symptomDays} of ${n} logged dates had a symptom. ${top.label}: ${top.count} dates, 95% Wilson interval ${fmt(ci.lo*100)}–${fmt(ci.hi*100)}%.`,"Science: most menstruating people notice some symptoms before or during their period. To see when in the cycle each symptom tends to happen, use Symptoms by cycle day.","Limits: days with symptoms are more likely to be logged than ordinary days, so these shares can overstate how often symptoms occur. Descriptive, not a diagnosis."]};
+}
+function analyticsExpandedChartSummary(hostId){
+ const ctx=analyticsSummaryContext();
+ switch(hostId){
+  case "analyticsMacroBarsChart":return analyticsSummaryMacroBars(ctx);
+  case "analyticsCompareChart":return analyticsSummaryCompare(ctx);
+  case "workoutWeeklyChart":return analyticsSummaryWorkoutWeekly(ctx);
+  case "workoutDistribution":return analyticsSummaryWorkoutDistribution(ctx);
+  case "analyticsWeightChart":return isPinkProfileActive()&&analyticsWeightView!=="timeline"?analyticsSummaryCycleWeight(ctx,analyticsWeightView==="cycleDay"?"cycleDay":"cyclePattern"):analyticsSummaryWeightTimeline(ctx);
+  case "analyticsEnergyScatter":return analyticsSummaryEnergyScatter(ctx);
+  case "analyticsCycleLengthChart":return analyticsSummaryCycleLength(ctx);
+  case "analyticsBleedingChart":return analyticsSummaryBleeding(ctx);
+  case "analyticsSymptomsChart":return analyticsSummarySymptoms(ctx);
+  default:return null;
+ }
+}
+function renderExpandedAnalyticsChartSummary(hostId){
+ const host=document.getElementById("analyticsChartExpandSummary");if(!host)return;
+ let summary=null;try{summary=analyticsExpandedChartSummary(hostId)}catch(error){summary=null}
+ if(!summary?.text){host.replaceChildren();host.hidden=true;delete host.dataset.summaryKind;return}
+ host.hidden=false;host.dataset.summaryKind=summary.kind;
+ const label=summary.kind==="takeaway"?"Takeaway":"What it shows",details=(summary.details||[]).filter(Boolean);
+ host.innerHTML=`<span class="analytics-chart-summary-kind">${label}</span><p class="analytics-chart-summary-text">${escapeHTML(summary.text)}</p>${details.length?`<details class="info-tip info-tip-right analytics-chart-summary-tip"><summary aria-label="How to read this chart and the method behind the summary" title="Information">i</summary><div class="info-tip-popover">${details.map(p=>`<p>${escapeHTML(p)}</p>`).join("")}</div></details>`:""}`;
 }
 // ---- 2.18.18 chart date-range zoom (DEC-042) ----
 // Date-axis charts (inline and expanded) carry data-range-* attributes. Starting a drag on a data
@@ -17882,7 +18123,6 @@ function resetAnalyticsSectionOrder(tab){saveAnalyticsSectionOrder(tab,null);app
 
 // 2.17.00: keep info popovers single-open, inside their visible panel, and dismissible.
 (function initMacroTrackInfoTips(){
- const tips=()=>Array.from(document.querySelectorAll("details.info-tip"));
  let activeTip=null, activePopover=null, activePlaceholder=null;
  const clamp=(value,min,max)=>Math.max(min,Math.min(value,Math.max(min,max)));
  function restorePopover(){
@@ -17942,10 +18182,12 @@ function resetAnalyticsSectionOrder(tab){saveAnalyticsSectionOrder(tab,null);app
   popover.classList.add("is-open");
   positionPopover(tip,popover);
  }
- tips().forEach(tip=>tip.addEventListener("toggle",()=>{
+ // Captured at the document so tips created after load (chart legends, compact notes, chart summaries) work too.
+ document.addEventListener("toggle",event=>{
+  const tip=event.target;if(!(tip instanceof HTMLDetailsElement)||!tip.classList.contains("info-tip"))return;
   if(tip.open)openInfoTip(tip);
   else if(activeTip===tip)restorePopover();
- }));
+ },true);
  // Tapping another control or the page closes the current bubble before that control acts.
  document.addEventListener("pointerdown",event=>{
   if(!activeTip)return;
