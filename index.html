@@ -4020,7 +4020,7 @@ body[data-color-mode="light"] .diary-row-action.text-red-400{color:#dc2626}
 </div>
 
 <div id="quickEstimateModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="quickEstimateTitle" aria-describedby="quickEstimateContext" onclick="if(event.target===this)closeQuickEstimate()">
-  <form class="modal-content food-modal-content quick-estimate-content" onsubmit="event.preventDefault();saveQuickEstimate()" novalidate>
+  <form class="modal-content food-modal-content quick-estimate-content" tabindex="-1" style="outline:none" onsubmit="event.preventDefault();saveQuickEstimate()" novalidate>
     <div class="food-modal-header"><div class="min-w-0"><h2 class="text-xl font-bold" id="quickEstimateTitle">Quick add</h2><p id="quickEstimateContext" class="food-modal-context">Adding to today</p></div><button type="button" onclick="closeQuickEstimate()" class="muted text-3xl leading-none px-2 sheet-close-button" aria-label="Close">×</button></div>
     <div class="food-modal-body"><div class="space-y-4">
       <div>
@@ -10449,7 +10449,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.18.64";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.18.65";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -17628,7 +17628,9 @@ function openQuickEstimate(editId=null){
  const submit=document.getElementById("quickEstimateSubmit");if(submit)submit.textContent=entry?"Save":"Log";
  renderQuickEstimateRecent(!entry);
  document.getElementById("quickEstimateModal")?.classList.remove("hidden");
- document.getElementById("quickEstimateCalories")?.focus();
+ // Focus the sheet, not the calories field: auto-focusing an input pops the iPhone keyboard
+ // before the sheet settles, which shoves it up awkwardly. The user taps the field (or a Recent chip).
+ document.querySelector("#quickEstimateModal .quick-estimate-content")?.focus({preventScroll:true});
 }
 function closeQuickEstimate(){
  document.getElementById("quickEstimateModal")?.classList.add("hidden");
