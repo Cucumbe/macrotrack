@@ -4020,14 +4020,13 @@ body[data-color-mode="light"] .diary-row-action.text-red-400{color:#dc2626}
 </div>
 
 <div id="quickEstimateModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="quickEstimateTitle" aria-describedby="quickEstimateContext" onclick="if(event.target===this)closeQuickEstimate()">
-  <form class="modal-content food-modal-content quick-estimate-content" tabindex="-1" style="outline:none" onsubmit="event.preventDefault();saveQuickEstimate()" novalidate>
+  <form class="modal-content food-modal-content quick-estimate-content" onsubmit="event.preventDefault();saveQuickEstimate()" novalidate>
     <div class="food-modal-header"><div class="min-w-0"><h2 class="text-xl font-bold" id="quickEstimateTitle">Quick add</h2><p id="quickEstimateContext" class="food-modal-context">Adding to today</p></div><button type="button" onclick="closeQuickEstimate()" class="muted text-3xl leading-none px-2 sheet-close-button" aria-label="Close">×</button></div>
     <div class="food-modal-body"><div class="space-y-4">
       <div>
         <label class="compact-label" for="quickEstimateCalories">Calories</label>
         <div class="quick-estimate-kcal"><input id="quickEstimateCalories" class="field" type="number" min="0" step="any" inputmode="decimal" placeholder="0" autocomplete="off"><span aria-hidden="true">kcal</span></div>
       </div>
-      <div id="quickEstimateRecent" class="hidden" role="group" aria-label="Recent quick adds"></div>
       <div class="quick-estimate-macros" data-macro-group>
         <div data-macro="protein"><label class="compact-label" for="quickEstimateProtein"><span class="macro-text-protein">Protein</span> g</label><input id="quickEstimateProtein" class="field" type="number" min="0" step="any" inputmode="decimal" placeholder="—"></div>
         <div data-macro="carbs"><label class="compact-label" for="quickEstimateCarbs"><span class="macro-text-carbs">Carbs</span> g</label><input id="quickEstimateCarbs" class="field" type="number" min="0" step="any" inputmode="decimal" placeholder="—"></div>
@@ -10449,7 +10448,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.18.66";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.18.67";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -17586,31 +17585,7 @@ function csvDayQualityCells(dayFoods,date){
 }
 function estimateMarkMarkup(food){return food?.estimated?'<span class="estimate-mark" aria-hidden="true" title="Estimated">≈</span>':""}
 
-let quickEstimateEditingId=null,quickEstimateReturnFocus=null,quickEstimateRecentRows=[];
-function quickEstimateRecentValues(){
- const seen=new Set(),out=[];
- const rows=foods.filter(f=>f?.source===QUICK_ESTIMATE_SOURCE).sort((a,b)=>String(b.timestamp||"").localeCompare(String(a.timestamp||"")));
- for(const f of rows){
-  const v={name:String(f.name||"").trim(),calories:Math.round(Number(f.calories)||0),protein:Math.round(Number(f.protein)||0),carbs:Math.round(Number(f.carbs)||0),fat:Math.round(Number(f.fat)||0)};
-  if(!(v.calories>0))continue;
-  const key=`${v.name.toLowerCase()}|${v.calories}|${v.protein}`;if(seen.has(key))continue;
-  seen.add(key);out.push(v);if(out.length>=4)break;
- }
- return out;
-}
-function renderQuickEstimateRecent(show){
- const host=document.getElementById("quickEstimateRecent");if(!host)return;
- quickEstimateRecentRows=show?quickEstimateRecentValues():[];
- host.classList.toggle("hidden",!quickEstimateRecentRows.length);
- host.innerHTML=quickEstimateRecentRows.length?`<span class="compact-label">Recent</span><div class="quick-estimate-recent-list">${quickEstimateRecentRows.map((v,i)=>`<button type="button" class="quick-estimate-chip" onclick="useQuickEstimateRecent(${i})" aria-label="Use ${escapeHTML(v.name||"Quick add")}, ${v.calories} kcal${v.protein?`, ${v.protein} g protein`:""}">${escapeHTML(v.name||"Quick add")} · ${v.calories}${v.protein?` · P ${v.protein}`:""}</button>`).join("")}</div>`:"";
-}
-function useQuickEstimateRecent(index){
- const v=quickEstimateRecentRows[index];if(!v)return;
- const set=(id,value)=>{const el=document.getElementById(id);if(el)el.value=value>0?String(value):""};
- set("quickEstimateCalories",v.calories);set("quickEstimateProtein",v.protein);set("quickEstimateCarbs",v.carbs);set("quickEstimateFat",v.fat);
- const name=document.getElementById("quickEstimateName");if(name)name.value=v.name;
- document.getElementById("quickEstimateSubmit")?.focus();
-}
+let quickEstimateEditingId=null,quickEstimateReturnFocus=null;
 function openQuickEstimate(editId=null){
  if(homeActionMenuOpen)closeQuickLog({restoreFocus:false,immediate:true});
  quickEstimateReturnFocus=document.activeElement instanceof HTMLElement?document.activeElement:null;
@@ -17626,34 +17601,11 @@ function openQuickEstimate(editId=null){
  const title=document.getElementById("quickEstimateTitle");if(title)title.textContent=entry?"Edit quick add":"Quick add";
  const context=document.getElementById("quickEstimateContext");if(context)context.textContent=`${entry?"Logged":"Adding"} to ${dayLabel} · ${activeSharedProfile()?.name||"this profile"}`;
  const submit=document.getElementById("quickEstimateSubmit");if(submit)submit.textContent=entry?"Save":"Log";
- renderQuickEstimateRecent(!entry);
  document.getElementById("quickEstimateModal")?.classList.remove("hidden");
- syncQuickEstimateViewport();
- // Focus the calories field only after the sheet has finished rising, and without scrolling:
- // focusing mid-animation makes iOS shove the page up to reveal the field.
- clearTimeout(quickEstimateFocusTimer);
- document.querySelector("#quickEstimateModal .quick-estimate-content")?.focus({preventScroll:true});
- quickEstimateFocusTimer=setTimeout(()=>{
-  if(document.getElementById("quickEstimateModal")?.classList.contains("hidden"))return;
-  document.getElementById("quickEstimateCalories")?.focus({preventScroll:true});
-  syncQuickEstimateViewport();
- },380);
+ document.getElementById("quickEstimateCalories")?.focus();
 }
-// Keep the sheet inside the visible area above the keyboard, so the keyboard never covers Log
-// and the page behind never has to scroll.
-let quickEstimateFocusTimer=0;
-function syncQuickEstimateViewport(){
- const modal=document.getElementById("quickEstimateModal"),panel=modal?.querySelector(".quick-estimate-content"),vv=window.visualViewport;
- if(!modal||!panel)return;
- if(modal.classList.contains("hidden")||!vv){modal.style.top=modal.style.height=modal.style.bottom="";panel.style.maxHeight="";return}
- modal.style.top=vv.offsetTop+"px";modal.style.height=vv.height+"px";modal.style.bottom="auto";
- panel.style.maxHeight=Math.max(240,Math.round(vv.height-24))+"px";
-}
-window.visualViewport?.addEventListener("resize",syncQuickEstimateViewport,{passive:true});
-window.visualViewport?.addEventListener("scroll",syncQuickEstimateViewport,{passive:true});
 function closeQuickEstimate(){
- clearTimeout(quickEstimateFocusTimer);
- document.getElementById("quickEstimateModal")?.classList.add("hidden");syncQuickEstimateViewport();
+ document.getElementById("quickEstimateModal")?.classList.add("hidden");
  quickEstimateEditingId=null;
  const back=quickEstimateReturnFocus;quickEstimateReturnFocus=null;
  if(back&&back.isConnected)try{back.focus({preventScroll:true})}catch{}
