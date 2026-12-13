@@ -207,7 +207,7 @@
     .modal.day-reminder-modal{z-index:120;align-items:center;overscroll-behavior:contain;touch-action:none}
     .day-reminder-content{max-width:360px;touch-action:manipulation}
     .day-reminder-content button{min-height:48px}
-    .modal{position:fixed;inset:0;z-index:50;display:flex;align-items:flex-end;justify-content:center;background:#000b;padding:12px}
+    .modal{position:fixed;inset:0;z-index:56;display:flex;align-items:flex-end;justify-content:center;background:#000b;padding:12px}
     .modal.food-modal-center-short{align-items:center}
     .modal-content{background:#131c2b;border:1px solid #34445c;border-radius:22px;width:100%;max-width:500px;max-height:90dvh;overflow-y:auto;padding:22px;padding-bottom:max(22px,env(safe-area-inset-bottom))}
     .food-modal-content{display:flex;flex-direction:column;overflow:hidden;padding:0;max-height:90dvh;min-height:0}
@@ -2820,6 +2820,163 @@ body[data-color-mode="light"] .home-cardio-indicator{color:#64748b;filter:drop-s
 body[data-color-mode="light"] .home-cardio-indicator[data-effort="easy"]{color:#0284c7}
 body[data-color-mode="light"] .home-cardio-indicator[data-effort="moderate"]{color:#d97706}
 body[data-color-mode="light"] .home-cardio-indicator[data-effort="hard"]{color:#dc2626}
+/* Settings sheet (2.18.61): grouped main list, one page per topic, Save bar only while edited. */
+#settingsModal{--set-bg:#0d1420;--set-cell:#172234;--set-line:#26344a;--set-press:#22304a;--set-switch-off:#334155;--set-bar:#1d2a40;--set-text:#f1f5f9}
+body[data-profile-theme="pink"] #settingsModal{--set-bg:#1a1118;--set-cell:#2a1b27;--set-line:#43293a;--set-press:#3a2534;--set-switch-off:#503846;--set-bar:#35222f;--set-text:#fff0f6}
+body[data-color-mode="light"] #settingsModal{--set-bg:#f2f4f8;--set-cell:#ffffff;--set-line:#e3e8ef;--set-press:#e9eef5;--set-switch-off:#dfe4ea;--set-bar:#ffffff;--set-text:#182338}
+body[data-color-mode="light"][data-profile-theme="pink"] #settingsModal{--set-bg:#fbf2f7;--set-cell:#ffffff;--set-line:#f2dfe9;--set-press:#f9e9f1;--set-switch-off:#eedde6;--set-bar:#ffffff;--set-text:#4b2a3d}
+#settingsModal.settings-sheet-modal{padding:calc(env(safe-area-inset-top,0px) + 10px) 0 0;align-items:stretch;justify-content:center;background:#000a}
+#settingsModal:not(.hidden){animation:settingsBackdropIn .26s ease-out}
+#settingsModal.hidden.is-closing{display:flex!important;pointer-events:none;animation:settingsBackdropOut .24s ease-in forwards}
+.settings-sheet{position:relative;display:flex;flex-direction:column;width:100%;max-width:640px;min-height:0;height:100%;border-radius:20px 20px 0 0;background:var(--set-bg);color:var(--set-text);overflow:hidden;overflow:clip;box-shadow:0 -12px 40px #0006;will-change:transform}
+#settingsModal:not(.hidden) .settings-sheet{animation:settingsSheetEnter .38s cubic-bezier(.2,.9,.25,1)}
+#settingsModal.is-closing .settings-sheet{animation:settingsSheetExit .24s cubic-bezier(.4,0,.9,.6) forwards}
+@keyframes settingsBackdropIn{from{background:#0000}to{background:#000a}}
+@keyframes settingsBackdropOut{from{background:#000a}to{background:#0000}}
+@keyframes settingsSheetEnter{from{transform:translate3d(0,100%,0)}to{transform:translate3d(0,0,0)}}
+@keyframes settingsSheetExit{from{transform:translate3d(0,var(--sheet-from,0px),0)}to{transform:translate3d(0,100%,0)}}
+.settings-nav-header{position:relative;z-index:4;flex:0 0 auto;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;height:58px;padding:6px 12px 0 6px;background:var(--set-bg);touch-action:none;user-select:none;-webkit-user-select:none}
+.settings-nav-header::before{content:"";position:absolute;top:6px;left:50%;width:36px;height:5px;margin-left:-18px;border-radius:3px;background:currentColor;opacity:.18}
+.settings-nav-back{grid-column:1;justify-self:start;display:inline-flex;align-items:center;gap:1px;min-width:44px;min-height:44px;padding:0 10px 0 2px;border-radius:12px;color:var(--mt-accent-text);font-size:16.5px;font-weight:600;background:transparent}
+.settings-nav-back[hidden]{display:none}
+.settings-nav-back svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.settings-nav-back:active{opacity:.55}
+.settings-nav-title{grid-column:2;max-width:230px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:17px;font-weight:750;letter-spacing:-.01em;text-align:center;outline:none}
+.settings-nav-close{grid-column:3;justify-self:end;display:grid;place-items:center;width:36px;height:36px;border-radius:999px;background:var(--set-cell);color:var(--mt-muted)}
+.settings-nav-close svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round}
+.settings-nav-close:active{transform:scale(.92)}
+.settings-pages{position:relative;flex:1 1 auto;min-height:0;overflow:hidden;overflow:clip}
+.settings-page{position:absolute;inset:0;display:flex;flex-direction:column;background:var(--set-bg)}
+.settings-page[hidden]{display:none}
+.settings-page.is-over{z-index:2;box-shadow:-14px 0 30px #0000004d}
+.settings-page.is-under{z-index:1}
+.settings-page-body{flex:1 1 auto;min-height:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;padding:4px 16px calc(32px + env(safe-area-inset-bottom,0px))}
+#settingsModal.has-unsaved .settings-page-body{padding-bottom:calc(104px + env(safe-area-inset-bottom,0px))}
+.settings-search{display:flex;align-items:center;gap:8px;height:42px;margin:2px 0 14px;padding:0 12px;border-radius:12px;background:var(--set-cell);color:var(--mt-muted);transition:box-shadow .15s}
+.settings-search:focus-within{box-shadow:0 0 0 2px var(--mt-accent)}
+.settings-search svg{flex:0 0 18px;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round}
+.settings-search input{flex:1 1 auto;min-width:0;height:100%;border:0;outline:none;background:transparent;color:var(--set-text);font-size:16px}
+.settings-search input::placeholder{color:var(--mt-muted)}
+.settings-search input::-webkit-search-cancel-button{opacity:.6}
+.settings-search-empty{padding:18px 14px;text-align:center;color:var(--mt-muted);font-size:14px}
+.settings-profile-card{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:14px;background:var(--set-cell)}
+.settings-profile-dot{flex:0 0 40px;display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:var(--mt-accent);color:#fff;font-size:17px;font-weight:800;box-shadow:inset 0 0 0 3px #ffffff2e}
+.settings-group-title{margin:24px 4px 7px;color:var(--mt-muted);font-size:12.5px;font-weight:650;letter-spacing:.045em;text-transform:uppercase}
+.settings-group-title-row{display:flex;align-items:center;gap:6px;margin:24px 4px 7px}
+.settings-group-title-row .settings-group-title{margin:0}
+.settings-page-scope{margin:8px 4px -8px;color:var(--mt-muted);font-size:13px}
+.settings-page-scope strong{font-weight:650;color:var(--set-text)}
+.settings-group{border-radius:14px;background:var(--set-cell)}
+.settings-group+.settings-group{margin-top:12px}
+.settings-group.settings-card{padding:14px}
+.settings-group-note{margin:7px 6px 0;color:var(--mt-muted);font-size:12.5px;line-height:1.4}
+.settings-group-note:empty{display:none}
+.settings-row{position:relative;display:flex;align-items:center;gap:12px;width:100%;min-height:50px;padding:10px 14px;background:transparent;color:inherit;text-align:left;font-size:16px;line-height:1.25;transition:background-color .15s}
+.settings-group>.settings-row:first-child{border-top-left-radius:14px;border-top-right-radius:14px}
+.settings-group>.settings-row:last-child{border-bottom-left-radius:14px;border-bottom-right-radius:14px}
+.settings-group>.settings-row+.settings-row::before{content:"";position:absolute;top:0;left:14px;right:0;height:1px;background:var(--set-line);pointer-events:none}
+.settings-group>.settings-row:has(>.settings-icon)+.settings-row::before,.settings-group>.settings-row:has(>.settings-icon)::before{left:56px}
+label.settings-row{cursor:pointer}
+.settings-row-text{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px}
+.settings-row-title{font-size:16px;font-weight:550;line-height:1.25}
+.settings-nav-row>.settings-row-title{flex:1 1 auto;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.settings-row-sub{color:var(--mt-muted);font-size:12.5px;font-weight:450;line-height:1.3}
+.settings-row-value{flex:0 1 auto;max-width:46%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--mt-muted);font-size:15px}
+.settings-chevron{flex:0 0 8px;width:8px;height:14px;display:grid;place-items:center;color:var(--mt-muted)}
+.settings-chevron::before{content:"";width:8px;height:8px;margin-left:-4px;border-top:2.2px solid currentColor;border-right:2.2px solid currentColor;transform:rotate(45deg);opacity:.7}
+.settings-nav-row:active,.settings-action-row:active{background:var(--set-press)}
+.settings-icon{flex:0 0 30px;display:grid;place-items:center;width:30px;height:30px;border-radius:8px;background:var(--tile,#64748b);color:#fff}
+.settings-icon svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.settings-action-row{justify-content:center;color:var(--mt-accent-text);font-weight:600;text-align:center}
+.settings-action-row.is-destructive{color:#f87171}
+body[data-color-mode="light"] .settings-action-row.is-destructive{color:#dc2626}
+.settings-switch{-webkit-appearance:none;appearance:none;position:relative;flex:0 0 51px;width:51px;height:31px;margin:0;border:0;border-radius:999px;background:var(--set-switch-off);cursor:pointer;transition:background-color .2s ease}
+.settings-switch::before{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 2px 5px #0003,0 0 0 .5px #0000000d;transition:transform .24s cubic-bezier(.3,.8,.35,1.15)}
+.settings-switch:checked{background:var(--mt-accent)}
+.settings-switch:checked::before{transform:translateX(20px)}
+.settings-switch:focus-visible,.settings-select:focus-visible,.settings-time:focus-visible,.settings-row:focus-visible,.settings-chip:focus-visible,.settings-nav-back:focus-visible,.settings-nav-close:focus-visible{outline:3px solid var(--mt-accent);outline-offset:2px}
+.settings-switch:disabled{opacity:.4;cursor:not-allowed}
+.settings-select{-webkit-appearance:none;appearance:none;flex:0 1 auto;min-width:0;max-width:60%;padding:6px 18px 6px 4px;border:0;border-radius:8px;background:transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 16' fill='none' stroke='%2394a3b8' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 6l3-3 3 3M2 10l3 3 3-3'/%3E%3C/svg%3E") no-repeat right center/9px 14px;color:var(--mt-muted);font-size:16px;text-align:right;text-align-last:right;text-overflow:ellipsis;cursor:pointer}
+.settings-select option{color:#111827}
+.settings-row:has(.settings-select:disabled){opacity:.45}
+.settings-time{-webkit-appearance:none;appearance:none;min-height:34px;padding:5px 10px;border:0;border-radius:9px;background:var(--set-press);color:var(--set-text);font-size:16px;font-variant-numeric:tabular-nums}
+.settings-time::-webkit-calendar-picker-indicator{display:none}
+.settings-chip-row{display:flex;flex-wrap:wrap;gap:8px}
+.settings-chip{display:inline-flex;align-items:center;gap:6px;min-height:38px;padding:7px 14px;border:1px solid var(--set-line);border-radius:999px;background:transparent;color:inherit;font-size:14.5px;font-weight:600;transition:background-color .15s,border-color .15s,color .15s,transform .12s}
+.settings-chip::before{content:"";width:0;height:10px;border-right:0 solid;border-bottom:0 solid;transform:rotate(45deg) translate(-1px,-1px);transition:width .15s}
+.settings-chip[aria-pressed="true"]{background:var(--mt-accent);border-color:var(--mt-accent);color:#fff}
+.settings-chip[aria-pressed="true"]::before{width:5px;border-right-width:2px;border-bottom-width:2px}
+.settings-chip:active{transform:scale(.96)}
+.settings-disclosure.other-goals-disclosure{border:0;border-radius:14px;background:var(--set-cell)}
+.settings-disclosure.other-goals-disclosure>summary{min-height:50px;padding:12px 14px;font-size:16px;font-weight:550}
+.settings-calorie-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.settings-calorie-field{display:flex;align-items:center;gap:8px;color:var(--mt-muted);font-size:15px}
+.settings-calorie-field .field{width:118px;padding:8px 10px;text-align:right;font-size:20px;font-weight:750;font-variant-numeric:tabular-nums}
+.settings-version{margin:26px 0 2px;text-align:center;color:var(--mt-muted);font-size:12.5px}
+.settings-status-line{color:var(--mt-muted)}
+#settingsModal .checkin-reminder-slot{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px 12px;align-items:center}
+#settingsModal .checkin-reminder-slot .settings-row-text{cursor:pointer}
+#settingsModal .checkin-reminder-days,#settingsModal .checkin-reminder-message{grid-column:1/-1}
+#settingsModal .checkin-reminder-days{gap:6px}
+#settingsModal .checkin-reminder-days button{height:36px;font-size:13px}
+#settingsModal .checkin-reminder-message{min-height:40px;padding:8px 11px;font-size:16px}
+#settingsModal .checkin-reminder-slot:has(>.settings-switch:not(:checked)) :is(.checkin-reminder-message,.checkin-reminder-days){display:none}
+#settingsModal .checkin-reminder-slot:has(>.settings-switch:not(:checked)) .settings-time{opacity:.5}
+#settingsModal .checkin-reminder-options.is-off{display:none}
+.activity-off-note{display:none}
+body.activity-tracking-off .activity-off-note{display:block}
+.settings-save-bar{position:absolute;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:6;display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:8px;padding:8px 8px 8px 16px;border-radius:18px;background:var(--set-bar);box-shadow:0 12px 32px #0008,0 0 0 1px var(--set-line);transform:translate3d(0,150%,0);visibility:hidden;transition:transform .28s cubic-bezier(.22,.8,.2,1),visibility 0s linear .28s}
+.settings-save-bar.is-visible{transform:translate3d(0,0,0);visibility:visible;transition:transform .32s cubic-bezier(.2,.9,.25,1.1)}
+body[data-color-mode="light"] .settings-save-bar{box-shadow:0 10px 30px #1720331f,0 0 0 1px var(--set-line)}
+.settings-save-bar-label{font-size:14px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.settings-save-bar button{min-height:44px;padding:0 16px;border-radius:12px;font-size:15px;font-weight:650}
+.settings-save-bar .primary{min-width:84px}
+.settings-flash{animation:settingsFlash 1.5s ease-out}
+@keyframes settingsFlash{0%,35%{box-shadow:0 0 0 2px var(--mt-accent),0 0 0 6px var(--mt-accent-soft)}100%{box-shadow:0 0 0 2px transparent,0 0 0 6px transparent}}
+#settingsModal :is(input,select,textarea):not([type="checkbox"]):not([type="radio"]){font-size:max(16px,1em)}
+@media(prefers-reduced-motion:reduce){#settingsModal,#settingsModal .settings-sheet,#settingsModal.is-closing .settings-sheet,.settings-flash{animation:none!important}.settings-save-bar,.settings-switch,.settings-switch::before,.settings-chip{transition:none!important}}
+/* Motion (2.18.61): sheets rise, dialogs pop, full screens push in with a soft edge shadow. Short enough to never wait on. */
+@keyframes mtModalFade{from{background-color:#0000}}
+@keyframes mtSheetRise{from{transform:translate3d(0,calc(100% + 24px),0)}}
+@keyframes mtDialogPop{from{transform:scale(.92);opacity:0}}
+.modal:not(.hidden):not(#settingsModal){animation:mtModalFade .2s ease-out}
+.modal:not(.hidden):not(#settingsModal):not(.settings-confirm-modal):not(.day-reminder-modal)>.modal-content{animation:mtSheetRise .34s cubic-bezier(.2,.9,.25,1)}
+.settings-confirm-modal:not(.hidden)>.modal-content,.day-reminder-modal:not(.hidden)>.modal-content{animation:mtDialogPop .22s cubic-bezier(.25,1.2,.4,1)}
+.detail-screen[data-swipe-transitioning="true"]{box-shadow:-14px 0 34px #0000004d}
+.detail-screen.hidden.is-leaving{display:flex!important;pointer-events:none}
+/* Touch targets (2.18.61): small controls get an invisible hit area of about 40 px without moving anything. */
+.info-tip>summary{position:relative}
+.info-tip>summary::after{content:"";position:absolute;inset:-12px}
+#analyticsScreen .info-tip>summary::after{inset:0}
+.diary-row-action,.home-day-status-review,#foodBrandDisplay,#previewCaloriesButton,.analytics-overview-edit{position:relative}
+.diary-row-action::after,.home-day-status-review::after,#foodBrandDisplay::after,#previewCaloriesButton::after,.analytics-overview-edit::after{content:"";position:absolute;inset:-9px -6px}
+.diary-row-action{border-radius:8px}
+.diary-row-action:active{background:var(--mt-accent-soft,#3b82f626)}
+.logging-quality-review>summary{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-block:8px;margin-block:-4px;font-size:12px}
+.logging-quality-review>summary::after{content:"";width:7px;height:7px;margin-right:4px;border-right:1.6px solid currentColor;border-bottom:1.6px solid currentColor;opacity:.6;transform:rotate(45deg) translate(-2px,-2px);transition:transform .2s ease}
+.logging-quality-review[open]>summary::after{transform:rotate(225deg) translate(-2px,-2px)}
+.sheet-close-button{display:grid;place-items:center;min-width:44px;min-height:44px;margin:-7px -10px 0 0;border-radius:999px}
+.sheet-close-button:active{background:#94a3b81f}
+/* iPhone zooms the page when a field under 16 px gets focus. */
+#mealDescriptionInput,#portionUnit{font-size:16px!important}
+/* Light themes: disclosure titles in the food form were pale grey on white. */
+body[data-color-mode="light"] .nutrition-compact-details summary{color:#334155}
+body[data-color-mode="light"][data-profile-theme="pink"] .nutrition-compact-details summary{color:#5b3a4b}
+/* Light themes: small labels and macro text reach readable contrast on white (they sat at 1.5-2.6:1).
+   Muted text uses each theme's muted token; macro text uses deeper shades of the same hues, while bars and rings keep the bright ones. */
+body[data-color-mode="light"] :is(.compact-label,.tracking-stat .label,.estimate-switch-sub,.profile-context,.home-week-month-chevron,.analytics-overview-card .label,.analytics-overview-card .meta,.analytics-summary-item .meta,.analytics-stat-switch:not([aria-checked="true"]),.analytics-stat-switch.analytics-unit-switch[aria-checked],.info-tip>summary){color:var(--mt-muted)}
+body[data-color-mode="light"] .info-tip>summary{border-color:currentColor}
+body[data-color-mode="light"] #analyticsScreen .info-tip>summary::before{border-color:var(--mt-muted)}
+body[data-color-mode="light"] .macro-text-protein{color:#047857}
+body[data-color-mode="light"] .macro-text-carbs{color:#b45309}
+body[data-color-mode="light"] .macro-text-fat{color:#be185d}
+body[data-color-mode="light"] .compact-portion-summary .compact-macro-protein>span{color:#047857!important}
+body[data-color-mode="light"] .compact-portion-summary .compact-macro-carbs>span{color:#b45309!important}
+body[data-color-mode="light"] .compact-portion-summary .compact-macro-fat>span{color:#be185d!important}
+body[data-color-mode="light"][data-profile-theme="pink"] .home-week-day.is-selected .home-week-number,body[data-color-mode="light"][data-profile-theme="pink"] .home-month-day.is-selected .home-month-day-label{background:#db2777;border-color:#db2777}
+body[data-color-mode="light"] .analytics-pattern-strength.is-strong{color:#047857}
+body[data-color-mode="light"] .diary-row-action.text-red-400{color:#dc2626}
+@media(prefers-reduced-motion:reduce){.modal:not(.hidden),.modal:not(.hidden)>.modal-content{animation:none!important}}
 </style>
 </head>
 <body>
@@ -3049,7 +3206,7 @@ body[data-color-mode="light"] .home-cardio-indicator[data-effort="hard"]{color:#
 
 <div id="foodDiaryScreen" class="detail-screen hidden" aria-label="Expanded food diary">
   <div class="detail-header">
-    <button type="button" onclick="closeFoodDiaryScreen()" class="secondary rounded-full w-12 h-12 text-2xl" aria-label="Back to dashboard">‹</button>
+    <button type="button" onclick="closeFoodDiaryScreen()" data-detail-back class="secondary rounded-full w-12 h-12 text-2xl" aria-label="Back to dashboard">‹</button>
     <h2 class="text-center text-lg font-bold">Food diary</h2>
     <span id="foodDiaryExpandedCount" class="text-xs muted text-right">0 items</span>
   </div>
@@ -3070,7 +3227,7 @@ body[data-color-mode="light"] .home-cardio-indicator[data-effort="hard"]{color:#
 
 <div id="mealsScreen" class="detail-screen hidden" aria-label="Saved meals">
   <div class="detail-header">
-    <button type="button" onclick="closeMealsScreen()" class="secondary rounded-full w-12 h-12 text-2xl" aria-label="Back to dashboard">‹</button>
+    <button type="button" onclick="closeMealsScreen()" data-detail-back class="secondary rounded-full w-12 h-12 text-2xl" aria-label="Back to dashboard">‹</button>
     <h2 class="text-center text-lg font-bold">My meals</h2>
     <button type="button" onclick="openMealEditor()" class="primary rounded-full px-3 py-2 text-sm">＋ New</button>
   </div>
@@ -3084,7 +3241,7 @@ body[data-color-mode="light"] .home-cardio-indicator[data-effort="hard"]{color:#
 
 <div id="mealEditorScreen" class="detail-screen hidden" aria-label="Create or edit meal">
   <div class="detail-header">
-    <button type="button" onclick="closeMealEditor()" class="secondary rounded-full w-12 h-12 text-2xl" aria-label="Back to meals">‹</button>
+    <button type="button" onclick="closeMealEditor()" data-detail-back class="secondary rounded-full w-12 h-12 text-2xl" aria-label="Back to meals">‹</button>
     <h2 class="text-center text-lg font-bold" id="mealEditorTitle">New meal</h2>
     <button type="button" id="mealHeaderSaveButton" class="meal-header-save" onclick="mealEditorHeaderSave()">Save</button>
   </div>
@@ -3156,7 +3313,7 @@ body[data-color-mode="light"] .home-cardio-indicator[data-effort="hard"]{color:#
 
 <div id="mealLogSheet" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="mealLogTitle" aria-describedby="mealLogContext" onclick="if(event.target===this)closeMealLogSheet()">
   <div class="modal-content food-modal-content quick-estimate-content meal-log-content" tabindex="-1">
-    <div class="food-modal-header"><div class="min-w-0"><h2 class="text-xl font-bold break-words" id="mealLogTitle">Log meal</h2><p id="mealLogContext" class="food-modal-context">Today</p></div><button type="button" onclick="closeMealLogSheet()" class="muted text-3xl leading-none px-2" aria-label="Close">×</button></div>
+    <div class="food-modal-header"><div class="min-w-0"><h2 class="text-xl font-bold break-words" id="mealLogTitle">Log meal</h2><p id="mealLogContext" class="food-modal-context">Today</p></div><button type="button" onclick="closeMealLogSheet()" class="muted text-3xl leading-none px-2 sheet-close-button" aria-label="Close">×</button></div>
     <div class="food-modal-body">
       <div class="meal-log-kcal"><span id="mealLogCalories">0</span> <span class="meal-summary-unit">kcal</span></div>
       <div id="mealLogSplit" class="meal-split-bar" role="img"></div>
@@ -3199,7 +3356,7 @@ body[data-color-mode="light"] .home-cardio-indicator[data-effort="hard"]{color:#
 
 <div id="nutritionDetails" class="detail-screen hidden" aria-label="Detailed nutrition summary">
   <div class="detail-header">
-    <button onclick="closeNutritionDetails()" class="secondary rounded-full w-12 h-12 text-2xl" aria-label="Back">‹</button>
+    <button onclick="closeNutritionDetails()" data-detail-back class="secondary rounded-full w-12 h-12 text-2xl" aria-label="Back">‹</button>
     <h2 class="text-center text-lg font-bold">Nutrition</h2>
     <button onclick="exportCSV()" class="secondary rounded-full px-3 py-3 text-sm">Export</button>
   </div>
@@ -3217,7 +3374,7 @@ body[data-color-mode="light"] .home-cardio-indicator[data-effort="hard"]{color:#
 
 <div id="analyticsScreen" class="detail-screen hidden" aria-label="MacroTrack analytics">
   <div class="detail-header">
-    <button id="analyticsCloseButton" type="button" onclick="analyticsScreenBack()" class="secondary rounded-full w-12 h-12 text-2xl" aria-label="Back to dashboard">‹</button>
+    <button id="analyticsCloseButton" type="button" onclick="analyticsScreenBack()" data-detail-back class="secondary rounded-full w-12 h-12 text-2xl" aria-label="Back to dashboard">‹</button>
     <h2 class="text-center text-lg font-bold">Analytics</h2>
     <div></div>
   </div>
@@ -3712,7 +3869,7 @@ body[data-color-mode="light"] .home-cardio-indicator[data-effort="hard"]{color:#
 </div>
 <div id="foodLibraryScreen" class="detail-screen hidden" aria-label="My foods">
   <div class="detail-header">
-    <button type="button" onclick="closeFoodBrowse()" class="secondary rounded-full w-12 h-12 text-2xl" aria-label="Back">‹</button>
+    <button type="button" onclick="closeFoodBrowse()" data-detail-back class="secondary rounded-full w-12 h-12 text-2xl" aria-label="Back">‹</button>
     <h2 class="text-center text-lg font-bold" id="foodLibraryTitle">My foods</h2>
     <div></div>
   </div>
@@ -3748,7 +3905,7 @@ body[data-color-mode="light"] .home-cardio-indicator[data-effort="hard"]{color:#
 
 <div id="foodModal" class="modal hidden">
   <div class="modal-content food-modal-content">
-    <div class="food-modal-header"><div class="min-w-0"><h2 class="text-xl font-bold" id="foodModalTitle">Add food</h2><p id="foodModalContext" class="food-modal-context">Adding to today</p></div><div class="food-modal-header-actions"><button type="button" id="foodModalStarButton" class="food-star-toggle" aria-pressed="false" aria-label="Star this food" title="Star" onclick="toggleFoodModalStar()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"/></svg></button><button type="button" onclick="closeFoodModal()" class="muted text-3xl leading-none px-2" aria-label="Close">×</button></div></div>
+    <div class="food-modal-header"><div class="min-w-0"><h2 class="text-xl font-bold" id="foodModalTitle">Add food</h2><p id="foodModalContext" class="food-modal-context">Adding to today</p></div><div class="food-modal-header-actions"><button type="button" id="foodModalStarButton" class="food-star-toggle" aria-pressed="false" aria-label="Star this food" title="Star" onclick="toggleFoodModalStar()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"/></svg></button><button type="button" onclick="closeFoodModal()" class="muted text-3xl leading-none px-2 sheet-close-button" aria-label="Close">×</button></div></div>
     <div class="food-modal-body">
       <div class="space-y-3">
       <div class="food-identity min-w-0">
@@ -3852,7 +4009,7 @@ body[data-color-mode="light"] .home-cardio-indicator[data-effort="hard"]{color:#
       </details>
 
       <details id="ocrDetails" class="hidden" aria-hidden="true">
-        <textarea id="ocrText" rows="7" readonly></textarea>
+        <textarea id="ocrText" rows="7" readonly aria-label="Text read from the label"></textarea>
       </details>
       </div>
     </div>
@@ -3866,7 +4023,7 @@ body[data-color-mode="light"] .home-cardio-indicator[data-effort="hard"]{color:#
 
 <div id="quickEstimateModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="quickEstimateTitle" aria-describedby="quickEstimateContext" onclick="if(event.target===this)closeQuickEstimate()">
   <form class="modal-content food-modal-content quick-estimate-content" onsubmit="event.preventDefault();saveQuickEstimate()" novalidate>
-    <div class="food-modal-header"><div class="min-w-0"><h2 class="text-xl font-bold" id="quickEstimateTitle">Quick add</h2><p id="quickEstimateContext" class="food-modal-context">Adding to today</p></div><button type="button" onclick="closeQuickEstimate()" class="muted text-3xl leading-none px-2" aria-label="Close">×</button></div>
+    <div class="food-modal-header"><div class="min-w-0"><h2 class="text-xl font-bold" id="quickEstimateTitle">Quick add</h2><p id="quickEstimateContext" class="food-modal-context">Adding to today</p></div><button type="button" onclick="closeQuickEstimate()" class="muted text-3xl leading-none px-2 sheet-close-button" aria-label="Close">×</button></div>
     <div class="food-modal-body"><div class="space-y-4">
       <div>
         <label class="compact-label" for="quickEstimateCalories">Calories</label>
@@ -3890,7 +4047,7 @@ body[data-color-mode="light"] .home-cardio-indicator[data-effort="hard"]{color:#
 
 <div id="activityCheckinModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="activityCheckinTitle" aria-describedby="activityCheckinContext" onclick="if(event.target===this)closeActivityCheckin()">
   <form class="modal-content food-modal-content quick-estimate-content activity-checkin-content" tabindex="-1" onsubmit="event.preventDefault();saveActivityCheckin()" novalidate>
-    <div class="food-modal-header"><div class="min-w-0"><h2 class="text-xl font-bold" id="activityCheckinTitle">Daily check-in</h2><p id="activityCheckinContext" class="food-modal-context">Today</p></div><button type="button" onclick="closeActivityCheckin()" class="muted text-3xl leading-none px-2" aria-label="Close">×</button></div>
+    <div class="food-modal-header"><div class="min-w-0"><h2 class="text-xl font-bold" id="activityCheckinTitle">Daily check-in</h2><p id="activityCheckinContext" class="food-modal-context">Today</p></div><button type="button" onclick="closeActivityCheckin()" class="muted text-3xl leading-none px-2 sheet-close-button" aria-label="Close">×</button></div>
     <div class="food-modal-body"><div class="space-y-4">
       <div><label class="compact-label" for="activityStepsInput">Steps</label><input id="activityStepsInput" class="field" type="text" inputmode="numeric" placeholder="From the Health app, or a guess" autocomplete="off" enterkeyhint="next"></div>
       <div><label class="compact-label" for="activitySleepInput">Sleep last night <span class="muted optional-field-marker">hours</span></label><input id="activitySleepInput" class="field" type="text" inputmode="decimal" placeholder="e.g. 7.5 or 7:30" autocomplete="off" enterkeyhint="done"></div>
@@ -3948,104 +4105,149 @@ body[data-color-mode="light"] .home-cardio-indicator[data-effort="hard"]{color:#
   <div id="labelPhotoViewerCounter" class="label-photo-viewer-counter" aria-live="polite">1 / 1</div>
 </div>
 
-<div id="settingsModal" class="modal hidden">
-  <div class="modal-content settings-modal-content">
-    <div class="settings-modal-body">
-      <div class="settings-modal-header"><h2 class="text-xl font-bold">Settings</h2><button type="button" onclick="closeSettings()" class="settings-modal-close muted" aria-label="Close settings">×</button>
-        <nav id="settingsJumpNav" class="settings-jump-nav" aria-label="Settings sections">
-          <button type="button" data-settings-target="settingsSectionPreferences" onclick="settingsJumpTo('settingsSectionPreferences')">Goals &amp; display</button>
-          <button type="button" data-settings-target="settingsSectionFood" onclick="settingsJumpTo('settingsSectionFood')">Food &amp; AI</button>
-          <button type="button" data-settings-target="settingsSectionBackup" onclick="settingsJumpTo('settingsSectionBackup')">Backup</button>
-          <button type="button" data-settings-target="settingsSectionShared" onclick="settingsJumpTo('settingsSectionShared')">Sharing</button>
-          <button type="button" data-settings-target="settingsSectionData" onclick="settingsJumpTo('settingsSectionData')">Data</button>
-          <button type="button" class="settings-jump-info" onclick="openReferenceInfo()" aria-label="Sources and facts"><span aria-hidden="true">ⓘ</span> Sources</button>
-        </nav></div>
-      <div class="space-y-4">
-        <div id="settingsSectionPreferences" class="settings-category-heading">Profile &amp; preferences</div>
+<div id="settingsModal" class="modal settings-sheet-modal hidden" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+  <div class="settings-sheet">
+    <div class="settings-nav-header">
+      <button id="settingsBackButton" type="button" class="settings-nav-back" onclick="settingsGoBack()" aria-label="Back to Settings" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span>Settings</span></button>
+      <h2 id="settingsTitle" class="settings-nav-title" tabindex="-1">Settings</h2>
+      <button type="button" onclick="closeSettings()" class="settings-nav-close" aria-label="Close settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <div id="settingsPages" class="settings-pages">
 
-      <div class="border-t border-slate-700 pt-4">
-        <div class="flex items-center justify-between gap-3 mb-3">
-          <div class="flex items-center gap-2">
-            <h3 class="font-semibold">Nutrition targets</h3>
-            <details class="info-tip info-tip-centered">
+      <!-- Main list -->
+      <section id="settingsPageRoot" class="settings-page is-active" data-settings-page="root" data-settings-title="Settings">
+        <div class="settings-page-body">
+          <div class="settings-search">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>
+            <input id="settingsSearchInput" type="search" data-settings-ignore autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="search" placeholder="Search settings" aria-label="Search settings" aria-controls="settingsSearchResults" oninput="renderSettingsSearch(this.value)">
+          </div>
+          <div id="settingsSearchResults" class="settings-group settings-search-results" aria-label="Matching settings" aria-live="polite" hidden></div>
+          <div id="settingsRootGroups">
+            <div class="settings-profile-card">
+              <span class="settings-profile-dot" aria-hidden="true"></span>
+              <span class="settings-row-text"><span class="settings-row-title" data-settings-profile-name>This profile</span><span class="settings-row-sub">Goals and tracking below are saved for this profile</span></span>
+            </div>
+            <h3 class="settings-group-title">This profile</h3>
+            <div class="settings-group">
+              <button type="button" class="settings-row settings-nav-row" data-settings-open="goals"><span class="settings-icon" style="--tile:#22c55e"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r=".6"/></svg></span><span class="settings-row-title">Nutrition goals</span><span class="settings-row-value" data-settings-summary="goals"></span><span class="settings-chevron" aria-hidden="true"></span></button>
+              <button type="button" class="settings-row settings-nav-row" data-settings-open="energy"><span class="settings-icon" style="--tile:#f97316"><svg viewBox="0 0 24 24"><path d="M12 3c1 3.5 5 5.5 5 10a5 5 0 0 1-10 0c0-2.2 1.2-3.6 2.3-4.6.3 1.6 1.1 2.6 2.2 3.1C11 9 11.2 5.6 12 3z"/></svg></span><span class="settings-row-title">Energy model</span><span class="settings-row-value" data-settings-summary="energy"></span><span class="settings-chevron" aria-hidden="true"></span></button>
+              <button type="button" class="settings-row settings-nav-row" data-settings-open="tracking"><span class="settings-icon" style="--tile:#14b8a6"><svg viewBox="0 0 24 24"><path d="M3 12h4l2.5-6 5 12 2.5-6h4"/></svg></span><span class="settings-row-title">Activity &amp; check-in</span><span class="settings-row-value" data-settings-summary="tracking"></span><span class="settings-chevron" aria-hidden="true"></span></button>
+            </div>
+            <h3 class="settings-group-title">Reminders</h3>
+            <div class="settings-group">
+              <button type="button" class="settings-row settings-nav-row" data-settings-open="notifications"><span class="settings-icon" style="--tile:#ef4444"><svg viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/></svg></span><span class="settings-row-title">Notifications</span><span class="settings-row-value" data-settings-summary="notifications"></span><span class="settings-chevron" aria-hidden="true"></span></button>
+            </div>
+            <h3 class="settings-group-title">This device</h3>
+            <div class="settings-group">
+              <button type="button" class="settings-row settings-nav-row" data-settings-open="appearance"><span class="settings-icon" style="--tile:#6366f1"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg></span><span class="settings-row-title">Appearance</span><span class="settings-row-value" data-settings-summary="appearance"></span><span class="settings-chevron" aria-hidden="true"></span></button>
+              <button type="button" class="settings-row settings-nav-row" data-settings-open="gestures"><span class="settings-icon" style="--tile:#0ea5e9"><svg viewBox="0 0 24 24"><path d="M4 9h13M13.5 5.5L17 9l-3.5 3.5M20 15H7M10.5 11.5L7 15l3.5 3.5"/></svg></span><span class="settings-row-title">Gestures</span><span class="settings-row-value" data-settings-summary="gestures"></span><span class="settings-chevron" aria-hidden="true"></span></button>
+              <button type="button" class="settings-row settings-nav-row" data-settings-open="food"><span class="settings-icon" style="--tile:#a855f7"><svg viewBox="0 0 24 24"><path d="M11 3l1.6 4.4L17 9l-4.4 1.6L11 15l-1.6-4.4L5 9l4.4-1.6z"/><path d="M18 14l.8 2.2L21 17l-2.2.8L18 20l-.8-2.2L15 17l2.2-.8z"/></svg></span><span class="settings-row-title">Food search &amp; AI</span><span class="settings-row-value" data-settings-summary="food"></span><span class="settings-chevron" aria-hidden="true"></span></button>
+            </div>
+            <h3 class="settings-group-title">Your data</h3>
+            <div class="settings-group">
+              <button type="button" class="settings-row settings-nav-row" data-settings-open="backup"><span class="settings-icon" style="--tile:#3b82f6"><svg viewBox="0 0 24 24"><path d="M7 18a4.5 4.5 0 0 1-.6-9 6 6 0 0 1 11.4 1.6A3.8 3.8 0 0 1 17 18z"/><path d="M12 15V10M9.6 12.2L12 9.8l2.4 2.4"/></svg></span><span class="settings-row-title">Backup &amp; restore</span><span class="settings-row-value" data-settings-summary="backup"></span><span class="settings-chevron" aria-hidden="true"></span></button>
+              <button type="button" class="settings-row settings-nav-row" data-settings-open="sharing"><span class="settings-icon" style="--tile:#ec4899"><svg viewBox="0 0 24 24"><circle cx="9" cy="8.5" r="3"/><circle cx="16.5" cy="9.5" r="2.4"/><path d="M3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5M14.5 14.4c.6-.3 1.3-.4 2-.4 2.2 0 3.8 1.4 4.3 4"/></svg></span><span class="settings-row-title">Sharing &amp; devices</span><span class="settings-row-value" data-settings-summary="sharing"></span><span class="settings-chevron" aria-hidden="true"></span></button>
+              <button type="button" class="settings-row settings-nav-row" data-settings-open="data"><span class="settings-icon" style="--tile:#64748b"><svg viewBox="0 0 24 24"><path d="M12 4v10M8 10.5l4 4 4-4"/><path d="M5 15v3.5h14V15"/></svg></span><span class="settings-row-title">Export &amp; support</span><span class="settings-chevron" aria-hidden="true"></span></button>
+            </div>
+            <h3 class="settings-group-title">About</h3>
+            <div class="settings-group">
+              <button type="button" class="settings-row settings-nav-row settings-sources-row" onclick="openReferenceInfo()"><span class="settings-icon" style="--tile:#f59e0b"><svg viewBox="0 0 24 24"><path d="M5 5.5A2.5 2.5 0 0 1 7.5 3H19v15H7.5A2.5 2.5 0 0 0 5 20.5z"/><path d="M5 20.5A2.5 2.5 0 0 1 7.5 18H19v3H7.5"/></svg></span><span class="settings-row-title">Sources &amp; facts</span><span class="settings-chevron" aria-hidden="true"></span></button>
+            </div>
+            <p class="settings-version">MacroTrack <span data-settings-version></span></p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Nutrition goals -->
+      <section id="settingsPageGoals" class="settings-page" data-settings-page="goals" data-settings-title="Nutrition goals" hidden>
+        <div class="settings-page-body">
+          <p class="settings-page-scope">Saved for <strong data-settings-profile-name>this profile</strong></p>
+          <div id="settingsSectionPreferences" class="settings-group-title-row"><h3 class="settings-group-title">Daily targets</h3>
+            <details class="info-tip info-tip-right">
               <summary aria-label="Nutrition targets information" title="Information">i</summary>
               <div class="info-tip-popover">Macro percentages and grams use 4 kcal/g for carbohydrates, 9 kcal/g for fat, and 4 kcal/g for protein. Editing grams recalculates calories and percentages; editing calories or percentages recalculates grams.</div>
             </details>
           </div>
-          <span class="text-xs muted">Edit % or grams</span>
-          <input type="hidden" id="goalMode" value="grams">
-        </div>
-        <div class="mb-3">
-          <label class="text-sm muted block mb-1" for="goalCalories">Daily calorie target (kcal)</label>
-          <input id="goalCalories" type="number" min="1" step="1" inputmode="numeric" class="field" oninput="updateGoalEditorPreview('calories')">
-        </div>
-        <div class="grid grid-cols-3 gap-2 goal-target-grid" aria-label="Macro percentage and gram targets" data-macro-group>
-          <div class="min-w-0" data-macro="carbs">
-            <label class="text-xs muted block mb-1" for="goalCarbsPercent">Carbs (%)</label>
-            <input id="goalCarbsPercent" type="number" min="0" max="100" step="0.1" inputmode="decimal" class="field goal-compact-field" oninput="updateGoalEditorPreview('percent','carbs')">
-            <label class="text-xs muted block mb-1 mt-2" for="goalCarbs">Carbs (g)</label>
-            <input id="goalCarbs" type="number" min="0" step="any" inputmode="decimal" class="field goal-compact-field" oninput="updateGoalEditorPreview('grams','carbs')">
+          <div class="settings-group settings-card">
+            <input type="hidden" id="goalMode" value="grams">
+            <div class="settings-calorie-row">
+              <label class="settings-row-title" for="goalCalories">Calories</label>
+              <span class="settings-calorie-field"><input id="goalCalories" type="number" min="1" step="1" inputmode="numeric" class="field" oninput="updateGoalEditorPreview('calories')"><span aria-hidden="true">kcal</span></span>
+            </div>
+            <div class="grid grid-cols-3 gap-2 goal-target-grid mt-3" aria-label="Macro percentage and gram targets" data-macro-group>
+              <div class="min-w-0" data-macro="carbs">
+                <label class="text-xs muted block mb-1" for="goalCarbsPercent">Carbs (%)</label>
+                <input id="goalCarbsPercent" type="number" min="0" max="100" step="0.1" inputmode="decimal" class="field goal-compact-field" oninput="updateGoalEditorPreview('percent','carbs')">
+                <label class="text-xs muted block mb-1 mt-2" for="goalCarbs">Carbs (g)</label>
+                <input id="goalCarbs" type="number" min="0" step="any" inputmode="decimal" class="field goal-compact-field" oninput="updateGoalEditorPreview('grams','carbs')">
+              </div>
+              <div class="min-w-0" data-macro="fat">
+                <label class="text-xs muted block mb-1" for="goalFatPercent">Fat (%)</label>
+                <input id="goalFatPercent" type="number" min="0" max="100" step="0.1" inputmode="decimal" class="field goal-compact-field" oninput="updateGoalEditorPreview('percent','fat')">
+                <label class="text-xs muted block mb-1 mt-2" for="goalFat">Fat (g)</label>
+                <input id="goalFat" type="number" min="0" step="any" inputmode="decimal" class="field goal-compact-field" oninput="updateGoalEditorPreview('grams','fat')">
+              </div>
+              <div class="min-w-0" data-macro="protein">
+                <label class="text-xs muted block mb-1" for="goalProteinPercent">Protein (%)</label>
+                <input id="goalProteinPercent" type="number" min="0" max="100" step="0.1" inputmode="decimal" class="field goal-compact-field" oninput="updateGoalEditorPreview('percent','protein')">
+                <label class="text-xs muted block mb-1 mt-2" for="goalProtein">Protein (g)</label>
+                <input id="goalProtein" type="number" min="0" step="any" inputmode="decimal" class="field goal-compact-field" oninput="updateGoalEditorPreview('grams','protein')">
+              </div>
+            </div>
+            <div class="goal-calorie-summary mt-3">
+              <span class="text-sm muted">Macro split</span>
+              <strong id="goalPercentTotal" class="text-sm tabular-nums">100%</strong>
+            </div>
+            <p id="goalPercentPreview" class="text-xs muted mt-2" aria-live="polite">Percentages and grams are calculated from the same calorie target.</p>
           </div>
-          <div class="min-w-0" data-macro="fat">
-            <label class="text-xs muted block mb-1" for="goalFatPercent">Fat (%)</label>
-            <input id="goalFatPercent" type="number" min="0" max="100" step="0.1" inputmode="decimal" class="field goal-compact-field" oninput="updateGoalEditorPreview('percent','fat')">
-            <label class="text-xs muted block mb-1 mt-2" for="goalFat">Fat (g)</label>
-            <input id="goalFat" type="number" min="0" step="any" inputmode="decimal" class="field goal-compact-field" oninput="updateGoalEditorPreview('grams','fat')">
+          <h3 class="settings-group-title">Weight</h3>
+          <div class="settings-group">
+            <div class="settings-row">
+              <label class="settings-row-text" for="goalWeightInput"><span class="settings-row-title">Goal weight</span><span class="settings-row-sub">For the projection on Analytics › Weight · this device</span></label>
+              <span class="goal-weight-field"><input id="goalWeightInput" type="number" min="1" step="0.1" inputmode="decimal" class="field" placeholder="—" autocomplete="off"><span id="goalWeightUnit" aria-hidden="true">lb</span></span>
+            </div>
           </div>
-          <div class="min-w-0" data-macro="protein">
-            <label class="text-xs muted block mb-1" for="goalProteinPercent">Protein (%)</label>
-            <input id="goalProteinPercent" type="number" min="0" max="100" step="0.1" inputmode="decimal" class="field goal-compact-field" oninput="updateGoalEditorPreview('percent','protein')">
-            <label class="text-xs muted block mb-1 mt-2" for="goalProtein">Protein (g)</label>
-            <input id="goalProtein" type="number" min="0" step="any" inputmode="decimal" class="field goal-compact-field" oninput="updateGoalEditorPreview('grams','protein')">
+          <div class="settings-group-title-row"><h3 class="settings-group-title">Other nutrients</h3>
+            <details class="info-tip info-tip-right">
+              <summary aria-label="Other nutrient goals information" title="Information">i</summary>
+              <div class="info-tip-popover">Set optional daily targets for the other nutrients shown on your Nutrition page. Leave a field blank to show no goal.</div>
+            </details>
           </div>
-        </div>
-        <div class="goal-calorie-summary mt-3">
-          <span class="text-sm muted">Macro split</span>
-          <strong id="goalPercentTotal" class="text-sm tabular-nums">100%</strong>
-        </div>
-        <p id="goalPercentPreview" class="text-xs muted mt-2" aria-live="polite">Percentages and grams are calculated from the same calorie target.</p>
-        <div class="goal-weight-row mt-3"><label class="text-sm muted" for="goalWeightInput">Goal weight <span class="optional-field-marker">optional</span></label><span class="goal-weight-field"><input id="goalWeightInput" type="number" min="1" step="0.1" inputmode="decimal" class="field" placeholder="—" autocomplete="off"><span id="goalWeightUnit" aria-hidden="true">lb</span></span></div>
-        <p class="text-xs muted mt-1">For the projection on Analytics › Weight. Kept on this device.</p>
-      </div>
-      <div class="flex items-start gap-2">
-        <details id="otherNutrientGoalsDisclosure" class="other-goals-disclosure flex-1 min-w-0">
-          <summary><span>Other nutrient goals</span><span class="text-xs muted font-normal">Customize</span></summary>
-          <div class="other-goals-content">
-          <div class="grid grid-cols-2 gap-2 other-goals-grid">
-            <div><label class="text-xs muted block mb-1" for="otherGoalFiber">Fiber (g)</label><input id="otherGoalFiber" type="number" min="0" step="any" inputmode="decimal" class="field"></div>
-            <div><label class="text-xs muted block mb-1" for="otherGoalSugar">Sugar (g)</label><input id="otherGoalSugar" type="number" min="0" step="any" inputmode="decimal" class="field"></div>
-            <div><label class="text-xs muted block mb-1" for="otherGoalSatFat">Saturated fat (g)</label><input id="otherGoalSatFat" type="number" min="0" step="any" inputmode="decimal" class="field"></div>
-            <div><label class="text-xs muted block mb-1" for="otherGoalPolyFat">Polyunsaturated fat (g)</label><input id="otherGoalPolyFat" type="number" min="0" step="any" inputmode="decimal" class="field" placeholder="No goal"></div>
-            <div><label class="text-xs muted block mb-1" for="otherGoalMonoFat">Monounsaturated fat (g)</label><input id="otherGoalMonoFat" type="number" min="0" step="any" inputmode="decimal" class="field" placeholder="No goal"></div>
-            <div><label class="text-xs muted block mb-1" for="otherGoalTransFat">Trans fat (g)</label><input id="otherGoalTransFat" type="number" min="0" step="any" inputmode="decimal" class="field"></div>
-            <div><label class="text-xs muted block mb-1" for="otherGoalCholesterol">Cholesterol (mg)</label><input id="otherGoalCholesterol" type="number" min="0" step="any" inputmode="decimal" class="field"></div>
-            <div><label class="text-xs muted block mb-1" for="otherGoalSodium">Sodium (mg)</label><input id="otherGoalSodium" type="number" min="0" step="any" inputmode="decimal" class="field"></div>
-            <div><label class="text-xs muted block mb-1" for="otherGoalPotassium">Potassium (mg)</label><input id="otherGoalPotassium" type="number" min="0" step="any" inputmode="decimal" class="field"></div>
-            <div><label class="text-xs muted block mb-1" for="otherGoalVitaminA">Vitamin A (% DV)</label><input id="otherGoalVitaminA" type="number" min="0" step="any" inputmode="decimal" class="field"></div>
-            <div><label class="text-xs muted block mb-1" for="otherGoalVitaminC">Vitamin C (% DV)</label><input id="otherGoalVitaminC" type="number" min="0" step="any" inputmode="decimal" class="field"></div>
-            <div><label class="text-xs muted block mb-1" for="otherGoalCalcium">Calcium (% DV)</label><input id="otherGoalCalcium" type="number" min="0" step="any" inputmode="decimal" class="field"></div>
-            <div><label class="text-xs muted block mb-1" for="otherGoalIron">Iron (% DV)</label><input id="otherGoalIron" type="number" min="0" step="any" inputmode="decimal" class="field"></div>
-          </div>
-          <button type="button" class="secondary other-goals-reset" onclick="promptOtherNutrientGoalReset()">↺ Reset to defaults</button>
-          </div>
-        </details>
-        <details class="info-tip info-tip-right">
-          <summary aria-label="Other nutrient goals information" title="Information">i</summary>
-          <div class="info-tip-popover">Set optional daily targets for the other nutrients shown on your Nutrition page. Leave a field blank to show no goal.</div>
-        </details>
-      </div>
-      <div class="border-t border-slate-700 pt-4">
-        <div class="flex items-center gap-2 mb-2">
-          <h3 class="font-semibold">Energy model inputs</h3>
-          <details class="info-tip info-tip-centered">
-            <summary aria-label="Energy model inputs information" title="Information">i</summary>
-            <div class="info-tip-popover">Optional, per profile. Age, height and equation sex set the maintenance estimate's starting point (Mifflin–St Jeor RMR × 1.6, lowered about 10% for typical under-logging) and initial body composition in the Hall 2011 body-weight model. A measured RMR replaces the Mifflin–St Jeor prediction; a dated body-fat measurement sets or corrects body composition. Without them the estimate still works but starts with a wider range. These values are never inferred from the Blue/Pink profile or cycle records.</div>
+          <details id="otherNutrientGoalsDisclosure" class="other-goals-disclosure settings-disclosure">
+            <summary><span>Fiber, sugar, sodium, vitamins…</span><span class="text-xs muted font-normal">Customize</span></summary>
+            <div class="other-goals-content">
+            <div class="grid grid-cols-2 gap-2 other-goals-grid">
+              <div><label class="text-xs muted block mb-1" for="otherGoalFiber">Fiber (g)</label><input id="otherGoalFiber" type="number" min="0" step="any" inputmode="decimal" class="field"></div>
+              <div><label class="text-xs muted block mb-1" for="otherGoalSugar">Sugar (g)</label><input id="otherGoalSugar" type="number" min="0" step="any" inputmode="decimal" class="field"></div>
+              <div><label class="text-xs muted block mb-1" for="otherGoalSatFat">Saturated fat (g)</label><input id="otherGoalSatFat" type="number" min="0" step="any" inputmode="decimal" class="field"></div>
+              <div><label class="text-xs muted block mb-1" for="otherGoalPolyFat">Polyunsaturated fat (g)</label><input id="otherGoalPolyFat" type="number" min="0" step="any" inputmode="decimal" class="field" placeholder="No goal"></div>
+              <div><label class="text-xs muted block mb-1" for="otherGoalMonoFat">Monounsaturated fat (g)</label><input id="otherGoalMonoFat" type="number" min="0" step="any" inputmode="decimal" class="field" placeholder="No goal"></div>
+              <div><label class="text-xs muted block mb-1" for="otherGoalTransFat">Trans fat (g)</label><input id="otherGoalTransFat" type="number" min="0" step="any" inputmode="decimal" class="field"></div>
+              <div><label class="text-xs muted block mb-1" for="otherGoalCholesterol">Cholesterol (mg)</label><input id="otherGoalCholesterol" type="number" min="0" step="any" inputmode="decimal" class="field"></div>
+              <div><label class="text-xs muted block mb-1" for="otherGoalSodium">Sodium (mg)</label><input id="otherGoalSodium" type="number" min="0" step="any" inputmode="decimal" class="field"></div>
+              <div><label class="text-xs muted block mb-1" for="otherGoalPotassium">Potassium (mg)</label><input id="otherGoalPotassium" type="number" min="0" step="any" inputmode="decimal" class="field"></div>
+              <div><label class="text-xs muted block mb-1" for="otherGoalVitaminA">Vitamin A (% DV)</label><input id="otherGoalVitaminA" type="number" min="0" step="any" inputmode="decimal" class="field"></div>
+              <div><label class="text-xs muted block mb-1" for="otherGoalVitaminC">Vitamin C (% DV)</label><input id="otherGoalVitaminC" type="number" min="0" step="any" inputmode="decimal" class="field"></div>
+              <div><label class="text-xs muted block mb-1" for="otherGoalCalcium">Calcium (% DV)</label><input id="otherGoalCalcium" type="number" min="0" step="any" inputmode="decimal" class="field"></div>
+              <div><label class="text-xs muted block mb-1" for="otherGoalIron">Iron (% DV)</label><input id="otherGoalIron" type="number" min="0" step="any" inputmode="decimal" class="field"></div>
+            </div>
+            <button type="button" class="secondary other-goals-reset" onclick="promptOtherNutrientGoalReset()">↺ Reset to defaults</button>
+            </div>
           </details>
         </div>
-        <details id="energyModelInputsDisclosure" class="other-goals-disclosure">
-          <summary><span>Configure model inputs</span><span class="text-xs muted font-normal">Optional</span></summary>
-          <div class="other-goals-content space-y-3">
-            <div class="text-xs muted" style="display:flex;align-items:center;gap:6px"><span>Leave anything unknown blank.</span><details class="info-tip info-tip-right"><summary aria-label="About the model inputs" title="Information">i</summary><div class="info-tip-popover">Leave unknown values blank; MacroTrack does not infer them from the Blue/Pink profile or cycle records. A body-fat or RMR value needs its measurement date.</div></details></div>
+      </section>
+
+      <!-- Energy model -->
+      <section id="settingsPageEnergy" class="settings-page" data-settings-page="energy" data-settings-title="Energy model" hidden>
+        <div class="settings-page-body">
+          <p class="settings-page-scope">Saved for <strong data-settings-profile-name>this profile</strong> · all optional</p>
+          <div class="settings-group-title-row"><h3 class="settings-group-title">Model inputs</h3>
+            <details class="info-tip info-tip-right">
+              <summary aria-label="Energy model inputs information" title="Information">i</summary>
+              <div class="info-tip-popover">Optional, per profile. Age, height and equation sex set the maintenance estimate's starting point (Mifflin–St Jeor RMR × 1.6, lowered about 10% for typical under-logging) and initial body composition in the Hall 2011 body-weight model. A measured RMR replaces the Mifflin–St Jeor prediction; a dated body-fat measurement sets or corrects body composition. Without them the estimate still works but starts with a wider range. Leave unknown values blank: they are never inferred from the Blue/Pink profile or cycle records. A body-fat or RMR value needs its measurement date.</div>
+            </details>
+          </div>
+          <div id="energyModelInputsDisclosure" class="settings-group settings-card space-y-3">
             <div class="grid grid-cols-2 gap-2">
               <div><label class="text-xs muted block mb-1" for="energyModelAgeYears">Age (years)</label><input id="energyModelAgeYears" type="number" min="18" max="120" step="1" inputmode="numeric" class="field" placeholder="Optional"></div>
               <div><label class="text-xs muted block mb-1" for="energyModelHeightCm">Height (cm)</label><input id="energyModelHeightCm" type="number" min="100" max="250" step="0.1" inputmode="decimal" class="field" placeholder="Optional"></div>
@@ -4059,7 +4261,7 @@ body[data-color-mode="light"] .home-cardio-indicator[data-effort="hard"]{color:#
                 <label class="text-xs muted block mt-2 mb-1" for="energyModelBodyFatDate">Measurement date</label><input id="energyModelBodyFatDate" type="date" class="field">
               </div>
               <div>
-                <div class="flex items-center gap-2 mb-1"><label class="text-xs muted" for="energyModelMeasuredRmr">Measured RMR (kcal/day)</label><details class="info-tip info-tip-centered"><summary aria-label="Measured resting metabolic rate information" title="Information">i</summary><div class="info-tip-popover">Optional. Enter a measured resting metabolic rate from an appropriate assessment. When blank, the model uses the Mifflin–St Jeor regression; that predicted value is not a measurement.</div></details></div>
+                <div class="flex items-center gap-2 mb-1"><label class="text-xs muted" for="energyModelMeasuredRmr">Measured RMR (kcal)</label><details class="info-tip info-tip-centered"><summary aria-label="Measured resting metabolic rate information" title="Information">i</summary><div class="info-tip-popover">Optional. Enter a measured resting metabolic rate (kcal/day) from an appropriate assessment. When blank, the model uses the Mifflin–St Jeor regression; that predicted value is not a measurement.</div></details></div>
                 <input id="energyModelMeasuredRmr" type="number" min="300" max="5000" step="1" inputmode="numeric" class="field" placeholder="Use equation">
                 <label class="text-xs muted block mt-2 mb-1" for="energyModelMeasuredRmrDate">Measurement date</label><input id="energyModelMeasuredRmrDate" type="date" class="field">
               </div>
@@ -4069,369 +4271,398 @@ body[data-color-mode="light"] .home-cardio-indicator[data-effort="hard"]{color:#
               </div>
             </div>
             <p id="energyModelInputStatus" class="text-xs muted" aria-live="polite"></p>
-            <button type="button" class="secondary w-full py-2" onclick="resetEnergyModelInputFields()">Reset model inputs</button>
           </div>
-        </details>
-      </div>
-
-      <div class="border-t border-slate-700 pt-4">
-        <div class="flex items-center gap-2 mb-2">
-          <h3 class="font-semibold">Appearance</h3>
-          <details class="info-tip info-tip-centered">
-            <summary aria-label="Appearance information" title="Information">i</summary>
-            <div class="info-tip-popover">The appearance setting applies to both profiles on this device and is not synced through the shared space. “Follow device settings” tracks your iPhone appearance.</div>
-          </details>
-        </div>
-        <label class="text-sm muted block mb-1" for="appearanceMode">Color theme</label>
-        <select id="appearanceMode" class="field" onchange="previewAppearanceMode(this.value)">
-          <option value="system">Follow device settings</option>
-          <option value="light">Light mode</option>
-          <option value="dark">Dark mode</option>
-        </select>
-        <label class="flex items-center gap-3 text-sm mt-3" for="quickAddIconPlain">
-          <input id="quickAddIconPlain" type="checkbox" class="w-5 h-5 accent-blue-500">
-          Use the plain circled plus for the Quick add bubble
-        </label>
-        <label class="flex items-center gap-3 text-sm mt-3" for="diaryEntryAnimationEnabled">
-          <input id="diaryEntryAnimationEnabled" type="checkbox" class="w-5 h-5 accent-blue-500">
-          Highlight newly logged diary entries
-        </label>
-        <label class="text-sm muted block mt-3 mb-1" for="dayStatusPlacement">Day status on Home</label>
-        <select id="dayStatusPlacement" class="field">
-          <option value="pill">Pill on the summary card</option>
-          <option value="diary">Panel below the food diary</option>
-        </select>
-        <label class="flex items-center gap-3 text-sm mt-3" for="dayStatusCalendarColors">
-          <input id="dayStatusCalendarColors" type="checkbox" class="w-5 h-5 accent-blue-500">
-          Color dates by day status in the week strip and calendar
-        </label>
-      </div>
-
-      <div class="border-t border-slate-700 pt-4">
-        <div class="flex items-center gap-2 mb-2">
-          <h3 class="font-semibold">Navigation</h3>
-          <details class="info-tip info-tip-centered">
-            <summary aria-label="Navigation information" title="Information">i</summary>
-            <div class="info-tip-popover">These navigation preferences are saved on this device only. A horizontal swipe across a clear area of Home switches profiles. Swiping inward from the left screen edge shows the previous date; swiping inward from the right edge shows the next date. Controls and scrolling are ignored.</div>
-          </details>
-        </div>
-        <label class="flex items-center gap-3 text-sm mb-2" for="homeProfileSwipeEnabled">
-          <input id="homeProfileSwipeEnabled" type="checkbox" class="w-5 h-5 accent-blue-500">
-          Swipe left or right on Home to switch profiles
-        </label>
-        <label class="flex items-center gap-3 text-sm" for="homeDateEdgeSwipeEnabled">
-          <input id="homeDateEdgeSwipeEnabled" type="checkbox" class="w-5 h-5 accent-blue-500">
-          Swipe from screen edges to change dates
-        </label>
-      </div>
-
-      <div class="border-t border-slate-700 pt-4">
-        <div class="flex items-center gap-2 mb-2">
-          <h3 class="font-semibold">Activity &amp; sleep</h3>
-          <details class="info-tip info-tip-centered">
-            <summary aria-label="Activity and sleep information" title="Information">i</summary>
-            <div class="info-tip-popover">Optional steps, sleep, workout minutes and cardio. Turning tracking off hides them everywhere and the app works as before; anything logged is kept. Tracking is saved for this profile; the calendar display is saved on this device.</div>
-          </details>
-        </div>
-        <label class="flex items-center gap-3 text-sm" for="activityTrackingSetting">
-          <input id="activityTrackingSetting" type="checkbox" class="w-5 h-5 accent-blue-500">
-          Track steps, sleep and workout minutes
-        </label>
-        <label class="flex items-center gap-3 text-sm mt-2" for="cardioCalendarMarkSetting">
-          <input id="cardioCalendarMarkSetting" type="checkbox" class="w-5 h-5 accent-blue-500" onchange="syncCardioMarkStyleSetting()">
-          Show cardio on the calendar
-        </label>
-        <div class="ml-8 mt-2"><label class="compact-label" for="cardioCalendarMarkStyle">Show cardio as</label>
-          <select id="cardioCalendarMarkStyle" class="field">
-            <option value="icon">Icons for the kind of cardio</option>
-            <option value="dot">Dots</option>
-          </select>
-          <p class="text-xs muted mt-1">Colour shows effort: blue easy, amber moderate, red hard.</p></div>
-        <label class="flex items-center gap-3 text-sm mt-3" for="homeCheckinShow">
-          <input id="homeCheckinShow" type="checkbox" class="w-5 h-5 accent-blue-500" onchange="syncHomeCheckinSettingControls()">
-          Show a daily check-in button on Home
-        </label>
-        <div class="ml-8 mt-2"><label class="compact-label" for="homeCheckinPlacement">Place it</label>
-          <select id="homeCheckinPlacement" class="field">
-            <option value="below">Below the tracking buttons</option>
-            <option value="above">Above the tracking buttons</option>
-            <option value="section">As its own card under today's summary</option>
-          </select></div>
-      </div>
-
-      <div class="border-t border-slate-700 pt-4 activity-feature" id="checkinReminderSettings">
-        <div class="flex items-center gap-2 mb-2">
-          <h3 class="font-semibold">Check-in reminders</h3>
-          <details class="info-tip info-tip-centered">
-            <summary aria-label="Check-in reminder information" title="Information">i</summary>
-            <div class="info-tip-popover">Notifications that open the daily check-in, saved on this device. Leave a message blank to use the suggested wording. iPhone shows them only for MacroTrack added to the Home Screen, after you allow notifications. They come from the app itself, so one can be late or skipped while iOS has MacroTrack fully closed; opening the app catches up on the schedule.</div>
-          </details>
-        </div>
-        <label class="flex items-center gap-3 text-sm" for="checkinReminderEnabled">
-          <input id="checkinReminderEnabled" type="checkbox" class="w-5 h-5 accent-blue-500" onchange="checkinReminderToggleChanged(this)">
-          Remind me to do the daily check-in
-        </label>
-        <div id="checkinReminderOptions" class="checkin-reminder-options space-y-3 mt-3">
-          <div class="checkin-reminder-slot">
-            <label class="flex items-center gap-3 text-sm" for="checkinReminderMorningOn"><input id="checkinReminderMorningOn" type="checkbox" class="w-5 h-5 accent-blue-500"> Morning</label>
-            <input id="checkinReminderMorningTime" type="time" class="field" aria-label="Morning reminder time">
-            <input id="checkinReminderMorningText" class="field checkin-reminder-message" type="text" maxlength="140" autocomplete="off" aria-label="Morning reminder message">
+          <div class="settings-group">
+            <button type="button" class="settings-row settings-action-row is-destructive" onclick="resetEnergyModelInputFields()">Reset model inputs</button>
           </div>
-          <div class="checkin-reminder-slot">
-            <label class="flex items-center gap-3 text-sm" for="checkinReminderEveningOn"><input id="checkinReminderEveningOn" type="checkbox" class="w-5 h-5 accent-blue-500"> Evening</label>
-            <input id="checkinReminderEveningTime" type="time" class="field" aria-label="Evening reminder time">
-            <input id="checkinReminderEveningText" class="field checkin-reminder-message" type="text" maxlength="140" autocomplete="off" aria-label="Evening reminder message">
+        </div>
+      </section>
+
+      <!-- Activity & check-in -->
+      <section id="settingsPageTracking" class="settings-page" data-settings-page="tracking" data-settings-title="Activity &amp; check-in" hidden>
+        <div class="settings-page-body">
+          <div class="settings-group-title-row"><h3 class="settings-group-title">Tracking</h3>
+            <details class="info-tip info-tip-right">
+              <summary aria-label="Activity and sleep information" title="Information">i</summary>
+              <div class="info-tip-popover">Optional steps, sleep, workout minutes and cardio. Turning tracking off hides them everywhere and the app works as before; anything logged is kept. Tracking is saved for this profile; the calendar display and the Home button are saved on this device.</div>
+            </details>
           </div>
-          <div class="checkin-reminder-slot">
-            <label class="flex items-center gap-3 text-sm" for="checkinReminderCustomOn"><input id="checkinReminderCustomOn" type="checkbox" class="w-5 h-5 accent-blue-500"> Custom</label>
-            <input id="checkinReminderCustomTime" type="time" class="field" aria-label="Custom reminder time">
-            <div class="checkin-reminder-days" id="checkinReminderCustomDays" role="group" aria-label="Days for the custom reminder"><button type="button" data-day="0" aria-pressed="false" aria-label="Sunday" onclick="toggleCheckinReminderDay(this)">S</button><button type="button" data-day="1" aria-pressed="false" aria-label="Monday" onclick="toggleCheckinReminderDay(this)">M</button><button type="button" data-day="2" aria-pressed="false" aria-label="Tuesday" onclick="toggleCheckinReminderDay(this)">T</button><button type="button" data-day="3" aria-pressed="false" aria-label="Wednesday" onclick="toggleCheckinReminderDay(this)">W</button><button type="button" data-day="4" aria-pressed="false" aria-label="Thursday" onclick="toggleCheckinReminderDay(this)">T</button><button type="button" data-day="5" aria-pressed="false" aria-label="Friday" onclick="toggleCheckinReminderDay(this)">F</button><button type="button" data-day="6" aria-pressed="false" aria-label="Saturday" onclick="toggleCheckinReminderDay(this)">S</button></div>
-            <input id="checkinReminderCustomText" class="field checkin-reminder-message" type="text" maxlength="140" autocomplete="off" aria-label="Custom reminder message">
+          <div class="settings-group">
+            <label class="settings-row" for="activityTrackingSetting"><span class="settings-row-text"><span class="settings-row-title">Steps, sleep &amp; workout minutes</span><span class="settings-row-sub">Saved for <span data-settings-profile-name>this profile</span></span></span><input id="activityTrackingSetting" type="checkbox" class="settings-switch" role="switch"></label>
           </div>
-          <label class="flex items-center gap-3 text-sm" for="checkinReminderSkipLogged">
-            <input id="checkinReminderSkipLogged" type="checkbox" class="w-5 h-5 accent-blue-500">
-            Skip a reminder once the day's check-in is logged
-          </label>
-          <button type="button" class="secondary w-full py-2 text-sm" onclick="sendTestCheckinReminder()">Send a test reminder</button>
+          <h3 class="settings-group-title">Calendar</h3>
+          <div class="settings-group">
+            <label class="settings-row" for="cardioCalendarMarkSetting"><span class="settings-row-text"><span class="settings-row-title">Show cardio on the calendar</span></span><input id="cardioCalendarMarkSetting" type="checkbox" class="settings-switch" role="switch" onchange="syncCardioMarkStyleSetting()"></label>
+            <label class="settings-row settings-select-row" for="cardioCalendarMarkStyle"><span class="settings-row-text"><span class="settings-row-title">Show cardio as</span></span>
+              <select id="cardioCalendarMarkStyle" class="settings-select">
+                <option value="icon">Icons</option>
+                <option value="dot">Dots</option>
+              </select></label>
+          </div>
+          <p class="settings-group-note">Colour shows effort: blue easy, amber moderate, red hard.</p>
+          <h3 class="settings-group-title">Daily check-in</h3>
+          <div class="settings-group">
+            <label class="settings-row" for="homeCheckinShow"><span class="settings-row-text"><span class="settings-row-title">Check-in button on Home</span></span><input id="homeCheckinShow" type="checkbox" class="settings-switch" role="switch" onchange="syncHomeCheckinSettingControls()"></label>
+            <label class="settings-row settings-select-row" for="homeCheckinPlacement"><span class="settings-row-text"><span class="settings-row-title">Place it</span></span>
+              <select id="homeCheckinPlacement" class="settings-select">
+                <option value="below">Below tracking</option>
+                <option value="above">Above tracking</option>
+                <option value="section">Own card</option>
+              </select></label>
+          </div>
+          <p class="settings-group-note">"Own card" puts it under today's summary.</p>
+          <div class="settings-group">
+            <button type="button" class="settings-row settings-nav-row" data-settings-open="notifications"><span class="settings-row-title">Check-in &amp; workout reminders</span><span class="settings-row-value" data-settings-summary="notifications"></span><span class="settings-chevron" aria-hidden="true"></span></button>
+          </div>
         </div>
-        <p id="checkinReminderStatus" class="text-xs muted mt-2" aria-live="polite"></p>
-      </div>
+      </section>
 
-      <div class="border-t border-slate-700 pt-4">
-        <div class="flex items-center gap-2 mb-2">
-          <h3 class="font-semibold">Chart gestures</h3>
-          <details class="info-tip info-tip-centered">
-            <summary aria-label="Chart gesture information" title="Information">i</summary>
-            <div class="info-tip-popover">Gestures on the Analytics date charts, saved on this device only. Selecting dates on a chart sets the date range for every tab; Undo zoom returns to the dates before. With a gesture off, that touch scrolls the page instead. Tapping a point still shows its values.</div>
-          </details>
-        </div>
-        <label class="flex items-center gap-3 text-sm mb-2" for="chartGestureDragSelect">
-          <input id="chartGestureDragSelect" type="checkbox" class="w-5 h-5 accent-blue-500">
-          Drag across a chart to select dates
-        </label>
-        <label class="flex items-center gap-3 text-sm mb-2" for="chartGestureHoldSelect">
-          <input id="chartGestureHoldSelect" type="checkbox" class="w-5 h-5 accent-blue-500">
-          Press and hold, then drag to select dates
-        </label>
-        <label class="flex items-center gap-3 text-sm mb-2" for="chartGestureDragRead">
-          <input id="chartGestureDragRead" type="checkbox" class="w-5 h-5 accent-blue-500">
-          Drag from a point to read values
-        </label>
-        <label class="flex items-center gap-3 text-sm" for="chartGesturePinchZoom">
-          <input id="chartGesturePinchZoom" type="checkbox" class="w-5 h-5 accent-blue-500">
-          Pinch a chart to zoom in
-        </label>
-      </div>
-
-
-        <div id="settingsSectionFood" class="settings-category-heading">Food &amp; AI</div>
-      <div class="border-t border-slate-700 pt-4">
-        <div class="flex items-center gap-2 mb-2">
-          <h3 class="font-semibold">AI services</h3>
-          <details class="info-tip info-tip-centered">
-            <summary aria-label="AI label reader information" title="Information">i</summary>
-            <div class="info-tip-popover">Food search can use USDA FoodData Central for generic foods, Open Food Facts for packaged products, or Tavily with Cloudflare Workers AI Gemma 4 for restaurant and web research. Automatic chooses a suitable source and uses web research only when a reliable database match is unavailable. You can choose a provider below or compare all sources. Nutrition-label photos continue to use Gemini. The market follows this device's current internet location by default; change Food search market in Settings if needed. Searches run only when you press Enter or Search.</div>
-          </details>
-        </div>
-        <label class="flex items-center gap-3 text-sm mb-2" for="geminiEnabled">
-          <input id="geminiEnabled" type="checkbox" class="w-5 h-5 accent-blue-500">
-          Enable AI food search and Gemini label reading
-        </label>
-        <details id="geminiConnectionDetails" class="other-goals-disclosure mt-3">
-          <summary><span>Connection settings</span><span class="text-xs muted font-normal">Worker URL &amp; setup code</span></summary>
-          <div class="other-goals-content">
-            <label class="text-sm muted block mb-1" for="geminiWorkerUrl">Cloudflare Worker URL</label>
-            <input id="geminiWorkerUrl" type="url" inputmode="url" autocomplete="url" class="field mb-3" placeholder="https://your-worker.your-name.workers.dev">
-            <div class="flex items-center gap-2 mb-1">
-              <label class="text-sm muted" for="geminiAppToken">Private app access code</label>
-              <details class="info-tip info-tip-centered">
-                <summary aria-label="Private app access code information" title="Information">i</summary>
-                <div class="info-tip-popover">After pairing, each installation uses its own revocable device token. The master access code is never copied to paired devices or stored in GitHub.</div>
+      <!-- Notifications -->
+      <section id="settingsPageNotifications" class="settings-page" data-settings-page="notifications" data-settings-title="Notifications" hidden>
+        <div class="settings-page-body">
+          <p class="settings-page-scope">Saved on this device</p>
+          <div id="checkinReminderSettings" class="activity-feature">
+            <div class="settings-group-title-row"><h3 class="settings-group-title">Daily check-in</h3>
+              <details class="info-tip info-tip-right">
+                <summary aria-label="Check-in reminder information" title="Information">i</summary>
+                <div class="info-tip-popover">Notifications that open the daily check-in. A reminder is sent only while one of the items you chose is still missing for the day, and it names what's missing unless you write your own message. iPhone shows them only for MacroTrack added to the Home Screen, after you allow notifications. They come from the app itself, so one can be late or skipped while iOS has MacroTrack fully closed; opening the app catches up on the schedule.</div>
               </details>
             </div>
-            <input id="geminiAppToken" type="password" autocomplete="off" class="field" placeholder="Only needed for initial workspace setup">
-            <label class="text-sm muted block mt-3 mb-1" for="geminiFoodSearchMarket">Food search market</label>
-            <select id="geminiFoodSearchMarket" class="field">
-              <option value="auto">Automatic · current device location</option>
-              <option value="US">United States</option>
-              <option value="BE">Belgium</option>
-              <option value="CA">Canada</option>
-              <option value="GB">United Kingdom</option>
-              <option value="AU">Australia</option>
-              <option value="NZ">New Zealand</option>
-              <option value="IE">Ireland</option>
-              <option value="FR">France</option>
-              <option value="DE">Germany</option>
-              <option value="NL">Netherlands</option>
-              <option value="ES">Spain</option>
-              <option value="IT">Italy</option>
-              <option value="PT">Portugal</option>
-              <option value="CH">Switzerland</option>
-              <option value="AT">Austria</option>
-              <option value="SE">Sweden</option>
-              <option value="NO">Norway</option>
-              <option value="DK">Denmark</option>
-              <option value="FI">Finland</option>
-              <option value="PL">Poland</option>
-              <option value="MX">Mexico</option>
-              <option value="BR">Brazil</option>
-              <option value="JP">Japan</option>
-              <option value="KR">South Korea</option>
-              <option value="IN">India</option>
-              <option value="SG">Singapore</option>
-              <option value="ZA">South Africa</option>
-              <option value="AE">United Arab Emirates</option>
-            </select>
-            <p class="text-xs muted mt-1">Saved on this device only. Automatic follows the network country.</p>
-            <label class="text-sm muted block mt-3 mb-1" for="foodSearchProviderMode">Food search source</label>
-            <select id="foodSearchProviderMode" class="field">
-              <option value="auto">Automatic · recommended</option>
-              <option value="usda">USDA FoodData Central only</option>
-              <option value="off">Open Food Facts only</option>
-              <option value="web">AI web search only · Gemma</option>
-              <option value="compare">Compare all sources · slower</option>
-            </select>
-            <div class="text-xs muted mt-1" style="display:flex;align-items:center;gap:6px"><span>Automatic picks the best source for each food.</span><details class="info-tip info-tip-right"><summary aria-label="About search sources" title="Information">i</summary><div class="info-tip-popover">Automatic routes generic foods to USDA, packaged products to Open Food Facts, and restaurant items to Gemma web research. Weak database matches fall back to Gemma. The fast USDA path requires the optional USDA_FDC_API_KEY Worker secret; without it, generic foods use Gemma. Compare all runs both databases alongside web research and is slower. Open Food Facts is community-contributed; check the package label. This preference is saved on this device only.</div></details></div>
-            <button type="button" onclick="testGeminiWorker()" class="secondary w-full py-3 mt-3">Test Cloud AI connection</button>
-            <p id="geminiConnectionStatus" class="text-xs muted mt-2" aria-live="polite"></p>
+            <div class="settings-group">
+              <label class="settings-row" for="checkinReminderEnabled"><span class="settings-row-text"><span class="settings-row-title">Check-in reminders</span></span><input id="checkinReminderEnabled" type="checkbox" class="settings-switch" role="switch" onchange="checkinReminderToggleChanged(this)"></label>
+            </div>
+            <div id="checkinReminderOptions" class="checkin-reminder-options">
+              <h3 class="settings-group-title">Remind me while missing</h3>
+              <div class="settings-group settings-card">
+                <div id="checkinReminderFields" class="settings-chip-row" role="group" aria-label="Check-in items that trigger a reminder"></div>
+                <p class="text-xs muted mt-2">Nothing is sent once every chosen item is logged for the day.</p>
+              </div>
+              <h3 class="settings-group-title">When</h3>
+              <div class="settings-group">
+                <div class="settings-row checkin-reminder-slot">
+                  <label class="settings-row-text" for="checkinReminderMorningOn"><span class="settings-row-title">Morning</span></label>
+                  <input id="checkinReminderMorningTime" type="time" class="settings-time" aria-label="Morning reminder time">
+                  <input id="checkinReminderMorningOn" type="checkbox" class="settings-switch" role="switch" aria-label="Morning reminder">
+                  <input id="checkinReminderMorningText" class="field checkin-reminder-message" type="text" maxlength="140" autocomplete="off" aria-label="Morning reminder message">
+                </div>
+                <div class="settings-row checkin-reminder-slot">
+                  <label class="settings-row-text" for="checkinReminderEveningOn"><span class="settings-row-title">Evening</span></label>
+                  <input id="checkinReminderEveningTime" type="time" class="settings-time" aria-label="Evening reminder time">
+                  <input id="checkinReminderEveningOn" type="checkbox" class="settings-switch" role="switch" aria-label="Evening reminder">
+                  <input id="checkinReminderEveningText" class="field checkin-reminder-message" type="text" maxlength="140" autocomplete="off" aria-label="Evening reminder message">
+                </div>
+                <div class="settings-row checkin-reminder-slot">
+                  <label class="settings-row-text" for="checkinReminderCustomOn"><span class="settings-row-title">Custom</span></label>
+                  <input id="checkinReminderCustomTime" type="time" class="settings-time" aria-label="Custom reminder time">
+                  <input id="checkinReminderCustomOn" type="checkbox" class="settings-switch" role="switch" aria-label="Custom reminder">
+                  <div class="checkin-reminder-days" id="checkinReminderCustomDays" role="group" aria-label="Days for the custom reminder"><button type="button" data-day="0" aria-pressed="false" aria-label="Sunday" onclick="toggleCheckinReminderDay(this)">S</button><button type="button" data-day="1" aria-pressed="false" aria-label="Monday" onclick="toggleCheckinReminderDay(this)">M</button><button type="button" data-day="2" aria-pressed="false" aria-label="Tuesday" onclick="toggleCheckinReminderDay(this)">T</button><button type="button" data-day="3" aria-pressed="false" aria-label="Wednesday" onclick="toggleCheckinReminderDay(this)">W</button><button type="button" data-day="4" aria-pressed="false" aria-label="Thursday" onclick="toggleCheckinReminderDay(this)">T</button><button type="button" data-day="5" aria-pressed="false" aria-label="Friday" onclick="toggleCheckinReminderDay(this)">F</button><button type="button" data-day="6" aria-pressed="false" aria-label="Saturday" onclick="toggleCheckinReminderDay(this)">S</button></div>
+                  <input id="checkinReminderCustomText" class="field checkin-reminder-message" type="text" maxlength="140" autocomplete="off" aria-label="Custom reminder message">
+                </div>
+              </div>
+              <p class="settings-group-note">Leave a message blank to name what's still missing.</p>
+            </div>
           </div>
-        </details>
-      </div>
+          <p class="settings-group-note activity-off-note">Check-in reminders need activity tracking: turn it on in Activity &amp; check-in.</p>
 
-
-        <div id="settingsSectionBackup" class="settings-category-heading">Backup &amp; restore</div>
-      <div class="border-t border-slate-700 pt-4">
-        <div class="flex items-center gap-2 mb-2">
-          <h3 class="font-semibold">Passkey backup</h3>
-          <details class="info-tip info-tip-centered">
-            <summary aria-label="Passkey backup information" title="Information">i</summary>
-            <div class="info-tip-popover">Backs up everything on this device: both profiles, diaries, My foods with stars, meals, settings and the sync connection. It is encrypted with a key from your passkey before upload, so the Worker never sees your data. It updates by itself after changes, at most every 30 minutes; sync keeps newer changes in between. On a new or reset phone, tap Restore with passkey and choose your MacroTrack passkey: everything comes back and syncing resumes, with no codes or passwords. The device that made the backup is disconnected when you restore, so you don't need to revoke a lost phone first (and if you do, its backup can no longer be restored). Keep iCloud Keychain on.</div>
-          </details>
-        </div>
-        <p id="passkeyBackupStatus" class="text-xs muted mb-3" aria-live="polite">Off.</p>
-        <button id="passkeyBackupEnableButton" type="button" class="primary w-full py-3" onclick="enrollPasskeyBackup()">Turn on passkey backup</button>
-        <button id="passkeyBackupNowButton" type="button" class="secondary w-full py-3 hidden" onclick="backUpWithPasskeyNow()">↑ Back up now</button>
-        <button id="passkeyRestoreButton" type="button" class="secondary w-full py-3 mt-2" onclick="restoreFromPasskeyBackup()">Restore with passkey</button>
-      </div>
-
-      <div class="border-t border-slate-700 pt-4 mt-2">
-        <div class="flex items-center gap-2 mb-2">
-          <h3 class="font-semibold">Backup file</h3>
-          <details class="info-tip info-tip-centered">
-            <summary aria-label="Backup file information" title="Information">i</summary>
-            <div class="info-tip-popover">A copy you keep yourself, for example before a big change. It holds the same data and settings as the passkey backup, unencrypted, so store it privately. Access codes and API keys are left out. Restoring replaces this device's data and keeps its sync connection; on a device that syncs, newer changes from the shared space merge back in.</div>
-          </details>
-        </div>
-        <div class="grid grid-cols-2 gap-2">
-          <button type="button" onclick="downloadBackupFile()" class="secondary w-full py-3">↓ Download</button>
-          <button type="button" onclick="openBackupFileRestore()" class="secondary w-full py-3">↑ Restore from file</button>
-        </div>
-        <input id="backupFileInput" type="file" accept=".json,application/json" class="hidden" onchange="restoreBackupFile(event)">
-        <p id="backupFileStatus" class="text-xs muted mt-2" aria-live="polite"></p>
-      </div>
-
-        <div id="settingsSectionShared" class="flex items-center gap-2 settings-category-heading">
-          <span>Shared workspace</span>
-          <details class="info-tip info-tip-centered">
-            <summary aria-label="Shared workspace information" title="Information">i</summary>
-            <div class="info-tip-popover">Each profile has its own diary, tracking history and My foods. Meals are shared; shared workspace data is encrypted before sync.</div>
-          </details>
-        </div>
-      <div id="sharedWorkspaceSection" class="border-t border-slate-700 pt-4">
-        <div id="sharedWorkspaceSetup">
-          <label class="text-xs muted block mb-1" for="sharedMyName">Your profile name</label>
-          <input id="sharedMyName" class="field mb-2" maxlength="40" value="My profile" placeholder="Your name">
-          <label class="text-xs muted block mb-1" for="sharedPartnerName">Partner profile name</label>
-          <input id="sharedPartnerName" class="field mb-3" maxlength="40" value="Partner" placeholder="Partner's name">
-          <button type="button" class="primary w-full py-3" onclick="createSharedWorkspace()">Create shared space</button>
-        </div>
-        <div id="sharedWorkspaceJoin" class="mt-4">
-          <label class="text-xs muted block mb-1" for="sharedInviteCodeInput">Have an invitation code?</label>
-          <textarea id="sharedInviteCodeInput" class="field text-xs" rows="3" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Paste the invitation code you received"></textarea>
-          <button type="button" class="secondary w-full py-3 mt-2" onclick="joinSharedWorkspace()">Join shared space</button>
-        </div>
-        <div id="sharedWorkspaceConnected" class="hidden rounded-xl border border-slate-700 p-3 mt-3">
-          <div class="flex items-center justify-between gap-2"><strong id="sharedWorkspaceTitle" class="text-sm">Shared space connected</strong><span id="sharedSyncIndicator" class="text-xs text-emerald-300">Connected</span></div>
- <p id="sharedWorkspaceStatus" class="text-xs muted mt-1">Each profile has its own tracking records, preferences and My foods. Meals are shared.</p>
- <div class="grid grid-cols-2 gap-2 mt-3">
- <button id="sharedInviteCreateButton" type="button" class="secondary py-3" onclick="createSharedInvitation()">Invite partner</button>
- <button type="button" class="secondary py-3" onclick="syncSharedWorkspaceNow(true)">Sync now</button>
- </div>
- <button id="sharedAddDeviceButton" type="button" class="secondary w-full py-3 mt-2" onclick="createAdditionalDeviceInvitation()">Connect this profile on another device</button>
-          <div id="sharedInviteOutputPanel" class="hidden mt-3">
-            <label id="sharedInviteCodeTitle" class="text-xs muted block mb-1" for="sharedInviteCodeOutput">One-time pairing code · expires in 15 minutes</label>
-            <textarea id="sharedInviteCodeOutput" class="field text-xs" rows="3" readonly></textarea>
-            <button type="button" class="secondary w-full py-2 mt-2" onclick="copySharedInvitation()">Copy pairing code</button>
+          <div class="settings-group-title-row"><h3 class="settings-group-title">Workouts</h3>
+            <details class="info-tip info-tip-right">
+              <summary aria-label="Workout reminder information" title="Information">i</summary>
+              <div class="info-tip-popover">A notification on the days you choose that opens Log workout for today. It is skipped when a workout or cardio is already logged for the day. Like check-in reminders, it needs MacroTrack on the Home Screen with notifications allowed, and can be late while iOS has the app closed.</div>
+            </details>
           </div>
-          <details id="sharedDeviceManagementDisclosure" class="other-goals-disclosure mt-3">
-            <summary><span>Manage devices &amp; profiles</span><span class="text-xs muted font-normal">Rename, review, revoke</span></summary>
+          <div class="settings-group">
+            <label class="settings-row" for="workoutReminderEnabled"><span class="settings-row-text"><span class="settings-row-title">Workout reminders</span></span><input id="workoutReminderEnabled" type="checkbox" class="settings-switch" role="switch" onchange="workoutReminderToggleChanged(this)"></label>
+              <div id="workoutReminderOptions" class="settings-row checkin-reminder-slot checkin-reminder-options">
+                <label class="settings-row-text" for="workoutReminderTime"><span class="settings-row-title">Remind me at</span></label>
+                <input id="workoutReminderTime" type="time" class="settings-time" aria-label="Workout reminder time">
+                <span aria-hidden="true"></span>
+                <div class="checkin-reminder-days" id="workoutReminderDays" role="group" aria-label="Days for the workout reminder"><button type="button" data-day="0" aria-pressed="false" aria-label="Sunday" onclick="toggleCheckinReminderDay(this)">S</button><button type="button" data-day="1" aria-pressed="false" aria-label="Monday" onclick="toggleCheckinReminderDay(this)">M</button><button type="button" data-day="2" aria-pressed="false" aria-label="Tuesday" onclick="toggleCheckinReminderDay(this)">T</button><button type="button" data-day="3" aria-pressed="false" aria-label="Wednesday" onclick="toggleCheckinReminderDay(this)">W</button><button type="button" data-day="4" aria-pressed="false" aria-label="Thursday" onclick="toggleCheckinReminderDay(this)">T</button><button type="button" data-day="5" aria-pressed="false" aria-label="Friday" onclick="toggleCheckinReminderDay(this)">F</button><button type="button" data-day="6" aria-pressed="false" aria-label="Saturday" onclick="toggleCheckinReminderDay(this)">S</button></div>
+                <input id="workoutReminderText" class="field checkin-reminder-message" type="text" maxlength="140" autocomplete="off" aria-label="Workout reminder message">
+              </div>
+          </div>
+          <p class="settings-group-note">Skipped on days with a workout or cardio already logged.</p>
+
+          <div class="settings-group mt-5">
+            <button type="button" class="settings-row settings-action-row" onclick="sendTestCheckinReminder()">Send a test notification</button>
+          </div>
+          <p id="checkinReminderStatus" class="settings-group-note" aria-live="polite"></p>
+        </div>
+      </section>
+
+      <!-- Appearance -->
+      <section id="settingsPageAppearance" class="settings-page" data-settings-page="appearance" data-settings-title="Appearance" hidden>
+        <div class="settings-page-body">
+          <p class="settings-page-scope">Saved on this device, for both profiles</p>
+          <div class="settings-group-title-row"><h3 class="settings-group-title">Theme</h3>
+            <details class="info-tip info-tip-right">
+              <summary aria-label="Appearance information" title="Information">i</summary>
+              <div class="info-tip-popover">The appearance setting applies to both profiles on this device and is not synced through the shared space. “Follow device” tracks your iPhone appearance.</div>
+            </details>
+          </div>
+          <div class="settings-group">
+            <label class="settings-row settings-select-row" for="appearanceMode"><span class="settings-row-text"><span class="settings-row-title">Color theme</span></span>
+              <select id="appearanceMode" class="settings-select" onchange="previewAppearanceMode(this.value)">
+                <option value="system">Follow device</option>
+                <option value="light">Light</option>
+                <option value="dark">Dark</option>
+              </select></label>
+          </div>
+          <h3 class="settings-group-title">Home</h3>
+          <div class="settings-group">
+            <label class="settings-row settings-select-row" for="dayStatusPlacement"><span class="settings-row-text"><span class="settings-row-title">Day status</span></span>
+              <select id="dayStatusPlacement" class="settings-select">
+                <option value="pill">Pill on summary</option>
+                <option value="diary">Panel below diary</option>
+              </select></label>
+            <label class="settings-row" for="dayStatusCalendarColors"><span class="settings-row-text"><span class="settings-row-title">Color dates by day status</span><span class="settings-row-sub">In the week strip and calendar</span></span><input id="dayStatusCalendarColors" type="checkbox" class="settings-switch" role="switch"></label>
+            <label class="settings-row" for="diaryEntryAnimationEnabled"><span class="settings-row-text"><span class="settings-row-title">Highlight new diary entries</span></span><input id="diaryEntryAnimationEnabled" type="checkbox" class="settings-switch" role="switch"></label>
+            <label class="settings-row" for="quickAddIconPlain"><span class="settings-row-text"><span class="settings-row-title">Plain ⊕ for the Quick add bubble</span></span><input id="quickAddIconPlain" type="checkbox" class="settings-switch" role="switch"></label>
+          </div>
+        </div>
+      </section>
+
+      <!-- Gestures -->
+      <section id="settingsPageGestures" class="settings-page" data-settings-page="gestures" data-settings-title="Gestures" hidden>
+        <div class="settings-page-body">
+          <p class="settings-page-scope">Saved on this device</p>
+          <div class="settings-group-title-row"><h3 class="settings-group-title">Home</h3>
+            <details class="info-tip info-tip-right">
+              <summary aria-label="Navigation information" title="Information">i</summary>
+              <div class="info-tip-popover">A horizontal swipe across a clear area of Home switches profiles. Swiping inward from the left screen edge shows the previous date; swiping inward from the right edge shows the next date. Controls and scrolling are ignored. On other screens and in Settings, a swipe from the left edge goes back.</div>
+            </details>
+          </div>
+          <div class="settings-group">
+            <label class="settings-row" for="homeProfileSwipeEnabled"><span class="settings-row-text"><span class="settings-row-title">Swipe to switch profiles</span></span><input id="homeProfileSwipeEnabled" type="checkbox" class="settings-switch" role="switch"></label>
+            <label class="settings-row" for="homeDateEdgeSwipeEnabled"><span class="settings-row-text"><span class="settings-row-title">Swipe from edges to change dates</span></span><input id="homeDateEdgeSwipeEnabled" type="checkbox" class="settings-switch" role="switch"></label>
+          </div>
+          <div class="settings-group-title-row"><h3 class="settings-group-title">Analytics charts</h3>
+            <details class="info-tip info-tip-right">
+              <summary aria-label="Chart gesture information" title="Information">i</summary>
+              <div class="info-tip-popover">Gestures on the Analytics date charts. Selecting dates on a chart sets the date range for every tab; Undo zoom returns to the dates before. With a gesture off, that touch scrolls the page instead. Tapping a point still shows its values.</div>
+            </details>
+          </div>
+          <div class="settings-group">
+            <label class="settings-row" for="chartGestureDragSelect"><span class="settings-row-text"><span class="settings-row-title">Drag to select dates</span></span><input id="chartGestureDragSelect" type="checkbox" class="settings-switch" role="switch"></label>
+            <label class="settings-row" for="chartGestureHoldSelect"><span class="settings-row-text"><span class="settings-row-title">Hold, then drag to select dates</span></span><input id="chartGestureHoldSelect" type="checkbox" class="settings-switch" role="switch"></label>
+            <label class="settings-row" for="chartGestureDragRead"><span class="settings-row-text"><span class="settings-row-title">Drag from a point to read values</span></span><input id="chartGestureDragRead" type="checkbox" class="settings-switch" role="switch"></label>
+            <label class="settings-row" for="chartGesturePinchZoom"><span class="settings-row-text"><span class="settings-row-title">Pinch to zoom</span></span><input id="chartGesturePinchZoom" type="checkbox" class="settings-switch" role="switch"></label>
+          </div>
+        </div>
+      </section>
+
+      <!-- Food search & AI -->
+      <section id="settingsPageFood" class="settings-page" data-settings-page="food" data-settings-title="Food search &amp; AI" hidden>
+        <div class="settings-page-body">
+          <p class="settings-page-scope">Saved on this device</p>
+          <div id="settingsSectionFood" class="settings-group-title-row"><h3 class="settings-group-title">AI services</h3>
+            <details class="info-tip info-tip-right">
+              <summary aria-label="AI label reader information" title="Information">i</summary>
+              <div class="info-tip-popover">Food search can use USDA FoodData Central for generic foods, Open Food Facts for packaged products, or Tavily with Cloudflare Workers AI Gemma 4 for restaurant and web research. Automatic chooses a suitable source and uses web research only when a reliable database match is unavailable. You can choose a provider below or compare all sources. Nutrition-label photos continue to use Gemini. The market follows this device's current internet location by default. Searches run only when you press Enter or Search.</div>
+            </details>
+          </div>
+          <div class="settings-group">
+            <label class="settings-row" for="geminiEnabled"><span class="settings-row-text"><span class="settings-row-title">AI food search &amp; label reading</span></span><input id="geminiEnabled" type="checkbox" class="settings-switch" role="switch"></label>
+          </div>
+          <h3 class="settings-group-title">Search</h3>
+          <div class="settings-group">
+            <label class="settings-row settings-select-row" for="foodSearchProviderMode"><span class="settings-row-text"><span class="settings-row-title">Source</span></span>
+              <select id="foodSearchProviderMode" class="settings-select">
+                <option value="auto">Automatic</option>
+                <option value="usda">USDA only</option>
+                <option value="off">Open Food Facts only</option>
+                <option value="web">AI web search only</option>
+                <option value="compare">Compare all · slower</option>
+              </select></label>
+            <label class="settings-row settings-select-row" for="geminiFoodSearchMarket"><span class="settings-row-text"><span class="settings-row-title">Market</span></span>
+              <select id="geminiFoodSearchMarket" class="settings-select">
+                <option value="auto">Automatic</option>
+                <option value="US">United States</option>
+                <option value="BE">Belgium</option>
+                <option value="CA">Canada</option>
+                <option value="GB">United Kingdom</option>
+                <option value="AU">Australia</option>
+                <option value="NZ">New Zealand</option>
+                <option value="IE">Ireland</option>
+                <option value="FR">France</option>
+                <option value="DE">Germany</option>
+                <option value="NL">Netherlands</option>
+                <option value="ES">Spain</option>
+                <option value="IT">Italy</option>
+                <option value="PT">Portugal</option>
+                <option value="CH">Switzerland</option>
+                <option value="AT">Austria</option>
+                <option value="SE">Sweden</option>
+                <option value="NO">Norway</option>
+                <option value="DK">Denmark</option>
+                <option value="FI">Finland</option>
+                <option value="PL">Poland</option>
+                <option value="MX">Mexico</option>
+                <option value="BR">Brazil</option>
+                <option value="JP">Japan</option>
+                <option value="KR">South Korea</option>
+                <option value="IN">India</option>
+                <option value="SG">Singapore</option>
+                <option value="ZA">South Africa</option>
+                <option value="AE">United Arab Emirates</option>
+              </select></label>
+          </div>
+          <div class="settings-group-note" style="display:flex;align-items:center;gap:6px"><span>Automatic picks the best source for each food and follows the network country.</span><details class="info-tip info-tip-right"><summary aria-label="About search sources" title="Information">i</summary><div class="info-tip-popover">Automatic routes generic foods to USDA, packaged products to Open Food Facts, and restaurant items to Gemma web research. Weak database matches fall back to Gemma. The fast USDA path requires the optional USDA_FDC_API_KEY Worker secret; without it, generic foods use Gemma. Compare all runs both databases alongside web research and is slower. Open Food Facts is community-contributed; check the package label.</div></details></div>
+          <h3 class="settings-group-title">Connection</h3>
+          <details id="geminiConnectionDetails" class="other-goals-disclosure settings-disclosure">
+            <summary><span>Worker URL &amp; setup code</span><span class="text-xs muted font-normal">Advanced</span></summary>
             <div class="other-goals-content">
-              <div class="flex items-center gap-2 mb-3">
-                <button id="sharedPublishPreferencesButton" type="button" class="secondary flex-1 min-w-0 py-2" onclick="publishSharedProfilePreferences()">Publish settings from this installation</button>
-                <details class="info-tip info-tip-right">
-          <summary aria-label="Publish settings information" title="Information">i</summary>
-                  <div class="info-tip-popover">Use once on the existing installation with the correct settings. Credentials and API keys are never published.</div>
-                </details>
-              </div>
-              <button id="sharedRevokePartnerButton" type="button" class="text-xs text-rose-300 underline mb-3 hidden" onclick="revokeSharedPartnerDevice()">Revoke all partner devices</button>
-          <div class="border-t border-slate-700 mt-3 pt-3">
-            <div class="flex items-center justify-between gap-2 mb-2">
-              <div class="flex items-center gap-2">
-                <strong class="text-sm">Connected devices</strong>
+              <label class="text-sm muted block mb-1" for="geminiWorkerUrl">Cloudflare Worker URL</label>
+              <input id="geminiWorkerUrl" type="url" inputmode="url" autocomplete="url" class="field mb-3" placeholder="https://your-worker.your-name.workers.dev">
+              <div class="flex items-center gap-2 mb-1">
+                <label class="text-sm muted" for="geminiAppToken">Private app access code</label>
                 <details class="info-tip info-tip-centered">
-                  <summary aria-label="Connected devices information" title="Information">i</summary>
-                  <div class="info-tip-popover">Up to two installations can be active per profile. Select Refresh to load the list; you can revoke devices individually from here.</div>
+                  <summary aria-label="Private app access code information" title="Information">i</summary>
+                  <div class="info-tip-popover">After pairing, each installation uses its own revocable device token. The master access code is never copied to paired devices or stored in GitHub.</div>
                 </details>
               </div>
-              <button type="button" class="text-xs accent underline" onclick="loadSharedDevices()">Refresh</button>
-            </div>
-            <div id="sharedDeviceList" class="space-y-2"></div>
-          </div>
-          <div class="border-t border-slate-700 mt-3 pt-3">
-            <label class="text-xs muted block mb-1" for="sharedOwnerNameEdit">Profile 1</label><input id="sharedOwnerNameEdit" class="field mb-2" maxlength="40">
-            <label class="text-xs muted block mb-1" for="sharedPartnerNameEdit">Profile 2</label><input id="sharedPartnerNameEdit" class="field mb-2" maxlength="40">
-            <button type="button" class="secondary w-full py-2" onclick="saveSharedProfileNames()">Save profile names</button>
-          </div>
-              <button type="button" class="text-xs text-red-300 underline mt-3" onclick="disconnectSharedDevice()">Disconnect this device</button>
+              <input id="geminiAppToken" type="password" autocomplete="off" class="field" placeholder="Only needed for initial workspace setup">
             </div>
           </details>
+          <div class="settings-group mt-3">
+            <button type="button" class="settings-row settings-action-row" onclick="testGeminiWorker()">Test Cloud AI connection</button>
+          </div>
+          <p id="geminiConnectionStatus" class="settings-group-note" aria-live="polite"></p>
         </div>
-      </div>
+      </section>
 
+      <!-- Backup -->
+      <section id="settingsPageBackup" class="settings-page" data-settings-page="backup" data-settings-title="Backup &amp; restore" hidden>
+        <div class="settings-page-body">
+          <div id="settingsSectionBackup" class="settings-group-title-row"><h3 class="settings-group-title">Passkey backup</h3>
+            <details class="info-tip info-tip-right">
+              <summary aria-label="Passkey backup information" title="Information">i</summary>
+              <div class="info-tip-popover">Backs up everything on this device: both profiles, diaries, My foods with stars, meals, settings and the sync connection. It is encrypted with a key from your passkey before upload, so the Worker never sees your data. It updates by itself after changes, at most every 30 minutes; sync keeps newer changes in between. On a new or reset phone, tap Restore with passkey and choose your MacroTrack passkey: everything comes back and syncing resumes, with no codes or passwords. The device that made the backup is disconnected when you restore, so you don't need to revoke a lost phone first (and if you do, its backup can no longer be restored). Keep iCloud Keychain on.</div>
+            </details>
+          </div>
+          <div class="settings-group settings-card">
+            <p id="passkeyBackupStatus" class="text-sm settings-status-line mb-3" aria-live="polite">Off.</p>
+            <button id="passkeyBackupEnableButton" type="button" class="primary w-full py-3" onclick="enrollPasskeyBackup()">Turn on passkey backup</button>
+            <button id="passkeyBackupNowButton" type="button" class="secondary w-full py-3 hidden" onclick="backUpWithPasskeyNow()">↑ Back up now</button>
+            <button id="passkeyRestoreButton" type="button" class="secondary w-full py-3 mt-2" onclick="restoreFromPasskeyBackup()">Restore with passkey</button>
+          </div>
+          <div class="settings-group-title-row"><h3 class="settings-group-title">Backup file</h3>
+            <details class="info-tip info-tip-right">
+              <summary aria-label="Backup file information" title="Information">i</summary>
+              <div class="info-tip-popover">A copy you keep yourself, for example before a big change. It holds the same data and settings as the passkey backup, unencrypted, so store it privately. Access codes and API keys are left out. Restoring replaces this device's data and keeps its sync connection; on a device that syncs, newer changes from the shared space merge back in.</div>
+            </details>
+          </div>
+          <div class="settings-group">
+            <button type="button" onclick="downloadBackupFile()" class="settings-row settings-action-row">↓ Download backup file</button>
+            <button type="button" onclick="openBackupFileRestore()" class="settings-row settings-action-row">↑ Restore from file</button>
+          </div>
+          <input id="backupFileInput" type="file" accept=".json,application/json" class="hidden" aria-label="Backup file to restore" onchange="restoreBackupFile(event)">
+          <p id="backupFileStatus" class="settings-group-note" aria-live="polite"></p>
+        </div>
+      </section>
 
-        <div id="settingsSectionData" class="settings-category-heading">Data &amp; support</div>
-      <div class="border-t border-slate-700 pt-4">
-        <div class="flex items-center gap-2 mb-2">
-          <h3 class="font-semibold">Troubleshooting</h3>
-          <details class="info-tip info-tip-centered">
-            <summary aria-label="Troubleshooting information" title="Information">i</summary>
-            <div class="info-tip-popover">The general diagnostic log remains technical and excludes food-search content. The detailed AI food-search log is designed for active debugging: it includes the exact submitted query, provider request parameters and response status, returned candidate names and nutrition values, source URLs and relevant excerpts, model input/output excerpts, candidate matching decisions, rejected fields and timing breakdowns. It stays on this device and is shared only if you explicitly download and send it. Common API-key, access-token, password, cookie and authorization-value patterns are redacted. Because formats vary, review the export before sharing in case an unfamiliar secret format was not recognized.</div>
-          </details>
+      <!-- Sharing -->
+      <section id="settingsPageSharing" class="settings-page" data-settings-page="sharing" data-settings-title="Sharing &amp; devices" hidden>
+        <div class="settings-page-body">
+          <div id="settingsSectionShared" class="settings-group-title-row"><h3 class="settings-group-title">Shared workspace</h3>
+            <details class="info-tip info-tip-right">
+              <summary aria-label="Shared workspace information" title="Information">i</summary>
+              <div class="info-tip-popover">Each profile has its own diary, tracking history and My foods. Meals are shared; shared workspace data is encrypted before sync.</div>
+            </details>
+          </div>
+          <div id="sharedWorkspaceSection" class="settings-group settings-card">
+            <div id="sharedWorkspaceSetup">
+              <label class="text-xs muted block mb-1" for="sharedMyName">Your profile name</label>
+              <input id="sharedMyName" class="field mb-2" maxlength="40" value="My profile" placeholder="Your name" data-settings-ignore>
+              <label class="text-xs muted block mb-1" for="sharedPartnerName">Partner profile name</label>
+              <input id="sharedPartnerName" class="field mb-3" maxlength="40" value="Partner" placeholder="Partner's name" data-settings-ignore>
+              <button type="button" class="primary w-full py-3" onclick="createSharedWorkspace()">Create shared space</button>
+            </div>
+            <div id="sharedWorkspaceJoin" class="mt-4">
+              <label class="text-xs muted block mb-1" for="sharedInviteCodeInput">Have an invitation code?</label>
+              <textarea id="sharedInviteCodeInput" class="field text-xs" rows="3" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Paste the invitation code you received" data-settings-ignore></textarea>
+              <button type="button" class="secondary w-full py-3 mt-2" onclick="joinSharedWorkspace()">Join shared space</button>
+            </div>
+            <div id="sharedWorkspaceConnected" class="hidden">
+              <div class="flex items-center justify-between gap-2"><strong id="sharedWorkspaceTitle" class="text-sm">Shared space connected</strong><span id="sharedSyncIndicator" class="text-xs text-emerald-300">Connected</span></div>
+              <p id="sharedWorkspaceStatus" class="text-xs muted mt-1">Each profile has its own tracking records, preferences and My foods. Meals are shared.</p>
+              <div class="grid grid-cols-2 gap-2 mt-3">
+                <button id="sharedInviteCreateButton" type="button" class="secondary py-3" onclick="createSharedInvitation()">Invite partner</button>
+                <button type="button" class="secondary py-3" onclick="syncSharedWorkspaceNow(true)">Sync now</button>
+              </div>
+              <button id="sharedAddDeviceButton" type="button" class="secondary w-full py-3 mt-2" onclick="createAdditionalDeviceInvitation()">Connect this profile on another device</button>
+              <div id="sharedInviteOutputPanel" class="hidden mt-3">
+                <label id="sharedInviteCodeTitle" class="text-xs muted block mb-1" for="sharedInviteCodeOutput">One-time pairing code · expires in 15 minutes</label>
+                <textarea id="sharedInviteCodeOutput" class="field text-xs" rows="3" readonly data-settings-ignore></textarea>
+                <button type="button" class="secondary w-full py-2 mt-2" onclick="copySharedInvitation()">Copy pairing code</button>
+              </div>
+            <details id="sharedDeviceManagementDisclosure" class="other-goals-disclosure settings-disclosure mt-3">
+              <summary><span>Manage devices &amp; profiles</span><span class="text-xs muted font-normal">Rename, review, revoke</span></summary>
+              <div class="other-goals-content">
+                <div class="flex items-center gap-2 mb-3">
+                  <button id="sharedPublishPreferencesButton" type="button" class="secondary flex-1 min-w-0 py-2" onclick="publishSharedProfilePreferences()">Publish settings from this installation</button>
+                  <details class="info-tip info-tip-right">
+                    <summary aria-label="Publish settings information" title="Information">i</summary>
+                    <div class="info-tip-popover">Use once on the existing installation with the correct settings. Credentials and API keys are never published.</div>
+                  </details>
+                </div>
+                <button id="sharedRevokePartnerButton" type="button" class="text-xs text-rose-300 underline mb-3 hidden" onclick="revokeSharedPartnerDevice()">Revoke all partner devices</button>
+                <div class="border-t border-slate-700 mt-3 pt-3">
+                  <div class="flex items-center justify-between gap-2 mb-2">
+                    <div class="flex items-center gap-2">
+                      <strong class="text-sm">Connected devices</strong>
+                      <details class="info-tip info-tip-centered">
+                        <summary aria-label="Connected devices information" title="Information">i</summary>
+                        <div class="info-tip-popover">Up to two installations can be active per profile. Select Refresh to load the list; you can revoke devices individually from here.</div>
+                      </details>
+                    </div>
+                    <button type="button" class="text-xs accent underline" onclick="loadSharedDevices()">Refresh</button>
+                  </div>
+                  <div id="sharedDeviceList" class="space-y-2"></div>
+                </div>
+                <div class="border-t border-slate-700 mt-3 pt-3">
+                  <label class="text-xs muted block mb-1" for="sharedOwnerNameEdit">Profile 1</label><input id="sharedOwnerNameEdit" class="field mb-2" maxlength="40" data-settings-ignore>
+                  <label class="text-xs muted block mb-1" for="sharedPartnerNameEdit">Profile 2</label><input id="sharedPartnerNameEdit" class="field mb-2" maxlength="40" data-settings-ignore>
+                  <button type="button" class="secondary w-full py-2" onclick="saveSharedProfileNames()">Save profile names</button>
+                </div>
+                <button type="button" class="text-xs text-red-300 underline mt-3" onclick="disconnectSharedDevice()">Disconnect this device</button>
+              </div>
+            </details>
+            </div>
+          </div>
         </div>
-        <button onclick="downloadDiagnostics()" class="secondary w-full py-3">↓ Download troubleshooting log</button>
-        <div class="border-t border-slate-700 mt-4 pt-4">
-          <div class="font-semibold text-sm mb-1">Detailed AI food-search log</div>
-          <div class="text-xs muted mb-3" style="display:flex;align-items:center;gap:6px"><span>A detailed log of recent AI food searches, for troubleshooting.</span><details class="info-tip info-tip-right"><summary aria-label="About the search log" title="Information">i</summary><div class="info-tip-popover">Keeps up to 24 detailed search traces plus 160 lightweight lifecycle events on this device. Captures exact search wording, provider parameters/statuses, raw candidate names and nutrition data, source URLs and excerpts, official-page fetch/extraction details, model prompts and responses, source-verification decisions, result ranking, app normalization and timings. It can contain food searches and nutrition/source content, so review it before sharing. Common API-key, access-token, password, cookie and authorization-value patterns are redacted; unfamiliar proprietary secret formats may not be recognized. Raw request headers, cookies, IP addresses, photos and OCR/image payloads are not intentionally recorded. The log is device-local, explicitly downloaded, and never backed up or synchronized.</div></details></div>
-          <button type="button" onclick="downloadFoodSearchDiagnostics()" class="secondary w-full py-3">↓ Download detailed AI search log</button>
-          <div id="foodSearchDiagnosticsStatus" class="text-xs muted mt-2" aria-live="polite"></div>
-        </div>
-      </div>
+      </section>
 
-      <div class="border-t border-slate-700 pt-4 mt-2">
-        <div class="flex items-center gap-2 mb-2">
-          <h3 class="font-semibold">Spreadsheet export</h3>
-          <details class="info-tip info-tip-centered">
-            <summary aria-label="Spreadsheet export information" title="Information">i</summary>
-            <div class="info-tip-popover">Exports nutrition, weight, and cycle history as CSV files.</div>
-          </details>
+      <!-- Export & support -->
+      <section id="settingsPageData" class="settings-page" data-settings-page="data" data-settings-title="Export &amp; support" hidden>
+        <div class="settings-page-body">
+          <div id="settingsSectionData" class="settings-group-title-row"><h3 class="settings-group-title">Export</h3>
+            <details class="info-tip info-tip-right">
+              <summary aria-label="Spreadsheet export information" title="Information">i</summary>
+              <div class="info-tip-popover">Exports nutrition, weight, and cycle history as CSV files.</div>
+            </details>
+          </div>
+          <div class="settings-group">
+            <button type="button" onclick="exportCSV()" class="settings-row settings-action-row">↓ Export data (CSV)</button>
+          </div>
+          <div class="settings-group-title-row"><h3 class="settings-group-title">Troubleshooting</h3>
+            <details class="info-tip info-tip-right">
+              <summary aria-label="Troubleshooting information" title="Information">i</summary>
+              <div class="info-tip-popover">The general diagnostic log remains technical and excludes food-search content. The detailed AI food-search log is designed for active debugging: it includes the exact submitted query, provider request parameters and response status, returned candidate names and nutrition values, source URLs and relevant excerpts, model input/output excerpts, candidate matching decisions, rejected fields and timing breakdowns. It stays on this device and is shared only if you explicitly download and send it. Common API-key, access-token, password, cookie and authorization-value patterns are redacted. Because formats vary, review the export before sharing in case an unfamiliar secret format was not recognized.</div>
+            </details>
+          </div>
+          <div class="settings-group">
+            <button type="button" onclick="downloadDiagnostics()" class="settings-row settings-action-row">↓ Download troubleshooting log</button>
+            <button type="button" onclick="downloadFoodSearchDiagnostics()" class="settings-row settings-action-row">↓ Download detailed AI search log</button>
+          </div>
+          <div class="settings-group-note" style="display:flex;align-items:center;gap:6px"><span>The AI search log holds recent food searches in detail.</span><details class="info-tip info-tip-right"><summary aria-label="About the search log" title="Information">i</summary><div class="info-tip-popover">Keeps up to 24 detailed search traces plus 160 lightweight lifecycle events on this device. Captures exact search wording, provider parameters/statuses, raw candidate names and nutrition data, source URLs and excerpts, official-page fetch/extraction details, model prompts and responses, source-verification decisions, result ranking, app normalization and timings. It can contain food searches and nutrition/source content, so review it before sharing. Common API-key, access-token, password, cookie and authorization-value patterns are redacted; unfamiliar proprietary secret formats may not be recognized. Raw request headers, cookies, IP addresses, photos and OCR/image payloads are not intentionally recorded. The log is device-local, explicitly downloaded, and never backed up or synchronized.</div></details></div>
+          <p id="foodSearchDiagnosticsStatus" class="settings-group-note" aria-live="polite"></p>
         </div>
-        <button type="button" onclick="exportCSV()" class="secondary w-full py-3">↓ Export data (CSV)</button>
-      </div>
+      </section>
     </div>
-    </div>
-    <div class="settings-modal-footer">
-      <button type="button" onclick="closeSettings()" class="secondary">Cancel</button>
-      <button type="button" onclick="saveSettings()" class="primary">Save settings</button>
+    <div id="settingsSaveBar" class="settings-save-bar" role="region" aria-label="Unsaved changes">
+      <span class="settings-save-bar-label">Unsaved changes</span>
+      <button type="button" class="secondary" onclick="discardSettingsChanges()">Discard</button>
+      <button id="settingsSaveButton" type="button" class="primary" onclick="saveSettings()">Save</button>
     </div>
   </div>
 </div>
@@ -6294,7 +6525,7 @@ function renderFoods(){
  if(expandedDate){const d=new Date(selectedDate+"T12:00:00");expandedDate.textContent=d.toLocaleDateString(undefined,{weekday:"long",year:"numeric",month:"long",day:"numeric"});}
  const empty='<div class="home-diary-empty text-center muted text-sm py-7">No food logged yet.<br><button type="button" class="home-diary-empty-action" onclick="openQuickLog(this)" aria-haspopup="dialog" aria-controls="quickLogSheet">＋ Log your first food</button></div>';
  const rows=entries.length?entries.map(f=>{
-  const content=`<div class="food-row"><div class="flex justify-between gap-3"><div class="min-w-0 flex-1"><div class="food-title-line"><span class="font-semibold text-sm break-words">${escapeHTML(String(f.name||"").trim()||"Quick add")}</span>${f.brand?`<span class="food-brand-inline">· ${escapeHTML(f.brand)}</span>`:""}</div><div class="text-xs muted mt-1">${escapeHTML(f.portionLabel||`${fmt(f.multiplier)}× serving`)} · ${escapeHTML(f.serving||"Serving")}</div><div class="flex gap-3 text-xs muted mt-2 flex-wrap">${macroInlineMarkup(f,{sep:""})}</div></div><div class="text-right shrink-0"><div class="font-bold">${estimateMarkMarkup(f)}${fmtWhole(f.calories)}</div><div class="text-xs muted">kcal</div><div class="flex items-center justify-end gap-2 mt-2"><button type="button" onclick="editDiaryFood(decodeURIComponent(this.closest('.food-swipe-item').dataset.foodId))" class="text-xs text-blue-300 p-1">Edit</button><button type="button" onclick="deleteFood(decodeURIComponent(this.closest('.food-swipe-item').dataset.foodId))" class="text-xs text-red-400 p-1">Delete</button></div></div></div></div>`;
+  const content=`<div class="food-row"><div class="flex justify-between gap-3"><div class="min-w-0 flex-1"><div class="food-title-line"><span class="font-semibold text-sm break-words">${escapeHTML(String(f.name||"").trim()||"Quick add")}</span>${f.brand?`<span class="food-brand-inline">· ${escapeHTML(f.brand)}</span>`:""}</div><div class="text-xs muted mt-1">${escapeHTML(f.portionLabel||`${fmt(f.multiplier)}× serving`)} · ${escapeHTML(f.serving||"Serving")}</div><div class="flex gap-3 text-xs muted mt-2 flex-wrap">${macroInlineMarkup(f,{sep:""})}</div></div><div class="text-right shrink-0"><div class="font-bold">${estimateMarkMarkup(f)}${fmtWhole(f.calories)}</div><div class="text-xs muted">kcal</div><div class="flex items-center justify-end gap-2 mt-2"><button type="button" onclick="editDiaryFood(decodeURIComponent(this.closest('.food-swipe-item').dataset.foodId))" class="text-xs text-blue-300 p-1 diary-row-action">Edit</button><button type="button" onclick="deleteFood(decodeURIComponent(this.closest('.food-swipe-item').dataset.foodId))" class="text-xs text-red-400 p-1 diary-row-action">Delete</button></div></div></div></div>`;
   return foodSwipeRow(f,"diary",content,false);
  }).join(""):empty;
  const mainList=document.getElementById("foodList"),expandedList=document.getElementById("foodDiaryExpandedList");
@@ -9965,6 +10196,61 @@ document.addEventListener("pointercancel",event=>{
  if(detailEdgePointer&&event.pointerId===detailEdgePointer.pointerId){const state=detailEdgePointer;detailEdgePointer=null;if(state.horizontal)animateDetailDeckBack(state.screen,state.underlay,event.clientX-state.startX,()=>{},false,state.underlayOriginState);}
 },{capture:true});
 
+// Full screens push in from the right like iOS, the screen underneath easing back as on a swipe back.
+// Back buttons play the same deck motion as the edge swipe, so tapping and swiping feel alike.
+const DETAIL_PUSH_MS=300,DETAIL_PUSH_EASE="cubic-bezier(.2,.85,.25,1)";
+function animateDetailScreenEnter(screen){
+ screen?._mtLeave?.stop();
+ if(!screen||!swipeMotionAllowed()||screen.dataset.swipeTransitioning==="true")return;
+ const underlay=detailSwipeUnderlay(screen),width=Math.max(window.innerWidth||0,screen.getBoundingClientRect().width||0)||440;
+ const under=underlay&&!underlay.classList.contains("hidden")&&underlay.getClientRects().length?underlay:null;
+ const rest=detailDeckFrame(0,width),origin=detailDeckHomeUnderlayOrigin(under);
+ if(under&&origin?.value)under.style.transformOrigin=origin.value;
+ const options={duration:DETAIL_PUSH_MS,easing:DETAIL_PUSH_EASE};
+ let a,b;
+ try{
+  a=screen.animate([{boxShadow:"-14px 0 34px #0000004d",transform:`translate3d(${width}px,0,0)`,borderTopLeftRadius:`${DETAIL_DECK_CORNER_RADIUS}px`,borderBottomLeftRadius:`${DETAIL_DECK_CORNER_RADIUS}px`},{boxShadow:"-14px 0 34px #00000000",transform:"translate3d(0,0,0)",borderTopLeftRadius:"0px",borderBottomLeftRadius:"0px"}],options);
+  if(under)b=under.animate([{transform:"translate3d(0,0,0) scale(1)"},{transform:`translate3d(${rest.underlayX}px,0,0) scale(${rest.underlayScale})`}],options);
+ }catch{a?.cancel();return;}
+ Promise.all([a.finished.catch(()=>null),b?b.finished.catch(()=>null):null]).then(()=>{restoreDetailDeckUnderlayOrigin(under,origin)});
+}
+document.querySelectorAll(".detail-screen").forEach(screen=>{
+ new MutationObserver(records=>{
+  const opened=records.some(record=>String(record.oldValue||"").split(/\s+/).includes("hidden"))&&!screen.classList.contains("hidden");
+  if(opened)animateDetailScreenEnter(screen);
+ }).observe(screen,{attributes:true,attributeFilter:["class"],attributeOldValue:true});
+});
+// Back closes the screen at once (state is never delayed); a non-interactive copy of the motion plays on top.
+function animateDetailScreenLeave(screen,underlay,origin){
+ if(!screen||!swipeMotionAllowed())return;
+ const width=Math.max(window.innerWidth||0,screen.getBoundingClientRect().width||0)||440,rest=detailDeckFrame(0,width);
+ const under=underlay&&!underlay.classList.contains("hidden")?underlay:null;
+ screen.classList.add("is-leaving");
+ if(under&&origin?.value)under.style.transformOrigin=origin.value;
+ const options={duration:220,easing:"cubic-bezier(.3,.7,.3,1)"};
+ let a,b;
+ try{
+  a=screen.animate([{boxShadow:"-14px 0 34px #0000004d",transform:"translate3d(0,0,0)",borderTopLeftRadius:"0px",borderBottomLeftRadius:"0px"},{boxShadow:"-14px 0 34px #00000000",transform:`translate3d(${width}px,0,0)`,borderTopLeftRadius:`${DETAIL_DECK_CORNER_RADIUS}px`,borderBottomLeftRadius:`${DETAIL_DECK_CORNER_RADIUS}px`}],options);
+  if(under)b=under.animate([{transform:`translate3d(${rest.underlayX}px,0,0) scale(${rest.underlayScale})`},{transform:"translate3d(0,0,0) scale(1)"}],options);
+ }catch{}
+ const done=()=>{if(screen._mtLeave!==state)return;screen._mtLeave=null;screen.classList.remove("is-leaving");restoreDetailDeckUnderlayOrigin(under,origin)};
+ const state={stop(){a?.cancel();b?.cancel();done()}};screen._mtLeave=state;
+ if(!a){done();return;}
+ Promise.all([a.finished.catch(()=>null),b?b.finished.catch(()=>null):null]).then(done);
+}
+document.addEventListener("click",event=>{
+ const button=event.target instanceof Element?event.target.closest("[data-detail-back]"):null;
+ if(!button||!swipeMotionAllowed())return;
+ const screen=button.closest(".detail-screen"),action=screen&&DETAIL_BACK_ACTIONS[screen.id];
+ if(!action||screen.classList.contains("hidden")||screen.dataset.swipeTransitioning==="true")return;
+ const visible=[...document.querySelectorAll(".detail-screen:not(.hidden)")];if(visible[visible.length-1]!==screen)return;
+ event.preventDefault();event.stopPropagation();
+ screen.getAnimations?.().forEach(animation=>animation.finish());
+ const underlay=detailSwipeUnderlay(screen),origin=detailDeckHomeUnderlayOrigin(underlay);
+ action();
+ if(screen.classList.contains("hidden"))animateDetailScreenLeave(screen,underlay,origin);
+},true);
+
 const HOME_PROFILE_SWIPE_EDGE_GUARD=28,HOME_PROFILE_SWIPE_DISTANCE=72;
 let homeProfileSwipePointer=null;
 function homeProfileSwipeCanStart(target){
@@ -10165,7 +10451,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.18.60";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.18.61";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -10448,8 +10734,9 @@ function downloadDiagnostics(){
 function getSettingsFormSnapshot(){
  const modal=document.getElementById("settingsModal");
  if(!modal)return "[]";
- const controls=[...modal.querySelectorAll("input,select,textarea")].filter(el=>el.type!=="file"&&!el.disabled);
- return JSON.stringify(controls.map(el=>({id:el.id||"",type:el.type||el.tagName.toLowerCase(),value:(el.type==="checkbox"||el.type==="radio")?!!el.checked:el.value})));
+ const controls=[...modal.querySelectorAll("input,select,textarea")].filter(el=>el.type!=="file"&&!el.disabled&&!el.closest("[data-settings-ignore]"));
+ const toggles=[...modal.querySelectorAll("[data-day][aria-pressed],[data-checkin-field][aria-pressed]")].map(el=>(el.parentElement?.id||"")+":"+(el.dataset.day??el.dataset.checkinField)+"="+el.getAttribute("aria-pressed"));
+ return JSON.stringify([controls.map(el=>({id:el.id||"",type:el.type||el.tagName.toLowerCase(),value:(el.type==="checkbox"||el.type==="radio")?!!el.checked:el.value})),toggles]);
 }
 function settingsHaveUnsavedChanges(){
  return settingsInitialSnapshot!==null&&getSettingsFormSnapshot()!==settingsInitialSnapshot;
@@ -10460,7 +10747,13 @@ function keepSettingsEditing(){
 function finishClosingSettings(){
  document.getElementById("settingsUnsavedConfirm")?.classList.add("hidden");
  applyAppearanceMode(getSavedAppearanceMode());
- document.getElementById("settingsModal")?.classList.add("hidden");
+ const settingsModal=document.getElementById("settingsModal");
+ if(settingsModal&&!settingsModal.classList.contains("hidden")){
+  settingsModal.classList.add("hidden");
+  // The sheet keeps drawing for its exit slide; .hidden already marks it closed for the rest of the app.
+  if(settingsMotionAllowed()){settingsModal.classList.add("is-closing");clearTimeout(settingsModal._closingTimer);settingsModal._closingTimer=setTimeout(()=>settingsModal.classList.remove("is-closing"),260)}
+ }
+ settingsModal?.classList.remove("has-unsaved");document.getElementById("settingsSaveBar")?.classList.remove("is-visible");
  settingsInitialSnapshot=null;
  const analyticsReturn=analyticsEnergyModelSettingsReturn;analyticsEnergyModelSettingsReturn=null;
  if(analyticsReturn)returnToAnalyticsAfterEnergyModelSettings(analyticsReturn);
@@ -10593,24 +10886,222 @@ function confirmOtherNutrientGoalReset(){
  document.getElementById("otherGoalFiber")?.focus();
  showToast("Default nutrient goals loaded. Save settings to apply them.");
 }
-// Settings section bar (2.18.13): jumps between the five groups and marks the one in view.
+// Settings (2.18.61): a main list that drills into one page per topic. Pages slide in and out like
+// iOS navigation; a swipe from the left edge goes back. A Save bar appears only while the form
+// differs from what is saved. settingsJumpTo(id) opens the page that holds the element with that id.
+// Escape: an open (i) tip, Sources or the unsaved-changes prompt closes first; then one page back; then Settings.
+document.addEventListener("keydown",event=>{
+ const modal=document.getElementById("settingsModal");if(event.key!=="Escape"||!modal||modal.classList.contains("hidden"))return;
+ if(!document.getElementById("referenceModal")?.classList.contains("hidden")||modal.querySelector(".info-tip[open]"))return;
+ event.preventDefault();
+ if(!document.getElementById("settingsUnsavedConfirm")?.classList.contains("hidden")){keepSettingsEditing();return}
+ if(document.getElementById("otherNutrientResetConfirm")&&!document.getElementById("otherNutrientResetConfirm").classList.contains("hidden"))return;
+ if(!settingsGoBack())closeSettings();
+},true);
 function openReferenceInfo(){const m=document.getElementById("referenceModal");if(!m)return;m.classList.remove("hidden");m.querySelector(".settings-modal-body").scrollTop=0;requestAnimationFrame(()=>m.querySelector(".settings-modal-close")?.focus())}
 function closeReferenceInfo(){document.getElementById("referenceModal")?.classList.add("hidden")}
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!document.getElementById("referenceModal")?.classList.contains("hidden")){e.stopPropagation();closeReferenceInfo()}},true);
-function settingsScrollBody(){return document.querySelector("#settingsModal .settings-modal-body")}
-function settingsSectionOffset(body,target){const header=body.querySelector(".settings-modal-header");return target.getBoundingClientRect().top-body.getBoundingClientRect().top+body.scrollTop-(header?.offsetHeight||0)-10}
-function settingsJumpTo(id){const body=settingsScrollBody(),target=document.getElementById(id);if(!body||!target)return;body.scrollTo({top:Math.max(0,settingsSectionOffset(body,target)),behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"});setSettingsJumpCurrent(id)}
-function setSettingsJumpCurrent(id){document.querySelectorAll("#settingsJumpNav [data-settings-target]").forEach(b=>{const on=b.dataset.settingsTarget===id;b.classList.toggle("is-current",on);if(on){b.setAttribute("aria-current","true");const nav=b.parentElement;if(b.offsetLeft<nav.scrollLeft||b.offsetLeft+b.offsetWidth>nav.scrollLeft+nav.clientWidth)nav.scrollLeft=b.offsetLeft-16}else b.removeAttribute("aria-current")})}
-function syncSettingsJumpNav(){
- const body=settingsScrollBody();if(!body)return;let current=null;
- document.querySelectorAll("#settingsJumpNav [data-settings-target]").forEach(b=>{const t=document.getElementById(b.dataset.settingsTarget),shown=!!(t&&t.getClientRects().length);b.hidden=!shown;if(shown&&settingsSectionOffset(body,t)<=body.scrollTop+4)current=b.dataset.settingsTarget});
- if(body.scrollTop+body.clientHeight>=body.scrollHeight-4)current=[...document.querySelectorAll("#settingsJumpNav [data-settings-target]:not([hidden])")].pop()?.dataset.settingsTarget||current;
- setSettingsJumpCurrent(current||"settingsSectionPreferences");
+const SETTINGS_PAGE_MS=300,SETTINGS_PAGE_EASE="cubic-bezier(.22,.8,.2,1)",SETTINGS_PAGE_PARALLAX=28;
+let settingsPageStack=["root"],settingsPageAnimation=null,settingsEdgePointer=null,settingsSearchIndex=null,settingsSearchMatches=[];
+function settingsPageNode(key){return document.querySelector(`#settingsModal .settings-page[data-settings-page="${key}"]`)}
+function settingsCurrentPage(){return settingsPageStack[settingsPageStack.length-1]||"root"}
+function settingsScrollBody(){return settingsPageNode(settingsCurrentPage())?.querySelector(".settings-page-body")||document.querySelector("#settingsModal .settings-page-body")}
+function settingsMotionAllowed(){return !(window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches)}
+function updateSettingsNavHeader(){
+ const page=settingsPageNode(settingsCurrentPage()),back=document.getElementById("settingsBackButton"),title=document.getElementById("settingsTitle");
+ const nextTitle=page?.dataset.settingsTitle||"Settings";
+ if(title&&title.textContent!==nextTitle){title.textContent=nextTitle;if(settingsMotionAllowed()&&!document.getElementById("settingsModal")?.classList.contains("hidden"))title.animate?.([{opacity:0,transform:"translate3d(0,3px,0)"},{opacity:1,transform:"translate3d(0,0,0)"}],{duration:220,easing:"ease-out"})}
+ const previous=settingsPageStack.length>1?settingsPageNode(settingsPageStack[settingsPageStack.length-2]):null;
+ if(back){back.hidden=!previous;const label=previous?.dataset.settingsTitle||"Settings";back.querySelector("span").textContent=label==="Settings"?"Settings":"Back";back.setAttribute("aria-label",`Back to ${label}`)}
+ document.getElementById("settingsModal")?.setAttribute("data-settings-page",settingsCurrentPage());
 }
-let settingsJumpNavBound=false;
-function bindSettingsJumpNav(){const body=settingsScrollBody();if(!body||settingsJumpNavBound)return;settingsJumpNavBound=true;let raf=0;body.addEventListener("scroll",()=>{if(!raf)raf=requestAnimationFrame(()=>{raf=0;syncSettingsJumpNav()})},{passive:true})}
-function openSettings(){
- analyticsEnergyModelSettingsReturn=null;
+function finishSettingsPageMotion(){
+ const motion=settingsPageAnimation;if(!motion)return;settingsPageAnimation=null;
+ motion.animations.forEach(a=>{try{a.cancel()}catch{}});
+ document.querySelectorAll("#settingsModal .settings-page").forEach(page=>{const active=page===motion.next;page.hidden=!active;page.classList.toggle("is-active",active);page.classList.remove("is-under","is-over");page.style.transform="";page.style.opacity=""});
+}
+// direction: 1 pushes (new page slides in over the old one), -1 pops (the old page slides away), 0 swaps.
+function showSettingsPage(key,{direction=0,fromOffset=0}={}){
+ const next=settingsPageNode(key);if(!next)return false;
+ finishSettingsPageMotion();
+ const pages=[...document.querySelectorAll("#settingsModal .settings-page")],current=pages.find(p=>p.classList.contains("is-active")&&!p.hidden);
+ next.hidden=false;
+ if(!current||current===next||!direction||!settingsMotionAllowed()||typeof next.animate!=="function"){
+  pages.forEach(p=>{const active=p===next;p.hidden=!active;p.classList.toggle("is-active",active);p.classList.remove("is-under","is-over");p.style.transform="";p.style.opacity=""});return true;
+ }
+ const width=next.parentElement?.clientWidth||window.innerWidth||440,push=direction>0,top=push?next:current,under=push?current:next;
+ top.classList.add("is-over");under.classList.add("is-under");
+ const travel=Math.max(0,Math.min(1,fromOffset/width)),duration=Math.max(120,Math.round(SETTINGS_PAGE_MS*(push?1:1-travel*.6)));
+ const topFrames=push?[{transform:"translate3d(100%,0,0)"},{transform:"translate3d(0,0,0)"}]:[{transform:`translate3d(${travel*100}%,0,0)`},{transform:"translate3d(100%,0,0)"}];
+ const underFrames=push?[{transform:"translate3d(0,0,0)",opacity:1},{transform:`translate3d(-${SETTINGS_PAGE_PARALLAX}%,0,0)`,opacity:.55}]:[{transform:`translate3d(-${SETTINGS_PAGE_PARALLAX*(1-travel)}%,0,0)`,opacity:.55+.45*travel},{transform:"translate3d(0,0,0)",opacity:1}];
+ const options={duration,easing:SETTINGS_PAGE_EASE,fill:"forwards"},animations=[top.animate(topFrames,options),under.animate(underFrames,options)];
+ top.style.transform="";under.style.transform="";under.style.opacity="";
+ settingsPageAnimation={next,animations};
+ animations[0].onfinish=()=>{if(settingsPageAnimation?.next===next)finishSettingsPageMotion()};
+ return true;
+}
+function focusSettingsTitle(){requestAnimationFrame(()=>document.getElementById("settingsTitle")?.focus({preventScroll:true}))}
+function settingsOpenPage(key,options={}){
+ const node=settingsPageNode(key);if(!node)return false;
+ const index=settingsPageStack.indexOf(key);let direction=1;
+ if(index>=0){direction=index<settingsPageStack.length-1?-1:0;settingsPageStack=settingsPageStack.slice(0,index+1)}
+ else settingsPageStack.push(key);
+ if(direction>0){const body=node.querySelector(".settings-page-body");if(body)body.scrollTop=0}
+ showSettingsPage(key,{direction:options.animate===false?0:direction});updateSettingsNavHeader();
+ if(options.focus!==false)focusSettingsTitle();
+ return true;
+}
+function settingsGoBack(options={}){
+ if(settingsPageStack.length<2)return false;
+ const left=settingsPageStack.pop(),key=settingsCurrentPage();
+ showSettingsPage(key,{direction:options.animate===false?0:-1,fromOffset:options.fromOffset||0});updateSettingsNavHeader();
+ if(options.focus!==false)requestAnimationFrame(()=>{const row=settingsPageNode(key)?.querySelector(`[data-settings-open="${left}"]`);if(row)row.focus({preventScroll:true});else document.getElementById("settingsTitle")?.focus({preventScroll:true})});
+ return true;
+}
+function resetSettingsNavigation(){
+ settingsPageStack=["root"];finishSettingsPageMotion();showSettingsPage("root");updateSettingsNavHeader();
+ document.querySelectorAll("#settingsModal .settings-page-body").forEach(body=>{body.scrollTop=0});
+ const search=document.getElementById("settingsSearchInput");if(search&&search.value){search.value="";renderSettingsSearch("")}
+}
+function flashSettingsElement(element){
+ if(!element)return;element.classList.remove("settings-flash");void element.offsetWidth;element.classList.add("settings-flash");
+ setTimeout(()=>element.classList.remove("settings-flash"),1600);
+}
+function settingsJumpTo(id,options={}){
+ const target=document.getElementById(id),page=target?.closest(".settings-page");if(!page)return false;
+ const key=page.dataset.settingsPage;settingsPageStack=key==="root"?["root"]:["root",key];
+ showSettingsPage(key);updateSettingsNavHeader();
+ const body=page.querySelector(".settings-page-body");
+ if(body){const anchor=target.closest(".settings-row,.settings-group-title-row,.settings-card,details")||target;body.scrollTop=0;if(anchor.getBoundingClientRect().top-body.getBoundingClientRect().top>body.clientHeight*.5)scrollElementWithinContainer(anchor,body,"center");if(options.highlight)flashSettingsElement(anchor)}
+ if(options.focus!==false)focusSettingsTitle();
+ return true;
+}
+document.getElementById("settingsModal")?.addEventListener("click",event=>{
+ const row=event.target instanceof Element?event.target.closest("[data-settings-open]"):null;
+ if(row){event.preventDefault();settingsOpenPage(row.dataset.settingsOpen);return}
+ const result=event.target instanceof Element?event.target.closest("[data-settings-result]"):null;
+ if(result){const match=settingsSearchMatches[Number(result.dataset.settingsResult)];if(!match)return;
+  settingsOpenPage(match.page);
+  if(match.node)setTimeout(()=>{const body=settingsScrollBody();if(body&&match.node.isConnected){scrollElementWithinContainer(match.node,body,"center");flashSettingsElement(match.node)}},settingsMotionAllowed()?SETTINGS_PAGE_MS:0);
+ }
+});
+// Search: every row title, group title and action on the topic pages, plus the page names.
+function buildSettingsSearchIndex(){
+ const items=[],seen=new Set();
+ document.querySelectorAll('#settingsModal .settings-page:not([data-settings-page="root"])').forEach(page=>{
+  const key=page.dataset.settingsPage,pageTitle=page.dataset.settingsTitle||"";
+  const add=(text,node)=>{text=String(text||"").replace(/\s+/g," ").trim();const id=key+"|"+text.toLowerCase();if(text.length<3||seen.has(id))return;seen.add(id);items.push({text,page:key,pageTitle,node})};
+  add(pageTitle,null);
+  page.querySelectorAll(".settings-row-title,.settings-group-title,.settings-action-row,.settings-disclosure>summary>span:first-child,label.text-xs,label.text-sm,button.primary,button.secondary").forEach(node=>{
+   if(node.closest(".info-tip"))return;
+   add(node.textContent,node.closest(".settings-row,.settings-group-title-row,.settings-card,details,div")||node);
+  });
+ });
+ return items;
+}
+function renderSettingsSearch(query){
+ const results=document.getElementById("settingsSearchResults"),groups=document.getElementById("settingsRootGroups");if(!results||!groups)return;
+ const terms=String(query||"").toLowerCase().split(/\s+/).filter(Boolean);
+ if(!terms.length){results.hidden=true;results.innerHTML="";groups.hidden=false;settingsSearchMatches=[];return}
+ if(!settingsSearchIndex)settingsSearchIndex=buildSettingsSearchIndex();
+ const score=item=>item.text.toLowerCase().startsWith(terms[0])?0:item.node?1:0.5;
+ settingsSearchMatches=settingsSearchIndex.filter(item=>terms.every(t=>(item.text+" "+item.pageTitle).toLowerCase().includes(t))).sort((a,b)=>score(a)-score(b)).slice(0,14);
+ results.innerHTML=settingsSearchMatches.length?settingsSearchMatches.map((m,i)=>`<button type="button" class="settings-row settings-nav-row" data-settings-result="${i}"><span class="settings-row-text"><span class="settings-row-title">${escapeHTML(m.text)}</span>${m.node?`<span class="settings-row-sub">${escapeHTML(m.pageTitle)}</span>`:""}</span><span class="settings-chevron" aria-hidden="true"></span></button>`).join(""):`<p class="settings-search-empty">No settings match “${escapeHTML(String(query).trim())}”.</p>`;
+ results.hidden=false;groups.hidden=true;
+}
+// Values shown beside the main list rows; they follow unsaved edits too.
+function refreshSettingsSummaries(){
+ const modal=document.getElementById("settingsModal");if(!modal)return;
+ const set=(key,text)=>modal.querySelectorAll(`[data-settings-summary="${key}"]`).forEach(node=>{if(node.textContent!==text)node.textContent=text});
+ const el=id=>document.getElementById(id),checked=id=>el(id)?.checked===true;
+ const calories=Number(el("goalCalories")?.value);set("goals",calories>0?`${fmtWhole(calories)} kcal`:"");
+ const known=["energyModelAgeYears","energyModelHeightCm","energyModelSexParameterization"].filter(id=>String(el(id)?.value||"").trim()).length;
+ set("energy",known===3?"Set":known?"Partly set":"Not set");
+ set("tracking",checked("activityTrackingSetting")?"On":"Off");
+ const reminders=[];if(checked("checkinReminderEnabled")&&activityTrackingEnabled())reminders.push("Check-in");if(checked("workoutReminderEnabled"))reminders.push("Workout");
+ set("notifications",reminders.length?reminders.join(" · "):"Off");
+ const theme=el("appearanceMode");set("appearance",theme?.selectedOptions?.[0]?.textContent||"");
+ const gestures=["homeProfileSwipeEnabled","homeDateEdgeSwipeEnabled",...Object.values(ANALYTICS_CHART_GESTURE_INPUTS)];
+ set("gestures",`${gestures.filter(checked).length} of ${gestures.length} on`);
+ set("food",checked("geminiEnabled")?"On":"Off");
+ const backupOn=!!el("passkeyBackupEnableButton")?.classList.contains("hidden");set("backup",backupOn?"Passkey on":"Off");
+ set("sharing",el("sharedWorkspaceConnected")&&!el("sharedWorkspaceConnected").classList.contains("hidden")?"Connected":"Not set up");
+ const name=activeSharedProfile?.()?.name||"This profile";modal.querySelectorAll("[data-settings-profile-name]").forEach(node=>{if(node.textContent!==name)node.textContent=name});
+ modal.querySelectorAll(".settings-profile-dot").forEach(node=>node.textContent=(activeSharedProfile?.()?.name||"").trim().charAt(0).toUpperCase());
+ modal.querySelectorAll("[data-settings-version]").forEach(node=>node.textContent=`v${APP_VERSION}`);
+}
+function updateSettingsSaveBar(){
+ const modal=document.getElementById("settingsModal"),bar=document.getElementById("settingsSaveBar");if(!modal||!bar)return;
+ const dirty=!modal.classList.contains("hidden")&&settingsHaveUnsavedChanges();
+ bar.classList.toggle("is-visible",dirty);modal.classList.toggle("has-unsaved",dirty);
+}
+let settingsFormRefreshFrame=0;
+function scheduleSettingsFormRefresh(){if(settingsFormRefreshFrame)return;settingsFormRefreshFrame=requestAnimationFrame(()=>{settingsFormRefreshFrame=0;refreshSettingsSummaries();updateSettingsSaveBar()})}
+["input","change"].forEach(type=>document.getElementById("settingsModal")?.addEventListener(type,event=>{if(!(event.target instanceof Element)||event.target.closest("[data-settings-ignore]"))return;scheduleSettingsFormRefresh()}));
+document.getElementById("settingsModal")?.addEventListener("click",event=>{if(event.target instanceof Element&&event.target.closest("[aria-pressed]"))scheduleSettingsFormRefresh()});
+function discardSettingsChanges(){applyAppearanceMode(getSavedAppearanceMode());openSettings({keepPage:true});showToast("Changes discarded.")}
+// Dragging the sheet's header down closes Settings (unsaved changes still ask first).
+(function bindSettingsSheetDrag(){
+ const header=document.querySelector("#settingsModal .settings-nav-header"),sheet=document.querySelector("#settingsModal .settings-sheet");if(!header||!sheet)return;
+ let drag=null;
+ const snapBack=()=>{if(!settingsMotionAllowed()){sheet.style.transform="";return}sheet.style.transition="transform .26s cubic-bezier(.22,.8,.2,1)";sheet.style.transform="";setTimeout(()=>{sheet.style.transition=""},280)};
+ header.addEventListener("pointerdown",event=>{if(event.isPrimary===false||event.button>0||(event.target instanceof Element&&event.target.closest("button")))return;drag={id:event.pointerId,y:event.clientY,dy:0,t:performance.now()};try{header.setPointerCapture(event.pointerId)}catch{}});
+ header.addEventListener("pointermove",event=>{if(!drag||event.pointerId!==drag.id)return;const raw=event.clientY-drag.y;drag.dy=raw>0?raw:-Math.sqrt(-raw)*2;sheet.style.transition="none";sheet.style.transform=`translate3d(0,${drag.dy}px,0)`});
+ const end=(event,cancelled)=>{
+  if(!drag||event.pointerId!==drag.id)return;const {dy,t}=drag;drag=null;
+  const fling=dy>36&&dy/Math.max(1,performance.now()-t)>.55;
+  if(!cancelled&&(dy>120||fling)&&!settingsHaveUnsavedChanges()){sheet.style.setProperty("--sheet-from",`${dy}px`);sheet.style.transition="";sheet.style.transform="";closeSettings(true);setTimeout(()=>sheet.style.removeProperty("--sheet-from"),300);return}
+  snapBack();if(!cancelled&&(dy>120||fling))closeSettings();
+ };
+ header.addEventListener("pointerup",event=>end(event,false));
+ header.addEventListener("pointercancel",event=>end(event,true));
+})();
+// Left-edge swipe goes back one page; the page follows the finger.
+const SETTINGS_EDGE_ZONE=32,SETTINGS_EDGE_DISTANCE=76;
+(function bindSettingsEdgeSwipe(){
+ const host=document.getElementById("settingsPages");if(!host)return;
+ const reset=state=>{const current=settingsPageNode(state.key),under=settingsPageNode(state.under);[current,under].forEach(p=>{if(p){p.style.transform="";p.style.opacity="";p.style.transition="";p.classList.remove("is-under","is-over")}});if(under&&under!==settingsPageNode(settingsCurrentPage()))under.hidden=true};
+ host.addEventListener("pointerdown",event=>{
+  settingsEdgePointer=null;
+  if(event.isPrimary===false||event.pointerType==="mouse"||settingsPageStack.length<2||settingsPageAnimation)return;
+  const left=host.getBoundingClientRect().left;if(event.clientX-left>SETTINGS_EDGE_ZONE)return;
+  const target=event.target instanceof Element?event.target:null;if(target?.closest("input,select,textarea,[contenteditable='true']"))return;
+  settingsEdgePointer={id:event.pointerId,x:event.clientX,y:event.clientY,key:settingsCurrentPage(),under:settingsPageStack[settingsPageStack.length-2],horizontal:false,dx:0};
+ },{passive:true});
+ host.addEventListener("pointermove",event=>{
+  const state=settingsEdgePointer;if(!state||event.pointerId!==state.id)return;
+  const dx=event.clientX-state.x,dy=event.clientY-state.y;
+  if(!state.horizontal){
+   if(dx>=10&&dx>Math.abs(dy)*1.25){state.horizontal=true;try{host.setPointerCapture(event.pointerId)}catch{}const under=settingsPageNode(state.under),current=settingsPageNode(state.key);if(under){under.hidden=false;under.classList.add("is-under")}current?.classList.add("is-over")}
+   else if(Math.abs(dy)>=14){settingsEdgePointer=null;return}
+   else return;
+  }
+  const width=host.clientWidth||440,offset=Math.max(0,Math.min(width,dx));state.dx=offset;
+  const current=settingsPageNode(state.key),under=settingsPageNode(state.under);
+  if(current)current.style.transform=`translate3d(${offset}px,0,0)`;
+  if(under){under.style.transform=`translate3d(${-SETTINGS_PAGE_PARALLAX*(1-offset/width)}%,0,0)`;under.style.opacity=String(.55+.45*offset/width)}
+  if(event.cancelable)event.preventDefault();
+ },{passive:false});
+ const end=(event,cancelled)=>{
+  const state=settingsEdgePointer;if(!state||event.pointerId!==state.id)return;settingsEdgePointer=null;
+  try{host.releasePointerCapture(event.pointerId)}catch{}
+  if(!state.horizontal)return;
+  const width=host.clientWidth||440;
+  if(!cancelled&&state.dx>=Math.min(SETTINGS_EDGE_DISTANCE,width*.3)){reset(state);settingsGoBack({fromOffset:state.dx});return}
+  const current=settingsPageNode(state.key),under=settingsPageNode(state.under);
+  if(!settingsMotionAllowed()||!current?.animate){reset(state);return}
+  const options={duration:200,easing:SETTINGS_PAGE_EASE};
+  const a=current.animate([{transform:`translate3d(${state.dx}px,0,0)`},{transform:"translate3d(0,0,0)"}],options);
+  under?.animate([{transform:under.style.transform,opacity:under.style.opacity||1},{transform:`translate3d(-${SETTINGS_PAGE_PARALLAX}%,0,0)`,opacity:.55}],options);
+  current.style.transform="";if(under){under.style.transform=`translate3d(-${SETTINGS_PAGE_PARALLAX}%,0,0)`}
+  a.onfinish=()=>reset(state);
+ };
+ host.addEventListener("pointerup",event=>end(event,false));
+ host.addEventListener("pointercancel",event=>end(event,true));
+})();
+function openSettings(options={}){
+ const keepPage=options?.keepPage===true&&!document.getElementById("settingsModal")?.classList.contains("hidden");
+ if(!keepPage)analyticsEnergyModelSettingsReturn=null;
  for(const id of ["otherNutrientGoalsDisclosure","energyModelInputsDisclosure","geminiConnectionDetails","sharedDeviceManagementDisclosure"])document.getElementById(id)?.removeAttribute("open");
  fillOtherNutrientGoalFields(goals.otherNutrients||defaultOtherNutrientGoals);
  fillEnergyModelInputFields(energyModelInputs);
@@ -10645,9 +11136,10 @@ function openSettings(){
  document.getElementById("geminiConnectionStatus").textContent=geminiTest
   ?`Previously verified · label reading ready · AI web search ${geminiTest.foodSearchConfigured?"configured":"needs setup"} · database fast path ${geminiTest.usdaFoodDataConfigured&&geminiTest.openFoodFactsSearchAvailable?"ready":"partially configured (USDA key optional)"}`
   :"";
- document.getElementById("settingsModal").classList.remove("hidden");
- bindSettingsJumpNav();const settingsBody=settingsScrollBody();if(settingsBody)settingsBody.scrollTop=0;requestAnimationFrame(syncSettingsJumpNav);
- settingsInitialSnapshot=getSettingsFormSnapshot();
+ const settingsModal=document.getElementById("settingsModal");settingsModal.classList.remove("hidden","is-closing");
+ if(!keepPage)resetSettingsNavigation();
+ refreshSettingsSummaries();
+ settingsInitialSnapshot=getSettingsFormSnapshot();updateSettingsSaveBar();
 }
 function closeSettings(force=false){
  if(!force&&settingsHaveUnsavedChanges()){
@@ -12558,10 +13050,7 @@ function openAnalyticsEnergyModelSettings(){
  closeAnalyticsScreen();
  openSettings();
  analyticsEnergyModelSettingsReturn=state;
- const disclosure=document.getElementById("energyModelInputsDisclosure");if(!disclosure)return;
- disclosure.open=true;
- scrollElementWithinContainer(disclosure,disclosure.closest(".settings-modal-body"),"start");
- disclosure.querySelector(":scope > summary")?.focus({preventScroll:true});
+ settingsJumpTo("energyModelInputsDisclosure");
 }
 // Called once when Settings closes after the shortcut. A saved input change alters the calculation
 // signature and therefore starts a fresh background calculation; closing without saving reuses the cache.
@@ -14428,8 +14917,7 @@ function sharedSetStatus(message, isError=false) {
 }
 function openSharedProfileSettings(){
   openSettings();
-  const section=document.getElementById("sharedWorkspaceSection");
-  if(section)window.setTimeout(()=>section.scrollIntoView({behavior:"smooth",block:"start"}),120);
+  settingsJumpTo("sharedWorkspaceSection");
 }
 function renderSharedProfilePicker() {
   const wrap=document.getElementById("profileSwitchWrap"),setupButton=document.getElementById("profileSetupButton");
@@ -14803,7 +15291,7 @@ function renderSharedSettings(){
   if(setup)setup.classList.toggle("hidden",ready);
   if(join)join.classList.toggle("hidden",ready);
   if(connected)connected.classList.toggle("hidden",!ready);
-  if(!ready)return;
+  if(!ready){if(typeof refreshSettingsSummaries==="function")refreshSettingsSummaries();return;}
   const p1=sharedWorkspaceState.profiles.find(p=>p.theme==="blue")||sharedWorkspaceState.profiles[0],p2=sharedWorkspaceState.profiles.find(p=>p.theme==="pink")||sharedWorkspaceState.profiles[1];
   const n1=document.getElementById("sharedOwnerNameEdit"),n2=document.getElementById("sharedPartnerNameEdit");if(n1)n1.value=p1?.name||"My profile";if(n2)n2.value=p2?.name||"Partner";
   const isOwnerDevice=sharedDeviceProfileId===p1?.id;
@@ -14813,6 +15301,7 @@ function renderSharedSettings(){
   const title=document.getElementById("sharedWorkspaceTitle");if(title)title.textContent="Shared space connected";
   const status=document.getElementById("sharedWorkspaceStatus");if(status)status.textContent=`${sharedWorkspaceState.profiles.length} profiles · separate diaries, goals and My foods · shared meals · encrypted sync`;
   renderSharedProfilePicker();
+  if(typeof refreshSettingsSummaries==="function")refreshSettingsSummaries();
 }
 async function createSharedWorkspace(){
   if(sharedWorkspaceState){showToast("A shared space is already connected on this device.");return;}
@@ -15166,7 +15655,7 @@ async function initSharedWorkspace(){
   renderLabelReaderToggle();
 }
 const macroTrackOriginalOpenSettings=openSettings;
-openSettings=function(){macroTrackOriginalOpenSettings();renderSharedSettings();settingsInitialSnapshot=getSettingsFormSnapshot();renderPasskeyBackupStatus();};
+openSettings=function(...args){macroTrackOriginalOpenSettings(...args);renderSharedSettings();settingsInitialSnapshot=getSettingsFormSnapshot();updateSettingsSaveBar();renderPasskeyBackupStatus();};
 const macroTrackOriginalOpenFoodModal=openFoodModal;
 openFoodModal=function(manual,data=null){macroTrackOriginalOpenFoodModal(manual,data);renderFoodLogTargetOptions();};
 let pendingRecentFoodDuplicate=null;
@@ -15673,7 +16162,7 @@ function macroTrackPullRefreshScrollY(){
   const values=[window.scrollY,root?.scrollTop,document.documentElement?.scrollTop,document.body?.scrollTop].map(value=>Number(value)||0);
   return Math.max(0,...values);
 }
-const MACROTRACK_PULL_REFRESH_BLOCKED_SELECTOR='input,select,textarea,[role="dialog"],[contenteditable="true"],.home-action-dock,.home-action-menu,.home-month-calendar,.modal,.detail-screen,.detail-body,.settings-modal-body,.food-modal-body,.info-tip,.info-tip-popover';
+const MACROTRACK_PULL_REFRESH_BLOCKED_SELECTOR='input,select,textarea,[role="dialog"],[contenteditable="true"],.home-action-dock,.home-action-menu,.home-month-calendar,.modal,.detail-screen,.detail-body,.settings-modal-body,.settings-page-body,.food-modal-body,.info-tip,.info-tip-popover';
 const MACROTRACK_PULL_REFRESH_NESTED_SCROLL_SELECTOR='.food-diary-preview-scroll,.meal-preview-scroll,.main-food-search-results-scroll,.saved-food-home-scroll,#mealIngredientPickerResults';
 function macroTrackPullRefreshTargetBlocked(target){
   const element=target?.nodeType===1?target:target?.parentElement;
@@ -16832,6 +17321,7 @@ async function renderPasskeyBackupStatus(){
   else if(enrolled)setPasskeyBackupStatus(state?.version===PASSKEY_BACKUP_VERSION&&state.packageUpdatedAt?"On · last backup "+formatBackupDate(state.packageUpdatedAt):"On · the first backup uploads shortly.");
   else if(!connected)setPasskeyBackupStatus("Off. Connect this device to its shared profile to turn it on.");
   else setPasskeyBackupStatus(passkeyBackupError||"Off.",!!passkeyBackupError);
+  refreshSettingsSummaries();
  }catch{}
 }
 
@@ -16970,7 +17460,7 @@ function resetAnalyticsSectionOrder(tab){saveAnalyticsSectionOrder(tab,null);app
  }
  function closeInfoTip(){restorePopover();}
  function visibleBounds(tip){
-  const settingsBody=tip.closest(".settings-modal-body");
+  const settingsBody=tip.closest(".settings-modal-body,.settings-page-body");
   const modalContent=tip.closest(".modal-content");
   const box=settingsBody||modalContent;
   if(box){
@@ -17691,30 +18181,57 @@ function renderCyclePhaseMatchedWeights(){
  host.innerHTML=`<div class="weigh-in-change">${escapeHTML(formatSignedWeight(last.kg-first.kg,unit))}<span class="text-xs muted font-normal"> over ${rows.length} cycles</span></div><ol class="cycle-matched-list">${[...rows].reverse().map((row,i,arr)=>{const prev=arr[i+1];return `<li><span>Cycle from ${escapeHTML(formatShortDate(row.start))}</span><span>${escapeHTML(formatWeightDisplay(kgToWeight(row.kg,unit)))} ${weightUnitLabel(unit)}${prev?` <span class="muted">(${escapeHTML(formatSignedWeight(row.kg-prev.kg,unit))})</span>`:""}</span></li>`}).join("")}</ol>`;
 }
 
-// Check-in reminders (device setting): morning, evening and a custom time on chosen weekdays, each
-// with an editable message. They are shown by the app through the service worker, so they fire while
-// iOS keeps MacroTrack running; a missed slot within the last two hours is sent when the app returns.
-// Tapping one opens the check-in for today with the keyboard closed (?checkin=1 or a worker message).
-const CHECKIN_REMINDER_KEY="macrotrack_device_checkin_reminders_v1",CHECKIN_REMINDER_FIRED_KEY="macrotrack_device_checkin_reminders_fired_v1";
+// Reminders (device settings). Check-in: morning, evening and a custom time on chosen weekdays, each
+// with an editable message. A check-in reminder is sent only while one of the chosen check-in items
+// (2.18.61: steps, sleep, wake-up feeling, hunger, energy) is still missing for the day, and a blank
+// message names what is missing. Workout (2.18.61): one time on chosen weekdays, skipped when a workout
+// or cardio is already logged that day. They are shown by the app through the service worker, so they
+// fire while iOS keeps MacroTrack running; a missed slot within the last two hours is sent when the app
+// returns. Tapping one opens today's check-in (?checkin=1) or Log workout (?workout=1).
+const CHECKIN_REMINDER_KEY="macrotrack_device_checkin_reminders_v1",CHECKIN_REMINDER_FIRED_KEY="macrotrack_device_checkin_reminders_fired_v1",WORKOUT_REMINDER_KEY="macrotrack_device_workout_reminder_v1";
 const CHECKIN_REMINDER_DEFAULTS={
- morning:{on:true,time:"08:00",title:"Morning check-in",text:"How did you sleep? Add last night's sleep to today's check-in."},
- evening:{on:true,time:"21:00",title:"Evening check-in",text:"Before bed: add today's steps, hunger and energy."},
- custom:{on:false,time:"13:00",title:"Daily check-in",text:"A minute for today's check-in: steps, sleep, hunger and energy.",days:[1,2,3,4,5]}
+ morning:{on:true,time:"08:00",title:"Morning check-in"},
+ evening:{on:true,time:"21:00",title:"Evening check-in"},
+ custom:{on:false,time:"13:00",title:"Daily check-in",days:[1,2,3,4,5]}
 };
+const CHECKIN_REMINDER_FIELDS=[
+ {id:"steps",label:"Steps",phrase:"today's steps",logged:row=>Number.isFinite(row?.steps)},
+ {id:"sleep",label:"Sleep",phrase:"last night's sleep",logged:row=>Number.isFinite(row?.sleepHours)},
+ {id:"sleepFeel",label:"Wake-up feeling",phrase:"how you woke up",logged:row=>!!row?.sleepFeel},
+ {id:"hunger",label:"Hunger",phrase:"today's hunger",logged:row=>!!row?.hunger},
+ {id:"energy",label:"Energy",phrase:"today's energy",logged:row=>!!row?.energy}
+];
+const CHECKIN_REMINDER_DEFAULT_FIELDS=["steps","sleep"];
+const WORKOUT_REMINDER_DEFAULTS={on:false,time:"18:00",days:[1,2,3,4,5],title:"Workout",text:"Did you train today? Log your workout."};
 const CHECKIN_REMINDER_SLOTS=Object.keys(CHECKIN_REMINDER_DEFAULTS),CHECKIN_REMINDER_CATCH_UP_MS=2*60*60*1000;
 let checkinReminderTimer=0;
 function validReminderTime(value){return /^([01]\d|2[0-3]):[0-5]\d$/.test(String(value||""))}
+function validReminderDays(days,fallback){return Array.isArray(days)?[...new Set(days.map(Number).filter(n=>Number.isInteger(n)&&n>=0&&n<=6))].sort():fallback.slice()}
 function checkinReminderSettings(){
  let raw={};try{raw=JSON.parse(localStorage.getItem(CHECKIN_REMINDER_KEY)||"{}")||{}}catch{}
  const slots={};
  for(const key of CHECKIN_REMINDER_SLOTS){
   const d=CHECKIN_REMINDER_DEFAULTS[key],r=raw.slots?.[key]||{};
   slots[key]={on:typeof r.on==="boolean"?r.on:d.on,time:validReminderTime(r.time)?r.time:d.time,text:typeof r.text==="string"?r.text.slice(0,140):""};
-  if(key==="custom")slots[key].days=Array.isArray(r.days)?[...new Set(r.days.map(Number).filter(n=>Number.isInteger(n)&&n>=0&&n<=6))].sort():d.days.slice();
+  if(key==="custom")slots[key].days=validReminderDays(r.days,d.days);
  }
- return {enabled:raw.enabled===true,skipLogged:raw.skipLogged!==false,slots};
+ const known=CHECKIN_REMINDER_FIELDS.map(f=>f.id),fields=Array.isArray(raw.fields)?known.filter(id=>raw.fields.includes(id)):CHECKIN_REMINDER_DEFAULT_FIELDS.slice();
+ return {enabled:raw.enabled===true,fields,slots};
 }
-function checkinReminderMessage(key,settings=checkinReminderSettings()){const text=String(settings.slots[key]?.text||"").trim();return {title:CHECKIN_REMINDER_DEFAULTS[key].title,body:text||CHECKIN_REMINDER_DEFAULTS[key].text}}
+function workoutReminderSettings(){
+ let raw={};try{raw=JSON.parse(localStorage.getItem(WORKOUT_REMINDER_KEY)||"{}")||{}}catch{}
+ const d=WORKOUT_REMINDER_DEFAULTS;
+ return {on:raw.on===true,time:validReminderTime(raw.time)?raw.time:d.time,days:validReminderDays(raw.days,d.days),text:typeof raw.text==="string"?raw.text.slice(0,140):""};
+}
+function checkinReminderMissingFields(row,fields){return CHECKIN_REMINDER_FIELDS.filter(f=>fields.includes(f.id)&&!f.logged(row))}
+function joinReminderPhrases(parts){return parts.length<2?parts.join(""):parts.slice(0,-1).join(", ")+" and "+parts[parts.length-1]}
+function checkinReminderMessage(key,settings=checkinReminderSettings(),row=dailyActivityForDate(today())){
+ const text=String(settings.slots[key]?.text||"").trim();
+ const missing=checkinReminderMissingFields(row,settings.fields),list=missing.length?missing:CHECKIN_REMINDER_FIELDS.filter(f=>settings.fields.includes(f.id));
+ const body=text||(list.length?`Add ${joinReminderPhrases(list.map(f=>f.phrase))} to today's check-in.`:"A minute for today's check-in.");
+ return {title:CHECKIN_REMINDER_DEFAULTS[key].title,body};
+}
+function workoutLoggedOn(date){const row=dailyActivityForDate(date);return !!workoutForDate(date)||Number(row?.cardioMinutes)>0||!!row?.cardioKind}
 function checkinNotificationsSupported(){return typeof window!=="undefined"&&"Notification" in window}
 function setCheckinReminderStatus(text){const node=document.getElementById("checkinReminderStatus");if(node)node.textContent=text||""}
 function describeCheckinReminderPermission(){
@@ -17723,79 +18240,121 @@ function describeCheckinReminderPermission(){
  if(Notification.permission==="default")return "Notifications will be requested when you turn reminders on.";
  return "";
 }
+function renderCheckinReminderFieldChips(selected){
+ const host=document.getElementById("checkinReminderFields");if(!host)return;
+ const set=new Set(selected);
+ if(!host.children.length)host.innerHTML=CHECKIN_REMINDER_FIELDS.map(f=>`<button type="button" class="settings-chip" data-checkin-field="${f.id}" aria-pressed="false" onclick="toggleCheckinReminderDay(this)">${escapeHTML(f.label)}</button>`).join("");
+ host.querySelectorAll("[data-checkin-field]").forEach(button=>button.setAttribute("aria-pressed",String(set.has(button.dataset.checkinField))));
+}
+function fillReminderDays(hostId,days){const set=new Set(days);document.querySelectorAll(`#${hostId} [data-day]`).forEach(button=>button.setAttribute("aria-pressed",String(set.has(Number(button.dataset.day)))))}
+function readReminderDays(hostId){return [...document.querySelectorAll(`#${hostId} [aria-pressed="true"]`)].map(b=>Number(b.dataset.day))}
 function fillCheckinReminderSettings(){
  const settings=checkinReminderSettings();
  const on=document.getElementById("checkinReminderEnabled");if(on)on.checked=settings.enabled;
- const skip=document.getElementById("checkinReminderSkipLogged");if(skip)skip.checked=settings.skipLogged;
+ renderCheckinReminderFieldChips(settings.fields);
  for(const key of CHECKIN_REMINDER_SLOTS){
   const K=key[0].toUpperCase()+key.slice(1),slot=settings.slots[key];
   const box=document.getElementById(`checkinReminder${K}On`),time=document.getElementById(`checkinReminder${K}Time`),text=document.getElementById(`checkinReminder${K}Text`);
-  if(box)box.checked=slot.on;if(time)time.value=slot.time;if(text){text.value=slot.text;text.placeholder=CHECKIN_REMINDER_DEFAULTS[key].text}
+  if(box)box.checked=slot.on;if(time)time.value=slot.time;if(text){text.value=slot.text;text.placeholder="Message · blank names what's missing"}
  }
- const days=new Set(settings.slots.custom.days);
- document.querySelectorAll("#checkinReminderCustomDays [data-day]").forEach(button=>button.setAttribute("aria-pressed",String(days.has(Number(button.dataset.day)))));
- syncCheckinReminderOptions();setCheckinReminderStatus(settings.enabled?describeCheckinReminderPermission():"");
+ fillReminderDays("checkinReminderCustomDays",settings.slots.custom.days);
+ const workout=workoutReminderSettings();
+ const workoutOn=document.getElementById("workoutReminderEnabled");if(workoutOn)workoutOn.checked=workout.on;
+ const workoutTime=document.getElementById("workoutReminderTime");if(workoutTime)workoutTime.value=workout.time;
+ const workoutText=document.getElementById("workoutReminderText");if(workoutText){workoutText.value=workout.text;workoutText.placeholder=WORKOUT_REMINDER_DEFAULTS.text}
+ fillReminderDays("workoutReminderDays",workout.days);
+ syncCheckinReminderOptions();setCheckinReminderStatus(settings.enabled||workout.on?describeCheckinReminderPermission():"");
 }
-function syncCheckinReminderOptions(){const on=document.getElementById("checkinReminderEnabled")?.checked===true;document.getElementById("checkinReminderOptions")?.classList.toggle("is-off",!on)}
+function syncCheckinReminderOptions(){
+ const on=document.getElementById("checkinReminderEnabled")?.checked===true;document.getElementById("checkinReminderOptions")?.classList.toggle("is-off",!on);
+ const workout=document.getElementById("workoutReminderEnabled")?.checked===true;document.getElementById("workoutReminderOptions")?.classList.toggle("is-off",!workout);
+}
+// Weekday and check-in item chips share one toggle.
 function toggleCheckinReminderDay(button){button.setAttribute("aria-pressed",String(button.getAttribute("aria-pressed")!=="true"))}
-async function checkinReminderToggleChanged(input){
+async function reminderToggleChanged(input){
  syncCheckinReminderOptions();
- if(!input.checked){setCheckinReminderStatus("");return}
+ if(!input.checked){if(!document.getElementById("checkinReminderEnabled")?.checked&&!document.getElementById("workoutReminderEnabled")?.checked)setCheckinReminderStatus("");return}
  if(!checkinNotificationsSupported()){setCheckinReminderStatus(describeCheckinReminderPermission());return}
  // Asked from the switch itself: iOS only offers the permission prompt in response to a tap.
  if(Notification.permission==="default"){try{await Notification.requestPermission()}catch{}}
  setCheckinReminderStatus(describeCheckinReminderPermission());
 }
+function checkinReminderToggleChanged(input){return reminderToggleChanged(input)}
+function workoutReminderToggleChanged(input){return reminderToggleChanged(input)}
 function readCheckinReminderForm(){
  const current=checkinReminderSettings(),slots={};
  for(const key of CHECKIN_REMINDER_SLOTS){
   const K=key[0].toUpperCase()+key.slice(1),time=document.getElementById(`checkinReminder${K}Time`)?.value;
   slots[key]={on:document.getElementById(`checkinReminder${K}On`)?.checked===true,time:validReminderTime(time)?time:current.slots[key].time,text:String(document.getElementById(`checkinReminder${K}Text`)?.value||"").trim().slice(0,140)};
  }
- slots.custom.days=[...document.querySelectorAll('#checkinReminderCustomDays [aria-pressed="true"]')].map(b=>Number(b.dataset.day));
- return {enabled:document.getElementById("checkinReminderEnabled")?.checked===true,skipLogged:document.getElementById("checkinReminderSkipLogged")?.checked!==false,slots};
+ slots.custom.days=readReminderDays("checkinReminderCustomDays");
+ const chips=document.querySelectorAll("#checkinReminderFields [data-checkin-field]");
+ const fields=chips.length?[...chips].filter(b=>b.getAttribute("aria-pressed")==="true").map(b=>b.dataset.checkinField):current.fields;
+ return {enabled:document.getElementById("checkinReminderEnabled")?.checked===true,fields,slots};
+}
+function readWorkoutReminderForm(){
+ const current=workoutReminderSettings(),time=document.getElementById("workoutReminderTime")?.value;
+ return {on:document.getElementById("workoutReminderEnabled")?.checked===true,time:validReminderTime(time)?time:current.time,days:readReminderDays("workoutReminderDays"),text:String(document.getElementById("workoutReminderText")?.value||"").trim().slice(0,140)};
 }
 function saveCheckinReminderSettings(){
  if(!document.getElementById("checkinReminderEnabled"))return;
  try{localStorage.setItem(CHECKIN_REMINDER_KEY,JSON.stringify(readCheckinReminderForm()))}catch{}
+ if(document.getElementById("workoutReminderEnabled"))try{localStorage.setItem(WORKOUT_REMINDER_KEY,JSON.stringify(readWorkoutReminderForm()))}catch{}
  scheduleCheckinReminders();
 }
 function checkinReminderFired(){try{const v=JSON.parse(localStorage.getItem(CHECKIN_REMINDER_FIRED_KEY)||"{}");return v&&typeof v==="object"?v:{}}catch{return {}}}
 function markCheckinReminderFired(key,date){const fired=checkinReminderFired();fired[key]=date;try{localStorage.setItem(CHECKIN_REMINDER_FIRED_KEY,JSON.stringify(fired))}catch{}}
 function checkinReminderTimeOn(date,time){const [h,m]=time.split(":").map(Number),d=new Date(date+"T00:00:00");d.setHours(h,m,0,0);return d.getTime()}
 function checkinReminderAppliesOn(key,slot,date){if(!slot.on)return false;if(key!=="custom")return true;return slot.days.includes(new Date(date+"T12:00:00").getDay())}
-async function showCheckinReminder(key,settings=checkinReminderSettings()){
+function workoutReminderAppliesOn(settings,date){return settings.on&&settings.days.includes(new Date(date+"T12:00:00").getDay())}
+async function showAppNotification(title,options){
  if(!checkinNotificationsSupported()||Notification.permission!=="granted")return false;
- const {title,body}=checkinReminderMessage(key,settings),options={body,tag:"macrotrack-checkin",renotify:true,icon:"./apple-touch-icon-2.16.58.png",badge:"./favicon-32-2.16.58.png",data:{url:"./?checkin=1"}};
+ const full={icon:"./apple-touch-icon-2.16.58.png",badge:"./favicon-32-2.16.58.png",renotify:true,...options};
  try{
   const registration=navigator.serviceWorker?await Promise.race([navigator.serviceWorker.ready,new Promise(resolve=>setTimeout(()=>resolve(null),3000))]):null;
-  if(registration?.showNotification){await registration.showNotification(title,options);return true}
-  const note=new Notification(title,options);note.onclick=()=>{try{window.focus()}catch{}note.close();openCheckinFromNotification()};return true;
+  if(registration?.showNotification){await registration.showNotification(title,full);return true}
+  const note=new Notification(title,full);note.onclick=()=>{try{window.focus()}catch{}note.close();if(full.data?.open==="workout")openWorkoutFromNotification();else openCheckinFromNotification()};return true;
  }catch(error){recordDiagnostic("checkin_reminder_error",{message:error?.message||String(error)});return false}
+}
+function showCheckinReminder(key,settings=checkinReminderSettings()){
+ const {title,body}=checkinReminderMessage(key,settings);
+ return showAppNotification(title,{body,tag:"macrotrack-checkin",data:{url:"./?checkin=1",open:"checkin"}});
+}
+function showWorkoutReminder(settings=workoutReminderSettings()){
+ return showAppNotification(WORKOUT_REMINDER_DEFAULTS.title,{body:String(settings.text||"").trim()||WORKOUT_REMINDER_DEFAULTS.text,tag:"macrotrack-workout",data:{url:"./?workout=1",open:"workout"}});
 }
 async function sendTestCheckinReminder(){
  if(checkinNotificationsSupported()&&Notification.permission==="default"){try{await Notification.requestPermission()}catch{}}
- const ok=await showCheckinReminder("evening",{...checkinReminderSettings(),slots:readCheckinReminderForm().slots});
- setCheckinReminderStatus(ok?"Test reminder sent.":describeCheckinReminderPermission()||"The reminder could not be shown on this device.");
+ const form=readCheckinReminderForm(),ok=await showCheckinReminder("evening",{...checkinReminderSettings(),fields:form.fields,slots:form.slots});
+ setCheckinReminderStatus(ok?"Test notification sent.":describeCheckinReminderPermission()||"The notification could not be shown on this device.");
 }
 function fireDueCheckinReminders(now=Date.now()){
- const settings=checkinReminderSettings();if(!settings.enabled)return;
+ const settings=checkinReminderSettings(),workout=workoutReminderSettings();if(!settings.enabled&&!workout.on)return;
  const date=today(),fired=checkinReminderFired();
- for(const key of CHECKIN_REMINDER_SLOTS){
+ if(settings.enabled)for(const key of CHECKIN_REMINDER_SLOTS){
   const slot=settings.slots[key];if(!checkinReminderAppliesOn(key,slot,date)||fired[key]===date)continue;
   const at=checkinReminderTimeOn(date,slot.time);if(now<at)continue;
   markCheckinReminderFired(key,date);
-  if(now-at>CHECKIN_REMINDER_CATCH_UP_MS)continue;
-  if(settings.skipLogged&&activityTrackingEnabled()&&activityCheckinLogged(dailyActivityForDate(date)))continue;
-  if(activityTrackingEnabled())showCheckinReminder(key,settings);
+  if(now-at>CHECKIN_REMINDER_CATCH_UP_MS||!activityTrackingEnabled())continue;
+  // Only while a chosen item is still missing: nothing is sent once they are all logged.
+  if(!checkinReminderMissingFields(dailyActivityForDate(date),settings.fields).length)continue;
+  showCheckinReminder(key,settings);
+ }
+ if(workoutReminderAppliesOn(workout,date)&&fired.workout!==date){
+  const at=checkinReminderTimeOn(date,workout.time);
+  if(now>=at){markCheckinReminderFired("workout",date);if(now-at<=CHECKIN_REMINDER_CATCH_UP_MS&&!workoutLoggedOn(date))showWorkoutReminder(workout)}
  }
 }
 function scheduleCheckinReminders(){
  clearTimeout(checkinReminderTimer);checkinReminderTimer=0;
- const settings=checkinReminderSettings();if(!settings.enabled)return;
+ const settings=checkinReminderSettings(),workout=workoutReminderSettings();if(!settings.enabled&&!workout.on)return;
  fireDueCheckinReminders();
  const now=Date.now();let next=Infinity;
- for(let offset=0;offset<8;offset++){const date=addIsoDays(today(),offset);for(const key of CHECKIN_REMINDER_SLOTS){const slot=settings.slots[key];if(!checkinReminderAppliesOn(key,slot,date))continue;const at=checkinReminderTimeOn(date,slot.time);if(at>now&&at<next)next=at}}
+ for(let offset=0;offset<8;offset++){
+  const date=addIsoDays(today(),offset);
+  if(settings.enabled)for(const key of CHECKIN_REMINDER_SLOTS){const slot=settings.slots[key];if(!checkinReminderAppliesOn(key,slot,date))continue;const at=checkinReminderTimeOn(date,slot.time);if(at>now&&at<next)next=at}
+  if(workoutReminderAppliesOn(workout,date)){const at=checkinReminderTimeOn(date,workout.time);if(at>now&&at<next)next=at}
+ }
  if(Number.isFinite(next))checkinReminderTimer=setTimeout(scheduleCheckinReminders,Math.min(next-now+500,6*60*60*1000));
 }
 function openCheckinFromNotification(){
@@ -17804,8 +18363,13 @@ function openCheckinFromNotification(){
  if(selectedDate!==date)setSelectedDate(date);
  openActivityCheckin({date});
 }
+function openWorkoutFromNotification(){
+ const date=today();
+ if(selectedDate!==date)setSelectedDate(date);
+ openWorkoutScreen(date);
+}
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")scheduleCheckinReminders()});
-navigator.serviceWorker?.addEventListener?.("message",event=>{if(event.data?.type==="MACROTRACK_OPEN_CHECKIN")openCheckinFromNotification()});
+navigator.serviceWorker?.addEventListener?.("message",event=>{if(event.data?.type==="MACROTRACK_OPEN_CHECKIN")openCheckinFromNotification();else if(event.data?.type==="MACROTRACK_OPEN_WORKOUT")openWorkoutFromNotification()});
 
 applyQuickAddIconSetting();
 applyHomeProfileSwipeSetting();
@@ -17813,7 +18377,7 @@ applyHomeDateEdgeSwipeSetting();
 render();
 renderFoodSearch();
 scheduleCheckinReminders();
-try{const params=new URLSearchParams(location.search);if(params.get("checkin")==="1"){params.delete("checkin");const rest=params.toString();history.replaceState(history.state,"",location.pathname+(rest?"?"+rest:"")+location.hash);setTimeout(openCheckinFromNotification,60)}}catch{}
+try{const params=new URLSearchParams(location.search);const open=params.get("checkin")==="1"?"checkin":params.get("workout")==="1"?"workout":"";if(open){params.delete("checkin");params.delete("workout");const rest=params.toString();history.replaceState(history.state,"",location.pathname+(rest?"?"+rest:"")+location.hash);setTimeout(open==="workout"?openWorkoutFromNotification:openCheckinFromNotification,60)}}catch{}
 setTimeout(()=>{if(!onlineSearchBusy)resumePendingFoodSearch()},250);
 renderGeminiScanCount();
 renderLabelReaderToggle();
