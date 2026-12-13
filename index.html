@@ -10449,7 +10449,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.18.65";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.18.66";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -17628,12 +17628,32 @@ function openQuickEstimate(editId=null){
  const submit=document.getElementById("quickEstimateSubmit");if(submit)submit.textContent=entry?"Save":"Log";
  renderQuickEstimateRecent(!entry);
  document.getElementById("quickEstimateModal")?.classList.remove("hidden");
- // Focus the sheet, not the calories field: auto-focusing an input pops the iPhone keyboard
- // before the sheet settles, which shoves it up awkwardly. The user taps the field (or a Recent chip).
+ syncQuickEstimateViewport();
+ // Focus the calories field only after the sheet has finished rising, and without scrolling:
+ // focusing mid-animation makes iOS shove the page up to reveal the field.
+ clearTimeout(quickEstimateFocusTimer);
  document.querySelector("#quickEstimateModal .quick-estimate-content")?.focus({preventScroll:true});
+ quickEstimateFocusTimer=setTimeout(()=>{
+  if(document.getElementById("quickEstimateModal")?.classList.contains("hidden"))return;
+  document.getElementById("quickEstimateCalories")?.focus({preventScroll:true});
+  syncQuickEstimateViewport();
+ },380);
 }
+// Keep the sheet inside the visible area above the keyboard, so the keyboard never covers Log
+// and the page behind never has to scroll.
+let quickEstimateFocusTimer=0;
+function syncQuickEstimateViewport(){
+ const modal=document.getElementById("quickEstimateModal"),panel=modal?.querySelector(".quick-estimate-content"),vv=window.visualViewport;
+ if(!modal||!panel)return;
+ if(modal.classList.contains("hidden")||!vv){modal.style.top=modal.style.height=modal.style.bottom="";panel.style.maxHeight="";return}
+ modal.style.top=vv.offsetTop+"px";modal.style.height=vv.height+"px";modal.style.bottom="auto";
+ panel.style.maxHeight=Math.max(240,Math.round(vv.height-24))+"px";
+}
+window.visualViewport?.addEventListener("resize",syncQuickEstimateViewport,{passive:true});
+window.visualViewport?.addEventListener("scroll",syncQuickEstimateViewport,{passive:true});
 function closeQuickEstimate(){
- document.getElementById("quickEstimateModal")?.classList.add("hidden");
+ clearTimeout(quickEstimateFocusTimer);
+ document.getElementById("quickEstimateModal")?.classList.add("hidden");syncQuickEstimateViewport();
  quickEstimateEditingId=null;
  const back=quickEstimateReturnFocus;quickEstimateReturnFocus=null;
  if(back&&back.isConnected)try{back.focus({preventScroll:true})}catch{}
