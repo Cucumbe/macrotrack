@@ -3858,6 +3858,7 @@ body[data-color-mode="light"] .home-cardio-indicator[data-effort="hard"]{color:#
     </div>
     <div class="food-modal-footer">
       <button type="button" id="foodSaveOnlyButton" onclick="saveFoodWithoutLogging()" class="secondary rounded-xl">Save without logging</button>
+      <button type="button" id="foodSaveEntryAndFoodButton" onclick="saveDiaryEntryAndFood()" class="secondary rounded-xl hidden">Save entry &amp; food</button>
       <button type="button" id="foodLogButton" onclick="saveFood()" class="primary rounded-xl">Log</button>
     </div>
   </div>
@@ -5852,6 +5853,7 @@ function openQuickLog(opener){
  if(!homeActionMenuOpen)quickLogReturnFocus=opener instanceof HTMLElement?opener:(document.activeElement instanceof HTMLElement&&document.activeElement!==document.body?document.activeElement:null);
  homeActionMenuOpen=true;
  const context=document.getElementById("quickLogContext");if(context)context.textContent=quickLogContextLabel();
+ if(heldUnstarredRenderPending){heldUnstarredRenderPending=false;renderMyFoodViews();}
  renderQuickLogRecent();refreshActivityCheckinChip();
  panel.classList.toggle("is-searching",!!document.getElementById("foodSearchInput")?.value.trim());
  panel.classList.remove("is-dragging");panel.style.removeProperty("--quick-log-drag");
@@ -5868,7 +5870,7 @@ function closeQuickLog(options={}){
  const overlay=document.getElementById("quickLogSheet"),panel=document.getElementById("quickLogPanel");if(!overlay||!panel)return;
  const wasOpen=homeActionMenuOpen;
  if(!wasOpen&&overlay.hidden)return;
- homeActionMenuOpen=false;quickLogDrag=null;
+ homeActionMenuOpen=false;quickLogDrag=null;releaseHeldUnstarredFoods({render:false});
  if(document.getElementById("foodSearchInput")?.value&&!quickLogKeepSearchOnClose)clearFoodSearch("main",{focus:false});
  quickLogKeepSearchOnClose=false;
  overlay.classList.remove("is-open");overlay.setAttribute("aria-hidden","true");
@@ -5901,7 +5903,9 @@ function setHomeActionMenuOpen(open){if(open)openQuickLog(document.getElementByI
 function toggleHomeActionMenu(){setHomeActionMenuOpen(!homeActionMenuOpen)}
 function closeHomeActionMenu(options){if(homeActionMenuOpen)closeQuickLog(options)}
 function setQuickLogLibraryTab(tab,focus=false){
- quickLogLibraryTab=tab==="meals"?"meals":"saved";
+ const nextTab=tab==="meals"?"meals":"saved";
+ if(nextTab!==quickLogLibraryTab)releaseHeldUnstarredFoods();
+ quickLogLibraryTab=nextTab;
  for(const [key,tabId,panelId] of [["saved","quickLogSavedTab","quickLogSavedPanel"],["meals","quickLogMealsTab","quickLogMealsPanel"]]){
   const button=document.getElementById(tabId),panel=document.getElementById(panelId),active=key===quickLogLibraryTab;
   if(button){button.setAttribute("aria-selected",String(active));button.tabIndex=active?0:-1;if(active&&focus)button.focus({preventScroll:true})}
@@ -6716,6 +6720,15 @@ function myFoodRowMarkup(food,context="list"){
  return foodSwipeRow(food,"my",content,false);
 }
 function starredMyFoods(){return myFoods.filter(food=>food.starred)}
+// A food unstarred from a list stays in the starred lists (star empty) until the person leaves:
+// closing Quick Log, switching tab or filter, leaving My foods or opening a food releases it.
+const heldUnstarredFoodIds=new Set();let heldUnstarredRenderPending=false;
+function starListMyFoods(){return myFoods.filter(food=>food.starred||heldUnstarredFoodIds.has(String(food.id)))}
+function releaseHeldUnstarredFoods({render=true}={}){
+ if(!heldUnstarredFoodIds.size&&!heldUnstarredRenderPending)return;
+ heldUnstarredFoodIds.clear();
+ if(render){heldUnstarredRenderPending=false;renderMyFoodViews();}else heldUnstarredRenderPending=true;
+}
 // Home count, Quick Log's Starred tab, Recently logged, the My foods screen and search.
 function renderMyFoodViews(){
  const count=document.getElementById("myFoodsCount");if(count)count.textContent=myFoods.length?String(myFoods.length):"";
@@ -6723,8 +6736,9 @@ function renderMyFoodViews(){
  const tabCount=document.getElementById("quickLogSavedTabCount");if(tabCount)tabCount.textContent=starred.length?String(starred.length):"";
  const el=document.getElementById("savedFoodList");
  if(el){
-  el.classList.toggle("muted",!starred.length);
-  el.innerHTML=starred.length?starred.slice(0,30).map(food=>myFoodRowMarkup(food,"quicklog")).join(""):'<p class="text-sm muted">Tap ☆ on a food to keep it here.</p>';
+  const listed=starListMyFoods();
+  el.classList.toggle("muted",!listed.length);
+  el.innerHTML=listed.length?listed.slice(0,30).map(food=>myFoodRowMarkup(food,"quicklog")).join(""):'<p class="text-sm muted">Tap ☆ on a food to keep it here.</p>';
  }
  if(homeActionMenuOpen)renderQuickLogRecent({keepLimit:true});
  const library=document.getElementById("foodLibraryScreen");if(library&&!library.classList.contains("hidden"))renderFoodBrowse();
@@ -6739,6 +6753,8 @@ function openMyFood(id,context=""){
 }
 function toggleMyFoodStar(id){
  const food=myFoodById(id);if(!food)return;
+ const key=String(food.id);
+ if(food.starred)heldUnstarredFoodIds.add(key);else heldUnstarredFoodIds.delete(key);
  setMyFoodStarred(food,!food.starred);myFoodsChanged();
 }
 function deleteMyFoodWithUndo(id){
@@ -7246,6 +7262,7 @@ document.addEventListener("input",event=>{const id=event.target?.id;if(!foodEsti
 document.addEventListener("change",event=>{if(event.target?.id==="foodEstimated")foodEstimatedAuto=false});
 function openFoodModal(manual,data=null){
  if(homeActionMenuOpen)closeQuickLog({restoreFocus:false,immediate:true});
+ releaseHeldUnstarredFoods();
  foodModalPortionSession++;
  activeFoodModalFdcId=String(data?._usdaFdcId||"");
  activeFoodModalData=data||null;
@@ -7658,6 +7675,17 @@ function saveEditorFoodDefinition(base,now=new Date().toISOString()){
  if(record){foodEditorMyFoodId=record.id;foodEditorOrigin=record.origin;foodEditorBaseline=myFoodDefinitionKey(base);}
  return record;
 }
+// Editing a diary entry: save that entry and also update the food in My foods for future
+// logs. Other past entries keep their own copies.
+function saveDiaryEntryAndFood(){
+ if(!editingId||mealIngredientCaptureMode){saveFood();return}
+ const base=currentBaseFood();
+ if(!String(base.name||"").trim()){showToast("Enter a food name before saving.");return}
+ const multiplier=getMultiplier();if(multiplier<=0||!Number.isFinite(multiplier)){showToast("Enter a valid portion size.");return}
+ if(!saveEditorFoodDefinition(base))return;
+ commitFoodLog(base);
+ renderMyFoodViews();
+}
 function saveFoodWithoutLogging(){
  const base=currentBaseFood();
  if(!base.name){showToast("Enter a food name before saving.");return}
@@ -7681,12 +7709,14 @@ function toggleFoodModalStar(){
  foodEditorMyFoodId=record?.id||foodEditorMyFoodId;
  myFoodsChanged();updateFoodModalStar();
 }
-// Footer: "Save without logging" and "Log" ("Add to meal" for a meal ingredient,
-// "Save changes" when editing a diary entry, which leaves My foods alone).
+// Footer: "Save without logging" and "Log" ("Add to meal" for a meal ingredient). Editing a
+// diary entry offers "Save entry" (that entry only) and "Save entry & food" (also My foods).
 function configureFoodModalButtons(){
- const save=document.getElementById("foodSaveOnlyButton"),primary=document.getElementById("foodLogButton");
- if(primary)primary.textContent=mealIngredientCaptureMode?"Add to meal":editingId?"Save changes":"Log";
- if(save)save.classList.toggle("hidden",Boolean(editingId)&&!mealIngredientCaptureMode);
+ const save=document.getElementById("foodSaveOnlyButton"),primary=document.getElementById("foodLogButton"),both=document.getElementById("foodSaveEntryAndFoodButton");
+ const editingEntry=Boolean(editingId)&&!mealIngredientCaptureMode;
+ if(primary)primary.textContent=mealIngredientCaptureMode?"Add to meal":editingId?"Save entry":"Log";
+ if(save)save.classList.toggle("hidden",editingEntry);
+ if(both)both.classList.toggle("hidden",!editingEntry);
  document.body.classList.toggle("meal-ingredient-mode",Boolean(mealIngredientCaptureMode));
  updateFoodModalStar();
 }
@@ -7877,6 +7907,7 @@ function recentFoodCandidates(limit=Infinity){return myFoods.filter(food=>myFood
 // The My foods screen: one list in order of last use, with search and a Starred filter.
 let foodBrowseFilter="all";
 function openMyFoodsScreen(filter="all"){
+ releaseHeldUnstarredFoods({render:false});
  foodBrowseFilter=filter==="starred"?"starred":"all";
  const screen=document.getElementById("foodLibraryScreen"),title=document.getElementById("foodLibraryTitle"),input=document.getElementById("foodLibrarySearch"),online=document.getElementById("foodLibraryOnlineResults"),status=document.getElementById("foodLibraryOnlineStatus"),onlineButton=document.getElementById("foodLibraryOnlineSearchButton");
  if(title)title.textContent="My foods";
@@ -7890,13 +7921,13 @@ function openMyFoodsScreen(filter="all"){
  if(screen)screen.classList.remove("hidden");
  renderFoodBrowse();
 }
-function closeFoodBrowse(){document.getElementById("foodLibraryScreen").classList.add("hidden")}
+function closeFoodBrowse(){document.getElementById("foodLibraryScreen").classList.add("hidden");releaseHeldUnstarredFoods()}
 // My foods and My meals form one Library: each screen offers a switch to the other.
 function switchLibrarySection(section){
  if(section==="meals"){openMealsScreen();closeFoodBrowse();}
  else{openMyFoodsScreen();closeMealsScreen();}
 }
-function setFoodBrowseFilter(filter){foodBrowseFilter=filter==="starred"?"starred":"all";renderFoodBrowse();document.getElementById("foodLibraryScroll")?.scrollTo({top:0})}
+function setFoodBrowseFilter(filter){releaseHeldUnstarredFoods({render:false});foodBrowseFilter=filter==="starred"?"starred":"all";renderFoodBrowse();document.getElementById("foodLibraryScroll")?.scrollTo({top:0})}
 function renderFoodBrowse(){
  const input=document.getElementById("foodLibrarySearch"),root=document.getElementById("foodLibraryList");if(!input||!root)return;
  const raw=input.value.trim(),parsed=parseCombinedFoodQuery(raw),query=parsed.foodQuery||raw,brand=parsed.brandQuery||"";
@@ -7907,7 +7938,7 @@ function renderFoodBrowse(){
  }
  const matches=raw?localFoodCandidates(query,brand):myFoods;
  const starredCount=matches.filter(food=>food.starred).length;
- const shown=foodBrowseFilter==="starred"?matches.filter(food=>food.starred):matches;
+ const shown=foodBrowseFilter==="starred"?matches.filter(food=>food.starred||heldUnstarredFoodIds.has(String(food.id))):matches;
  const chip=(key,label,n)=>`<button type="button" class="food-library-tab" aria-pressed="${foodBrowseFilter===key}" onclick="setFoodBrowseFilter('${key}')">${label} <span class="food-library-tab-count">${n}</span></button>`;
  const tabsHost=document.getElementById("foodLibraryTabs");
  if(tabsHost)tabsHost.innerHTML=myFoods.length?`<div class="food-library-tabs" role="group" aria-label="Show">${chip("all","All",matches.length)}${chip("starred","Starred",starredCount)}</div>`:"";
@@ -10134,7 +10165,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.18.59";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.18.60";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
