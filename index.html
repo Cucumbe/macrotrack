@@ -4563,7 +4563,7 @@ body[data-color-mode="light"] .diary-row-action.text-red-400{color:#dc2626}
           <div id="settingsSectionShared" class="settings-group-title-row"><h3 class="settings-group-title">Shared workspace</h3>
             <details class="info-tip info-tip-right">
               <summary aria-label="Shared workspace information" title="Information">i</summary>
-              <div class="info-tip-popover">Each profile has its own diary, tracking history and My foods. Meals are shared; shared workspace data is encrypted before sync.</div>
+              <div class="info-tip-popover">Each profile has its own diary and tracking history. My foods and meals are shared; shared workspace data is encrypted before sync.</div>
             </details>
           </div>
           <div id="sharedWorkspaceSection" class="settings-group settings-card">
@@ -4581,7 +4581,7 @@ body[data-color-mode="light"] .diary-row-action.text-red-400{color:#dc2626}
             </div>
             <div id="sharedWorkspaceConnected" class="hidden">
               <div class="flex items-center justify-between gap-2"><strong id="sharedWorkspaceTitle" class="text-sm">Shared space connected</strong><span id="sharedSyncIndicator" class="text-xs text-emerald-300">Connected</span></div>
-              <p id="sharedWorkspaceStatus" class="text-xs muted mt-1">Each profile has its own tracking records, preferences and My foods. Meals are shared.</p>
+              <p id="sharedWorkspaceStatus" class="text-xs muted mt-1">Each profile has its own tracking records and preferences. My foods and meals are shared.</p>
               <div class="grid grid-cols-2 gap-2 mt-3">
                 <button id="sharedInviteCreateButton" type="button" class="secondary py-3" onclick="createSharedInvitation()">Invite partner</button>
                 <button type="button" class="secondary py-3" onclick="syncSharedWorkspaceNow(true)">Sync now</button>
@@ -5161,23 +5161,28 @@ function setMyFoodStarred(record,starred,now=new Date().toISOString()){
  const updated={...record,starred:Boolean(starred),starredAt:now};
  replaceMyFood(updated,record);return updated;
 }
-function myFoodTombstoneProfile(){return typeof sharedWorkspaceState!=="undefined"&&sharedWorkspaceState&&typeof activeSharedProfile==="function"?activeSharedProfile():null}
+// My foods are shared by both profiles, so their deletions live in the shared space.
+function myFoodTombstoneHolder(){
+ if(typeof sharedWorkspaceState==="undefined"||!sharedWorkspaceState)return null;
+ if(!Array.isArray(sharedWorkspaceState.sharedMyFoodTombstones))sharedWorkspaceState.sharedMyFoodTombstones=[];
+ return sharedWorkspaceState;
+}
 // Removes a food from My foods. Diary entries and meals keep their own copies.
 function removeMyFood(id,now=new Date().toISOString()){
  const record=myFoodById(id);if(!record)return null;
  myFoods=myFoods.filter(food=>food!==record);
- const profile=myFoodTombstoneProfile();
- if(profile){profile.tombstones=Array.isArray(profile.tombstones)?profile.tombstones:[];profile.tombstones.push({key:MY_FOODS_KEY,id:record.id,identity:myFoodIdentity(record),deletedAt:now})}
+ const holder=myFoodTombstoneHolder();
+ if(holder)holder.sharedMyFoodTombstones.push({key:MY_FOODS_KEY,id:record.id,identity:myFoodIdentity(record),deletedAt:now});
  return record;
 }
 // Undo: the restored food is newer than its deletion, so a device that already
 // received the deletion takes it back on the next sync.
 function restoreMyFood(record,now=new Date().toISOString()){
  if(!record)return null;
- const profile=myFoodTombstoneProfile();
+ const holder=myFoodTombstoneHolder();
  const mine=t=>t&&t.key===MY_FOODS_KEY&&String(t.id)===String(record.id);
- const deletedAt=Math.max(0,...(profile?.tombstones||[]).filter(mine).map(t=>myFoodStamp(t.deletedAt)));
- if(profile&&Array.isArray(profile.tombstones))profile.tombstones=profile.tombstones.filter(t=>!mine(t));
+ const deletedAt=Math.max(0,...(holder?.sharedMyFoodTombstones||[]).filter(mine).map(t=>myFoodStamp(t.deletedAt)));
+ if(holder)holder.sharedMyFoodTombstones=holder.sharedMyFoodTombstones.filter(t=>!mine(t));
  const restored={...record,updatedAt:new Date(Math.max(myFoodStamp(now),deletedAt+1)).toISOString()};
  myFoods=mergeMyFoodLists(myFoods,[restored]);
  return myFoodById(record.id);
@@ -7771,7 +7776,7 @@ function resolveDiaryPortionSelection(entry){
  }
  return {unit:"serving",amount:(Number(entry?.multiplier)>0?Number(entry.multiplier):1)};
 }
-// The amount last logged for this food by this profile: My foods keeps it as lastAmount;
+// The amount last logged for this food (by either profile): My foods keeps it as lastAmount;
 // the diary is the fallback for a food that is no longer in My foods.
 function mostRecentLoggedPortionForFood(food){
  if(!food||!String(food.name||"").trim())return null;
@@ -8126,7 +8131,7 @@ function brandMatchInfo(food,brandQuery){
  if(!brandText&&!storeText)return {match:false,type:"Brand not listed",score:-12};
  return {match:false,type:"Different brand",score:-34};
 }
-// Typed searches match My foods (this profile only); online results come separately.
+// Typed searches match My foods (shared by both profiles); online results come separately.
 function localFoodCandidates(query,brandQuery=""){
  const q=String(query||"").trim(),b=String(brandQuery||"").trim();
  return myFoods.filter(food=>foodMatchesRecordQuery(food,q)&&(!b||brandMatchInfo(food,b).match));
@@ -10448,7 +10453,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.18.67";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.18.68";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -14821,10 +14826,10 @@ const SHARED_SYNC_DIRTY_KEY = "macrotrack_shared_sync_dirty_v1";
 const SHARED_DEVICE_ID_KEY = "macrotrack_shared_device_id_v1";
 // Diary, goals, weight, cycle data and profile-specific preferences belong to one
 // profile only. Appearance is intentionally device-local so both profiles use the
-// same light/dark choice on a given installation. My foods belong to one profile;
-// meals are shared by both profiles.
+// same light/dark choice on a given installation. My foods and meals are shared by
+// both profiles and live at the top of the shared space (sharedMyFoods, sharedMeals).
 const SHARED_PROFILE_KEYS = [
- STORAGE_KEY, MY_FOODS_KEY, GOAL_KEY, WEIGHT_KEY, CYCLE_KEY, WORKOUT_TYPES_KEY, WORKOUT_ENTRIES_KEY, LOGGING_QUALITY_KEY, ENERGY_MODEL_INPUTS_KEY, LIFE_CONTEXT_KEY, DAILY_ACTIVITY_KEY, DAILY_RATINGS_KEY,
+ STORAGE_KEY, GOAL_KEY, WEIGHT_KEY, CYCLE_KEY, WORKOUT_TYPES_KEY, WORKOUT_ENTRIES_KEY, LOGGING_QUALITY_KEY, ENERGY_MODEL_INPUTS_KEY, LIFE_CONTEXT_KEY, DAILY_ACTIVITY_KEY, DAILY_RATINGS_KEY,
  "macrotrack_weight_unit_v1", "macrotrack_cycle_estimate_refreshed_at_v1",
  "macrotrack_gemini_enabled_v1", "macrotrack_gemini_worker_url_v1", LABEL_READER_MODE_KEY,
  ANALYTICS_FILTERS_KEY
@@ -14835,7 +14840,7 @@ const SHARED_PROFILE_KEYS = [
 const OPAQUE_PROFILE_STORAGE_EXCLUSIONS = new Set([
  APPEARANCE_KEY, "macrotrack_active_profile_theme_v1", HOME_PROFILE_SWIPE_KEY, HOME_DATE_EDGE_SWIPE_KEY, DIARY_ENTRY_ANIMATION_KEY,
  DAY_STATUS_PLACEMENT_KEY, DAY_STATUS_CALENDAR_COLORS_KEY, ...Object.values(ANALYTICS_CHART_GESTURE_KEYS),
- ...LEGACY_FOOD_KEYS, MEALS_KEY,
+ ...LEGACY_FOOD_KEYS, MY_FOODS_KEY, MEALS_KEY,
  ANALYTICS_VIEW_PREFERENCES_KEY, "macrotrack_weight_chart_unit_v1", "macrotrack_food_search_market_override_v1",
  "macrotrack_fdc_key_v1", "macrotrack_gemini_app_token_v1", "macrotrack_gemini_connection_test_v1",
  "macrotrack_gemini_scan_usage_local_v1", "macrotrack_usda_portions_session_v1", FOOD_SEARCH_PENDING_KEY,
@@ -15052,7 +15057,6 @@ function markCurrentProfileChanges() {
   profile.tombstones=profile.tombstones.filter(t=>Date.now()-Date.parse(t.deletedAt||0)<120*86400000).slice(-5000);
 }
 function mergeSharedArray(key,a,b,tombstones=[]) {
-  if(key===MY_FOODS_KEY)return mergeMyFoodLists(a,b,tombstones);
   const byId=new Map();
   for(const row of [...(Array.isArray(a)?a:[]),...(Array.isArray(b)?b:[])]){
     if(!row||row.id==null)continue;
@@ -15088,8 +15092,46 @@ function foldLegacyWorkspaceFoods(state){
     changed=true;
   }
   for(const key of ["sharedSavedFoods","sharedRecentFoods","sharedFoodTombstones","sharedFoods"])delete state[key];
-  if(hadLegacy||state.foodCollectionsVersion!==2){state.foodCollectionsVersion=2;changed=true;}
+  if(foldProfileFoodsIntoSharedList(state))changed=true;
+  if(hadLegacy||state.foodCollectionsVersion!==3){state.foodCollectionsVersion=3;changed=true;}
   return changed;
+}
+// From 2.18.68 both profiles share one My foods list (sharedMyFoods). Each profile's own
+// list is merged into it and removed from the profile. Every food is kept: a food starred
+// in either profile stays starred, the most recent use and amount win, and use counts add up
+// across profiles. A profile's old deletions only ever applied to its own list, so they are
+// not applied to the other profile's foods. Also absorbs a list an older app version adds back.
+function foldProfileFoodsIntoSharedList(state){
+  if(!state||!Array.isArray(state.profiles))return false;
+  let changed=false;const incoming=[];
+  if(!Array.isArray(state.sharedMyFoods)){state.sharedMyFoods=parseSharedFoodRows(state.sharedMyFoods);changed=true;}
+  if(!Array.isArray(state.sharedMyFoodTombstones)){state.sharedMyFoodTombstones=[];changed=true;}
+  for(const profile of state.profiles){
+    const storage=profile?.storage;if(!storage||typeof storage!=="object"||!(MY_FOODS_KEY in storage))continue;
+    for(const raw of parseSharedFoodRows(storage[MY_FOODS_KEY])){
+      if(!raw||typeof raw!=="object")continue;
+      const row={...raw};
+      // Per-profile counters are kept apart so that the two profiles' uses add up.
+      if(row.useCounts&&typeof row.useCounts==="object"&&!Array.isArray(row.useCounts)){
+        row.useCounts=Object.fromEntries(Object.entries(row.useCounts).map(([key,n])=>[key.includes("@")?key:`${key}@${profile.id}`,n]));
+      }else if(Number(row.useCount)>0){row.useCounts={[`base@${profile.id}`]:row.useCount};}
+      delete row.useCount;
+      // An unstar in one profile must not remove the other profile's star.
+      if(row.starred!==true)row.starredAt="";
+      incoming.push(row);
+    }
+    delete storage[MY_FOODS_KEY];
+    if(profile.storageUpdatedAt&&typeof profile.storageUpdatedAt==="object")delete profile.storageUpdatedAt[MY_FOODS_KEY];
+    if(Array.isArray(profile.tombstones))profile.tombstones=profile.tombstones.filter(t=>t?.key!==MY_FOODS_KEY);
+    changed=true;
+  }
+  if(incoming.length)state.sharedMyFoods=mergeMyFoodLists(state.sharedMyFoods,incoming,state.sharedMyFoodTombstones);
+  return changed;
+}
+function retainedMyFoodTombstones(list){
+  const byKey=new Map();
+  for(const t of list||[]){if(!t||t.key!==MY_FOODS_KEY||(t.id==null&&!t.identity))continue;const k=`${t.id}|${t.identity||""}`,old=byKey.get(k);if(!old||myFoodStamp(t.deletedAt)>myFoodStamp(old.deletedAt))byKey.set(k,t);}
+  return [...byKey.values()].filter(t=>Date.now()-myFoodStamp(t.deletedAt)<120*86400000).slice(-5000);
 }
 function mergeSharedMealRows(a,b,tombstones=[]){
   const byId=new Map();
@@ -15153,7 +15195,9 @@ function mergeSharedStates(a,b) {
   for(const marker of mealTombstones){if(marker?.id==null)continue;const id=String(marker.id),old=mealTombstoneMap.get(id);if(!old||(Date.parse(marker.deletedAt||0)>Date.parse(old.deletedAt||0)))mealTombstoneMap.set(id,marker);}
   const retainedMealTombstones=[...mealTombstoneMap.values()].filter(x=>Date.now()-(Date.parse(x.deletedAt||0)||0)<120*86400000).slice(-2000);
   const sharedMeals=mergeSharedMealRows([...(a[SHARED_MEALS_KEY]||[]),...(b[SHARED_MEALS_KEY]||[])],[],retainedMealTombstones);
-  return {format:"MacroTrack-shared-workspace",version:2,foodCollectionsVersion:2,workspaceId:a.workspaceId,createdAt:a.createdAt||b.createdAt,updatedAt:[a.updatedAt,b.updatedAt].filter(Boolean).sort().slice(-1)[0]||new Date().toISOString(),profiles,sharedMeals,sharedMealTombstones:retainedMealTombstones};
+  const sharedMyFoodTombstones=retainedMyFoodTombstones([...(a.sharedMyFoodTombstones||[]),...(b.sharedMyFoodTombstones||[])]);
+  const sharedMyFoods=mergeMyFoodLists(a.sharedMyFoods||[],b.sharedMyFoods||[],sharedMyFoodTombstones);
+  return {format:"MacroTrack-shared-workspace",version:2,foodCollectionsVersion:3,workspaceId:a.workspaceId,createdAt:a.createdAt||b.createdAt,updatedAt:[a.updatedAt,b.updatedAt].filter(Boolean).sort().slice(-1)[0]||new Date().toISOString(),profiles,sharedMeals,sharedMealTombstones:retainedMealTombstones,sharedMyFoods,sharedMyFoodTombstones};
 }
 function persistSharedWorkspaceLocal(){if(sharedWorkspaceState)localStorage.setItem(SHARED_WORKSPACE_KEY,JSON.stringify(sharedWorkspaceState));}
 function readSharedWorkspaceLocal(){try{const x=JSON.parse(localStorage.getItem(SHARED_WORKSPACE_KEY)||"null");return x?.format==="MacroTrack-shared-workspace"&&Array.isArray(x.profiles)?x:null}catch{return null}}
@@ -15161,6 +15205,18 @@ function syncSharedMealsFromState(){
   if(!sharedWorkspaceState)return;
   meals=mergeSharedMealRows(sharedWorkspaceState.sharedMeals||[],[],sharedWorkspaceState.sharedMealTombstones||[]).map(normalizeMealRecipe);
   try{localStorage.setItem(MEALS_KEY,JSON.stringify(meals))}catch{}
+}
+// The shared space holds the one My foods list; this device keeps a copy in MY_FOODS_KEY.
+function syncSharedFoodsFromState(){
+  if(!sharedWorkspaceState)return;
+  myFoods=mergeMyFoodLists(sharedWorkspaceState.sharedMyFoods||[],[],sharedWorkspaceState.sharedMyFoodTombstones||[]);
+  try{localStorage.setItem(MY_FOODS_KEY,JSON.stringify(myFoods))}catch{}
+}
+function captureSharedFoodsToState(){
+  if(!sharedWorkspaceState)return;
+  sharedWorkspaceState.sharedMyFoods=sharedJsonCopy(myFoods);
+  sharedWorkspaceState.sharedMyFoodTombstones=retainedMyFoodTombstones(sharedWorkspaceState.sharedMyFoodTombstones);
+  persistSharedWorkspaceLocal();
 }
 function captureSharedMealsToState(){
   if(!sharedWorkspaceState)return;
@@ -15176,19 +15232,13 @@ function captureSharedMealsToState(){
   sharedWorkspaceState.updatedAt=now;
   persistSharedWorkspaceLocal();
 }
-// Startup: give each profile its My foods if this space predates them, then make the
-// active profile's foods on this device and in the space agree.
+// Startup: bring the space to one shared My foods list (merging each profile's former
+// list into it), then add this device's copy so the device and the space agree.
 function migrateSharedWorkspaceFoods(){
   if(!sharedWorkspaceState)return;
-  const changed=foldLegacyWorkspaceFoods(sharedWorkspaceState);
-  const profile=activeSharedProfile();
-  if(profile){
-    profile.storage=profile.storage||{};
-    const merged=mergeMyFoodLists(parseSharedFoodRows(profile.storage[MY_FOODS_KEY]),myFoods,profile.tombstones||[]);
-    const text=JSON.stringify(merged);
-    if(changed||text!==profile.storage[MY_FOODS_KEY]){profile.storage[MY_FOODS_KEY]=text;profile.storageUpdatedAt={...(profile.storageUpdatedAt||{}),[MY_FOODS_KEY]:new Date().toISOString()};}
-    myFoods=merged;try{localStorage.setItem(MY_FOODS_KEY,text)}catch{}
-  }
+  foldLegacyWorkspaceFoods(sharedWorkspaceState);
+  sharedWorkspaceState.sharedMyFoods=mergeMyFoodLists(sharedWorkspaceState.sharedMyFoods,myFoods,sharedWorkspaceState.sharedMyFoodTombstones);
+  syncSharedFoodsFromState();
   syncSharedMealsFromState();
   persistSharedWorkspaceLocal();
 }
@@ -15296,7 +15346,7 @@ function renderSharedSettings(){
   const inviteButton=document.getElementById("sharedInviteCreateButton");if(inviteButton)inviteButton.classList.toggle("hidden",!isOwnerDevice);
   const addDeviceButton=document.getElementById("sharedAddDeviceButton");if(addDeviceButton)addDeviceButton.classList.toggle("hidden",!sharedDeviceProfileId);
   const title=document.getElementById("sharedWorkspaceTitle");if(title)title.textContent="Shared space connected";
-  const status=document.getElementById("sharedWorkspaceStatus");if(status)status.textContent=`${sharedWorkspaceState.profiles.length} profiles · separate diaries, goals and My foods · shared meals · encrypted sync`;
+  const status=document.getElementById("sharedWorkspaceStatus");if(status)status.textContent=`${sharedWorkspaceState.profiles.length} profiles · separate diaries and goals · shared My foods and meals · encrypted sync`;
   renderSharedProfilePicker();
   if(typeof refreshSettingsSummaries==="function")refreshSettingsSummaries();
 }
@@ -15305,13 +15355,13 @@ async function createSharedWorkspace(){
   const cfg=getCloudWorkerConfig();if(!cfg){showToast("Configure the Worker URL and private app access code, or connect an existing shared workspace first.");return;}
   const ownerName=(document.getElementById("sharedMyName")?.value||"My profile").trim().slice(0,40)||"My profile";
   const partnerName=(document.getElementById("sharedPartnerName")?.value||"Partner").trim().slice(0,40)||"Partner";
-  if(!confirm(`Create a shared space for ${ownerName} and ${partnerName}? Each profile will have its own diary, goals, weight, cycle history and My foods. Meals will be shared.`))return;
+  if(!confirm(`Create a shared space for ${ownerName} and ${partnerName}? Each profile will have its own diary, goals, weight and cycle history. My foods and meals will be shared.`))return;
   const workspaceId=sharedId("space"),ownerProfileId=sharedId("profile"),partnerProfileId=sharedId("profile"),deviceId=sharedInstallDeviceId();
   const rawKey=crypto.getRandomValues(new Uint8Array(32)),keyHex=bytesToHex(rawKey),now=new Date().toISOString();
   const state={format:"MacroTrack-shared-workspace",version:1,workspaceId,createdAt:now,updatedAt:now,profiles:[
     {id:ownerProfileId,name:ownerName,theme:"blue",updatedAt:now,storage:getProfileStorageSnapshot(),tombstones:[]},
     createEmptySharedProfile(partnerProfileId,partnerName,"pink")
-  ],sharedMeals:sharedJsonCopy(meals),sharedMealTombstones:[],foodCollectionsVersion:2};
+  ],sharedMeals:sharedJsonCopy(meals),sharedMealTombstones:[],sharedMyFoods:sharedJsonCopy(myFoods),sharedMyFoodTombstones:[],foodCollectionsVersion:3};
   try{
     const response=await sharedFetch(cfg.workerUrl,"/shared/create",{method:"POST",body:JSON.stringify({workspaceId,profileId:ownerProfileId,deviceId})},cfg.appToken);
     sharedWorkspaceState=state;sharedWorkspaceKeyRaw=keyHex;sharedDeviceToken=response.deviceToken;sharedDeviceProfileId=ownerProfileId;sharedWorkspaceUrl=cfg.workerUrl;setSharedRevision(0);
@@ -15360,7 +15410,7 @@ async function createAdditionalDeviceInvitation(){
 async function copySharedInvitation(){const value=document.getElementById("sharedInviteCodeOutput")?.value||"";if(!value)return;try{await navigator.clipboard.writeText(value);showToast("Pairing code copied. Send it privately to the other device.")}catch{const el=document.getElementById("sharedInviteCodeOutput");el?.select();showToast("Select and copy the pairing code.")}}
 function mergeJoiningProfileStorage(priorStorage={},preJoinStorage={},tombstones=[]){
  const migrated={...(priorStorage&&typeof priorStorage==="object"?priorStorage:{})};
- for(const key of [STORAGE_KEY,MY_FOODS_KEY,WEIGHT_KEY,CYCLE_KEY,LOGGING_QUALITY_KEY]){
+ for(const key of [STORAGE_KEY,WEIGHT_KEY,CYCLE_KEY,LOGGING_QUALITY_KEY]){
   let remote=[],local=[];try{remote=JSON.parse(priorStorage?.[key]||"[]")}catch{}try{local=JSON.parse(preJoinStorage?.[key]||"[]")}catch{}
   if(Array.isArray(remote)||Array.isArray(local))migrated[key]=JSON.stringify(mergeSharedArray(key,remote,local,tombstones));
  }
@@ -15414,7 +15464,9 @@ async function joinSharedWorkspace(){
       }
       joiningProfile.storage=migrated;joiningProfile.updatedAt=joinedProfileNow;
       // The joining partner's diary, goals, weight and cycle history stay in
-      // their profile, and so do this device's My foods.
+      // their profile. This device's My foods join the shared list.
+      sharedWorkspaceState.sharedMyFoods=mergeMyFoodLists(sharedWorkspaceState.sharedMyFoods,myFoods,sharedWorkspaceState.sharedMyFoodTombstones);
+      syncSharedFoodsFromState();
       syncSharedMealsFromState();
 
     }
@@ -15514,9 +15566,9 @@ function captureActiveProfileAndStamp(){
 }
 const macroTrackOriginalPersist=persist;
 persist=function(){
-  if(sharedWorkspaceState&&!sharedProfileLoading){captureActiveProfileAndStamp();captureSharedMealsToState();}
+  if(sharedWorkspaceState&&!sharedProfileLoading){captureActiveProfileAndStamp();captureSharedMealsToState();captureSharedFoodsToState();}
   macroTrackOriginalPersist();
-  if(sharedWorkspaceState&&!sharedProfileLoading){captureActiveProfileToWorkspace();captureSharedMealsToState();scheduleSharedSync();}
+  if(sharedWorkspaceState&&!sharedProfileLoading){captureActiveProfileToWorkspace();captureSharedMealsToState();captureSharedFoodsToState();scheduleSharedSync();}
 };
 function scheduleSharedSync(delay=3500){
   if(!sharedWorkspaceState||!sharedDeviceToken||!sharedWorkspaceKeyRaw)return;
@@ -15553,13 +15605,13 @@ async function pushSharedSnapshot(expectedRevision){
 function applyMergedSharedState(merged,remoteRevision){
   const before=JSON.stringify(sharedWorkspaceState?.profiles?.find(p=>p.id===activeSharedProfile()?.id)?.storage||{});
   const beforeProfileDiaries=JSON.stringify((sharedWorkspaceState?.profiles||[]).map(profile=>[profile.id,profile.storage?.[STORAGE_KEY]||"[]"]));
-  const beforeMeals=JSON.stringify(meals);
+  const beforeMeals=JSON.stringify(meals),beforeFoods=JSON.stringify(myFoods);
   sharedWorkspaceState=merged;setSharedRevision(remoteRevision);persistSharedWorkspaceLocal();
-  syncSharedMealsFromState();
+  syncSharedMealsFromState();syncSharedFoodsFromState();
   const current=activeSharedProfile(),after=JSON.stringify(current?.storage||{});
   const afterProfileDiaries=JSON.stringify((sharedWorkspaceState?.profiles||[]).map(profile=>[profile.id,profile.storage?.[STORAGE_KEY]||"[]"]));
  if(before!==after&&current){setProfileStorageSnapshot(current.storage||{});syncSharedMealsFromState();render();renderLabelReaderToggle();}
- else if(beforeMeals!==JSON.stringify(meals)||beforeProfileDiaries!==afterProfileDiaries){render();}
+ else if(beforeMeals!==JSON.stringify(meals)||beforeFoods!==JSON.stringify(myFoods)||beforeProfileDiaries!==afterProfileDiaries){render();if(typeof renderMyFoodViews==="function")renderMyFoodViews();}
  renderSharedProfilePicker();
 }
 async function syncSharedWorkspaceNow(manual=false){
