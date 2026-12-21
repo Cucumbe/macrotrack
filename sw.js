@@ -1,7 +1,7 @@
 // MacroTrack service worker. The release version is BUILD_VERSION below.
 // Every release bumps BUILD_VERSION. A new worker only waits after all required
 // app-shell assets are fetched, version-matched, and safely cached.
-const BUILD_VERSION = "2.18.68";
+const BUILD_VERSION = "2.18.69";
 const CACHE_NAME = `macrotrack-shell-${BUILD_VERSION}`;
 const ROOT_URL = new URL("./", self.registration.scope).href;
 const INDEX_URL = new URL("./index.html", self.registration.scope).href;
@@ -9,12 +9,11 @@ const SW_URL = new URL("./sw.js", self.registration.scope).href;
 const VERSION_URL = new URL("./version.json", self.registration.scope).href;
 const APPLE_TOUCH_ICON_URL = new URL("./apple-touch-icon-2.16.58.png", self.registration.scope).href;
 const FAVICON_URL = new URL("./favicon-32-2.16.58.png", self.registration.scope).href;
+// Text recognition for label scans. The app loads it on first use and checks its integrity hash.
 const OPTIONAL_EXTERNAL_ASSETS = [
-  "https://cdn.tailwindcss.com",
-  "https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"
+  "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"
 ];
 const PRESERVED_EXTERNAL_HOSTS = new Set([
-  "cdn.tailwindcss.com",
   "cdn.jsdelivr.net",
   "tessdata.projectnaptha.com"
 ]);
@@ -212,7 +211,6 @@ self.addEventListener("fetch", event => {
   const isSameOrigin = url.origin === self.location.origin;
   const isOcrAsset = [
     "cdn.jsdelivr.net",
-    "cdn.tailwindcss.com",
     "tessdata.projectnaptha.com"
   ].includes(url.hostname);
 
