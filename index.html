@@ -103,7 +103,7 @@
       async function save(records,reason){
         const storage={};for(const [key,value] of records)storage[key]=typeof value==="string"?value:JSON.stringify(value);
         const createdAt=new Date().toISOString(),id=`${createdAt}-${Math.random().toString(36).slice(2,8)}`;
-        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.76",createdAt,storage}));
+        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.77",createdAt,storage}));
         const bytes=typeof CompressionStream==="function"?await through(text,new CompressionStream("gzip")):text;
         const about={id,reason,createdAt,size:bytes.length,fingerprint:await fingerprint(bytes),checked:false,days:0,lastDay:""};
         await run("readwrite",(info,data)=>{info.put(about,id);data.put(bytes,id)});
@@ -178,7 +178,7 @@
     async function upgradeRecords({records,note,write,reread}){
       const {upgrading,...settled}=note;let stopped=false;
       const putBack=async copy=>{
-        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.76"};
+        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.77"};
         const back=new Map(old);for(const key of now.keys())if(!old.has(key))back.set(key,undefined);
         await write(back,failed);
         return {records:old,note:failed,problem:"failed"};
@@ -191,7 +191,7 @@
       }
       if(Number(records.get(RECORDS_VERSION_KEY)||1)>=RECORDS_VERSION)return {records,note:settled,problem:""};
       // The same app version would only fail in the same way again.
-      if(settled.failed==="2.18.76")return {records,note:settled,problem:"failed"};
+      if(settled.failed==="2.18.77")return {records,note:settled,problem:"failed"};
       const steps=async()=>{
         const copy=await safetyCopies.save(records,"update");
         const earlier=(await safetyCopies.list()).filter(item=>item.reason==="update"&&item.id!==copy&&!item.used);
@@ -217,7 +217,7 @@
         const space=error?.name==="QuotaExceededError";
         if(stored?.get(RECORDS_VERSION_KEY)===String(RECORDS_VERSION)&&sameRecordsUpgraded(records,stored))return {records:stored,note:{...settled},problem:""};
         if(space)return {records,note:settled,problem:"space",error};
-        const failed={...settled,failed:"2.18.76"};
+        const failed={...settled,failed:"2.18.77"};
         await write(new Map(),failed).catch(()=>{/* tried again at the next launch */});
         return {records,note:failed,problem:"failed",error};
       }finally{clearTimeout(limit)}
@@ -5198,7 +5198,7 @@ img,video{max-width:100%;height:auto}
 
 <script type="text/macrotrack" id="macroTrackApp">
 // The app version. tools/build.py fills it in from app/version.json.
-const APP_VERSION="2.18.76";
+const APP_VERSION="2.18.77";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -5212,7 +5212,19 @@ function fmtDashboard(n){return fmtWhole(n)}
 function escapeHTML(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function makeLocalId(prefix){return prefix+"_"+Date.now().toString(36)+"_"+Math.random().toString(36).slice(2,8)}
 // Local calendar dates (YYYY-MM-DD) and date arithmetic.
-function today(){return dateString(new Date())}
+// today(): the date for the profile on screen. deviceToday(): the date where this phone is. They differ only while
+// the phone shows the profile of someone in another time zone (home/follow-today.js).
+let dayFormat=null;
+function deviceToday(){return dateString(new Date())}
+function today(){
+ if(!dayFormat)return deviceToday();
+ const parts=Object.fromEntries(dayFormat.formatToParts(new Date()).map(part=>[part.type,part.value]));
+ return `${parts.year}-${parts.month}-${parts.day}`;
+}
+function setDayTimeZone(zone){
+ // A zone this phone doesn't know: its own date is the best guess.
+ try{if(zone!==dayFormat?.resolvedOptions().timeZone)dayFormat=zone?new Intl.DateTimeFormat("en-US",{timeZone:zone,calendar:"gregory",numberingSystem:"latn",year:"numeric",month:"2-digit",day:"2-digit"}):null}catch{dayFormat=null}
+}
 function dateString(d){return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-")}
 function homeDateShift(iso,days){const d=new Date(iso+"T12:00:00");d.setDate(d.getDate()+Number(days||0));return dateString(d)}
 // Calendar arithmetic without Date objects: with years of records these run hundreds of thousands of times per screen.
@@ -7658,7 +7670,7 @@ function commitFoodLog(base,existingId=null){
   const multiplier=getMultiplier();
   if(multiplier<=0||!Number.isFinite(multiplier)){showToast("Enter a valid portion size.");return;}
   const now=new Date().toISOString();
-  const entry={id:editingId||(crypto.randomUUID?crypto.randomUUID():String(Date.now())),date:selectedDate,name:base.name,brand:base.brand||"",serving:base.serving,portionLabel:getPortionLabel(),portionUnit:document.getElementById("portionUnit")?.value||"serving",portionAmount:number("portionAmount"),servingGrams:base.servingGrams,piecesPerServing:base.piecesPerServing,piecesPerServingText:base.piecesPerServingText,piecesPerServingEstimated:Boolean(base.piecesPerServingEstimated),sourceServingOptions:base.sourceServingOptions||[],packageWeightG:base.packageWeightG||0,packagePieceCount:base.packagePieceCount||0,source:base.source,multiplier,calories:base.calories*multiplier,protein:base.protein*multiplier,carbs:base.carbs*multiplier,fat:base.fat*multiplier,salt:base.salt*multiplier,sodium:base.sodium*multiplier,fiber:base.fiber*multiplier,sugar:base.sugar*multiplier,satFat:base.satFat*multiplier,cholesterol:base.cholesterol*multiplier,addedSugar:base.addedSugar*multiplier,potassium:base.potassium*multiplier,polyFat:base.polyFat*multiplier,monoFat:base.monoFat*multiplier,transFat:base.transFat*multiplier,vitaminA:base.vitaminA*multiplier,vitaminC:base.vitaminC*multiplier,calcium:base.calcium*multiplier,iron:base.iron*multiplier,timestamp:now,updatedAt:now,...foodEntryQualityFields(base,document.getElementById("foodEstimated")?.checked===true)};
+  const entry={id:editingId||(crypto.randomUUID?crypto.randomUUID():String(Date.now())),date:(editingId&&foods.find(f=>f.id===editingId)?.date)||selectedDate,name:base.name,brand:base.brand||"",serving:base.serving,portionLabel:getPortionLabel(),portionUnit:document.getElementById("portionUnit")?.value||"serving",portionAmount:number("portionAmount"),servingGrams:base.servingGrams,piecesPerServing:base.piecesPerServing,piecesPerServingText:base.piecesPerServingText,piecesPerServingEstimated:Boolean(base.piecesPerServingEstimated),sourceServingOptions:base.sourceServingOptions||[],packageWeightG:base.packageWeightG||0,packagePieceCount:base.packagePieceCount||0,source:base.source,multiplier,calories:base.calories*multiplier,protein:base.protein*multiplier,carbs:base.carbs*multiplier,fat:base.fat*multiplier,salt:base.salt*multiplier,sodium:base.sodium*multiplier,fiber:base.fiber*multiplier,sugar:base.sugar*multiplier,satFat:base.satFat*multiplier,cholesterol:base.cholesterol*multiplier,addedSugar:base.addedSugar*multiplier,potassium:base.potassium*multiplier,polyFat:base.polyFat*multiplier,monoFat:base.monoFat*multiplier,transFat:base.transFat*multiplier,vitaminA:base.vitaminA*multiplier,vitaminC:base.vitaminC*multiplier,calcium:base.calcium*multiplier,iron:base.iron*multiplier,timestamp:now,updatedAt:now,...foodEntryQualityFields(base,document.getElementById("foodEstimated")?.checked===true)};
   const editingEntry=Boolean(editingId);
   if(editingEntry)setFoods(foods.map(f=>f.id===editingId?entry:f));else foods.push(entry);
   if(!editingEntry&&String(base.name||"").trim()){
@@ -10523,6 +10535,11 @@ function setWeightChartUnit(unit){const next=unit==="kg"?"kg":"lb";const control
  // The unit switch sits above every Analytics tab; renderWeightScreen already refreshes the Weight tab.
  if(!document.getElementById("analyticsScreen")?.classList.contains("hidden")&&analyticsActiveTab!=="weight")renderAnalyticsScreen()}
 function resetWeightForm(){editingWeightId=null;document.getElementById("weightDate").value=selectedDate;document.getElementById("weightValue").value="";document.getElementById("weightEntryUnit").value=deviceStore.getItem("macrotrack_weight_unit_v1")||"lb";const chartUnit=document.getElementById("weightChartUnit"),preferred=deviceStore.getItem("macrotrack_weight_chart_unit_v1");if(chartUnit)chartUnit.value=preferred==="kg"?"kg":preferred==="lb"?"lb":document.getElementById("weightEntryUnit").value;document.getElementById("weightNote").value="";document.getElementById("weightFormTitle").textContent="Log weight";document.getElementById("saveWeightButton").textContent="Save weight"}
+// The day changed: an empty form that was set to that day follows.
+function moveWeightFormDay(was){
+ const date=document.getElementById("weightDate");
+ if(date.value===was&&!editingWeightId&&!document.getElementById("weightValue").value&&!document.getElementById("weightNote").value.trim())date.value=selectedDate;
+}
 function clearWeightForm(){if(!window.confirm("Clear the weight form? Any unsaved weight or note will be discarded."))return false;resetWeightForm();return true}
 function saveWeightEntry(){
  const date=document.getElementById("weightDate").value,value=Number(document.getElementById("weightValue").value),unit=document.getElementById("weightEntryUnit").value,note=document.getElementById("weightNote").value.trim();
@@ -11248,6 +11265,11 @@ function setCycleManagementView(open){cycleManagementOpen=!!open;document.getEle
 function toggleCycleManagement(){setCycleManagementView(!cycleManagementOpen)}
 function openCycleScreen(){if(!isPinkProfileActive())return;resetCycleForm();openAnalyticsScreen("cycle",{management:true})}
 function resetCycleForm(){editingCycleId=null;const date=document.getElementById("cycleDate");date.max=today();date.value=selectedDate<=today()?selectedDate:today();document.getElementById("cycleFlow").value="none";document.getElementById("cyclePeriodStart").checked=false;document.getElementById("cycleStartApprox").value="0";document.querySelectorAll('#cycleSymptoms input[type="checkbox"]').forEach(x=>x.checked=false);document.getElementById("cycleNote").value="";document.getElementById("cycleFormTitle").textContent="Log a cycle day";document.getElementById("saveCycleButton").textContent="Save day";updateCycleStartHint()}
+// The day changed: an empty form that was set to that day follows.
+function moveCycleFormDay(was){
+ const empty=document.getElementById("cycleFlow").value==="none"&&!document.getElementById("cyclePeriodStart").checked&&!document.getElementById("cycleNote").value.trim()&&!document.querySelector("#cycleSymptoms input:checked");
+ if(document.getElementById("cycleDate").value===was&&!editingCycleId&&empty)resetCycleForm();
+}
 // While a bleeding day is being logged: ask whether it is day 1 when no bleeding or start is logged close before it.
 function updateCycleStartHint(){
  const date=document.getElementById("cycleDate").value,flow=document.getElementById("cycleFlow").value,ticked=document.getElementById("cyclePeriodStart").checked,hint=document.getElementById("cycleStartHint");
@@ -11527,6 +11549,12 @@ function openWorkoutScreen(date=selectedDate){
  workoutManagerOpen=false;editingWorkoutTypeId=null;
  const input=document.getElementById("workoutDate");if(input){input.max=today();input.value=validIsoDate(date)&&date<=today()?date:today()}
  openAnalyticsScreen("training",{management:true});
+}
+// The day changed: the form follows when it was set to that day.
+function moveWorkoutFormDay(was){
+ const input=document.getElementById("workoutDate");if(input.value!==was)return;
+ input.max=today();input.value=selectedDate;
+ if(!document.getElementById("workoutScreen").classList.contains("hidden"))renderWorkoutScreen();
 }
 function setWorkoutManagementView(open){
  workoutManagementOpen=!!open;workoutManagerOpen=false;
@@ -11903,6 +11931,10 @@ function renderActivityRatings(){
 function setActivityHunger(level){activityCheckinHunger=activityCheckinHunger===level?"":(ACTIVITY_HUNGER_LEVELS.includes(level)?level:"");renderActivityRatings()}
 function setActivityEnergy(level){activityCheckinEnergy=activityCheckinEnergy===level?"":(ACTIVITY_ENERGY_LEVELS.includes(level)?level:"");renderActivityRatings()}
 let activityCheckinDate=null;
+function refreshActivityCheckinDay(){
+ const context=document.getElementById("activityCheckinContext");
+ if(context&&activityCheckinDate)context.textContent=`${activityCheckinDate===today()?"Today":formatShortDate(activityCheckinDate)} · ${activeSharedProfile()?.name||"this profile"}`;
+}
 function openActivityCheckin(options={}){
  if(homeActionMenuOpen)closeQuickLog({restoreFocus:false,immediate:true});
  activityCheckinReturnFocus=document.activeElement instanceof HTMLElement?document.activeElement:null;
@@ -11912,7 +11944,7 @@ function openActivityCheckin(options={}){
  if(sleep)sleep.value=Number.isFinite(row?.sleepHours)?String(row.sleepHours):"";
  activityCheckinFeel=row?.sleepFeel||"";renderActivitySleepFeel();
  activityCheckinHunger=row?.hunger||"";activityCheckinEnergy=row?.energy||"";renderActivityRatings();
- const context=document.getElementById("activityCheckinContext");if(context)context.textContent=`${date===today()?"Today":formatShortDate(date)} · ${activeSharedProfile()?.name||"this profile"}`;
+ refreshActivityCheckinDay();
  const hasRow=activityCheckinLogged(row);
  document.getElementById("activityCheckinClear")?.classList.toggle("hidden",!hasRow);
  document.getElementById("activityCheckinFooter")?.classList.toggle("has-clear",hasRow);
@@ -13170,7 +13202,7 @@ let analyticsMaintenanceWorkerSourceCache="";
 // The maintenance estimator runs in a page-owned Blob Web Worker, off the UI thread. This is separate from
 // app/worker.js (the Cloudflare Worker). There is deliberately no synchronous fallback.
 const ANALYTICS_MAINTENANCE_WORKER_FUNCTIONS=[
- "dateString","today","validIsoDate","dayDifference","addIsoDays","medianValue",
+ "dateString","validIsoDate","dayDifference","addIsoDays","medianValue",
  "defaultEnergyModelInputs","upgradeEnergyModelInputs","normalizeEnergyModelInputs",
  "loggingQualityEventIsValid","loggingQualityEventOrder","loggingQualityFingerprint","loggingQualitySourceFingerprint","loggingQualityDaySourceFingerprint","loggingQualityEntryIdentity","getLoggingEntryIntegrityFlags","getLoggingGlobalIntegrityIssues",
  "analyticsUniqueWeightMeasurements","maintenanceLatestEvents","maintenanceDayDecision",
@@ -14038,8 +14070,10 @@ function chartTickLabels(ticks){
  const kilo=ticks.some(v=>Math.abs(v)>=10000),values=kilo?ticks.map(v=>v/1000):ticks,places=[0,1,2].find(n=>values.every(v=>Math.abs(v*10**n-Math.round(v*10**n))<1e-6))??2;
  return values.map(v=>kilo&&!v?"0":v.toLocaleString(undefined,{minimumFractionDigits:places,maximumFractionDigits:places}).replace("-","−")+(kilo?"k":""));
 }
-function chartGrid(ticks,y,left,right,labels=chartTickLabels(ticks)){
- return ticks.map((v,i)=>`<line x1="${left}" y1="${y(v)}" x2="${right}" y2="${y(v)}" stroke="#2b394e" stroke-opacity=".55"/><text x="${left-8}" y="${y(v)+CHART_LABEL_DROP}" text-anchor="end">${labels[i]}</text>`).join("");
+// Plain number labels also carry their value, so that zooming never has to read "82,5" or "1.500" back.
+function chartGrid(ticks,y,left,right,labels=null){
+ const texts=labels||chartTickLabels(ticks);
+ return ticks.map((v,i)=>`<line x1="${left}" y1="${y(v)}" x2="${right}" y2="${y(v)}" stroke="#2b394e" stroke-opacity=".55"/><text x="${left-8}" y="${y(v)+CHART_LABEL_DROP}" text-anchor="end"${labels?"":` data-value="${v}"`}>${texts[i]}</text>`).join("");
 }
 function chartPlotAttributes(top,bottom){return ` data-plot-top="${top}" data-plot-bottom="${bottom}"`}
 function trackingYScale(values,unit){const min=Math.min(...values),max=Math.max(...values),pad=Math.max((max-min)*.18,unit==="lb"?1:.5),lo=Math.floor((min-pad)*2)/2,hi=Math.ceil((max+pad)*2)/2||lo+1;return {lo,hi}}
@@ -14380,7 +14414,7 @@ function analyticsChartViewElements(svg){
    if(full&&!el.classList.contains("analytics-goal-line")){grid.push(y1);continue}
    mapped.push({el,attrs:full?{y1,y2}:{x1,x2,y1,y2}});continue}
   if(tag==="text"){const x=num(el,"x"),y=num(el,"y");
-   if(x<=left&&el.getAttribute("text-anchor")==="end"){yLabels.push({el,y,text:el.textContent});continue}
+   if(x<=left&&el.getAttribute("text-anchor")==="end"){yLabels.push({el,y,text:el.textContent,value:Number(el.dataset.value??NaN)});continue}
    if(y>bottom+2){xLabels.push(el);continue}if(y<top-2)continue;
    mapped.push({el,attrs:x>=right-2?{y}:{x,y}});continue}
   if(tag==="circle"||tag==="ellipse"){mapped.push({el,attrs:{cx:num(el,"cx"),cy:num(el,"cy")}});continue}
@@ -14388,10 +14422,9 @@ function analyticsChartViewElements(svg){
   if(tag==="polyline"||tag==="polygon"){mapped.push({el,points:(el.getAttribute("points")||"").trim().split(/\s+/).map(pair=>pair.split(",").map(Number))});continue}
  }};
  visit(svg);
- // A y-axis can be relabelled only when every label is a plain number on a gridline.
- const parse=text=>{const m=/^(-?[\d,]*\.?\d+)(k?)$/i.exec(String(text).trim().replace("−","-"));return m?Number(m[1].replace(/,/g,""))*(m[2]?1000:1):NaN};
+ // A y-axis can be relabelled only when every label is a plain number on a gridline (chartGrid gives its value).
  const kilo=yLabels.some(label=>/k$/i.test(String(label.text).trim()));
- const values=yLabels.map(label=>({y:label.y-CHART_LABEL_DROP,value:parse(label.text),decimals:kilo?0:(String(label.text).split(".")[1]||"").length}));
+ const values=yLabels.map(label=>({y:label.y-CHART_LABEL_DROP,value:label.value,decimals:kilo?0:Math.min(2,(String(label.value).split(".")[1]||"").length)}));
  let fit=null;if(values.length>=2&&values.every(v=>Number.isFinite(v.value))){const n=values.length,my=values.reduce((t,v)=>t+v.y,0)/n,mv=values.reduce((t,v)=>t+v.value,0)/n,sxy=values.reduce((t,v)=>t+(v.y-my)*(v.value-mv),0),sxx=values.reduce((t,v)=>t+(v.y-my)**2,0);if(sxx>0){const slope=sxy/sxx;fit={slope,intercept:mv-slope*my,decimals:Math.max(...values.map(v=>v.decimals)),kilo}}}
  state={mapped,xLabels,yLabels,top,bottom,bars,fit};analyticsChartViewOriginals.set(svg,state);return state;
 }
@@ -14434,7 +14467,8 @@ function applyAnalyticsChartView(svg,k,x0,options={}){
  if(!zoomed||!state.fit||(yLo===top&&yHi===bottom))state.yLabels.forEach(label=>label.el.textContent=label.text);
  else{
   const values=state.yLabels.map(label=>{const gy=label.y-CHART_LABEL_DROP,origY=yLo+(gy-top)*(yHi-yLo)/(bottom-top);return state.fit.intercept+state.fit.slope*origY});
-  const format=(value,places)=>{const text=state.fit.kilo&&Math.abs(value)>=1000?`${(value/1000).toFixed(Math.max(1,places))}k`:value.toLocaleString(undefined,{minimumFractionDigits:places,maximumFractionDigits:places});return /[1-9]/.test(text)?text.replace("-","−"):text.replace("-","")};
+  const digits=(value,places)=>value.toLocaleString(undefined,{minimumFractionDigits:places,maximumFractionDigits:places});
+  const format=(value,places)=>{const text=state.fit.kilo&&Math.abs(value)>=1000?`${digits(value/1000,Math.max(1,places))}k`:digits(value,places);return /[1-9]/.test(text)?text.replace("-","−"):text.replace("-","")};
   let places=state.fit.decimals,texts=values.map(v=>format(v,places));
   while(places<2&&new Set(texts).size<texts.length){places++;texts=values.map(v=>format(v,places))}
   state.yLabels.forEach((label,i)=>label.el.textContent=texts[i]);
@@ -16992,6 +17026,54 @@ function settleStrandedParallelHomeSwipe(){
 }
 document.addEventListener("visibilitychange",()=>{if(document.hidden)settleStrandedParallelHomeSwipe()});
 window.addEventListener("pagehide",()=>settleStrandedParallelHomeSwipe());
+// Keeps the app on the right day: past midnight, after hours in the background, after a flight, and when the
+// profile on screen belongs to someone in another time zone.
+//
+// Each person's phone notes its time zone in their own profile. While a phone shows the other person's profile,
+// "today" is that person's date, so what is logged there lands on their day.
+
+const PROFILE_TIME_ZONE_KEY="macrotrack_profile_time_zone_v1";
+// A form in use keeps its day past midnight. One that was left open for longer than this moves along.
+const FORM_LEFT_BEHIND_MS=60*60*1000,FOLLOW_TODAY_CHECK_MS=30*1000;
+const DAY_FORMS="#foodModal,#mealEditorScreen,#mealLogSheet,#quickEstimateModal,#activityCheckinModal";
+let followedToday=today(),followTodayHiddenAt=0;
+
+function ownProfileId(){return sharedDeviceProfileId||deviceStore.getItem(SHARED_DEVICE_PROFILE_HINT_KEY)||""}
+// Writes this phone's time zone in its owner's profile. True when it changed and has to be sent.
+function noteOwnTimeZone(){
+ const profile=sharedDeviceToken?sharedProfileById(sharedDeviceProfileId):null,zone=Intl.DateTimeFormat().resolvedOptions().timeZone||"";
+ if(!profile||!zone||profile.storage?.[PROFILE_TIME_ZONE_KEY]===zone)return false;
+ profile.storage={...profile.storage,[PROFILE_TIME_ZONE_KEY]:zone};stampProfileValue(profile,PROFILE_TIME_ZONE_KEY);
+ persistSharedWorkspaceLocal();return true;
+}
+// Moves the app along when "today" has become another date. A day the user went back to stays selected.
+// True when the caller has to render.
+function followToday({formsWait=true}={}){
+ const profile=activeSharedProfile(),own=ownProfileId();
+ setDayTimeZone(profile&&own&&profile.id!==own?profile.storage?.[PROFILE_TIME_ZONE_KEY]:"");
+ const was=followedToday,now=today();if(now===was)return false;
+ if(document.body.classList.contains("parallel-swipe-active"))return false;
+ if(formsWait&&[...document.querySelectorAll(DAY_FORMS)].some(form=>!form.classList.contains("hidden")))return false;
+ followedToday=now;
+ if(selectedDate===was){
+  replaceSelectedDate(now);ensureHomeWeekContainsDate(now);
+  moveWeightFormDay(was);moveCycleFormDay(was);moveWorkoutFormDay(was);
+ }
+ refreshActivityCheckinDay();
+ return true;
+}
+function checkToday(options){
+ if(document.hidden)return;
+ if(noteOwnTimeZone())scheduleSharedSync(1500);
+ if(!followToday(options))return;
+ render();if(!document.getElementById("nutritionDetails")?.classList.contains("hidden"))renderNutritionDetails();
+}
+document.addEventListener("visibilitychange",()=>{
+ if(document.hidden){followTodayHiddenAt=Date.now();return}
+ checkToday({formsWait:!followTodayHiddenAt||Date.now()-followTodayHiddenAt<FORM_LEFT_BEHIND_MS});
+});
+window.addEventListener("pageshow",()=>checkToday());
+setInterval(()=>checkToday(),FOLLOW_TODAY_CHECK_MS);
 // Swiping from the edge to change profile or date.
 
 const HOME_PROFILE_SWIPE_EDGE_GUARD=28,HOME_PROFILE_SWIPE_DISTANCE=72;
@@ -17519,7 +17601,7 @@ function workoutReminderSettings(){
 }
 function checkinReminderMissingFields(row,fields){return CHECKIN_REMINDER_FIELDS.filter(f=>fields.includes(f.id)&&!f.logged(row))}
 function joinReminderPhrases(parts){return parts.length<2?parts.join(""):parts.slice(0,-1).join(", ")+" and "+parts[parts.length-1]}
-function checkinReminderMessage(key,settings=checkinReminderSettings(),row=dailyActivityForDate(today())){
+function checkinReminderMessage(key,settings=checkinReminderSettings(),row=dailyActivityForDate(deviceToday())){
  const text=String(settings.slots[key]?.text||"").trim();
  const missing=checkinReminderMissingFields(row,settings.fields),list=missing.length?missing:CHECKIN_REMINDER_FIELDS.filter(f=>settings.fields.includes(f.id));
  const body=text||(list.length?`Add ${joinReminderPhrases(list.map(f=>f.phrase))} to today's check-in.`:"A minute for today's check-in.");
@@ -17625,7 +17707,7 @@ async function sendTestCheckinReminder(){
 }
 function fireDueCheckinReminders(now=Date.now()){
  const settings=checkinReminderSettings(),workout=workoutReminderSettings();if(!settings.enabled&&!workout.on)return;
- const date=today(),fired=checkinReminderFired();
+ const date=deviceToday(),fired=checkinReminderFired();
  if(settings.enabled)for(const key of CHECKIN_REMINDER_SLOTS){
   const slot=settings.slots[key];if(!checkinReminderAppliesOn(key,slot,date)||fired[key]===date)continue;
   const at=checkinReminderTimeOn(date,slot.time);if(now<at)continue;
@@ -17646,7 +17728,7 @@ function scheduleCheckinReminders(){
  fireDueCheckinReminders();
  const now=Date.now();let next=Infinity;
  for(let offset=0;offset<8;offset++){
-  const date=addIsoDays(today(),offset);
+  const date=addIsoDays(deviceToday(),offset);
   if(settings.enabled)for(const key of CHECKIN_REMINDER_SLOTS){const slot=settings.slots[key];if(!checkinReminderAppliesOn(key,slot,date))continue;const at=checkinReminderTimeOn(date,slot.time);if(at>now&&at<next)next=at}
   if(workoutReminderAppliesOn(workout,date)){const at=checkinReminderTimeOn(date,workout.time);if(at>now&&at<next)next=at}
  }
@@ -18689,9 +18771,10 @@ function applyMergedSharedState(merged){
   const beforeMeals=JSON.stringify(meals),beforeFoods=JSON.stringify(myFoods);
   setSharedWorkspaceState(merged);persistSharedWorkspaceLocal();
   syncSharedMealsFromState();syncSharedFoodsFromState();
-  const current=activeSharedProfile();
+  const current=activeSharedProfile(),newDay=followToday();
  if(current&&!sameSharedValue(storageOf(previous,activeId),current.storage||{})){setProfileStorageSnapshot(current.storage||{});syncSharedMealsFromState();render();renderLabelReaderToggle();}
  else if(beforeMeals!==JSON.stringify(meals)||beforeFoods!==JSON.stringify(myFoods)||profileIds.some(id=>(storageOf(previous,id)[STORAGE_KEY]||"[]")!==(storageOf(merged,id)[STORAGE_KEY]||"[]"))){render();if(typeof renderMyFoodViews==="function")renderMyFoodViews();}
+ else if(newDay)render();
  renderSharedProfilePicker();
 }
 // One exchange: read the space, merge it with this phone's records, write what the space doesn't have yet.
@@ -18720,7 +18803,7 @@ async function syncSharedWorkspaceNow(manual=false){
   setSharedSyncBusy(true);
   let syncSucceeded=false;
   try{
-    captureActiveProfileToWorkspace();
+    captureActiveProfileToWorkspace();noteOwnTimeZone();
     for(let attempt=1;!await exchangeSharedState();attempt++)if(attempt>=4)throw new Error("The other phone keeps saving at the same moment. MacroTrack tries again shortly.");
     persistSharedWorkspaceLocal();syncSucceeded=true;
     if(!sharedSyncPending&&!sharedSyncTimer){
@@ -18789,6 +18872,7 @@ async function initSharedWorkspace(){
     if(sharedSyncNeedsPriority)await syncSharedWorkspaceNow(false);
     else await checkSharedWorkspaceRevision();
     startSharedRevisionPolling();
+    if(noteOwnTimeZone())scheduleSharedSync(1500);
     if(await readDeviceKeyOrNull(PASSKEY_META_ID))schedulePasskeyBackupUpload(5000);
   }else if(sharedWorkspaceState){setSharedWorkspaceMessage("Local shared profile data is present, but this browser is not connected to sync.",true)}
   renderLabelReaderToggle();
@@ -18832,6 +18916,7 @@ function loadActiveProfileFromState(){
   // A different profile's diary is not "new" food: forget the previous profile's
   // rendered rows so the new-entry glow and value pulse do not flash every row.
   forgetRenderedDiary();
+  followToday({formsWait:false});
   renderSharedProfilePicker();render();refreshAnalyticsForActiveProfile();
 }
 function switchActiveProfile(id){
@@ -20254,7 +20339,7 @@ function renderSharedProfileStartup(){
     if(recoverUnreadableRecords(activeSharedProfile()?.storage))loadActiveProfileFromState();
     setSharedSyncNeedsPriority(true);migrateSharedWorkspaceFoods();
   }else if(deviceStore.getItem(SHARED_WORKSPACE_KEY)!==null)showToast("The shared profiles couldn't be read. Restore a backup to get them back.");
-  renderSharedProfilePicker();renderSharedSettings();
+  followToday({formsWait:false});renderSharedProfilePicker();renderSharedSettings();
 }
 // Apply the saved appearance before first paint, then follow system changes when selected.
 applyAppearanceMode(getSavedAppearanceMode());
