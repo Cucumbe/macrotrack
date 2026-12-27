@@ -27,7 +27,7 @@
 const ALLOWED_ORIGIN = "https://cucumbe.github.io";
 const MODEL = "gemini-3.5-flash-lite"; // Nutrition-label photo extraction only.
 const FOOD_SEARCH_MODEL = "@cf/google/gemma-4-26b-a4b-it";
-const MACROTRACK_VERSION = "2.18.59";
+const MACROTRACK_VERSION = "2.18.73";
 const MAX_IMAGE_BASE64_CHARS = 2_100_000;
 const MAX_TOTAL_IMAGE_BASE64_CHARS = 4_400_000;
 const MAX_EXTRACT_REQUEST_BYTES = 4_700_000;
@@ -35,7 +35,19 @@ const MAX_LABEL_IMAGES = 4;
 const MAX_SHARED_DEVICES_PER_PROFILE = 2;
 const MAX_SHARED_DEVICES_PER_WORKSPACE = 4;
 
-// Passkey backups: one client-encrypted package per passkey in R2, each at most
+// Shared space, format 3: the browser encrypts each part (for example one profile's food for one month) on its
+// own and the space row holds an encrypted list of them, so its size is no longer bound by one D1 row (2 MB).
+const SHARED_PROTOCOL = 3;
+const SHARED_PARTS_PREFIX = "MT3-";
+const SHARED_UPDATE_REQUIRED = "Update MacroTrack on this phone to keep syncing. Your entries are safe on it.";
+const SHARED_MAX_TEXT_PER_REQUEST = 1_750_000;
+const SHARED_MAX_PARTS = 6_000;
+const SHARED_MAX_PARTS_PER_REQUEST = 400;
+const SHARED_MAX_SPACE_CHARACTERS = 64_000_000;
+// Parts nobody refers to any more stay readable this long: another device may still be downloading them.
+const SHARED_UNUSED_PART_GRACE_MS = 60 * 60 * 1000;
+
+// Passkey backups: dated, client-encrypted packages per passkey in R2, each at most
 // 16 MiB. Billable R2 operations are reserved through D1 before each R2 call. The
 // 32-UTC-day rolling window safely spans a maximum 31-day Cloudflare billing
 // period, including partial first/last UTC days.
@@ -45,6 +57,14 @@ const PASSKEY_RECOVERY_CHALLENGE_TTL_MS = 5 * 60 * 1000;
 const PASSKEY_RECOVERY_TICKET_TTL_MS = 5 * 60 * 1000;
 const PASSKEY_RECOVERY_RP_ID = new URL(ALLOWED_ORIGIN).hostname;
 const PASSKEY_RECOVERY_PRF_DOMAIN = "MacroTrack passkey recovery PRF input v1 | cucumbe.github.io";
+// Dated versions kept per passkey: the newest few, then one per day, week and month. The byte limit drops
+// the oldest first, but never the newest few.
+const PASSKEY_VERSION_KEEP_NEWEST = 3;
+const PASSKEY_VERSION_KEEP_DAYS = 7;
+const PASSKEY_VERSION_KEEP_WEEKS = 5;
+const PASSKEY_VERSION_KEEP_MONTHS = 12;
+const PASSKEY_VERSION_MAX_TOTAL_BYTES = 120 * 1024 * 1024;
+const PASSKEY_VERSION_REVOKED_GRACE_MS = 30 * 86400000;
 const R2_CLASS_A_LIMIT = 5_000;
 const R2_CLASS_B_LIMIT = 50_000;
 const R2_USAGE_WINDOW_DAYS = 32;
@@ -198,7 +218,7 @@ function safeEqual(a, b) {
 // Shared-workspace authentication. Device tokens are random 256-bit values;
 // only SHA-256 hashes are stored in D1. Each of the two profiles may use up to
 // two authorized installations (four devices total). The encrypted workspace
-// snapshot is opaque to this Worker and is decrypted only by authorized browsers.
+// data is opaque to this Worker and is decrypted only by authorized browsers.
 async function sha256Hex(value) {
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(value))));
   return [...digest].map(x => x.toString(16).padStart(2, "0")).join("");
@@ -222,6 +242,93 @@ async function getSharedDevice(request, db) {
 }
 function validSharedId(value) {
   return typeof value === "string" && /^[a-zA-Z0-9_-]{8,80}$/.test(value);
+}
+
+// Tables added after the first release create themselves, so a deploy needs no manual D1 step.
+let foundationTablesReady = false;
+async function ensureFoundationTables(db) {
+  if (foundationTablesReady) return;
+  await db.batch([
+    db.prepare(`CREATE TABLE IF NOT EXISTS mt_shared_parts (
+      workspace_id TEXT NOT NULL, part_id TEXT NOT NULL, size INTEGER NOT NULL, unused_since TEXT,
+      data TEXT NOT NULL, PRIMARY KEY (workspace_id, part_id))`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS mt_passkey_recovery_versions (
+      version_id TEXT PRIMARY KEY, credential_id TEXT NOT NULL, workspace_id TEXT NOT NULL, r2_key TEXT NOT NULL UNIQUE,
+      package_size INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL)`),
+    db.prepare(`CREATE INDEX IF NOT EXISTS mt_passkey_recovery_versions_credential ON mt_passkey_recovery_versions (credential_id, created_at)`)
+  ]);
+  foundationTablesReady = true;
+}
+
+// Part names are keyed hashes made in the browser; the Worker only checks their shape.
+const validPartId = value => typeof value === "string" && /^[A-Za-z0-9_-]{43}$/.test(value);
+// Returns [[id, data], ...], or null when anything is malformed or the request is too large.
+function readSharedParts(value) {
+  const entries = value && typeof value === "object" && !Array.isArray(value) ? Object.entries(value) : null;
+  if (!entries || entries.length > SHARED_MAX_PARTS_PER_REQUEST) return null;
+  let characters = 0;
+  for (const [id, data] of entries) {
+    if (!validPartId(id) || typeof data !== "string" || !/^[A-Za-z0-9_-]{16,}$/.test(data)) return null;
+    characters += data.length;
+  }
+  return characters <= SHARED_MAX_TEXT_PER_REQUEST ? entries : null;
+}
+// Stores parts as "not in use yet"; a commit that lists them puts them in use. The same name always means the
+// same content, so writing one again only refreshes it.
+async function storeSharedParts(db, workspaceId, parts) {
+  if (!parts.length) return { ok: true };
+  const incoming = parts.reduce((sum, [, data]) => sum + data.length, 0);
+  // Clear out what is no longer used first, so a full space can always recover.
+  await db.prepare(`DELETE FROM mt_shared_parts WHERE workspace_id = ? AND unused_since IS NOT NULL AND unused_since < ?`).bind(workspaceId, new Date(Date.now() - SHARED_UNUSED_PART_GRACE_MS).toISOString()).run();
+  const stored = await db.prepare(`SELECT COUNT(*) AS n, COALESCE(SUM(size), 0) AS characters FROM mt_shared_parts WHERE workspace_id = ?`).bind(workspaceId).first();
+  if (Number(stored?.characters || 0) + incoming > SHARED_MAX_SPACE_CHARACTERS || Number(stored?.n || 0) + parts.length > SHARED_MAX_PARTS * 2) {
+    return { ok: false, status: 413, error: "The shared space is full. Your entries stay safe on this phone." };
+  }
+  const now = new Date().toISOString();
+  // One statement for all parts instead of one for each.
+  await db.prepare(`
+    INSERT INTO mt_shared_parts (workspace_id, part_id, data, size, unused_since)
+      SELECT ?, json_extract(value, '$[0]'), json_extract(value, '$[1]'), length(json_extract(value, '$[1]')), ? FROM json_each(?) WHERE true
+    ON CONFLICT(workspace_id, part_id) DO UPDATE SET data = excluded.data, size = excluded.size,
+      unused_since = CASE WHEN mt_shared_parts.unused_since IS NULL THEN NULL ELSE excluded.unused_since END
+  `).bind(workspaceId, now, JSON.stringify(parts)).run();
+  return { ok: true };
+}
+
+// Which dated versions to drop, given all of them (newest first).
+function passkeyVersionsToDrop(versions) {
+  const keep = new Set(versions.slice(0, PASSKEY_VERSION_KEEP_NEWEST));
+  const keepNewestPer = (periodOf, count) => {
+    const seen = new Set();
+    for (const version of versions) {
+      const period = periodOf(new Date(version.created_at));
+      if (seen.has(period)) continue;
+      if (seen.size >= count) break;
+      seen.add(period);
+      keep.add(version);
+    }
+  };
+  keepNewestPer(date => date.toISOString().slice(0, 10), PASSKEY_VERSION_KEEP_DAYS);
+  keepNewestPer(date => Math.floor((date.getTime() / 86400000 + 3) / 7), PASSKEY_VERSION_KEEP_WEEKS);
+  keepNewestPer(date => date.toISOString().slice(0, 7), PASSKEY_VERSION_KEEP_MONTHS);
+  let total = 0;
+  return versions.filter((version, index) => {
+    if (!keep.has(version)) return true;
+    total += Number(version.package_size || 0);
+    return index >= PASSKEY_VERSION_KEEP_NEWEST && total > PASSKEY_VERSION_MAX_TOTAL_BYTES;
+  });
+}
+// Deleting from R2 is free of charge, so it needs no budget. The object goes first: if the row then stays, the next upload retries it.
+async function prunePasskeyVersions(env, credentialId, workspaceId) {
+  const all = await env.USAGE_DB.prepare(`SELECT version_id, r2_key, package_size, created_at FROM mt_passkey_recovery_versions WHERE credential_id = ? ORDER BY created_at DESC, version_id DESC`).bind(credentialId).all();
+  const drop = passkeyVersionsToDrop(all?.results || []);
+  // A turned-off passkey can no longer be restored from. Its older versions go after 30 days; its last package stays, as before.
+  const revoked = await env.USAGE_DB.prepare(`SELECT v.version_id, v.r2_key FROM mt_passkey_recovery_versions v JOIN mt_passkey_recovery_credentials c ON c.credential_id = v.credential_id
+    WHERE v.workspace_id = ? AND c.revoked_at IS NOT NULL AND c.revoked_at < ? AND v.r2_key <> COALESCE(c.r2_key, '') LIMIT 50`).bind(workspaceId, new Date(Date.now() - PASSKEY_VERSION_REVOKED_GRACE_MS).toISOString()).all();
+  drop.push(...(revoked?.results || []));
+  if (!drop.length) return;
+  await env.BACKUPS.delete(drop.map(version => version.r2_key));
+  await env.USAGE_DB.batch(drop.map(version => env.USAGE_DB.prepare(`DELETE FROM mt_passkey_recovery_versions WHERE version_id = ?`).bind(version.version_id)));
 }
 
 function passkeyBytesToB64Url(bytes) {
@@ -3098,13 +3205,15 @@ export default {
         sharedWorkspaceReady,
         passkeyRecoveryReady,
         passkeyRecoveryRPID: PASSKEY_RECOVERY_RP_ID,
-        sharedWorkspaceStorage: "encrypted D1 snapshots (does not use R2 Class A/B budgets)",
+        sharedWorkspaceStorage: "encrypted D1 parts (does not use R2 Class A/B budgets)",
+        sharedWorkspaceProtocol: SHARED_PROTOCOL,
         sharedWorkspaceLimits: {
           devicesPerProfile: MAX_SHARED_DEVICES_PER_PROFILE,
           devicesPerWorkspace: MAX_SHARED_DEVICES_PER_WORKSPACE
         },
         backupLimits: {
           maxPasskeyBackupBytes: PASSKEY_RECOVERY_MAX_BYTES,
+          maxPasskeyVersionBytesPerPasskey: PASSKEY_VERSION_MAX_TOTAL_BYTES,
           r2ClassAOperationsPerRollingWindow: R2_CLASS_A_LIMIT,
           r2ClassBOperationsPerRollingWindow: R2_CLASS_B_LIMIT,
           r2UsageWindowDays: R2_USAGE_WINDOW_DAYS,
@@ -4688,15 +4797,30 @@ export default {
         if (!credential) return json({ ok: false, error: "This passkey is not registered to the current installation." }, 404);
         const reservation = await reserveR2Usage(env.USAGE_DB, 1, 0);
         if (!reservation.ok) return json({ ok: false, error: reservation.error, usage: reservation.usage }, reservation.status);
-        const r2Key = credential.r2_key || `${PASSKEY_RECOVERY_PREFIX}${device.workspace_id}/${crypto.randomUUID()}.mtpasskey`;
+        // Each upload is a new object: an interrupted upload or a backed-up mistake never replaces an earlier version.
+        const versionId = crypto.randomUUID();
+        const r2Key = `${PASSKEY_RECOVERY_PREFIX}${device.workspace_id}/${versionId}.mtpasskey`;
         const updatedAt = new Date().toISOString();
         try {
-          // Store the IV beside the ciphertext in the same R2 object write. If
-          // the following D1 metadata update is interrupted, downloads can still
-          // use the IV that was committed atomically with the encrypted bytes.
+          await ensureFoundationTables(env.USAGE_DB);
+          // Store the IV beside the ciphertext in the same R2 object write, so
+          // every version carries what its own download needs.
           await env.BACKUPS.put(r2Key, ciphertext, { httpMetadata: { contentType: "application/octet-stream", cacheControl: "no-store" }, customMetadata: { encrypted: "true", format: "macrotrack-passkey-recovery-v1", packageIv, packageDeviceId: device.device_id, updatedAt } });
-          const saved = await env.USAGE_DB.prepare(`UPDATE mt_passkey_recovery_credentials SET r2_key = ?, package_device_id = ?, package_iv = ?, package_size = ?, package_updated_at = ?, updated_at = ? WHERE credential_id = ? AND workspace_id = ? AND profile_id = ? AND device_id = ? AND revoked_at IS NULL`).bind(r2Key, device.device_id, packageIv, ciphertext.byteLength, updatedAt, updatedAt, credentialId, device.workspace_id, device.profile_id, device.device_id).run();
-          if (Number(saved?.meta?.changes || 0) !== 1) return json({ ok: false, error: "The recovery package was uploaded, but the device authorization changed before it could be registered. Retry the upload." }, 409);
+          const saved = await env.USAGE_DB.batch([
+            // The single package kept by earlier Workers becomes the first dated version.
+            env.USAGE_DB.prepare(`INSERT INTO mt_passkey_recovery_versions (version_id, credential_id, workspace_id, r2_key, package_size, created_at)
+              SELECT ?, credential_id, workspace_id, r2_key, COALESCE(package_size, 0), COALESCE(package_updated_at, created_at) FROM mt_passkey_recovery_credentials c
+              WHERE credential_id = ? AND r2_key IS NOT NULL AND NOT EXISTS (SELECT 1 FROM mt_passkey_recovery_versions v WHERE v.r2_key = c.r2_key)`).bind(crypto.randomUUID(), credentialId),
+            env.USAGE_DB.prepare(`UPDATE mt_passkey_recovery_credentials SET r2_key = ?, package_device_id = ?, package_iv = ?, package_size = ?, package_updated_at = ?, updated_at = ? WHERE credential_id = ? AND workspace_id = ? AND profile_id = ? AND device_id = ? AND revoked_at IS NULL`).bind(r2Key, device.device_id, packageIv, ciphertext.byteLength, updatedAt, updatedAt, credentialId, device.workspace_id, device.profile_id, device.device_id),
+            env.USAGE_DB.prepare(`INSERT INTO mt_passkey_recovery_versions (version_id, credential_id, workspace_id, r2_key, package_size, created_at)
+              SELECT ?, credential_id, workspace_id, r2_key, package_size, package_updated_at FROM mt_passkey_recovery_credentials WHERE credential_id = ? AND r2_key = ?`).bind(versionId, credentialId, r2Key)
+          ]);
+          if (Number(saved?.[1]?.meta?.changes || 0) !== 1) {
+            await env.BACKUPS.delete(r2Key).catch(() => {});
+            return json({ ok: false, error: "The recovery package was uploaded, but the device authorization changed before it could be registered. Retry the upload." }, 409);
+          }
+          // The backup is saved; if clearing out old versions fails, the next upload tries again.
+          await prunePasskeyVersions(env, credentialId, device.workspace_id).catch(() => {});
           return json({ ok: true, packageUpdatedAt: updatedAt, packageSize: ciphertext.byteLength });
         } catch { return json({ ok: false, error: "The encrypted recovery package could not be saved." }, 502); }
       }
@@ -4732,7 +4856,13 @@ export default {
             env.USAGE_DB.prepare(`UPDATE mt_passkey_recovery_credentials SET sign_count = CASE WHEN ? > sign_count THEN ? ELSE sign_count END, updated_at = ? WHERE credential_id = ? AND revoked_at IS NULL AND EXISTS (SELECT 1 FROM mt_shared_devices WHERE workspace_id = ? AND profile_id = ? AND device_id = ? AND revoked_at IS NULL)`).bind(signCount, signCount, verifiedAt, credentialId, credential.workspace_id, credential.profile_id, credential.device_id)
           ]);
           if (Number(results?.[0]?.meta?.changes || 0) !== 1 || Number(results?.[1]?.meta?.changes || 0) !== 1) return json({ ok: false, error: "The recovery request could not be confirmed. Start again." }, 409);
-          return json({ ok: true, ticket, credentialId, workspaceId: credential.workspace_id, profileId: credential.profile_id, role: credential.role, prfSalt: await passkeyPrfInputB64Url(), packageUpdatedAt: credential.package_updated_at || "" });
+          // The dated list appears only after the passkey was verified. Without it, the newest package can still be restored.
+          let versions = [];
+          try {
+            await ensureFoundationTables(env.USAGE_DB);
+            versions = (await env.USAGE_DB.prepare(`SELECT version_id, package_size, created_at FROM mt_passkey_recovery_versions WHERE credential_id = ? ORDER BY created_at DESC, version_id DESC`).bind(credentialId).all())?.results || [];
+          } catch { versions = []; }
+          return json({ ok: true, ticket, versions: versions.map(row => ({ id: row.version_id, createdAt: row.created_at, size: Number(row.package_size || 0) })), credentialId, workspaceId: credential.workspace_id, profileId: credential.profile_id, role: credential.role, prfSalt: await passkeyPrfInputB64Url(), packageUpdatedAt: credential.package_updated_at || "" });
         } catch (error) { return json({ ok: false, error: error?.message || "The passkey could not be verified." }, 401); }
       }
 
@@ -4744,14 +4874,25 @@ export default {
         if (!row || !row.r2_key) return json({ ok: false, error: "The recovery session expired or its package is unavailable. Start again." }, 410);
         const activeDevice = await env.USAGE_DB.prepare(`SELECT token_hash FROM mt_shared_devices WHERE workspace_id = ? AND profile_id = ? AND device_id = ? AND revoked_at IS NULL LIMIT 1`).bind(row.workspace_id, row.profile_id, row.device_id).first();
         if (!activeDevice) return json({ ok: false, error: "This MacroTrack installation no longer has access to the shared profile." }, 403);
+        // A chosen version must belong to the passkey this ticket was issued for.
+        let r2Key = row.r2_key, versionCreatedAt = row.package_updated_at || "";
+        if (body?.versionId) {
+          let version = null;
+          try {
+            await ensureFoundationTables(env.USAGE_DB);
+            version = await env.USAGE_DB.prepare(`SELECT r2_key, created_at FROM mt_passkey_recovery_versions WHERE version_id = ? AND credential_id = ? LIMIT 1`).bind(String(body.versionId), row.credential_id).first();
+          } catch { return json({ ok: false, error: "Could not look up that backup version. Try again." }, 503); }
+          if (!version) return json({ ok: false, error: "That backup version is no longer available. Choose another one." }, 404);
+          r2Key = version.r2_key; versionCreatedAt = version.created_at;
+        }
         const reservation = await reserveR2Usage(env.USAGE_DB, 0, 1);
         if (!reservation.ok) return json({ ok: false, error: reservation.error, usage: reservation.usage }, reservation.status);
         try {
-          const object = await env.BACKUPS.get(row.r2_key);
+          const object = await env.BACKUPS.get(r2Key);
           if (!object) return json({ ok: false, error: "The encrypted recovery package is missing." }, 404);
-          const packageIv = String(object.customMetadata?.packageIv || row.package_iv || "");
+          const packageIv = String(object.customMetadata?.packageIv || (r2Key === row.r2_key ? row.package_iv : "") || "");
           if (!/^[A-Za-z0-9_-]{16,64}$/.test(packageIv)) return json({ ok: false, error: "The recovery package encryption metadata is incomplete." }, 500);
-          const meta = passkeyBytesToB64Url(new TextEncoder().encode(JSON.stringify({ credentialId: row.credential_id, workspaceId: row.workspace_id, profileId: row.profile_id, packageDeviceId: object.customMetadata?.packageDeviceId || row.package_device_id || row.device_id, role: row.role, packageIv, packageUpdatedAt: object.customMetadata?.updatedAt || row.package_updated_at || "" })));
+          const meta = passkeyBytesToB64Url(new TextEncoder().encode(JSON.stringify({ credentialId: row.credential_id, workspaceId: row.workspace_id, profileId: row.profile_id, packageDeviceId: object.customMetadata?.packageDeviceId || row.package_device_id || row.device_id, role: row.role, packageIv, packageUpdatedAt: object.customMetadata?.updatedAt || versionCreatedAt })));
           const headers = new Headers(passkeyRecoveryResponseHeaders());
           headers.set("Content-Type", "application/octet-stream");
           headers.set("Content-Length", String(object.size));
@@ -5018,7 +5159,7 @@ export default {
         if (!device) return json({ ok: false, error: "This device is not authorized for the shared space." }, 401);
         const row = await env.USAGE_DB.prepare(`SELECT revision, updated_at FROM mt_shared_spaces WHERE workspace_id = ?`).bind(device.workspace_id).first();
         if (!row) return json({ ok: false, error: "Shared space not found." }, 404);
-        return json({ ok: true, revision: Number(row.revision || 0), updatedAt: row.updated_at || "" });
+        return json({ ok: true, protocol: SHARED_PROTOCOL, serverTime: new Date().toISOString(), revision: Number(row.revision || 0), updatedAt: row.updated_at || "" });
       }
 
       if (url.pathname === "/shared/state" && request.method === "GET") {
@@ -5026,7 +5167,53 @@ export default {
         if (!device) return json({ ok: false, error: "This device is not authorized for the shared space." }, 401);
         const row = await env.USAGE_DB.prepare(`SELECT revision, encrypted_snapshot, updated_at FROM mt_shared_spaces WHERE workspace_id = ?`).bind(device.workspace_id).first();
         if (!row) return json({ ok: false, error: "Shared space not found." }, 404);
-        return json({ ok: true, workspaceId: device.workspace_id, profileId: device.profile_id, revision: Number(row.revision || 0), encryptedSnapshot: row.encrypted_snapshot || "", updatedAt: row.updated_at || "" });
+        // App versions from before format 3 cannot read the space any more. Say so instead of handing them data they
+        // would mistake for a damaged or empty space.
+        if (Number(url.searchParams.get("format") || 0) < SHARED_PROTOCOL && String(row.encrypted_snapshot || "").startsWith(SHARED_PARTS_PREFIX)) {
+          return json({ ok: false, updateRequired: true, error: SHARED_UPDATE_REQUIRED }, 409);
+        }
+        return json({ ok: true, protocol: SHARED_PROTOCOL, serverTime: new Date().toISOString(), workspaceId: device.workspace_id, profileId: device.profile_id, revision: Number(row.revision || 0), encryptedSnapshot: row.encrypted_snapshot || "", updatedAt: row.updated_at || "" });
+      }
+
+      // Uploads parts ahead of the commit that uses them, so a large first upload can span several requests.
+      if (url.pathname === "/shared/parts" && request.method === "POST") {
+        const device = await getSharedDevice(request, env.USAGE_DB);
+        if (!device) return json({ ok: false, error: "This device is not authorized for the shared space." }, 401);
+        let body;
+        try { body = await request.json(); } catch { return json({ ok: false, error: "Invalid JSON body." }, 400); }
+        const parts = readSharedParts(body?.parts);
+        if (!parts || !parts.length) return json({ ok: false, error: "The encrypted parts are invalid or too large for one request." }, 413);
+        try {
+          await ensureFoundationTables(env.USAGE_DB);
+          const stored = await storeSharedParts(env.USAGE_DB, device.workspace_id, parts);
+          if (!stored.ok) return json({ ok: false, error: stored.error }, stored.status);
+          return json({ ok: true, stored: parts.length });
+        } catch { return json({ ok: false, error: "Could not save the encrypted parts." }, 503); }
+      }
+
+      // Returns as many of the requested parts as fit in one response; the browser asks again for the rest.
+      if (url.pathname === "/shared/parts/read" && request.method === "POST") {
+        const device = await getSharedDevice(request, env.USAGE_DB);
+        if (!device) return json({ ok: false, error: "This device is not authorized for the shared space." }, 401);
+        let body;
+        try { body = await request.json(); } catch { return json({ ok: false, error: "Invalid JSON body." }, 400); }
+        const ids = Array.isArray(body?.ids) ? [...new Set(body.ids)] : [];
+        if (!ids.length || ids.length > SHARED_MAX_PARTS || !ids.every(validPartId)) return json({ ok: false, error: "The requested parts are invalid." }, 400);
+        try {
+          await ensureFoundationTables(env.USAGE_DB);
+          const sizes = (await env.USAGE_DB.prepare(`SELECT part_id, size FROM mt_shared_parts WHERE workspace_id = ? AND part_id IN (SELECT value FROM json_each(?))`).bind(device.workspace_id, JSON.stringify(ids)).all())?.results || [];
+          const found = new Map(sizes.map(row => [row.part_id, Number(row.size || 0)]));
+          const chosen = [];
+          let characters = 0;
+          for (const id of ids) {
+            if (!found.has(id)) continue;
+            if (chosen.length && (characters + found.get(id) > SHARED_MAX_TEXT_PER_REQUEST || chosen.length >= SHARED_MAX_PARTS_PER_REQUEST)) break;
+            chosen.push(id);
+            characters += found.get(id);
+          }
+          const rows = chosen.length ? (await env.USAGE_DB.prepare(`SELECT part_id, data FROM mt_shared_parts WHERE workspace_id = ? AND part_id IN (SELECT value FROM json_each(?))`).bind(device.workspace_id, JSON.stringify(chosen)).all())?.results || [] : [];
+          return json({ ok: true, parts: Object.fromEntries(rows.map(row => [row.part_id, row.data])), missing: ids.filter(id => !found.has(id)) });
+        } catch { return json({ ok: false, error: "Could not read the encrypted parts." }, 503); }
       }
 
       if (url.pathname === "/shared/state" && request.method === "POST") {
@@ -5037,22 +5224,53 @@ export default {
         const expectedRevision = Number(body?.expectedRevision);
         const encryptedSnapshot = String(body?.encryptedSnapshot || "");
         if (!Number.isSafeInteger(expectedRevision) || expectedRevision < 0) return json({ ok: false, error: "Snapshot revision is invalid." }, 400);
-        if (!encryptedSnapshot || encryptedSnapshot.length > 1_750_000 || !/^[A-Za-z0-9_-]+$/.test(encryptedSnapshot)) {
+        if (!encryptedSnapshot || encryptedSnapshot.length > SHARED_MAX_TEXT_PER_REQUEST || !/^[A-Za-z0-9_-]+$/.test(encryptedSnapshot)) {
           return json({ ok: false, error: "Encrypted workspace snapshot is empty or exceeds the 1.3 MiB safety limit." }, 413);
         }
         const now = new Date().toISOString();
+        if (encryptedSnapshot.startsWith(SHARED_PARTS_PREFIX)) {
+          const partIds = Array.isArray(body?.partIds) ? [...new Set(body.partIds)] : [];
+          const newParts = readSharedParts(body?.newParts || {});
+          if (partIds.length > SHARED_MAX_PARTS || !partIds.every(validPartId) || !newParts) return json({ ok: false, error: "The encrypted part list is invalid or too large." }, 413);
+          try {
+            await ensureFoundationTables(env.USAGE_DB);
+            const stored = await storeSharedParts(env.USAGE_DB, device.workspace_id, newParts);
+            if (!stored.ok) return json({ ok: false, error: stored.error }, stored.status);
+            const list = JSON.stringify(partIds), nextRevision = expectedRevision + 1;
+            // One transaction. The list is saved only if nobody saved in between and every part it names is stored;
+            // the statements after it do nothing unless that save happened.
+            const committed = `EXISTS (SELECT 1 FROM mt_shared_spaces WHERE workspace_id = ? AND revision = ? AND encrypted_snapshot = ?)`;
+            const committedValues = [device.workspace_id, nextRevision, encryptedSnapshot];
+            const results = await env.USAGE_DB.batch([
+              env.USAGE_DB.prepare(`UPDATE mt_shared_spaces SET encrypted_snapshot = ?, revision = ?, updated_at = ?
+                WHERE workspace_id = ? AND revision = ?
+                  AND (SELECT COUNT(*) FROM mt_shared_parts WHERE workspace_id = ? AND part_id IN (SELECT value FROM json_each(?))) = ?`).bind(encryptedSnapshot, nextRevision, now, device.workspace_id, expectedRevision, device.workspace_id, list, partIds.length),
+              env.USAGE_DB.prepare(`UPDATE mt_shared_parts SET unused_since = NULL WHERE workspace_id = ? AND unused_since IS NOT NULL AND part_id IN (SELECT value FROM json_each(?)) AND ${committed}`).bind(device.workspace_id, list, ...committedValues),
+              env.USAGE_DB.prepare(`UPDATE mt_shared_parts SET unused_since = ? WHERE workspace_id = ? AND unused_since IS NULL AND part_id NOT IN (SELECT value FROM json_each(?)) AND ${committed}`).bind(now, device.workspace_id, list, ...committedValues)
+            ]);
+            if (Number(results?.[0]?.meta?.changes || 0) === 1) return json({ ok: true, protocol: SHARED_PROTOCOL, revision: nextRevision, updatedAt: now, serverTime: now });
+            const current = await env.USAGE_DB.prepare("SELECT revision FROM mt_shared_spaces WHERE workspace_id = ?").bind(device.workspace_id).first();
+            const revision = Number(current?.revision || 0);
+            if (revision !== expectedRevision) return json({ ok: false, conflict: true, revision, error: "The other device updated the shared space. Pull the latest changes and retry." }, 409);
+            const present = (await env.USAGE_DB.prepare(`SELECT part_id FROM mt_shared_parts WHERE workspace_id = ? AND part_id IN (SELECT value FROM json_each(?))`).bind(device.workspace_id, list).all())?.results || [];
+            const storedIds = new Set(present.map(row => row.part_id));
+            return json({ ok: false, missing: partIds.filter(id => !storedIds.has(id)), error: "Some encrypted parts have to be uploaded again." }, 409);
+          } catch { return json({ ok: false, error: "Could not save the encrypted shared space." }, 503); }
+        }
         try {
           const result = await env.USAGE_DB.prepare(`
             UPDATE mt_shared_spaces
             SET encrypted_snapshot = ?, revision = revision + 1, updated_at = ?
-            WHERE workspace_id = ? AND revision = ?
+            WHERE workspace_id = ? AND revision = ? AND substr(encrypted_snapshot, 1, ?) <> ?
             RETURNING revision
-          `).bind(encryptedSnapshot, now, device.workspace_id, expectedRevision).first();
+          `).bind(encryptedSnapshot, now, device.workspace_id, expectedRevision, SHARED_PARTS_PREFIX.length, SHARED_PARTS_PREFIX).first();
           if (!result) {
-            const current = await env.USAGE_DB.prepare("SELECT revision FROM mt_shared_spaces WHERE workspace_id = ?").bind(device.workspace_id).first();
+            const current = await env.USAGE_DB.prepare("SELECT revision, substr(encrypted_snapshot, 1, ?) AS format FROM mt_shared_spaces WHERE workspace_id = ?").bind(SHARED_PARTS_PREFIX.length, device.workspace_id).first();
+            // A single snapshot from an older app version must never replace a space already stored in parts.
+            if (current?.format === SHARED_PARTS_PREFIX) return json({ ok: false, updateRequired: true, error: SHARED_UPDATE_REQUIRED }, 409);
             return json({ ok: false, conflict: true, revision: Number(current?.revision || 0), error: "The other device updated the shared space. Pull the latest changes and retry." }, 409);
           }
-          return json({ ok: true, revision: Number(result.revision), updatedAt: now });
+          return json({ ok: true, protocol: SHARED_PROTOCOL, revision: Number(result.revision), updatedAt: now, serverTime: now });
         } catch {
           return json({ ok: false, error: "Could not save the encrypted shared snapshot." }, 503);
         }
