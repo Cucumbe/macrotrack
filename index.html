@@ -1505,6 +1505,28 @@ body[data-color-mode="light"] .home-checkin-status svg{stroke:#16a34a}
     .cycle-effects-row b{display:block;font-weight:600}.cycle-effects-row span:not(.is-clear)>b{color:var(--mt-muted)}.cycle-effects-row .is-clear b{font-weight:750;color:inherit}
     .cycle-effects-row small{display:block;font-size:11px;color:var(--mt-muted)}
     .cycle-effects-head{border-top:0;padding-top:0;font-size:12px;color:var(--mt-muted)}
+    .cycle-around{font-size:14px;font-variant-numeric:tabular-nums}
+    .cycle-around-row{display:grid;grid-template-columns:minmax(0,1.5fr) repeat(var(--columns,3),minmax(0,1fr));gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--mt-line)}
+    .cycle-around-row>span:not(:first-child){text-align:right;color:var(--mt-muted)}
+    .cycle-around-row>span.is-clear{font-weight:750;color:inherit}
+    .cycle-around-row.is-head{padding-top:0;border-top:0;font-size:12px;color:var(--mt-muted)}
+    .cycle-around-row.is-head:not(:first-child){padding-top:14px}
+    .cycle-iud-chart{display:block;width:100%;height:auto;margin-top:4px}
+    .cycle-iud-chart text{font-size:11px;fill:var(--mt-muted)}
+    .cycle-iud-chart .is-you{fill:currentColor;font-weight:650}
+    .cycle-iud-dot{stroke:#2a1b27;stroke-width:2}
+    body[data-color-mode="light"] .cycle-iud-dot{stroke:#fff}
+    .cycle-iud-next{display:grid;margin-top:10px;font-size:14px}
+    .cycle-iud-next li{display:grid;grid-template-columns:84px minmax(0,1fr);gap:10px;padding:8px 0;border-top:1px solid var(--mt-line)}
+    .cycle-iud-next li>:first-child{font-weight:650}
+    .cycle-iud-next li>:last-child{color:var(--mt-muted)}
+    .cycle-symptom-months{display:grid;grid-template-columns:minmax(80px,1.3fr) repeat(var(--columns),minmax(0,1fr));gap:3px;align-items:center;font-size:13px;font-variant-numeric:tabular-nums}
+    .cycle-symptom-months .cycle-month-head{font-size:11px;text-align:center;color:var(--mt-muted)}
+    .cycle-symptom-cell{display:grid;place-items:center;min-height:32px;border-radius:6px;background:color-mix(in srgb,var(--mt-accent) calc(var(--share)*62%),var(--mt-inset))}
+    .cycle-symptom-cell[data-none]{color:var(--mt-muted);background:var(--mt-inset)}
+    .cycle-fill{margin-bottom:12px;padding:10px 12px;border-radius:12px;background:var(--mt-inset)}
+    .cycle-fill-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:8px;margin-top:8px}
+    .cycle-fill-row button{min-height:44px;padding:0 16px;font-size:14px;font-weight:650}
     .cycle-symptom-list,.cycle-unlocks{display:grid;font-size:14px}
     .cycle-symptom-list li,.cycle-unlocks li{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid var(--mt-line)}
     .cycle-symptom-list li:first-child,.cycle-unlocks li:first-child{border-top:0}
@@ -3262,6 +3284,7 @@ img,video{max-width:100%;height:auto}
 .bottom-7{bottom:1.75rem}
 .left-4{left:1rem}
 .left-5{left:1.25rem}
+.left-6{left:1.5rem}
 .left-8{left:2rem}
 .top-10{top:2.5rem}
 .col-span-2{grid-column:span 2 / span 2}
@@ -4199,8 +4222,14 @@ img,video{max-width:100%;height:auto}
       <div id="cycleChecks"></div>
       <p data-info-note>These look like slips in how a start was logged. Nothing changes until you tap an answer, and you can edit any day under Manage records.</p>
     </section>
+    <section id="cycleIudCard" class="panel p-4 mb-4 hidden" aria-labelledby="cycleIudTitle">
+      <div class="flex items-center justify-between gap-2 mb-3"><h3 id="cycleIudTitle" class="font-semibold">Your IUD</h3><span id="cycleIudBasis" class="text-xs muted text-right"></span></div>
+      <div id="cycleIud" onclick="showCycleTip(event)"></div>
+      <p id="cycleIudCardNote" data-info-note></p>
+    </section>
     <section id="cycleBleedingCard" class="panel p-4 mb-4 hidden" aria-labelledby="cycleBleedingTitle">
       <h3 id="cycleBleedingTitle" class="font-semibold mb-2">Bleeding by month</h3>
+      <div id="cycleBleedFill"></div>
       <div id="cycleBleedingSummary" class="mb-3"></div>
       <div id="cycleBleedingCalendar" onclick="showCycleTip(event)"></div>
       <p id="cycleBleedingNote" data-info-note>Bleeding days are light, medium or heavy, or a day 1 without a level. Spotting is counted on its own. A day without a log counts as no bleeding. Not a diagnosis.</p>
@@ -4215,12 +4244,17 @@ img,video{max-width:100%;height:auto}
       <p id="cycleLengthNote" data-info-note></p>
     </section>
     <section id="cycleEffectsCard" class="panel p-4 mb-4 hidden" aria-labelledby="cycleEffectsTitle">
-      <h3 class="font-semibold mb-2"><span id="cycleEffectsTitle">Before and during your period</span></h3>
+      <div class="flex items-center justify-between gap-2 mb-2"><h3 class="font-semibold"><span id="cycleEffectsTitle">Before and during your period</span></h3><span id="cycleEffectsBasis" class="text-xs muted text-right"></span></div>
       <div id="cycleEffects"></div>
       <p id="cycleEffectsNote" data-info-note></p>
     </section>
+    <section id="cycleIudSinceCard" class="panel p-4 mb-4 hidden" aria-labelledby="cycleIudSinceTitle">
+      <div class="flex items-center justify-between gap-2 mb-2"><h3 id="cycleIudSinceTitle" class="font-semibold">Before and since insertion</h3><span id="cycleIudSinceBasis" class="text-xs muted text-right"></span></div>
+      <div id="cycleIudSinceRows"></div>
+      <p id="cycleIudSinceNote" data-info-note></p>
+    </section>
     <section id="cycleSymptomCard" class="panel p-4 mb-4 hidden" aria-labelledby="cycleSymptomTitle">
-      <div class="flex items-center justify-between gap-2 mb-2"><h3 id="cycleSymptomTitle" class="font-semibold">Symptoms</h3><span id="cycleSymptomMeta" class="text-xs muted"></span></div>
+      <div class="flex items-center justify-between gap-2 mb-2"><h3 class="font-semibold"><span id="cycleSymptomTitle">Symptoms</span></h3><span id="cycleSymptomMeta" class="text-xs muted"></span></div>
       <div id="cycleSymptomMap" onclick="showCycleTip(event)"></div>
       <p id="cycleSymptomNote" data-info-note></p>
     </section>
@@ -4264,7 +4298,8 @@ img,video{max-width:100%;height:auto}
     <section class="panel p-4 mb-4" aria-labelledby="cycleSettingsTitle">
       <h3 id="cycleSettingsTitle" class="font-semibold mb-3">Cycle settings</h3>
       <label class="estimate-switch-row" for="cycleHormonalIud"><span><span class="estimate-switch-title">Hormonal IUD</span><span class="estimate-switch-sub">Changes the forecast and hides phases, ovulation and regularity.</span></span><input id="cycleHormonalIud" type="checkbox" class="label-reader-switch" onchange="setHormonalIud(this.checked)"></label>
-      <div id="cycleIudSinceRow" class="mt-3 hidden"><label for="cycleIudSince" class="compact-label">Insertion date (optional)</label><div class="date-field-cell"><input id="cycleIudSince" type="date" class="field" onchange="setHormonalIudSince(this.value)"></div><p class="text-xs muted mt-1">Keeps earlier cycles out of the forecast.</p></div>
+      <div id="cycleIudSinceRow" class="mt-3 hidden"><label for="cycleIudSince" class="compact-label">Insertion date (optional)</label><div class="date-field-cell"><input id="cycleIudSince" type="date" class="field" onchange="setHormonalIudSince(this.value)"></div><p class="text-xs muted mt-1">Shows what is usual at this stage, and keeps earlier cycles out.</p>
+        <label for="cycleIudDose" class="compact-label mt-3 block">How long is it good for? (optional)</label><select id="cycleIudDose" class="field" onchange="setHormonalIudDose(this.value)"><option value="">Not sure</option><option value="52">Up to 8 years (52 mg)</option><option value="19.5">Up to 5 years (19.5 mg)</option><option value="13.5">Up to 3 years (13.5 mg)</option></select><p class="text-xs muted mt-1">Picks the matching study averages. US approval for contraception.</p></div>
     </section>
     <section class="panel p-4">
       <div class="flex items-center justify-between mb-2"><h3 class="font-semibold">Logged days</h3><span id="cycleEntryCount" class="text-xs muted">0 entries</span></div>
@@ -5118,7 +5153,7 @@ img,video{max-width:100%;height:auto}
     <div class="settings-modal-body">
       <div class="settings-modal-header"><h2 id="referenceTitle" class="text-xl font-bold">Sources &amp; facts</h2><button type="button" onclick="closeReferenceInfo()" class="settings-modal-close muted" aria-label="Close sources">×</button></div>
       <p class="text-sm muted mb-3">Background for reading your Analytics. Facts link to their sources; MacroTrack's own method choices are labelled as such. General information, not medical advice.</p>
-      <section class="reference-section"><h3>Menstrual cycle</h3><ul><li>Usual cycle length is 24–38 days, counted from one period's day 1 to the next, and a period usually lasts up to 8 days. Cycles count as regular when the shortest and longest differ by 7–9 days or less (7 days at ages 26–41, 9 days at 18–25 and 42–45). <span class="reference-source">Source: <a href="https://pubmed.ncbi.nlm.nih.gov/30198563/" target="_blank" rel="noopener noreferrer">FIGO 2018</a>, as set out in <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC11767073/" target="_blank" rel="noopener noreferrer">this 2025 study</a></span></li><li>Bleeding outside those ranges that lasts is worth raising with a clinician. <span class="reference-source">Source: <a href="https://www.acog.org/womens-health/faqs/abnormal-uterine-bleeding" target="_blank" rel="noopener noreferrer">ACOG, Abnormal Uterine Bleeding</a></span></li><li>Only about 13% of cycles are exactly 28 days; the average in 612,613 app-tracked cycles was 29.3 days. The luteal phase (after ovulation) averaged 12.4 days and the follicular phase 16.9 days. <span class="reference-source">Source: <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC6710244/" target="_blank" rel="noopener noreferrer">Bull et al. 2019, npj Digital Medicine</a></span></li><li>One person's cycles typically vary by about 4–5 days (standard deviation), least at ages 35–39. About 4% of app-logged cycles looked like a missed log. <span class="reference-source">Source: <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC10226714/" target="_blank" rel="noopener noreferrer">Li et al. 2023, Apple Women's Health Study</a></span></li><li>The possible ovulation window counts back 13 days, with a standard deviation of 2.4, from the forecast of the next period, and is an 80% range. Both phases vary within one person, so dates alone can't pin ovulation down. Never use it for contraception. <span class="reference-source">Sources: MacroTrack method; <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC11532606/" target="_blank" rel="noopener noreferrer">Henry et al. 2024, Human Reproduction</a></span></li><li>Energy intake is higher in the luteal than the follicular phase by about 168 kcal/day on average, with wide differences between studies in how phases and intake were measured. <span class="reference-source">Source: <a href="https://pubmed.ncbi.nlm.nih.gov/39008822/" target="_blank" rel="noopener noreferrer">Tucker et al. 2025 meta-analysis, Nutrition Reviews</a></span></li><li>Self-reported fluid retention is lowest mid-follicular, rises around ovulation and peaks on the first day of bleeding, so short-term weight bumps around a period are expected. In 42 women, weight was 0.45 kg (1 lb) higher during the period than in the week after it, mostly water. <span class="reference-source">Sources: <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC3154522/" target="_blank" rel="noopener noreferrer">White et al. 2011</a>, <a href="https://pubmed.ncbi.nlm.nih.gov/37395124/" target="_blank" rel="noopener noreferrer">Kanellakis et al. 2023</a></span></li></ul></section><section class="reference-section"><h3>Hormonal IUD</h3><ul><li>With a 52 mg hormonal IUD, bleeding is often irregular for 3–6 months and then usually lessens; about 1 in 5 people have no bleeding by one year. About 45% of cycles were ovulatory in a one-year study and 75% in another after four years. If 6 weeks pass without bleeding, pregnancy should be ruled out once; repeat tests aren't usually needed without other signs. <span class="reference-source">Source: <a href="https://www.accessdata.fda.gov/drugsatfda_docs/label/2022/021225s043lbl.pdf" target="_blank" rel="noopener noreferrer">US product label, 52 mg levonorgestrel IUD</a></span></li><li>Even among long-term users with regular bleeding, 93% of cycles looked ovulatory by hormone tests but only 58% of those showed normal follicle growth and release. <span class="reference-source">Source: <a href="https://pubmed.ncbi.nlm.nih.gov/7491859/" target="_blank" rel="noopener noreferrer">1995 study of ovarian function after seven years' use</a></span></li><li>Bleeding and spotting days averaged 36 in the first 90 days, then 19, 14 and 12 in the next three 90-day spans. <span class="reference-source">Source: <a href="https://pubmed.ncbi.nlm.nih.gov/31589865/" target="_blank" rel="noopener noreferrer">2020 systematic review, Am J Obstet Gynecol</a></span></li><li>Given 90 days of daily bleeding logs, a purpose-built algorithm predicted how much people would bleed fairly well, but how regularly only poorly. So the next-bleeding range here is a rough guide from your own gaps. <span class="reference-source">Source: <a href="https://pubmed.ncbi.nlm.nih.gov/40914261/" target="_blank" rel="noopener noreferrer">2025 real-world study, Contraception</a></span></li></ul></section><section class="reference-section"><h3>Weight and energy</h3><ul><li>The '3,500 kcal per lb / 7,700 kcal per kg' rule is a simplification. Leaner bodies and the first weeks of a change lose more water and lean tissue, so weight moves more per calorie than the rule predicts; over time, metabolism adapts and progress slows. <span class="reference-source">Source: <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC2376744/" target="_blank" rel="noopener noreferrer">Hall 2008, International Journal of Obesity</a></span></li><li>Daily weigh-ins move with water, food in the gut and glycogen. Weight also has a weekly rhythm of about 0.35%, highest after the weekend, so trends over several weeks say more than any single day. <span class="reference-source">Source: <a href="https://pubmed.ncbi.nlm.nih.gov/32353079/" target="_blank" rel="noopener noreferrer">Turicchi et al. 2020, PLoS One</a></span></li><li>A steady diet brings diminishing change: about half of the eventual weight change comes in the first year. <span class="reference-source">Source: <a href="https://pubmed.ncbi.nlm.nih.gov/21872751/" target="_blank" rel="noopener noreferrer">Hall et al. 2011, The Lancet</a></span></li><li>When weight loss stalls within months, drifting back towards usual eating explains it better than a slowed metabolism does. <span class="reference-source">Source: <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC4135489/" target="_blank" rel="noopener noreferrer">Thomas et al. 2014, American Journal of Clinical Nutrition</a></span></li><li>After sleep was cut short in trials, people ate about 250–385 kcal more a day; helping short sleepers sleep longer cut intake by about 270 kcal. Adults are advised to get 7 hours or more. <span class="reference-source">Sources: <a href="https://www.nature.com/articles/ejcn2016201" target="_blank" rel="noopener noreferrer">Al Khatib et al. 2017</a>, <a href="https://pubmed.ncbi.nlm.nih.gov/30870662/" target="_blank" rel="noopener noreferrer">Zhu et al. 2019</a>, <a href="https://pubmed.ncbi.nlm.nih.gov/35129580/" target="_blank" rel="noopener noreferrer">Tasali et al. 2022</a>, <a href="https://pubmed.ncbi.nlm.nih.gov/25979105/" target="_blank" rel="noopener noreferrer">AASM 2015</a></span></li><li>People in the US eat more from Friday to Sunday: about 82 kcal a day across all ages and 115 at ages 19–50. <span class="reference-source">Source: <a href="https://pubmed.ncbi.nlm.nih.gov/12917498/" target="_blank" rel="noopener noreferrer">Haines et al. 2003, Obesity Research</a></span></li><li>Salt matters less for the scale than its reputation: in a controlled feeding trial, people needed the same calories to hold their weight on low and high sodium, and weight rose only slightly with more salt. <span class="reference-source">Source: <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC7278848/" target="_blank" rel="noopener noreferrer">Juraschek et al. 2020 (DASH-Sodium)</a></span></li><li>Protein: US guidelines for 2025–2030 advise 1.2–1.6 g per kg of body weight a day. With resistance training, more than about 1.6 g/kg added no further muscle. <span class="reference-source">Sources: <a href="https://www.aafp.org/pubs/afp/issues/2026/0700/practice-guidelines-dietary-guidelines.html" target="_blank" rel="noopener noreferrer">AAFP summary of the Dietary Guidelines</a>, <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC5867436/" target="_blank" rel="noopener noreferrer">Morton et al. 2018</a></span></li><li>Usual adult macro ranges: carbohydrate 45–65%, fat 20–35% and protein 10–35% of calories. <span class="reference-source">Source: <a href="https://nap.nationalacademies.org/read/11537/chapter/7" target="_blank" rel="noopener noreferrer">National Academies, Dietary Reference Intakes</a></span></li><li>One week of logging is a rough guide to usual intake: pinning one person's average within 10% took about a month of records. <span class="reference-source">Source: <a href="https://pubmed.ncbi.nlm.nih.gov/3655942/" target="_blank" rel="noopener noreferrer">Basiotis et al. 1987, Journal of Nutrition</a></span></li></ul></section><section class="reference-section"><h3>How MacroTrack calculates</h3><ul><li>Weight trend: one model feeds the trend line, weight change, weekly rate, break-even and goal projection. It follows a level and a rate that drift slowly, and weighs each reading by how noisy your scale readings are. Ranges are 95%. <span class="reference-source">Source: <a href="https://mhealth.jmir.org/2020/9/e17977" target="_blank" rel="noopener noreferrer">Turicchi et al. 2020, JMIR mHealth and uHealth</a></span></li><li>Goal projection carries today's trend rate forward and lets it fade slowly. The band is an 80% forecast: it assumes your habits stay as steady as they have been. <span class="reference-source">MacroTrack method</span></li><li>Break-even is average logged calories minus the energy your trend change stored or released, at 7,700 kcal per kg. Its range is 80%. <span class="reference-source">MacroTrack method</span></li><li>Detected patterns: a fixed list of checks on the selected date range. Each is a regression that allows for weekdays, slow drifts and days that resemble the day before; without that, ordinary habits look like discoveries. A result is shown only if it passes a 5% false-discovery-rate check across all of them and is big enough to matter, and its range is widened because it was picked. They are associations in your logs, not causes. <span class="reference-source">Sources: <a href="https://doi.org/10.1111/j.2517-6161.1995.tb02031.x" target="_blank" rel="noopener noreferrer">Benjamini &amp; Hochberg 1995</a>, <a href="https://doi.org/10.1198/016214504000001907" target="_blank" rel="noopener noreferrer">Benjamini &amp; Yekutieli 2005</a>, <a href="https://pubmed.ncbi.nlm.nih.gov/32017772/" target="_blank" rel="noopener noreferrer">Tang &amp; Landes 2020</a></span></li><li>Trends in Compare use a rank test (Mann–Kendall) corrected for days that resemble the day before; the slope is the median of all pairwise slopes, which resists one-off outliers. <span class="reference-source">Source: <a href="https://ideas.repec.org/a/spr/waterr/v18y2004i3p201-218.html" target="_blank" rel="noopener noreferrer">Yue &amp; Wang 2004</a></span></li><li>Next period: your own cycle lengths, newest counting most, blended with what is usual across people, as a range that should hold the real start about 8 times in 10. As days pass without a start, the range updates; once a period is past its usual range, no date is given. <span class="reference-source">Source: <a href="https://pubmed.ncbi.nlm.nih.gov/34534312/" target="_blank" rel="noopener noreferrer">Li et al. 2021, on updating predictions as a cycle runs late</a></span></li><li>App design choices, not literature values: a gap over 90 days, or at least 1.75× your usual cycle, is treated as a missed period log (never with a hormonal IUD); starts under 15 days after the one before don't begin a new cycle; the week before a period means the 7 days before it; 'weight vs trend' compares each weigh-in with the median of weigh-ins within ±14 days; a nutrient shows as a gap on days when foods with less than half of the calories reported it. <span class="reference-source">MacroTrack method</span></li><li>Maintenance (logged calories) uses a body-weight model of your food log and weigh-ins; open its information button for details. <span class="reference-source">MacroTrack method</span></li></ul></section>
+      <section class="reference-section"><h3>Menstrual cycle</h3><ul><li>Usual cycle length is 24–38 days, counted from one period's day 1 to the next, and a period usually lasts up to 8 days. Cycles count as regular when the shortest and longest differ by 7–9 days or less (7 days at ages 26–41, 9 days at 18–25 and 42–45). <span class="reference-source">Source: <a href="https://pubmed.ncbi.nlm.nih.gov/30198563/" target="_blank" rel="noopener noreferrer">FIGO 2018</a>, as set out in <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC11767073/" target="_blank" rel="noopener noreferrer">this 2025 study</a></span></li><li>Bleeding outside those ranges that lasts is worth raising with a clinician. <span class="reference-source">Source: <a href="https://www.acog.org/womens-health/faqs/abnormal-uterine-bleeding" target="_blank" rel="noopener noreferrer">ACOG, Abnormal Uterine Bleeding</a></span></li><li>Only about 13% of cycles are exactly 28 days; the average in 612,613 app-tracked cycles was 29.3 days. The luteal phase (after ovulation) averaged 12.4 days and the follicular phase 16.9 days. <span class="reference-source">Source: <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC6710244/" target="_blank" rel="noopener noreferrer">Bull et al. 2019, npj Digital Medicine</a></span></li><li>One person's cycles typically vary by about 4–5 days (standard deviation), least at ages 35–39. About 4% of app-logged cycles looked like a missed log. <span class="reference-source">Source: <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC10226714/" target="_blank" rel="noopener noreferrer">Li et al. 2023, Apple Women's Health Study</a></span></li><li>The possible ovulation window counts back 13 days, with a standard deviation of 2.4, from the forecast of the next period, and is an 80% range. Both phases vary within one person, so dates alone can't pin ovulation down. Never use it for contraception. <span class="reference-source">Sources: MacroTrack method; <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC11532606/" target="_blank" rel="noopener noreferrer">Henry et al. 2024, Human Reproduction</a></span></li><li>Energy intake is higher in the luteal than the follicular phase by about 168 kcal/day on average, with wide differences between studies in how phases and intake were measured. <span class="reference-source">Source: <a href="https://pubmed.ncbi.nlm.nih.gov/39008822/" target="_blank" rel="noopener noreferrer">Tucker et al. 2025 meta-analysis, Nutrition Reviews</a></span></li><li>Self-reported fluid retention is lowest mid-follicular, rises around ovulation and peaks on the first day of bleeding, so short-term weight bumps around a period are expected. In 42 women, weight was 0.45 kg (1 lb) higher during the period than in the week after it, mostly water. <span class="reference-source">Sources: <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC3154522/" target="_blank" rel="noopener noreferrer">White et al. 2011</a>, <a href="https://pubmed.ncbi.nlm.nih.gov/37395124/" target="_blank" rel="noopener noreferrer">Kanellakis et al. 2023</a></span></li></ul></section><section class="reference-section"><h3>Hormonal IUD</h3><ul><li>With a 52 mg hormonal IUD, bleeding is often irregular for 3–6 months and then usually lessens; about 1 in 5 people have no bleeding by one year. About 45% of cycles were ovulatory in a one-year study and 75% in another after four years. If 6 weeks pass without bleeding, pregnancy should be ruled out once; repeat tests aren't usually needed without other signs. <span class="reference-source">Source: <a href="https://www.accessdata.fda.gov/drugsatfda_docs/label/2022/021225s043lbl.pdf" target="_blank" rel="noopener noreferrer">US product label, 52 mg levonorgestrel IUD</a></span></li><li>Even among long-term users with regular bleeding, 93% of cycles looked ovulatory by hormone tests but only 58% of those showed normal follicle growth and release. <span class="reference-source">Source: <a href="https://pubmed.ncbi.nlm.nih.gov/7491859/" target="_blank" rel="noopener noreferrer">1995 study of ovarian function after seven years' use</a></span></li><li>Bleeding and spotting days averaged 36 in the first 90 days, then 19, 14 and 12 in the next three 90-day spans. <span class="reference-source">Source: <a href="https://pubmed.ncbi.nlm.nih.gov/31589865/" target="_blank" rel="noopener noreferrer">2020 systematic review, Am J Obstet Gynecol</a></span></li><li>"Your IUD" compares with average bleeding and spotting days in 28: 14.8 in the first month with 52 mg, then 6.6, 4.8 and 3.9 at about 3, 6 and 12 months, and 2.7 at 2 years. Lower strengths average 1 to 3 days more. The same labels give the share with no bleeding, how long each is approved for, and a check-up 4 to 6 weeks after insertion. <span class="reference-source">Source: <a href="https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=aaf0eb2a-f88a-4f26-a445-0fd30176c326" target="_blank" rel="noopener noreferrer">US product labels, 52 mg</a>, <a href="https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=2e07c155-21e1-4781-9633-ce8bddd47080" target="_blank" rel="noopener noreferrer">19.5 mg</a>, <a href="https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=9f44ff35-e052-49cd-a1c2-0bfd87d49309" target="_blank" rel="noopener noreferrer">13.5 mg</a></span></li><li>The 90-day bleeding patterns are the World Health Organization's. With 52 mg, infrequent bleeding rose from 14% in the first 90 days to 30% at one year. <span class="reference-source">Source: <a href="https://pubmed.ncbi.nlm.nih.gov/29560743/" target="_blank" rel="noopener noreferrer">2018 study of 1,700 users</a>, <a href="https://pubmed.ncbi.nlm.nih.gov/31051118/" target="_blank" rel="noopener noreferrer">2019 comparison of the three strengths</a></span></li><li>In a year of daily logs from 58 athletes, all groups, hormonal IUD users included, had stronger symptoms on bleeding days than on the days before or on other days. <span class="reference-source">Source: <a href="https://pubmed.ncbi.nlm.nih.gov/39639446/" target="_blank" rel="noopener noreferrer">FENDURA project 2025, Journal of Sports Sciences</a></span></li><li>A year after insertion, weight had risen by 0.7 to 1 kg on average in two studies. With other differences allowed for, that was not clearly more than with a copper IUD. <span class="reference-source">Source: <a href="https://pubmed.ncbi.nlm.nih.gov/23582238/" target="_blank" rel="noopener noreferrer">Contraceptive CHOICE Project 2013</a>, <a href="https://pubmed.ncbi.nlm.nih.gov/25160484/" target="_blank" rel="noopener noreferrer">2015 study of up to ten years</a></span></li><li>Premenstrual symptoms eased within 6 months in a trial of women treated for heavy periods. In 1,714 users, acne was the most common hormone-related side effect in the first 6 months, on about 5 to 7% of days; others were reported on under 3%. <span class="reference-source">Source: <a href="https://pubmed.ncbi.nlm.nih.gov/22168810/" target="_blank" rel="noopener noreferrer">2012 randomized trial</a>, <a href="https://pubmed.ncbi.nlm.nih.gov/38969201/" target="_blank" rel="noopener noreferrer">2024 study, Am J Obstet Gynecol</a></span></li><li>Given 90 days of daily bleeding logs, a purpose-built algorithm predicted how much people would bleed fairly well, but how regularly only poorly. So the next-bleeding range here is a rough guide from your own gaps. <span class="reference-source">Source: <a href="https://pubmed.ncbi.nlm.nih.gov/40914261/" target="_blank" rel="noopener noreferrer">2025 real-world study, Contraception</a></span></li></ul></section><section class="reference-section"><h3>Weight and energy</h3><ul><li>The '3,500 kcal per lb / 7,700 kcal per kg' rule is a simplification. Leaner bodies and the first weeks of a change lose more water and lean tissue, so weight moves more per calorie than the rule predicts; over time, metabolism adapts and progress slows. <span class="reference-source">Source: <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC2376744/" target="_blank" rel="noopener noreferrer">Hall 2008, International Journal of Obesity</a></span></li><li>Daily weigh-ins move with water, food in the gut and glycogen. Weight also has a weekly rhythm of about 0.35%, highest after the weekend, so trends over several weeks say more than any single day. <span class="reference-source">Source: <a href="https://pubmed.ncbi.nlm.nih.gov/32353079/" target="_blank" rel="noopener noreferrer">Turicchi et al. 2020, PLoS One</a></span></li><li>A steady diet brings diminishing change: about half of the eventual weight change comes in the first year. <span class="reference-source">Source: <a href="https://pubmed.ncbi.nlm.nih.gov/21872751/" target="_blank" rel="noopener noreferrer">Hall et al. 2011, The Lancet</a></span></li><li>When weight loss stalls within months, drifting back towards usual eating explains it better than a slowed metabolism does. <span class="reference-source">Source: <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC4135489/" target="_blank" rel="noopener noreferrer">Thomas et al. 2014, American Journal of Clinical Nutrition</a></span></li><li>After sleep was cut short in trials, people ate about 250–385 kcal more a day; helping short sleepers sleep longer cut intake by about 270 kcal. Adults are advised to get 7 hours or more. <span class="reference-source">Sources: <a href="https://www.nature.com/articles/ejcn2016201" target="_blank" rel="noopener noreferrer">Al Khatib et al. 2017</a>, <a href="https://pubmed.ncbi.nlm.nih.gov/30870662/" target="_blank" rel="noopener noreferrer">Zhu et al. 2019</a>, <a href="https://pubmed.ncbi.nlm.nih.gov/35129580/" target="_blank" rel="noopener noreferrer">Tasali et al. 2022</a>, <a href="https://pubmed.ncbi.nlm.nih.gov/25979105/" target="_blank" rel="noopener noreferrer">AASM 2015</a></span></li><li>People in the US eat more from Friday to Sunday: about 82 kcal a day across all ages and 115 at ages 19–50. <span class="reference-source">Source: <a href="https://pubmed.ncbi.nlm.nih.gov/12917498/" target="_blank" rel="noopener noreferrer">Haines et al. 2003, Obesity Research</a></span></li><li>Salt matters less for the scale than its reputation: in a controlled feeding trial, people needed the same calories to hold their weight on low and high sodium, and weight rose only slightly with more salt. <span class="reference-source">Source: <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC7278848/" target="_blank" rel="noopener noreferrer">Juraschek et al. 2020 (DASH-Sodium)</a></span></li><li>Protein: US guidelines for 2025–2030 advise 1.2–1.6 g per kg of body weight a day. With resistance training, more than about 1.6 g/kg added no further muscle. <span class="reference-source">Sources: <a href="https://www.aafp.org/pubs/afp/issues/2026/0700/practice-guidelines-dietary-guidelines.html" target="_blank" rel="noopener noreferrer">AAFP summary of the Dietary Guidelines</a>, <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC5867436/" target="_blank" rel="noopener noreferrer">Morton et al. 2018</a></span></li><li>Usual adult macro ranges: carbohydrate 45–65%, fat 20–35% and protein 10–35% of calories. <span class="reference-source">Source: <a href="https://nap.nationalacademies.org/read/11537/chapter/7" target="_blank" rel="noopener noreferrer">National Academies, Dietary Reference Intakes</a></span></li><li>One week of logging is a rough guide to usual intake: pinning one person's average within 10% took about a month of records. <span class="reference-source">Source: <a href="https://pubmed.ncbi.nlm.nih.gov/3655942/" target="_blank" rel="noopener noreferrer">Basiotis et al. 1987, Journal of Nutrition</a></span></li></ul></section><section class="reference-section"><h3>How MacroTrack calculates</h3><ul><li>Weight trend: one model feeds the trend line, weight change, weekly rate, break-even and goal projection. It follows a level and a rate that drift slowly, and weighs each reading by how noisy your scale readings are. Ranges are 95%. <span class="reference-source">Source: <a href="https://mhealth.jmir.org/2020/9/e17977" target="_blank" rel="noopener noreferrer">Turicchi et al. 2020, JMIR mHealth and uHealth</a></span></li><li>Goal projection carries today's trend rate forward and lets it fade slowly. The band is an 80% forecast: it assumes your habits stay as steady as they have been. <span class="reference-source">MacroTrack method</span></li><li>Break-even is average logged calories minus the energy your trend change stored or released, at 7,700 kcal per kg. Its range is 80%. <span class="reference-source">MacroTrack method</span></li><li>Detected patterns: a fixed list of checks on the selected date range. Each is a regression that allows for weekdays, slow drifts and days that resemble the day before; without that, ordinary habits look like discoveries. A result is shown only if it passes a 5% false-discovery-rate check across all of them and is big enough to matter, and its range is widened because it was picked. They are associations in your logs, not causes. <span class="reference-source">Sources: <a href="https://doi.org/10.1111/j.2517-6161.1995.tb02031.x" target="_blank" rel="noopener noreferrer">Benjamini &amp; Hochberg 1995</a>, <a href="https://doi.org/10.1198/016214504000001907" target="_blank" rel="noopener noreferrer">Benjamini &amp; Yekutieli 2005</a>, <a href="https://pubmed.ncbi.nlm.nih.gov/32017772/" target="_blank" rel="noopener noreferrer">Tang &amp; Landes 2020</a></span></li><li>Trends in Compare use a rank test (Mann–Kendall) corrected for days that resemble the day before; the slope is the median of all pairwise slopes, which resists one-off outliers. <span class="reference-source">Source: <a href="https://ideas.repec.org/a/spr/waterr/v18y2004i3p201-218.html" target="_blank" rel="noopener noreferrer">Yue &amp; Wang 2004</a></span></li><li>Next period: your own cycle lengths, newest counting most, blended with what is usual across people, as a range that should hold the real start about 8 times in 10. As days pass without a start, the range updates; once a period is past its usual range, no date is given. <span class="reference-source">Source: <a href="https://pubmed.ncbi.nlm.nih.gov/34534312/" target="_blank" rel="noopener noreferrer">Li et al. 2021, on updating predictions as a cycle runs late</a></span></li><li>App design choices, not literature values: a gap over 90 days, or at least 1.75× your usual cycle, is treated as a missed period log (never with a hormonal IUD); starts under 15 days after the one before don't begin a new cycle; the week before a period means the 7 days before it; 'weight vs trend' compares each weigh-in with the median of weigh-ins within ±14 days; a nutrient shows as a gap on days when foods with less than half of the calories reported it. <span class="reference-source">MacroTrack method</span></li><li>Maintenance (logged calories) uses a body-weight model of your food log and weigh-ins; open its information button for details. <span class="reference-source">MacroTrack method</span></li></ul></section>
     </div>
   </div>
 </div>
@@ -10897,7 +10932,7 @@ function renderNutritionDetails(){
 }
 
 // ---------------- PRIVATE TROUBLESHOOTING LOG ----------------
-const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.18.71";
+const DIAG_KEY="macrotrack_diagnostics_v1",APP_VERSION="2.18.72";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -11953,13 +11988,27 @@ function cycleOvulationWindow(chances){
 // apply. Gaps are compared as ratios (a 60-day gap is as far from 30 as 15 is). Three gaps are the least that show any
 // spread, and a range wider than `widestDays` says nothing useful, so in both cases no range is given.
 const CYCLE_IUD=Object.freeze({minimumGaps:3,widestDays:28,df:2,sdLog:.35,settlingDays:180});
+// What studies found, by strength. `days` are average bleeding and spotting days in one 28-day span, at the span's middle
+// day since insertion (US product labels); `none` is the % with no bleeding or spotting for 90 days (labels; the 180-day
+// figures are from a 2019 comparison of the three); `patterns` are the % with each WHO 90-day pattern, where published.
+const CYCLE_IUD_STUDIES=Object.freeze({
+ "52":{years:8,days:[[14,5.8,9],[98,2.3,4.3],[182,1.6,3.2],[350,1.2,2.7],[701,.8,1.9]],none:{180:11,365:19,730:27,1095:37,1825:40,2920:39},patterns:{90:{infrequent:14},365:{infrequent:30,irregular:6},730:{infrequent:30}}},
+ "19.5":{years:5,days:[[14,7.2,8.6],[98,3.2,4.6],[182,2.2,3.5],[350,1.5,2.9],[1078,1,2.2],[1806,.9,2.1]],none:{180:5,365:12,1095:20,1825:23},patterns:{90:{infrequent:10,frequent:25,prolonged:57,irregular:43},180:{infrequent:20,frequent:10,prolonged:14,irregular:25},365:{infrequent:26,frequent:4,prolonged:6,irregular:17},1095:{infrequent:26,frequent:2,prolonged:2,irregular:10},1825:{infrequent:26,frequent:2,prolonged:1,irregular:9}}},
+ "13.5":{years:3,days:[[14,7.3,9.2],[98,3.5,4.8],[182,2.8,3.8],[350,2.1,3.3],[1078,1.4,2.7]],none:{180:3,365:6,1095:12},patterns:{90:{infrequent:8,frequent:31,prolonged:55,irregular:39},180:{infrequent:19,frequent:12,prolonged:14,irregular:25},365:{infrequent:20,frequent:8,prolonged:6,irregular:18},1095:{infrequent:22,frequent:4,prolonged:2,irregular:15}}}});
+// Average bleeding and spotting days in 28 around a day since insertion: a straight line between the study points.
+function cycleIudStudyDays(dose,day){
+ const rows=CYCLE_IUD_STUDIES[dose].days,last=rows[rows.length-1];if(day<=rows[0][0])return rows[0][1]+rows[0][2];if(day>=last[0])return last[1]+last[2];
+ const i=rows.findIndex(r=>r[0]>=day),a=rows[i-1],b=rows[i],f=(day-a[0])/(b[0]-a[0]);return (a[1]+a[2])*(1-f)+(b[1]+b[2])*f;
+}
+// Without a known strength: from the lowest to the highest average of the three.
+function cycleIudTypical(dose,day){const values=(dose?[dose]:Object.keys(CYCLE_IUD_STUDIES)).map(d=>cycleIudStudyDays(d,day));return {lo:Math.min(...values),hi:Math.max(...values)}}
 function cycleIudForecast(gaps,elapsed=0,{lastVariance=0}={}){
  const n=gaps.length;if(n<CYCLE_IUD.minimumGaps)return null;
  const x=gaps.map(Math.log),mean=x.reduce((a,b)=>a+b,0)/n,df=CYCLE_IUD.df+n-1,scale=Math.sqrt((CYCLE_IUD.df*CYCLE_IUD.sdLog**2+x.reduce((a,v)=>a+(v-mean)**2,0))/df*(1+1/n)+lastVariance/Math.exp(2*mean));
  return cycleForecastRange(v=>(Math.log(v)-mean)/scale,df,elapsed,365);
 }
 function getCycleEstimateModel(profileData=analyticsCurrentProfileData(),asOf=today()){
- const entries=(Array.isArray(profileData?.cycleEntries)?profileData.cycleEntries:[]).filter(e=>validIsoDate(e?.date)&&e.date<=asOf),levels=cycleLevelsByDate(entries),iud=hormonalIudEnabled(),since=iud?hormonalIudSince():"";
+ const entries=(Array.isArray(profileData?.cycleEntries)?profileData.cycleEntries:[]).filter(e=>validIsoDate(e?.date)&&e.date<=asOf),levels=cycleLevelsByDate(entries),iud=hormonalIudEnabled(),since=iud?hormonalIudSince():"",dose=iud?hormonalIudDose():"";
  const ticked=entries.filter(e=>e.periodStart),approx=new Map(ticked.map(e=>[e.date,cycleStartApproxDays(e)])),confirmed=ticked.filter(e=>e.longCycle).map(e=>e.date);
  const {counted,close}=cycleCountedStarts([...new Set(ticked.map(e=>e.date))].sort()),allIntervals=cycleIntervals(counted,confirmed,iud).map(x=>({...x,variance:((approx.get(x.start)||0)**2+(approx.get(x.end)||0)**2)/4}));
  // After an IUD's insertion date only the starts since then describe the current pattern.
@@ -11978,21 +12027,21 @@ function getCycleEstimateModel(profileData=analyticsCurrentProfileData(),asOf=to
  }
  const n=lengths.length,variable=!iud&&exact.length>=3&&spread>(limit||9);
  const confidence=iud?"Hormonal IUD: phases not estimated":!n?"Not enough history":variable?"Variable cycle history":n<3?"Mostly population averages":n<6?"Building estimate":"Based on your cycles";
- return {iud,since,asOf,entries,levels,starts,allStarts:counted,closeStarts:close,intervals,allIntervals,recent,excludedIntervals:intervals.filter(x=>x.missedLog).length,typicalCycleLength:typical,completedCycles:n,exactCycles:exact.length,shortest,longest,spread,regularityLimit:limit,variable,elapsed,bleedingDays,bleedingKnown,next,confidence};
+ return {iud,since,dose,asOf,entries,levels,starts,allStarts:counted,closeStarts:close,intervals,allIntervals,recent,excludedIntervals:intervals.filter(x=>x.missedLog).length,typicalCycleLength:typical,completedCycles:n,exactCycles:exact.length,shortest,longest,spread,regularityLimit:limit,variable,elapsed,bleedingDays,bleedingKnown,bleeds:runs,next,confidence};
 }
 function addIsoDays(iso,days){const d=new Date(iso+"T12:00:00");d.setDate(d.getDate()+days);return dateString(d)}
 function formatShortDate(iso){return new Date(iso+"T12:00:00").toLocaleDateString(undefined,{month:"short",day:"numeric"})}
 // "Jan 18–28", or "Dec 28 – Jan 4" across months.
 function formatShortDateRange(from,to){return from===to?formatShortDate(from):from.slice(0,7)===to.slice(0,7)?`${formatShortDate(from)}–${Number(to.slice(8))}`:`${formatShortDate(from)} – ${formatShortDate(to)}`}
 // Where a date falls: its cycle day, and for a completed cycle the part of the cycle ("period", "before" for the 7 days
-// before the next start, "between" for the 7 before those, or "rest") and an 80% ovulation window. Null before the first start, and inside or after a
-// probable missed log, where the cycle day is unknown. With a hormonal IUD bleeding dates say nothing reliable about
-// ovulation, so no window is given.
+// before the next start, "between" for the 7 before those, or "rest") and an 80% ovulation window. Null before the first start, and inside or
+// after a probable missed log, where the cycle day is unknown. With a hormonal IUD bleeding dates say nothing reliable
+// about ovulation, so there is no window and no "between", and every day with bleeding or spotting is "period".
 function getCycleEstimateForDate(date,model=getCycleEstimateModel()){
  let index=-1;for(let i=0;i<model.starts.length&&model.starts[i].date<=date;i++)index=i;if(index<0||date>model.asOf)return null;
  const start=model.starts[index].date,interval=model.intervals.find(x=>x.start===start)||null,cycleDay=dayDifference(start,date)+1;
  if(interval?.missedLog||(!interval&&!model.iud&&(cycleDay>CYCLE_RULES.maximumDays||(model.typicalCycleLength&&cycleDay>CYCLE_RULES.missedLogRatio*model.typicalCycleLength))))return null;
- const bleeding=Math.min(cycleBleedingLength(model.levels,start,interval?.end||addIsoDays(model.asOf,1))||model.bleedingDays,interval?interval.days-CYCLE_RULES.beforeDays:Infinity),part=cycleDay<=bleeding?"period":!interval?null:cycleDay>interval.days-CYCLE_RULES.beforeDays?"before":cycleDay>interval.days-2*CYCLE_RULES.beforeDays?"between":"rest";
+ const bleeding=Math.min(cycleBleedingLength(model.levels,start,interval?.end||addIsoDays(model.asOf,1))||model.bleedingDays,interval?interval.days-CYCLE_RULES.beforeDays:Infinity),between=!model.iud&&cycleDay>interval?.days-2*CYCLE_RULES.beforeDays,part=cycleDay<=bleeding||(model.iud&&model.levels.get(date)>0)?"period":!interval?null:cycleDay>interval.days-CYCLE_RULES.beforeDays?"before":between?"between":"rest";
  const spread=Math.ceil(1.2816*CYCLE_LUTEAL.sd),ovulation=interval&&!model.iud?{from:addIsoDays(interval.end,-CYCLE_LUTEAL.mean-spread),to:addIsoDays(interval.end,-CYCLE_LUTEAL.mean+spread)}:null;
  return {date,cycleStart:start,cycleIndex:index+1,cycleDay,cycleLength:interval?.days??null,part,ovulation,isProjected:!interval,approx:!!(interval?interval.variance:model.starts[index].approx)};
 }
@@ -13949,7 +13998,7 @@ function analyticsDetectPatterns(start,end,profileData=analyticsCurrentProfileDa
    const eating=cells("calories"),days=dates.filter(d=>["before","rest"].includes(part(d)));
    if(eating?.before.mean===undefined||!calorieSplit("cycleCalories","cycle",days,d=>part(d)==="before",(v,range)=>({title:`You eat about ${kcal(v)} ${v>0?"more":"less"} the week before ${noun}`,detail:`Likely ${range}, compared with earlier in the cycle.${v>0&&!model.iud?" Common: studies average about 170 more after ovulation.":""}`}),"Calories the week before a start vs earlier in the cycle",eating.before.mean))skipped.push("eating the week before a period (needs 3 cycles with most days logged)");
    const scale=cells("weight"),phased=weights.filter(w=>part(w.date)),near=d=>["before","period"].includes(part(d)),a=phased.filter(w=>near(w.date)),b=phased.filter(w=>!near(w.date)),wc=analyticsWeekdayColumns(phased.map(w=>w.date));
-   const fit=scale&&a.length>=5&&b.length>=5?statDailyRegression(phased.map(w=>({t:dayDifference(phased[0].date,w.date),y:w.kg,x:[near(w.date)?1:0,...wc.columns(w.date)]}))):null;
+   const fit=scale&&[scale.before.mean,scale.period.mean].some(Number.isFinite)&&a.length>=5&&b.length>=5?statDailyRegression(phased.map(w=>({t:dayDifference(phased[0].date,w.date),y:w.kg,x:[near(w.date)?1:0,...wc.columns(w.date)]}))):null;
    if(fit){const c=fit.contrast([[0,1]]);push({key:"cycleWeight",area:"cycle",min:MIN.kg,raw:own(scale.before.mean,scale.period.mean),label:"Weight from 7 days before a start to the end of bleeding vs the rest of the cycle",text:v=>analyticsFormatSigned(kgToWeight(v,unit),1,` ${unit}`),card:range=>({title:`Your weight runs about ${wt(c.est)} ${c.est>0?"higher":"lower"} around ${noun}`,detail:`Likely ${range}, compared with the rest of the cycle.${c.est>0?" Mostly water.":""}`})},c)}else skipped.push("weight around your period (needs 3 cycles with regular weigh-ins)");
   }else skipped.push(`cycle patterns (needs ${CYCLE_EFFECT_MIN_CYCLES} completed cycles)`);
  }
@@ -15072,19 +15121,20 @@ function cycleLengthLines(model){
 }
 function renderCycleLengthCard(model,start,end){
  const card=document.getElementById("cycleLengthCard"),host=document.getElementById("cycleLengthSummary");if(!card||!host)return false;
- const n=model.completedCycles;card.classList.toggle("hidden",!n);if(!n)return false;
- document.getElementById("cycleLengthTitle").textContent=model.iud?"Time between bleeds":"Cycle length";
- const latest=model.recent[n-1],stat=(label,value,meta)=>`<div class="tracking-stat"><div class="label">${label}</div><div class="value">${value}</div><div class="text-xs muted">${meta}</div></div>`,about=latest.variance?"about ":"";
- host.innerHTML=`<div class="cycle-range-summary-grid">${n===1?stat("Only one so far",`${about}${latest.days} days`,formatShortDateRange(latest.start,addIsoDays(latest.end,-1))):stat("Typical",`${fmt(model.typicalCycleLength)} days`,`Middle of your last ${n}`)+stat("Shortest–longest",model.exactCycles>1?(model.spread?`${model.shortest}–${model.longest} days`:`${model.shortest} days`):"—",model.exactCycles<n?"Exact dates only":`Latest ${about}${latest.days} days`)}</div>${cycleLengthLines(model).map(line=>`<p class="text-sm mt-2">${escapeHTML(line)}</p>`).join("")}`;
+ const n=model.completedCycles,any=n||(model.iud&&model.starts.length);card.classList.toggle("hidden",!any);if(!any)return false;
+ document.getElementById("cycleLengthTitle").textContent=model.iud?"Your bleeds":"Cycle length";
+ const latest=model.recent[n-1],stat=(label,value,meta)=>`<div class="tracking-stat"><div class="label">${label}</div><div class="value">${value}</div><div class="text-xs muted">${meta}</div></div>`,about=latest?.variance?"about ":"",pattern=model.iud?cycleIudPatternLine(model):"";
+ if(model.iud)host.innerHTML=`<div class="cycle-range-summary-grid">${cycleIudBleedStats(model).map(x=>stat(x.label,x.value,x.text)).join("")}</div>${[...(pattern?[pattern]:[]),...cycleLengthLines(model)].map(line=>`<p class="text-sm mt-2">${escapeHTML(line)}</p>`).join("")}`;
+ else host.innerHTML=`<div class="cycle-range-summary-grid">${n===1?stat("Only one so far",`${about}${latest.days} days`,formatShortDateRange(latest.start,addIsoDays(latest.end,-1))):stat("Typical",`${fmt(model.typicalCycleLength)} days`,`Middle of your last ${n}`)+stat("Shortest–longest",model.exactCycles>1?(model.spread?`${model.shortest}–${model.longest} days`:`${model.shortest} days`):"—",model.exactCycles<n?"Exact dates only":`Latest ${about}${latest.days} days`)}</div>${cycleLengthLines(model).map(line=>`<p class="text-sm mt-2">${escapeHTML(line)}</p>`).join("")}`;
  // The chart follows the date range, but always shows at least the cycles behind the numbers above.
- const from=model.recent[0].start<start||!start?model.recent[0].start:start,rows=model.intervals.filter(x=>!x.missedLog&&x.end>=from&&(!end||x.end<=end||x.end>=model.recent[0].end)).map(x=>({date:x.end,cycleLength:x.days})),chart=document.getElementById("cycleLengthChartBlock");
+ const from=!n||model.recent[0].start<start||!start?model.recent[0]?.start:start,rows=model.intervals.filter(x=>!x.missedLog&&x.end>=from&&(!end||x.end<=end||x.end>=model.recent[0].end)).map(x=>({date:x.end,cycleLength:x.days})),chart=document.getElementById("cycleLengthChartBlock");
  chart.classList.toggle("hidden",rows.length<3);
  if(rows.length>=3){
   const sorted=rows.map(r=>r.cycleLength).sort((a,b)=>a-b),q=f=>sorted[Math.round((sorted.length-1)*f)];
   renderAnalyticsSeriesChart("analyticsCycleLengthChart","analyticsCycleLengthLegend",rows,"cycleLength",[{key:"cycleLength",label:model.iud?"Days between bleeds":"Cycle length",color:"#a78bfa"}],"days",{dotsOnly:true,endLabels:false,domain:[20,36],band:sorted.length>=4?{lo:q(.25),hi:q(.75),color:"#a78bfa",label:`Middle half: ${q(.25)}–${q(.75)} days`}:null});
  }
  const note=document.getElementById("cycleLengthNote");
- if(note)note.textContent=model.iud?"Days from one logged bleeding start to the next, over your last 12 gaps. With a hormonal IUD, long, short and missing bleeds are common, so the regular-cycle standards don't apply and no gap is treated as a missed log.":`Days from one logged period start to the next, over your last 12 cycles. Gaps over 90 days, or at least ${CYCLE_RULES.missedLogRatio}× your usual length, are left out as probable missed logs unless you say otherwise. Starts under ${CYCLE_RULES.minimumDays} days after the one before don't begin a new cycle. Dates marked "give or take" count towards the typical length but not the shortest and longest. FIGO calls cycles regular when the shortest and longest differ by 7 days or less at ages 26–41, or 9 days at 18–25 and 42–45. Not a diagnosis.`;
+ if(note)note.textContent=model.iud?`"Time between" is from one logged start to the next, over your last 12 gaps. "A bleed lasts" counts light, medium and heavy days from its start, not spotting. The bleed-free figures count spotting as bleeding, and a day without a log as bleed-free, over the last 90 days or since your first record. From 90 days of logs, the pattern uses the World Health Organization's 90-day groups, counting spells of bleeding or spotting: infrequent is 1 or 2, frequent over 5, irregular 3 to 5 with fewer than three bleed-free stretches of 14 days, prolonged a spell over 14 days. Shares come from studies of the same strength. With a hormonal IUD, long, short and missing bleeds are common, so the regular-cycle standards don't apply and no gap is treated as a missed log.`:`Days from one logged period start to the next, over your last 12 cycles. Gaps over 90 days, or at least ${CYCLE_RULES.missedLogRatio}× your usual length, are left out as probable missed logs unless you say otherwise. Starts under ${CYCLE_RULES.minimumDays} days after the one before don't begin a new cycle. Dates marked "give or take" count towards the typical length but not the shortest and longest. FIGO calls cycles regular when the shortest and longest differ by 7 days or less at ages 26–41, or 9 days at 18–25 and 42–45. Not a diagnosis.`;
  return true;
 }
 // ---- Bleeding by month: one row per month, one square per day.
@@ -15099,12 +15149,13 @@ function cycleBleedingChange(model){
 function cycleOnlyStartsLogged(model){return model.starts.some(s=>s.date<model.asOf)&&model.starts.every(s=>s.date===model.asOf||cycleBleedingLength(model.levels,s.date,addIsoDays(model.asOf,1))===null)}
 function renderCycleBleedingCard(model,start){
  const card=document.getElementById("cycleBleedingCard"),host=document.getElementById("cycleBleedingCalendar"),summary=document.getElementById("cycleBleedingSummary");if(!card||!host||!summary)return false;
+ renderCycleBleedFill(model);
  const logged=[...model.levels].filter(([,level])=>level>0).map(([date])=>date).sort();card.classList.toggle("hidden",!logged.length);if(!logged.length)return false;
  const change=cycleBleedingChange(model),total=c=>c.bleeding+c.spotting,lines=[],monthOf=date=>date.slice(0,7);
  lines.push(`${change.full?"Last 90 days":`Since ${formatShortDate(change.first)}`}: ${analyticsSummaryPlural(change.now.bleeding,"bleeding day")}, ${change.now.spotting} spotting.`);
  if(change.before){const diff=total(change.now)-total(change.before);lines.push(diff?`That is ${Math.abs(diff)} ${diff<0?"fewer":"more"} than the 90 days before (${total(change.before)}).`:`The same as the 90 days before.`)}
- if(model.bleedingKnown)lines.push(`Your ${model.iud?"bleeds":"periods"} usually last ${analyticsSummaryPlural(model.bleedingDays,"day")}.${!model.iud&&model.bleedingDays>CYCLE_LONGEST_USUAL_PERIOD?" Over 8 is worth mentioning to a clinician.":""}`);
- else if(cycleOnlyStartsLogged(model))lines.push("Only first days are logged, so this runs low. Log each bleeding day.");
+ if(model.bleedingKnown&&!model.iud)lines.push(`Your periods usually last ${analyticsSummaryPlural(model.bleedingDays,"day")}.${model.bleedingDays>CYCLE_LONGEST_USUAL_PERIOD?" Over 8 is worth mentioning to a clinician.":""}`);
+ else if(cycleOnlyStartsLogged(model))lines.push("Only first days are logged, so this runs low.");
  const note=document.getElementById("cycleBleedingNote");if(note)note.textContent=`Bleeding days are light, medium or heavy, or a day 1 without a level. Spotting is counted on its own. A day without a log counts as no bleeding, so log every bleeding or spotting day for a fair comparison. ${model.iud?"With a 52 mg hormonal IUD, studies average about 36 bleeding or spotting days in the first 90 and 12 by the end of the first year, with wide differences between people. Product labels say to contact a clinician if bleeding stays heavier than usual, or increases after it has been light for a while.":"FIGO counts periods of up to 8 days as usual."} Not a diagnosis.`;
  summary.innerHTML=lines.map(line=>`<p class="text-sm">${escapeHTML(line)}</p>`).join("");
  // At least 6 months, or as many as the date range covers up to 12, but none before the first record.
@@ -15119,48 +15170,238 @@ function renderCycleBleedingCard(model,start){
  host.innerHTML=`<div class="cycle-months" role="img" aria-label="${escapeHTML(`Bleeding by month. ${lines.join(" ")}`)}"><span></span>${Array.from({length:31},(_,i)=>`<span class="cycle-map-day">${i===0||(i+1)%5===0?i+1:""}</span>`).join("")}<span class="cycle-month-count" title="Bleeding days">Bleed</span><span class="cycle-month-count" title="Spotting days">Spot</span>${rows}</div><div class="cycle-key">${[1,2,3,4].map(level=>`<span><i class="cycle-day" data-level="${level}"></i>${names[level]}</span>`).join("")}<span><i class="cycle-day" data-level="0" data-start="true"></i>Day 1</span></div>`;
  return true;
 }
+// ---- Days after a start that were never logged: asked once per bleed, newest first, so two taps complete it.
+function cycleBleedToFill(model){
+ const start=[...model.starts].reverse().find(s=>!s.approx&&dayDifference(s.date,model.asOf)>=2&&dayDifference(s.date,model.asOf)<=120&&cycleBleedingLength(model.levels,s.date,addIsoDays(model.asOf,1))===null);if(!start)return null;
+ const next=model.starts.find(s=>s.date>start.date)?.date;return {date:start.date,most:Math.min(14,next?dayDifference(start.date,next)-1:dayDifference(start.date,model.asOf)+1)};
+}
+function renderCycleBleedFill(model){
+ const host=document.getElementById("cycleBleedFill");if(!host)return;const fill=cycleBleedToFill(model);if(!fill){host.innerHTML="";return}
+ host.innerHTML=`<div class="cycle-fill"><p class="text-sm font-semibold">How long did the ${model.iud?"bleed":"period"} from ${formatShortDate(fill.date)} last?</p><p class="text-xs muted">Only its first day is logged. Pick the days and the usual level.</p><div class="cycle-fill-row"><select id="cycleFillDays" class="field" aria-label="Days of bleeding">${Array.from({length:fill.most},(_,i)=>`<option value="${i+1}"${i+1===Math.min(5,fill.most)?" selected":""}>${analyticsSummaryPlural(i+1,"day")}</option>`).join("")}</select><select id="cycleFillLevel" class="field" aria-label="Mostly light, medium or heavy"><option value="light">Light</option><option value="medium" selected>Medium</option><option value="heavy">Heavy</option></select><button type="button" class="secondary" onclick="fillCycleBleed('${fill.date}')">Add</button></div></div>`;
+}
+// Adds the days after the first. A day that already has a bleeding level keeps it, and symptoms and notes always stay.
+// One day of bleeding is recorded as "no bleeding" on the day after.
+function fillCycleBleed(start,days=Number(document.getElementById("cycleFillDays").value),level=document.getElementById("cycleFillLevel").value){
+ const now=new Date().toISOString(),to=today();if(!Number.isInteger(days)||days<1||days>14||!["light","medium","heavy"].includes(level))return;
+ const add=(date,flow)=>{if(date>to)return;const old=mergeCycleDay(cycleEntries.filter(e=>e.date===date));if(old&&((CYCLE_FLOW_LEVELS[old.flow]||0)>0||flow==="none"))return;
+  cycleEntries=[...cycleEntries.filter(e=>e.date!==date),{...(old||{id:makeLocalId("cycle"),date,periodStart:false,symptoms:[],notes:""}),flow,updatedAt:now}]};
+ for(let i=1;i<days;i++)add(addIsoDays(start,i),level);if(days===1)add(addIsoDays(start,1),"none");
+ cycleEntries.sort((a,b)=>a.date.localeCompare(b.date));persist();renderCycleScreen();
+}
+// ---- Your IUD: bleeding and spotting days in the last 28 against the study average at the same time since insertion,
+// what usually comes next, and when the IUD is due to be replaced.
+const CYCLE_IUD_SPAN_DAYS=28;
+// Where bleeding logs begin: the first bleeding since insertion or, for someone who has had none, the first record.
+function cycleIudLogStart(model){
+ const inside=date=>!model.since||date>=model.since,first=dates=>dates.filter(inside).sort()[0]||null;
+ return first([...model.levels].filter(([,level])=>level>0).map(([date])=>date))||first(model.entries.map(e=>e.date));
+}
+// Whole 28-day spans back from today that lie after the first record (and the insertion), newest first.
+function cycleIudSpans(model){
+ const first=cycleIudLogStart(model),out=[];if(!first||cycleOnlyStartsLogged(model))return out;
+ for(let to=model.asOf;out.length<26;to=addIsoDays(to,-CYCLE_IUD_SPAN_DAYS)){const from=addIsoDays(to,1-CYCLE_IUD_SPAN_DAYS);if(from<first)break;const c=cycleBleedingCounts(model.levels,from,to);out.push({from,to,...c,total:c.bleeding+c.spotting,day:model.since?dayDifference(model.since,from)+CYCLE_IUD_SPAN_DAYS/2:null})}
+ return out;
+}
+function cycleIudAge(day){return day<84?`Week ${Math.floor(day/7)+1}`:day<730?`Month ${Math.floor(day/30.4375)+1}`:`Year ${Math.floor(day/365.25)+1}`}
+function cycleIudDaysText({lo,hi}){const a=Math.round(lo),b=Math.round(hi);return a===b?`about ${analyticsSummaryPlural(a,"day")}`:`${a}–${b} days`}
+// The next milestones after today, with the study averages there. Days are given only where the studies measured them.
+const CYCLE_IUD_STAGES=Object.freeze([[90,"3 months"],[180,"6 months"],[365,"1 year"],[730,"2 years"],[1095,"3 years"],[1825,"5 years"]]);
+function cycleIudMilestones(model,day,count=3){
+ const doses=model.dose?[model.dose]:Object.keys(CYCLE_IUD_STUDIES),years=model.dose?CYCLE_IUD_STUDIES[model.dose].years:3;
+ return CYCLE_IUD_STAGES.filter(([at])=>at>(day??0)&&at<=years*365).map(([at,label])=>{
+  const measured=doses.every(d=>{const rows=CYCLE_IUD_STUDIES[d].days;return at<=rows[rows.length-1][0]+60}),none=doses.map(d=>CYCLE_IUD_STUDIES[d].none[at]).filter(Number.isFinite),lo=Math.min(...none),hi=Math.max(...none);
+  const parts=[...(measured?[`${cycleIudDaysText(cycleIudTypical(model.dose,at))} in 28`]:[]),...(none.length===doses.length?[`${lo===hi?lo:`${lo}–${hi}`}% have none`]:[])];
+  return {at,label,text:parts.join(" · ")};
+ }).filter(x=>x.text).slice(0,count);
+}
+function cycleIudReplaceBy(model){
+ if(!model.since||!model.dose)return null;const d=new Date(model.since+"T12:00:00");d.setFullYear(d.getFullYear()+CYCLE_IUD_STUDIES[model.dose].years);return {date:dateString(d),years:CYCLE_IUD_STUDIES[model.dose].years};
+}
+// One line for the stage. The check-up is on the US labels; irregular bleeding and cramps in the first weeks too.
+function cycleIudStageLine(model,day,latest,typical){
+ if(day!==null&&day<21)return "Irregular bleeding and cramps are common in the first weeks.";
+ if(day!==null&&day<=56)return "Product labels suggest a check-up 4 to 6 weeks after insertion.";
+ if(!latest||!typical)return "";
+ const gap=latest.total<typical.lo-2?"Fewer days than":latest.total>typical.hi+2?"More days than":"Close to";return `${gap} the study average. People vary a lot at every stage.`;
+}
+function cycleIudChart(model,day,spans){
+ const W=374,H=172,left=22,right=8,top=16,bottom=24,to=day===null||(day>270&&day<=600)?730:day<=270?365:day<=1700?1825:2920,most=Math.max(16,...spans.map(s=>s.total)),x=d=>left+(W-left-right)*d/to,y=v=>top+(H-top-bottom)*(1-v/most),n=v=>v.toFixed(1);
+ const doses=model.dose?[model.dose]:Object.keys(CYCLE_IUD_STUDIES),end=Math.min(to,...doses.map(d=>{const rows=CYCLE_IUD_STUDIES[d].days;return rows[rows.length-1][0]})),at=[...new Set([14,...doses.flatMap(d=>CYCLE_IUD_STUDIES[d].days.map(r=>r[0])),end])].filter(d=>d<=end).sort((a,b)=>a-b),band=at.map(d=>({d,...cycleIudTypical(model.dose,d)}));
+ const line=key=>band.map((p,i)=>`${i?"L":"M"}${n(x(p.d))} ${n(y(p[key]))}`).join(""),average=model.dose?`<path d="${line("lo")}" fill="none" stroke="var(--mt-muted)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`:`<path d="${line("hi")}${[...band].reverse().map(p=>`L${n(x(p.d))} ${n(y(p.lo))}`).join("")}Z" fill="var(--mt-muted)" fill-opacity=".32"/>`;
+ const months=to<=365?[0,3,6,9,12]:to<=730?[0,6,12,18,24]:to<=1825?[0,12,24,36,48,60]:[0,24,48,72,96],tick=m=>to<=730?`${m} mo`:`${m/12} yr`,values=[0,7,14,21,28].filter(v=>v<=most);
+ const grid=values.map(v=>`<line x1="${left}" x2="${W-right}" y1="${n(y(v))}" y2="${n(y(v))}" stroke="var(--mt-line)" stroke-width="1"/><text x="${left-6}" y="${n(y(v)+4)}" text-anchor="end">${v}</text>`).join("")+months.map((m,i)=>`<text x="${n(x(m*to/months[months.length-1]))}" y="${H-6}" text-anchor="${i?i===months.length-1?"end":"middle":"start"}">${m?tick(m):"In"}</text>`).join("");
+ const studyTips=band.filter(p=>p.d!==end||doses.length===1).map(p=>`<circle cx="${n(x(p.d))}" cy="${n(y((p.lo+p.hi)/2))}" r="14" fill="transparent" data-tip="${escapeHTML(`Study average, ${cycleIudAge(p.d).toLowerCase()}: ${cycleIudDaysText(p)} in 28`)}"/>`).join("");
+ const latest=spans[0],dots=model.since?[...spans].reverse().map((s,i,all)=>{const now=i===all.length-1;return `<circle cx="${n(x(Math.min(s.day,to)))}" cy="${n(y(s.total))}" r="${now?6:4}" fill="var(--mt-accent)" class="cycle-iud-dot"/><circle cx="${n(x(Math.min(s.day,to)))}" cy="${n(y(s.total))}" r="14" fill="transparent" data-tip="${escapeHTML(`${formatShortDateRange(s.from,s.to)}: ${s.bleeding} bleeding, ${s.spotting} spotting`)}"/>`}).join(""):latest?`<line x1="${left}" x2="${W-right}" y1="${n(y(latest.total))}" y2="${n(y(latest.total))}" stroke="var(--mt-accent)" stroke-width="2" stroke-dasharray="5 4"/>`:"";
+ // The label goes on the side of the dot away from the study line, unless the dot sits on the axis.
+ const cx=latest?model.since?Math.max(left+12,Math.min(x(Math.min(latest.day,to)),W-right-12)):W-right:0,cy=latest?y(latest.total):0,below=latest&&model.since&&latest.total<cycleIudTypical(model.dose,latest.day).lo&&cy+20<H-bottom,you=latest?`<text class="is-you" x="${n(cx)}" y="${n(below?cy+19:Math.max(11,cy-(model.since?11:6)))}" text-anchor="${model.since?"middle":"end"}">${model.since?"You":"You, last 28 days"}</text>`:"";
+ const today_=day!==null&&!latest?`<line x1="${n(x(day))}" x2="${n(x(day))}" y1="${top}" y2="${H-bottom}" stroke="var(--mt-accent)" stroke-width="2"/><text class="is-you" x="${n(x(day)+6)}" y="${top+8}">Today</text>`:"";
+ const label=`Bleeding and spotting days in 28 since insertion. ${band.map(p=>`${cycleIudAge(p.d)}: ${cycleIudDaysText(p)}`).join(", ")}.${latest?` You: ${latest.total} in the last 28.`:""}`;
+ return `<svg class="cycle-iud-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${escapeHTML(label)}">${grid}${average}${today_}${dots}${you}${studyTips}</svg><div class="cycle-key"><span><i style="background:var(--mt-muted)"></i>${model.dose?`Study average, ${model.dose} mg`:"Study averages, 3 strengths"}</span>${latest?`<span><i style="background:var(--mt-accent)"></i>You, each 28 days</span>`:""}</div>`;
+}
+function renderCycleIudCard(model){
+ const card=document.getElementById("cycleIudCard"),host=document.getElementById("cycleIud");if(!card||!host)return;card.classList.toggle("hidden",!model.iud);if(!model.iud)return;
+ const day=model.since?dayDifference(model.since,model.asOf):null,spans=cycleIudSpans(model),latest=spans[0],at=latest?.day??(day===null?null:Math.max(CYCLE_IUD_SPAN_DAYS/2,day-CYCLE_IUD_SPAN_DAYS/2)),typical=at===null?null:cycleIudTypical(model.dose,at),first=cycleIudLogStart(model),left=first?CYCLE_IUD_SPAN_DAYS-dayDifference(first,model.asOf)-1:null,replace=cycleIudReplaceBy(model);
+ document.getElementById("cycleIudBasis").textContent=day===null?"":`${cycleIudAge(day)}${replace?` of up to ${replace.years} years`:""}`;
+ const own=latest?{value:analyticsSummaryPlural(latest.total,"day"),text:`${latest.bleeding} bleeding, ${latest.spotting} spotting`}:{value:"—",text:!first?"Log a bleeding day to start":cycleOnlyStartsLogged(model)?"Add how long each bleed lasted":`Ready in ${analyticsSummaryPlural(Math.max(1,left),"day")}`};
+ const usual=typical?{value:cycleIudDaysText(typical).replace(/^about /,"~"),text:model.dose?`Study average, ${model.dose} mg`:"Study averages, 3 strengths"}:{value:"—",text:"Needs the insertion date"},stage=cycleIudStageLine(model,day,latest,typical);
+ const rows=[...cycleIudMilestones(model,day).map(m=>[m.label,m.text]),...(replace?[[new Date(replace.date+"T12:00:00").toLocaleDateString(undefined,{month:"short",year:"numeric"}),replace.date<=model.asOf?`Past the ${replace.years} years it is approved for`:`Replace by: approved for up to ${replace.years} years`]]:[])];
+ host.innerHTML=`<div class="cycle-forecast"><div><div class="label">You, last 28 days</div><div class="value">${own.value}</div><div class="text-xs muted">${escapeHTML(own.text)}</div></div><div><div class="label">Usual at this stage</div><div class="value">${usual.value}</div><div class="text-xs muted">${escapeHTML(usual.text)}</div></div></div>${stage?`<p class="text-sm mb-3">${escapeHTML(stage)}</p>`:""}<p class="text-xs muted">Bleeding and spotting days in 28, by time since insertion</p>${cycleIudChart(model,day,spans)}${rows.length?`<h4 class="text-sm font-semibold mt-4">What usually comes next</h4><ul class="cycle-iud-next">${rows.map(([a,b])=>`<li><span>${escapeHTML(a)}</span><span>${escapeHTML(b)}</span></li>`).join("")}</ul>`:""}${model.since&&model.dose?"":`<button type="button" class="secondary w-full py-3 mt-3" onclick="openCycleSettings()">${model.since?"Add how long it's good for":"Add the insertion date"}</button>`}`;
+ const note=document.getElementById("cycleIudCardNote");
+ if(note)note.textContent=`Averages from the product-label studies of 52, 19.5 and 13.5 mg hormonal IUDs (1,300 to 1,700 people in the first year), joined with straight lines. They are not a target: some people bleed on most days early on and others hardly at all. The first 3 to 6 months are usually the most irregular. "Have none" means no bleeding or spotting for 90 days. A day without a log counts as no bleeding. In studies, the first 90 days of daily logs were a fair guide to how much people bled over the next 6 months, but a weaker one to how regularly. The labels suggest a check-up 4 to 6 weeks after insertion, and say to contact a clinician if heavy bleeding or cramps continue, are severe, or if bleeding increases after months of being light. Replacement dates are the US approval for contraception (5 years when a 52 mg IUD treats heavy bleeding); check yours. Not a diagnosis. Sources: Settings › Sources.`;
+}
+// WHO 90-day patterns. Bleeding or spotting days count as one episode until 2 days in a row have none, so one
+// unlogged day doesn't split a bleed.
+const CYCLE_IUD_PATTERN_DAYS=90;
+function cycleIudPattern(model){
+ const from=addIsoDays(model.asOf,1-CYCLE_IUD_PATTERN_DAYS),first=cycleIudLogStart(model);if(!first||first>from||cycleOnlyStartsLogged(model))return null;
+ const days=[...model.levels].filter(([d,level])=>level>0&&d>=from).map(([d])=>dayDifference(from,d)).sort((a,b)=>a-b),episodes=[];for(const d of days){const last=episodes[episodes.length-1];if(last&&d-last.to<=2)last.to=d;else episodes.push({from:d,to:d})}
+ const edges=[-1,...episodes.flatMap(e=>[e.from,e.to]),CYCLE_IUD_PATTERN_DAYS],free=[];for(let i=0;i<edges.length;i+=2)free.push(edges[i+1]-edges[i]-1);
+ const n=episodes.length,key=!n?"none":n<=2?"infrequent":n>5?"frequent":free.filter(x=>x>=14).length<3?"irregular":"usual",prolonged=episodes.some(e=>e.to-e.from+1>14);
+ return {key,prolonged,episodes:n,name:{none:"no bleeding",infrequent:"infrequent",frequent:"frequent",irregular:"irregular",usual:"in the usual range"}[key]};
+}
+// How common a pattern is at the nearest time the studies measured it, if that is near enough to compare.
+function cycleIudPatternShare(model,key){
+ if(!model.dose||!model.since||key==="usual")return null;const day=dayDifference(model.since,model.asOf),study=CYCLE_IUD_STUDIES[model.dose],times=key==="none"?study.none:Object.fromEntries(Object.entries(study.patterns).filter(([,v])=>v[key]!==undefined).map(([t,v])=>[t,v[key]]));
+ const near=Object.keys(times).map(Number).sort((a,b)=>Math.abs(Math.log(a/day))-Math.abs(Math.log(b/day)))[0];if(!near||Math.abs(Math.log(near/day))>Math.log(1.5))return null;
+ return {share:times[near],label:near===90?"3 months":CYCLE_IUD_STAGES.find(([at])=>at===near)?.[1]||`${Math.round(near/365)} years`};
+}
+function cycleIudPatternLine(model){
+ const p=cycleIudPattern(model);if(!p)return "";const share=cycleIudPatternShare(model,p.key);
+ return `Last 90 days: ${p.name}${p.episodes?` (${p.episodes} bleeding or spotting ${p.episodes===1?"spell":"spells"}${p.prolonged?", one over 14 days":""})`:""}.${share?` ${share.share}% have that pattern at ${share.label}.`:""}`;
+}
+// ---- Your bleeds (hormonal IUD): length, gap and bleed-free stretches, from the first bleed on.
+function cycleIudBleedStats(model){
+ const n=model.completedCycles,first=cycleIudLogStart(model),known=first&&!cycleOnlyStartsLogged(model),out=[];
+ out.push(n?{label:n===1?"Time between, so far":"Time between",value:`${model.recent.some(x=>x.variance)?"~":""}${Math.round(model.typicalCycleLength)} days`,text:n===1?"One gap":model.exactCycles>1&&model.spread?`${model.shortest}–${model.longest} over ${n} gaps`:`Middle of ${n} gaps`}:{label:"Time between",value:"—",text:"Needs a second bleed"});
+ out.push(model.bleeds.length?{label:"A bleed lasts",value:analyticsSummaryPlural(Math.round(medianValue(model.bleeds)),"day"),text:model.bleeds.length===1?"One bleed so far":`Middle of ${model.bleeds.length} bleeds`}:{label:"A bleed lasts",value:"—",text:"Needs one fully logged bleed"});
+ if(known){
+  const bleeding=[...model.levels].filter(([d,level])=>level>0&&d>=first).map(([d])=>d).sort(),edges=[addIsoDays(first,-1),...bleeding,addIsoDays(model.asOf,1)];let best={days:0};for(let i=1;i<edges.length;i++){const days=dayDifference(edges[i-1],edges[i])-1;if(days>best.days)best={days,from:addIsoDays(edges[i-1],1),to:addIsoDays(edges[i],-1)}}
+  const from=addIsoDays(model.asOf,-89)>first?addIsoDays(model.asOf,-89):first,total=dayDifference(from,model.asOf)+1,c=cycleBleedingCounts(model.levels,from,model.asOf),free=total-c.bleeding-c.spotting;
+  if(best.days)out.push({label:"Longest bleed-free",value:analyticsSummaryPlural(best.days,"day"),text:formatShortDateRange(best.from,best.to)});
+  out.push({label:"Days without bleeding",value:`${Math.round(100*free/total)}%`,text:`${free} of ${total} days`});
+ }
+ return out;
+}
 // ---- Before and during a period (or bleed): each measure in the 7 days before the next start, and during the period,
 // against the same cycle from the end of bleeding to two weeks before the next start ("rest"). The week in between is
 // left out, because changes after ovulation can start there. A cycle counts once however many days it has, and the test
-// is on whole cycles.
+// is on whole cycles. With a hormonal IUD ovulation can't be placed, so "rest" is every other day without bleeding, and
+// one gap is enough to show the averages (`early`), but not to call a difference clear.
 const CYCLE_EFFECT_MIN_CYCLES=3;
 const CYCLE_EFFECTS=Object.freeze([
  {key:"calories",label:"Calories",window:3,rest:4,minimum:100},
  {key:"weight",label:"Weight vs trend",window:2,rest:3,minimum:.2},
  {key:"hunger",label:"Days hungrier than usual",window:3,rest:4,minimum:.15},
- {key:"energy",label:"Days with low energy",window:3,rest:4,minimum:.15}]);
+ {key:"energy",label:"Days with low energy",window:3,rest:4,minimum:.15},
+ {key:"sleep",label:"Sleep",window:3,rest:4,minimum:.5}]);
+// The gap since the last start (hormonal IUD): its bleeding days count at once, the days after it once they are 7 days
+// old, because until then they could turn out to be the week before the next bleed.
+function cycleOpenGap(model){const last=model.starts[model.starts.length-1];return model.iud&&last&&!last.approx?{start:last.date,days:model.elapsed+1,open:true}:null}
+function cycleDayParts(model,cycles){
+ const parts=new Map(),settled=addIsoDays(model.asOf,-CYCLE_RULES.beforeDays);
+ for(const c of cycles)for(let i=0;i<c.days;i++){const date=addIsoDays(c.start,i),part=getCycleEstimateForDate(date,model)?.part;parts.set(date,part||(c.open&&date<=settled?"rest":null))}
+ return parts;
+}
 function cycleEffects(profileData,model){
- const cycles=model.recent.filter(x=>!x.variance),values={calories:new Map(),weight:new Map(),hunger:new Map(),energy:new Map()};
+ const open=cycleOpenGap(model),cycles=[...model.recent.filter(x=>!x.variance),...(open?[open]:[])],values={calories:new Map(),weight:new Map(),hunger:new Map(),energy:new Map(),sleep:new Map()};
  for(const f of profileData.foods||[])if(validIsoDate(f?.date))values.calories.set(f.date,(values.calories.get(f.date)||0)+(Number(f.calories)||0));
- for(const [date,kcal] of values.calories)if(!(kcal>0))values.calories.delete(date);
+ for(const [date,kcal] of values.calories)if(!(kcal>0)||(open&&date===model.asOf))values.calories.delete(date);
  for(const w of analyticsWeightDetrended(profileData))values.weight.set(w.date,w.deviationKg);
  if(activityTrackingEnabled())for(const row of loadDailyRatings()){if(row.hunger)values.hunger.set(row.date,row.hunger==="higher"?1:0);if(row.energy)values.energy.set(row.date,row.energy==="low"?1:0)}
- const parts=new Map();for(const c of cycles)for(let i=0;i<c.days;i++){const date=addIsoDays(c.start,i);parts.set(date,getCycleEstimateForDate(date,model)?.part)}
+ if(activityTrackingEnabled())for(const row of loadDailyActivity())if(row.kind==="day"&&Number.isFinite(row.sleepHours))values.sleep.set(row.date,row.sleepHours);
+ const parts=cycleDayParts(model,cycles);
  const tests=[],rows=CYCLE_EFFECTS.map(effect=>{
   const row={...effect,cells:{}};
   for(const part of ["before","period"]){
    const pairs=[];for(const c of cycles){const inside=[],rest=[];for(let i=0;i<c.days;i++){const date=addIsoDays(c.start,i),v=values[effect.key].get(date);if(v===undefined)continue;const at=parts.get(date);if(at===part)inside.push(v);else if(at==="rest")rest.push(v)}if(inside.length>=effect.window&&rest.length>=effect.rest)pairs.push([statMean(inside),statMean(rest)])}
-   const n=pairs.length,cell={cycles:n};row.cells[part]=cell;if(n<CYCLE_EFFECT_MIN_CYCLES)continue;
+   const n=pairs.length,cell={cycles:n};row.cells[part]=cell;if(n&&n<CYCLE_EFFECT_MIN_CYCLES)cell.early={mean:statMean(pairs.map(([a,b])=>a-b)),rest:statMean(pairs.map(p=>p[1]))};if(n<CYCLE_EFFECT_MIN_CYCLES)continue;
    const diffs=pairs.map(([a,b])=>a-b),se=Math.sqrt(statVar(diffs)/n);
    Object.assign(cell,{mean:statMean(diffs),inside:statMean(pairs.map(p=>p[0])),rest:statMean(pairs.map(p=>p[1])),p:se>0?statTwoSidedTP(statMean(diffs)/se,n-1):statMean(diffs)?0:1});tests.push([cell,effect]);
   }
   return row;
  });
  const q=statBenjaminiHochberg(tests.map(([cell])=>cell.p));tests.forEach(([cell,effect],i)=>{cell.q=q[i];cell.clear=q[i]<.05&&Math.abs(cell.mean)>=effect.minimum});
- return {rows:rows.filter(row=>row.cells.before.mean!==undefined||row.cells.period.mean!==undefined),best:Math.max(0,...rows.flatMap(row=>[row.cells.before.cycles,row.cells.period.cycles]))};
+ const shown=cell=>cell.mean!==undefined||(model.iud&&cell.early);
+ return {rows:rows.filter(row=>shown(row.cells.before)||shown(row.cells.period)),best:Math.max(0,...rows.flatMap(row=>[row.cells.before.cycles,row.cells.period.cycles]))};
+}
+// Hormonal IUD: symptoms on bleeding days, in the week before a bleed and on other days, as days logged out of all days.
+function cycleIudSymptomParts(model){
+ const open=cycleOpenGap(model),parts=cycleDayParts(model,[...model.recent.filter(x=>!x.variance),...(open?[open]:[])]),days={before:0,period:0,rest:0},rows=new Map();for(const part of parts.values())if(part in days)days[part]++;
+ for(const e of model.entries){const part=parts.get(e.date);if(!(part in days))continue;for(const name of cycleSymptomNames(e)){if(!rows.has(name))rows.set(name,{name,before:new Set(),period:new Set(),rest:new Set()});rows.get(name)[part].add(e.date)}}
+ return {days,rows:[...rows.values()].map(r=>({name:r.name,before:r.before.size,period:r.period.size,rest:r.rest.size})).sort((a,b)=>b.before+b.period+b.rest-(a.before+a.period+a.rest)||a.name.localeCompare(b.name))};
+}
+// The three columns: the usual level on other days, and that level plus the average difference before and while bleeding.
+function cycleIudAroundRow(row,unit){
+ const cell=part=>{const c=row.cells[part];return c.mean!==undefined?c:c.early||null},before=cell("before"),period=cell("period"),rests=[before,period].filter(Boolean).map(c=>c.rest),rest=statMean(rests),share=v=>`${Math.round(100*Math.min(1,Math.max(0,v)))}%`;
+ const show=v=>row.key==="calories"?analyticsFormatNumber(Math.round(v/10)*10):row.key==="weight"?analyticsFormatSigned(kgToWeight(v,unit),1,` ${unit}`):row.key==="sleep"?`${v.toFixed(1)} h`:share(v);
+ return {label:{calories:"Calories",weight:"Weight vs trend",hunger:"Hungrier days",energy:"Low energy",sleep:"Sleep"}[row.key],cells:[before?{text:show(rest+before.mean),clear:!!before.clear}:null,period?{text:show(rest+period.mean),clear:!!period.clear}:null,{text:show(rest),clear:false}]};
+}
+function cycleIudAroundLine(effects){
+ const clear=effects.rows.flatMap(row=>["before","period"].filter(part=>row.cells[part].clear).map(part=>({row,part,mean:row.cells[part].mean})));
+ if(clear.length){const {row,part,mean}=clear[0],name={calories:"calories run",weight:"weight runs",hunger:"hungrier days are",energy:"low-energy days are",sleep:"sleep is"}[row.key];return `Clear: ${name} ${["hunger","energy"].includes(row.key)?mean>0?"more common":"less common":row.key==="sleep"?mean>0?"longer":"shorter":mean>0?"higher":"lower"} ${part==="before"?"in the week before a bleed":"while bleeding"}.`}
+ return effects.rows.length?effects.best<CYCLE_EFFECT_MIN_CYCLES?"An early look: differences this soon can be chance.":effects.best<10?"Nothing clear yet. A real difference can take 6 or more bleeds to show.":`No clear difference over ${effects.best} gaps.`:"";
+}
+function renderCycleIudAround(model,effects,host,note,unit){
+ const symptoms=cycleIudSymptomParts(model),shown=symptoms.rows.slice(0,5),line=cycleIudAroundLine(effects),row=(label,cells,head="")=>`<div class="cycle-around-row${head}" role="row"><span role="${head?"columnheader":"rowheader"}">${escapeHTML(label)}</span>${cells.map(c=>`<span role="${head?"columnheader":"cell"}"${c?.clear?' class="is-clear"':""}>${escapeHTML(c?.text??"—")}</span>`).join("")}</div>`,heads=["Week before","Bleeding","Other days"].map(text=>({text}));
+ host.innerHTML=`${line?`<p class="text-sm mb-3">${escapeHTML(line)}</p>`:""}<div class="cycle-around" role="table" aria-label="The week before a bleed, bleeding days and other days">${row(effects.rows.length?"Average":"Days logged",heads," is-head")}${effects.rows.map(r=>{const v=cycleIudAroundRow(r,unit);return row(v.label,v.cells)}).join("")}${shown.length&&effects.rows.length?row("Days logged",[null,null,null].map(()=>({text:""}))," is-head"):""}${shown.map(s=>row(s.name,["before","period","rest"].map(part=>symptoms.days[part]?{text:`${s[part]} of ${symptoms.days[part]}`}:null))).join("")}</div>`;
+ const n=model.recent.filter(x=>!x.variance).length;document.getElementById("cycleEffectsBasis").textContent=n?`${analyticsSummaryPlural(n,"gap")} between bleeds`:"First bleed";
+ if(note)note.textContent=`"Bleeding" is every day with bleeding or spotting, or the first ${CYCLE_RULES.periodDays} days when only a start is logged; "week before" is the 7 days before a logged start; "other days" are the rest. The last 7 days join in once it is clear no bleed followed. Each gap between bleeds counts once. Bold means a clear difference: at least ${CYCLE_EFFECT_MIN_CYCLES} gaps that agree well enough that chance is unlikely (5% false-discovery rate), and at least 100 kcal, 0.2 kg, 15 points or half an hour. In simulated diaries a real 300 kcal rise was confirmed in about half of people after 7 gaps and most after 12. Weight is against your trend, so dieting is taken out. In a year-long study of athletes, hormonal IUD users too had stronger symptoms on bleeding days than on other days. Symptoms are never marked clear, because people log them more on days they already open the form. Descriptive only: it changes no goal, and it doesn't show ovulation or phase.`;
 }
 function renderCycleEffectsCard(profileData,model,effects){
  const card=document.getElementById("cycleEffectsCard"),host=document.getElementById("cycleEffects");if(!card||!host)return false;
- card.classList.toggle("hidden",!effects.rows.length);if(!effects.rows.length)return false;
- const unit=document.getElementById("weightChartUnit")?.value||"lb",noun=model.iud?"bleed":"period";
- document.getElementById("cycleEffectsTitle").textContent=`Before and during ${model.iud?"bleeding":"your period"}`;
+ const any=effects.rows.length||(model.iud&&cycleIudSymptomParts(model).days.rest&&cycleIudSymptomParts(model).rows.length);card.classList.toggle("hidden",!any);if(!any)return false;
+ const unit=document.getElementById("weightChartUnit")?.value||"lb";
+ document.getElementById("cycleEffectsTitle").textContent=model.iud?"Around your bleeds":"Before and during your period";document.getElementById("cycleEffectsBasis").textContent="";
+ if(model.iud){renderCycleIudAround(model,effects,host,document.getElementById("cycleEffectsNote"),unit);return true}
  const show=(row,cell)=>{if(cell.mean===undefined)return '<span><b class="muted">—</b><small></small></span>';
-  const value=row.key==="calories"?analyticsFormatSigned(Math.round(cell.mean/10)*10,0," kcal"):row.key==="weight"?analyticsFormatSigned(kgToWeight(cell.mean,unit),1,` ${unit}`):`${Math.round(cell.inside*100)}% vs ${Math.round(cell.rest*100)}%`;
-  return `<span${cell.clear?' class="is-clear"':""}><b>${value}</b><small>${cell.clear?"clear":"not clear"} · ${cell.cycles} ${model.iud?"gaps":"cycles"}</small></span>`};
- host.innerHTML=`<div class="cycle-effects" role="table" aria-label="Before and during a ${noun}, compared with ${model.iud?"earlier days":"earlier in the cycle"}"><div class="cycle-effects-row cycle-effects-head"><span>vs ${model.iud?"earlier days":"earlier in cycle"}</span><span>Week before</span><span>During</span></div>${effects.rows.map(row=>`<div class="cycle-effects-row"><span>${row.label}</span>${show(row,row.cells.before)}${show(row,row.cells.period)}</div>`).join("")}</div>`;
+  const value=row.key==="calories"?analyticsFormatSigned(Math.round(cell.mean/10)*10,0," kcal"):row.key==="weight"?analyticsFormatSigned(kgToWeight(cell.mean,unit),1,` ${unit}`):row.key==="sleep"?analyticsFormatSigned(cell.mean,1," h"):`${Math.round(cell.inside*100)}% vs ${Math.round(cell.rest*100)}%`;
+  return `<span${cell.clear?' class="is-clear"':""}><b>${value}</b><small>${cell.clear?"clear":"not clear"} · ${cell.cycles} cycles</small></span>`};
+ host.innerHTML=`<div class="cycle-effects" role="table" aria-label="Before and during a period, compared with earlier in the cycle"><div class="cycle-effects-row cycle-effects-head"><span>vs earlier in cycle</span><span>Week before</span><span>During</span></div>${effects.rows.map(row=>`<div class="cycle-effects-row"><span>${row.label}</span>${show(row,row.cells.before)}${show(row,row.cells.period)}</div>`).join("")}</div>`;
  const note=document.getElementById("cycleEffectsNote");
- if(note)note.textContent=`Compares the 7 days before each logged ${noun} start, and the ${noun} itself, with the days from the end of bleeding to two weeks before the next start. Each of your last ${CYCLE_RULES.recentCycles} cycles counts once, so a heavily logged one can't dominate. "Clear" means the cycles agree well enough that chance is unlikely (5% false-discovery rate across this table) and that the difference is at least 100 kcal, 0.2 kg or 15 points. Weight is measured against your trend, so dieting is taken out; a rise around a ${noun} is mostly water. ${model.iud?"Bleeding with a hormonal IUD doesn't follow ovulation closely, so a clear pattern is less likely. ":""}Needs ${CYCLE_EFFECT_MIN_CYCLES} cycles with enough logged days. Descriptive only: it never changes a goal or a logged weight.`;
+ if(note)note.textContent=`Compares the 7 days before each logged period start, and the period itself, with the days from the end of bleeding to two weeks before the next start. Each of your last ${CYCLE_RULES.recentCycles} cycles counts once, so a heavily logged one can't dominate. "Clear" means the cycles agree well enough that chance is unlikely (5% false-discovery rate across this table) and that the difference is at least 100 kcal, 0.2 kg, 15 points or half an hour. Weight is measured against your trend, so dieting is taken out; a rise around a period is mostly water. Needs ${CYCLE_EFFECT_MIN_CYCLES} cycles with enough logged days. Descriptive only: it never changes a goal or a logged weight.`;
  return true;
+}
+// ---- Before and since insertion: averages over the same number of days on each side (up to 90), shown in the first 6
+// months. The difference between the two spans is tested with day-to-day carry-over and weekdays allowed for; it can't
+// say why they differ, so the card never credits the IUD.
+const CYCLE_IUD_SINCE=Object.freeze({fromDays:14,toDays:180,spanDays:90,logged:7});
+const CYCLE_IUD_SINCE_MEASURES=Object.freeze([
+ {key:"calories",label:"Calories",minimum:100},{key:"weight",label:"Weight per week",minimum:.2},{key:"hunger",label:"Hungrier days",minimum:.15},
+ {key:"energy",label:"Low energy",minimum:.15},{key:"sleep",label:"Sleep",minimum:.5},{key:"steps",label:"Steps",minimum:1000}]);
+function cycleIudSince(profileData,model){
+ if(!model.iud||!model.since)return null;const day=dayDifference(model.since,model.asOf),limits=CYCLE_IUD_SINCE;if(day<limits.fromDays||day>limits.toDays)return null;
+ const days=Math.min(limits.spanDays,day),from=addIsoDays(model.since,-days),to=addIsoDays(model.since,days-1),values={calories:new Map(),hunger:new Map(),energy:new Map(),sleep:new Map(),steps:new Map()};
+ for(const f of profileData.foods||[])if(validIsoDate(f?.date))values.calories.set(f.date,(values.calories.get(f.date)||0)+(Number(f.calories)||0));for(const [date,kcal] of values.calories)if(!(kcal>0))values.calories.delete(date);
+ if(activityTrackingEnabled()){
+  for(const row of loadDailyRatings()){if(row.hunger)values.hunger.set(row.date,row.hunger==="higher"?1:0);if(row.energy)values.energy.set(row.date,row.energy==="low"?1:0)}
+  for(const row of loadDailyActivity())if(row.kind==="day"){if(Number.isFinite(row.sleepHours))values.sleep.set(row.date,row.sleepHours);if(Number.isFinite(row.steps))values.steps.set(row.date,row.steps)}
+ }
+ const rows=[];for(const measure of CYCLE_IUD_SINCE_MEASURES){
+  if(measure.key==="weight"){
+   const a=analyticsWeightTrendChange(profileData.weightEntries,from,addIsoDays(model.since,-1)),b=analyticsWeightTrendChange(profileData.weightEntries,model.since,to);if(!a||!b||a.spanDays<days/2||b.spanDays<days/2)continue;
+   const {est,se}=weightTrendContrast(b.model,[...b.terms.map(([i,w])=>[i,w*7/b.spanDays]),...a.terms.map(([i,w])=>[i,-w*7/a.spanDays])]);rows.push({...measure,before:a.perWeekKg,since:b.perWeekKg,p:statTwoSidedNormalP(est/se)});continue;
+  }
+  const all=[...values[measure.key]].filter(([d])=>d>=from&&d<=to).sort((x,y)=>x[0].localeCompare(y[0])),a=all.filter(([d])=>d<model.since),b=all.filter(([d])=>d>=model.since);if(a.length<limits.logged||b.length<limits.logged)continue;
+  const weekday=analyticsWeekdayColumns(all.map(([d])=>d)),fit=statDailyRegression(all.map(([d,y])=>({t:dayDifference(from,d),y,x:[d>=model.since?1:0,...weekday.columns(d)]})),{knotDays:0});
+  rows.push({...measure,before:statMean(a.map(x=>x[1])),since:statMean(b.map(x=>x[1])),p:fit?fit.contrast([[0,1]]).p:1});
+ }
+ const q=statBenjaminiHochberg(rows.map(r=>r.p));rows.forEach((r,i)=>{r.q=q[i];r.clear=q[i]<.05&&Math.abs(r.since-r.before)>=r.minimum});return {days,from,to,rows};
+}
+function renderCycleIudSinceCard(profileData,model){
+ const card=document.getElementById("cycleIudSinceCard"),host=document.getElementById("cycleIudSinceRows");if(!card||!host)return;const data=cycleIudSince(profileData,model);card.classList.toggle("hidden",!data?.rows.length);if(!data?.rows.length)return;
+ const unit=document.getElementById("weightChartUnit")?.value||"lb",show=(key,v)=>key==="calories"?analyticsFormatNumber(Math.round(v/10)*10):key==="weight"?analyticsFormatSigned(kgToWeight(v,unit),1,` ${unit}`):key==="sleep"?`${v.toFixed(1)} h`:key==="steps"?analyticsFormatNumber(Math.round(v/100)*100):`${Math.round(100*v)}%`,clear=data.rows.filter(r=>r.clear);
+ const row=(label,cells,head="")=>`<div class="cycle-around-row${head}" role="row"><span role="${head?"columnheader":"rowheader"}">${escapeHTML(label)}</span>${cells.map(c=>`<span role="${head?"columnheader":"cell"}"${c.clear?' class="is-clear"':""}>${escapeHTML(c.text)}</span>`).join("")}</div>`;
+ host.innerHTML=`<p class="text-sm mb-3">${clear.length?"Bold rows changed. Timing alone can't show the IUD is why.":"No clear change so far."}</p><div class="cycle-around" style="--columns:2" role="table" aria-label="Before and since insertion">${row("Average",[{text:"Before"},{text:"Since"}]," is-head")}${data.rows.map(r=>row(r.label,[{text:show(r.key,r.before)},{text:show(r.key,r.since),clear:r.clear}])).join("")}</div>`;
+ document.getElementById("cycleIudSinceBasis").textContent=`${data.days} days each`;
+ const note=document.getElementById("cycleIudSinceNote");
+ if(note)note.textContent=`Compares the ${data.days} days before the insertion date with the first ${data.days} days since. Each row needs ${CYCLE_IUD_SINCE.logged} logged days on both sides; calories count every day with food logged. Bold means the two spans differ by more than day-to-day swings, carry-over and weekdays explain (5% false-discovery rate), and by at least 100 kcal, 0.2 kg a week, 15 points, half an hour or 1,000 steps. A diet, season, illness or new routine would look the same, so this can't show the IUD is the cause. In studies, weight a year after a 52 mg hormonal IUD rose by about 0.7 to 1 kg on average, not clearly more than with a copper IUD once other differences were allowed for. Shown for the first 6 months. Not a diagnosis.`;
+}
+// ---- Symptoms by month (hormonal IUD): days each was logged, for up to 6 months.
+function cycleSymptomMonths(model){
+ const counts=new Map(),months=[];for(const e of model.entries)for(const name of cycleSymptomNames(e)){if(!counts.has(name))counts.set(name,new Map());const row=counts.get(name),month=e.date.slice(0,7);if(!row.has(month))row.set(month,new Set());row.get(month).add(e.date)}
+ const first=[...model.entries.map(e=>e.date.slice(0,7)),...(model.since?[model.since.slice(0,7)]:[])].sort()[0];if(!first)return {months,rows:[]};
+ for(let cursor=`${model.asOf.slice(0,7)}-01`;months.length<6&&cursor.slice(0,7)>=first;cursor=`${addIsoDays(cursor,-1).slice(0,7)}-01`)months.unshift(cursor.slice(0,7));
+ const rows=[...counts].map(([name,row])=>({name,days:months.map(m=>row.get(m)?.size||0)})).map(r=>({...r,total:r.days.reduce((n,v)=>n+v,0)})).filter(r=>r.total).sort((a,b)=>b.total-a.total||a.name.localeCompare(b.name));return {months,rows};
 }
 // ---- Symptoms, counted in cycles rather than days: the share of days with a log would overstate them, because days
 // with symptoms are the ones that get logged.
@@ -15177,8 +15418,16 @@ const CYCLE_SYMPTOM_MAP_CYCLES=2,CYCLE_SYMPTOM_MAP_DAYS=40;
 function showCycleTip(event){const cell=event.target.closest?.("[data-tip]");if(!cell)return;event.stopPropagation();const r=cell.getBoundingClientRect();showAnalyticsChartTooltip(cell.dataset.tip,r.left+r.width/2,r.top,null)}
 function renderCycleSymptomCard(model){
  const card=document.getElementById("cycleSymptomCard"),host=document.getElementById("cycleSymptomMap"),note=document.getElementById("cycleSymptomNote");if(!card||!host)return false;
+ if(model.iud){
+  const {months,rows}=cycleSymptomMonths(model),shown=rows.slice(0,8),most=Math.max(4,...shown.flatMap(r=>r.days)),names=months.map(m=>new Date(`${m}-01T12:00:00`).toLocaleDateString(undefined,{month:"short"}));card.classList.toggle("hidden",!shown.length);if(!shown.length)return false;
+  host.innerHTML=`<div class="cycle-symptom-months" style="--columns:${months.length}" role="table" aria-label="Days each symptom was logged, by month"><span></span>${names.map((n,i)=>`<span class="cycle-month-head">${n}${model.since?.slice(0,7)===months[i]?" · IUD in":""}</span>`).join("")}${shown.map(r=>`<span>${escapeHTML(r.name)}</span>${r.days.map((d,i)=>`<span class="cycle-symptom-cell"${d?"":" data-none"} style="--share:${(d/most).toFixed(3)}" data-tip="${escapeHTML(`${r.name}, ${names[i]}: ${analyticsSummaryPlural(d,"day")}`)}">${d}</span>`).join("")}`).join("")}</div>`;
+  document.getElementById("cycleSymptomTitle").textContent="Symptoms by month";document.getElementById("cycleSymptomMeta").textContent="days logged";
+  if(note)note.textContent=`Days each symptom was logged in each month; darker means more. A day without a log counts as none, so these can run low. In a trial of women treated for heavy periods, premenstrual symptoms eased within 6 months of getting a hormonal IUD, and breast tenderness by 12. In a study of 1,714 users, acne was the most common hormone-related side effect, on about 5 to 7% of days in the first 6 months; the others were reported on under 3% of days. If symptoms are severe or worry you, talk to a clinician. Not a diagnosis.`;
+  return true;
+ }
+ document.getElementById("cycleSymptomTitle").textContent="Symptoms";
  const data=cycleSymptomData(model),map=data.tracked.length>=CYCLE_SYMPTOM_MAP_CYCLES&&data.rows.length,shown=map||data.recent.length;card.classList.toggle("hidden",!shown);if(!shown)return false;
- const total=data.tracked.length,noun=model.iud?"gaps between bleeds":"cycles";
+ const total=data.tracked.length,noun="cycles";
  if(!map)host.innerHTML=`<ul class="cycle-symptom-list">${data.recent.slice(0,8).map(r=>`<li><span>${escapeHTML(r.name)}</span><span>${analyticsSummaryPlural(r.days,"day")}</span></li>`).join("")}</ul>`;
  else{
   const top=data.rows[0],peak=[...top.days].sort((a,b)=>b[1]-a[1]||a[0]-b[0])[0][0],days=Math.min(CYCLE_SYMPTOM_MAP_DAYS,Math.max(Math.round(model.typicalCycleLength||0),...data.rows.flatMap(r=>[...r.days.keys()]))),reached=d=>data.tracked.filter(s=>s.days>=d).length;
@@ -15194,15 +15443,19 @@ function renderCycleSymptomCard(model){
 function cycleUnlocks(model,effects,symptomsShown){
  const n=model.completedCycles,noun=model.iud?"gap":"cycle",items=[],need=(title,count,have,unit)=>items.push({title,text:`${analyticsSummaryPlural(count,unit)} · you have ${have}`});
  if(!model.starts.length)return [{title:model.iud?"Day count, then the time between bleeds":"Day count, then a next-period range",text:"1 start, then 2"}];
- if(model.iud){if(n<CYCLE_IUD.minimumGaps)need("Next bleeding",CYCLE_IUD.minimumGaps,n,"gap")}
+ if(model.iud){
+  if(n<CYCLE_IUD.minimumGaps)need("When bleeding is next likely",CYCLE_IUD.minimumGaps,n,"gap");
+  if(effects.best<CYCLE_EFFECT_MIN_CYCLES)items.push({title:"Which changes around a bleed are clear",text:`From ${CYCLE_EFFECT_MIN_CYCLES} gaps, often more · you have ${effects.best}`});
+  const first=cycleIudLogStart(model),logged=first?dayDifference(first,model.asOf)+1:0;if(logged<CYCLE_IUD_PATTERN_DAYS)need("Your 90-day bleeding pattern",CYCLE_IUD_PATTERN_DAYS,logged,"day");
+ }
  else{
   if(!n)items.push({title:"Next period",text:"One more period start"});
   if(n<CYCLE_OVULATION_MIN_CYCLES)need("Possible ovulation window",CYCLE_OVULATION_MIN_CYCLES,n,"cycle");
   if(model.exactCycles<3)need("How regular you are",3,model.exactCycles,"cycle");
  }
- if(!cycleLengthChange(model))need(`Whether your ${noun}s are changing`,2*CYCLE_CHANGE_CYCLES,model.exactCycles,noun);
- if(model.iud&&!cycleBleedingChange(model)?.before)items.push({title:"Whether bleeding is changing",text:"6 months, with each bleeding day logged"});
- if(!effects.rows.length)items.push({title:`Weight, food, hunger and energy before a ${model.iud?"bleed":"period"}`,text:`${analyticsSummaryPlural(CYCLE_EFFECT_MIN_CYCLES,noun)} with most days logged · you have ${effects.best}`});
+ if(!cycleLengthChange(model))need(model.iud?"Whether the time between bleeds is changing":"Whether your cycles are changing",2*CYCLE_CHANGE_CYCLES,model.exactCycles,noun);
+ if(model.iud&&!cycleBleedingChange(model)?.before)items.push({title:"Whether bleeding is easing",text:"6 months of bleeding days"});
+ if(!model.iud&&!effects.rows.length)items.push({title:"Weight, food, hunger and energy before a period",text:`${analyticsSummaryPlural(CYCLE_EFFECT_MIN_CYCLES,noun)} with most days logged · you have ${effects.best}`});
  if(!symptomsShown)items.push({title:"Symptom days",text:"Log a symptom when you have one"});
  return items;
 }
@@ -15213,7 +15466,7 @@ function renderCycleUnlocks(items,model){
 }
 function renderAnalyticsCycleTab(start,end,profileData){
  const model=getCycleEstimateModel(profileData),effects=cycleEffects(profileData,model);
- renderCycleNow(model);renderCycleChecks(model);renderCycleLengthCard(model,start,end);renderCycleBleedingCard(model,start);renderCycleEffectsCard(profileData,model,effects);
+ renderCycleNow(model);renderCycleChecks(model);renderCycleIudCard(model);renderCycleIudSinceCard(profileData,model);renderCycleLengthCard(model,start,end);renderCycleBleedingCard(model,start);renderCycleEffectsCard(profileData,model,effects);
  renderCycleUnlocks(cycleUnlocks(model,effects,renderCycleSymptomCard(model)),model);
 }
 // ---- Log checks: likely slips in how starts were logged. The app only asks; nothing changes until an answer is
@@ -15288,6 +15541,7 @@ function clearCycleHistory(){if(!cycleEntries.length){showToast("No cycle record
 // ---- Past period starts: a date and how sure it is, one after another. A date that already has a record keeps
 // everything in it and is only marked as day 1.
 let cyclePastAdded=[];
+function openCycleSettings(){openCycleScreen();document.getElementById("cycleIudSinceRow").scrollIntoView({block:"center"})}
 function openCyclePastStarts(date=""){
  const input=document.getElementById("cyclePastDate");input.max=today();if(validIsoDate(date))input.value=date;
  document.getElementById("cyclePastSection").scrollIntoView({block:"start"});input.focus({preventScroll:true});
@@ -15304,6 +15558,7 @@ function addPastCycleStart(){
 function renderCycleScreen(){
  const iud=hormonalIudEnabled(),iudSwitch=document.getElementById("cycleHormonalIud"),since=document.getElementById("cycleIudSince");if(iudSwitch)iudSwitch.checked=iud;
  document.getElementById("cycleIudSinceRow")?.classList.toggle("hidden",!iud);if(since){since.max=today();since.value=hormonalIudSince()}
+ const dose=document.getElementById("cycleIudDose");if(dose)dose.value=hormonalIudDose();
  document.getElementById("cycleStartLabel").textContent=iud?"This is the first day of a bleed":"This is day 1 of a period";
  document.getElementById("cyclePastDate").max=today();
  document.getElementById("cycleEntryCount").textContent=cycleEntries.length+(cycleEntries.length===1?" entry":" entries");
@@ -18496,7 +18751,7 @@ function loadLifeContext(){
     if(!label||!validIsoDate(start)||(end&&(!validIsoDate(end)||end<start)))return null;
     return {id:row.id.slice(0,90),kind:"range",label,start,end,updatedAt};
    }
-   if(row.kind==="setting"&&row.id==="cycle-contraception")return {id:row.id,kind:"setting",value:row.value==="hormonal_iud"?"hormonal_iud":"none",...(validIsoDate(row.since)?{since:row.since}:{}),updatedAt};
+   if(row.kind==="setting"&&row.id==="cycle-contraception")return {id:row.id,kind:"setting",value:row.value==="hormonal_iud"?"hormonal_iud":"none",...(validIsoDate(row.since)?{since:row.since}:{}),...(["52","19.5","13.5"].includes(row.dose)?{dose:row.dose}:{}),updatedAt};
    return null;
   }).filter(Boolean);
  }catch{return []}
@@ -18510,8 +18765,10 @@ function dateRangesForDate(date){return dateRanges().filter(row=>date>=row.start
 function hormonalIudEnabled(){return isPinkProfileActive()&&loadLifeContext().some(row=>row.id==="cycle-contraception"&&row.value==="hormonal_iud")}
 // Optional insertion date: older cycles then stay out of the current pattern, and the first months are read as settling in.
 function hormonalIudSince(){return loadLifeContext().find(row=>row.id==="cycle-contraception"&&row.value==="hormonal_iud")?.since||""}
+// Optional strength (mg of levonorgestrel), asked for as how long it lasts: it picks the matching study averages.
+function hormonalIudDose(){return loadLifeContext().find(row=>row.id==="cycle-contraception"&&row.value==="hormonal_iud")?.dose||""}
 function saveCycleContraception(patch){
- const all=loadLifeContext(),old=all.find(row=>row.id==="cycle-contraception"),next={id:"cycle-contraception",kind:"setting",value:"none",...(old?.since?{since:old.since}:{}),...(old?{value:old.value}:{}),...patch,updatedAt:new Date().toISOString()};if(!next.since)delete next.since;
+ const all=loadLifeContext(),old=all.find(row=>row.id==="cycle-contraception"),next={id:"cycle-contraception",kind:"setting",value:"none",...(old?.since?{since:old.since}:{}),...(old?.dose?{dose:old.dose}:{}),...(old?{value:old.value}:{}),...patch,updatedAt:new Date().toISOString()};if(!next.since)delete next.since;if(!next.dose)delete next.dose;
  if(!saveLifeContext([...all.filter(row=>row!==old),next]))return false;renderCycleScreen();return true;
 }
 function setHormonalIud(enabled){saveCycleContraception({value:enabled?"hormonal_iud":"none"})}
@@ -18519,6 +18776,7 @@ function setHormonalIudSince(date){
  if(date&&(!validIsoDate(date)||date>today())){showToast("Choose today or an earlier date.");renderCycleScreen();return}
  saveCycleContraception({since:date||""});
 }
+function setHormonalIudDose(dose){saveCycleContraception({dose:Object.hasOwn(CYCLE_IUD_STUDIES,dose)?dose:""})}
 
 // 2.18.28 Activity & sleep (DEC-055): optional daily steps, sleep and workout minutes/effort.
 // One row per date (id "day:YYYY-MM-DD") plus one per-profile on/off setting row, merged per
