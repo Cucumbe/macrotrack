@@ -103,7 +103,7 @@
       async function save(records,reason){
         const storage={};for(const [key,value] of records)storage[key]=typeof value==="string"?value:JSON.stringify(value);
         const createdAt=new Date().toISOString(),id=`${createdAt}-${Math.random().toString(36).slice(2,8)}`;
-        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.78",createdAt,storage}));
+        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.79",createdAt,storage}));
         const bytes=typeof CompressionStream==="function"?await through(text,new CompressionStream("gzip")):text;
         const about={id,reason,createdAt,size:bytes.length,fingerprint:await fingerprint(bytes),checked:false,days:0,lastDay:""};
         await run("readwrite",(info,data)=>{info.put(about,id);data.put(bytes,id)});
@@ -178,7 +178,7 @@
     async function upgradeRecords({records,note,write,reread}){
       const {upgrading,...settled}=note;let stopped=false;
       const putBack=async copy=>{
-        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.78"};
+        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.79"};
         const back=new Map(old);for(const key of now.keys())if(!old.has(key))back.set(key,undefined);
         await write(back,failed);
         return {records:old,note:failed,problem:"failed"};
@@ -191,7 +191,7 @@
       }
       if(Number(records.get(RECORDS_VERSION_KEY)||1)>=RECORDS_VERSION)return {records,note:settled,problem:""};
       // The same app version would only fail in the same way again.
-      if(settled.failed==="2.18.78")return {records,note:settled,problem:"failed"};
+      if(settled.failed==="2.18.79")return {records,note:settled,problem:"failed"};
       const steps=async()=>{
         const copy=await safetyCopies.save(records,"update");
         const earlier=(await safetyCopies.list()).filter(item=>item.reason==="update"&&item.id!==copy&&!item.used);
@@ -217,7 +217,7 @@
         const space=error?.name==="QuotaExceededError";
         if(stored?.get(RECORDS_VERSION_KEY)===String(RECORDS_VERSION)&&sameRecordsUpgraded(records,stored))return {records:stored,note:{...settled},problem:""};
         if(space)return {records,note:settled,problem:"space",error};
-        const failed={...settled,failed:"2.18.78"};
+        const failed={...settled,failed:"2.18.79"};
         await write(new Map(),failed).catch(()=>{/* tried again at the next launch */});
         return {records,note:failed,problem:"failed",error};
       }finally{clearTimeout(limit)}
@@ -4192,7 +4192,7 @@ img,video{max-width:100%;height:auto}
       <div class="flex items-center justify-between gap-2 mb-2"><h3 id="analyticsGoalProjectionTitle" class="font-semibold">Goal projection</h3><span id="analyticsGoalProjectionMeta" class="text-xs muted"></span></div>
       <p id="analyticsGoalProjectionSummary" class="goal-projection-summary"></p>
       <div id="analyticsGoalProjectionChart"></div>
-      <p data-info-note>Starts from your weight trend at the latest weigh-in in the selected date range (at least 6 weigh-ins over 14 or more days) and carries its current rate forward. The rate is assumed to fade slowly if you keep eating and moving the same way, because a smaller body burns less: in the NIH body-weight model about half of the eventual change happens in the first year (Hall et al. 2011, The Lancet). So a steady plan levels off, and a distant goal may need a further change. The shaded band is an 80% forecast: about 8 times in 10 your trend weight should land inside it if your habits stay as steady as they have been. It widens with time because rates drift. The arrival dates are where the band first and last reaches the goal. Change the goal in Settings › Nutrition targets.</p>
+      <p data-info-note>Starts from your weight trend at the latest weigh-in in the selected date range (at least 6 weigh-ins over 14 or more days) and carries its current rate forward. The rate is assumed to fade slowly if you keep eating and moving the same way, because a smaller body burns less: in the NIH body-weight model about half of the eventual change happens in the first year (Hall et al. 2011, The Lancet). So a steady plan levels off, and a distant goal may need a further change. The shaded band is an 80% forecast: about 8 times in 10 your trend weight should land inside it if your habits stay as steady as they have been. It widens with time because rates drift. In about the first 10 weeks after you change how much you eat, the trend is still catching up, so the date is often weeks too late. The arrival dates are where the band first and last reaches the goal. Change the goal in Settings › Nutrition targets.</p>
     </section>
     <section class="panel p-4 mb-4" aria-label="Calories and weight change">
       <div class="flex items-center justify-between gap-2 mb-2"><h3 class="font-semibold">Calories and weight change</h3><div class="flex items-center gap-2"><button type="button" class="analytics-expand-button" onclick="expandAnalyticsChart('analyticsEnergyScatter','Calories and weight change','analyticsEnergyScatterLegend')" aria-label="Expand calories and weight change chart">Expand</button></div></div>
@@ -5202,7 +5202,7 @@ img,video{max-width:100%;height:auto}
 
 <script type="text/macrotrack" id="macroTrackApp">
 // The app version. tools/build.py fills it in from app/version.json.
-const APP_VERSION="2.18.78";
+const APP_VERSION="2.18.79";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -6029,6 +6029,7 @@ function migrateLoggedMeals(entries,recipes=[]){
 // Totals, servings and grams of a meal.
 
 let mealLogUnit="serving",mealAmountEaten=1;
+let lastServingGrams=0; // the weight of one serving when the amount was last shown in grams
 function replaceMealLogUnit(value){return mealLogUnit=value}
 function setMealAmountEaten(value){return mealAmountEaten=value}
 
@@ -6041,7 +6042,17 @@ function mealTotals(meal){
 }
 function mealRecipeServings(meal){const v=Number(meal?.servings);return Number.isFinite(v)&&v>0?Math.min(100,v):1;}
 function mealPerServingTotals(meal){const totals=mealTotals(meal),servings=mealRecipeServings(meal);return Object.fromEntries(MEAL_NUTRIENTS.map(key=>[key,totals[key]/servings]));}
-function mealTotalWeightGrams(meal){return (meal?.ingredients||[]).reduce((sum,ingredient)=>{const grams=Number(ingredient.servingGrams)||parseServingMeta(ingredient.serving||"").grams||0;return sum+Math.max(0,Number(ingredient.multiplier)||0)*Math.max(0,grams)},0);}
+// 0 when unknown: with an ingredient that has calories but no weight, the rest would weigh too little and every gram
+// logged would count too many calories.
+function mealTotalWeightGrams(meal){
+ let total=0;
+ for(const ingredient of meal?.ingredients||[]){
+  const amount=Math.max(0,Number(ingredient.multiplier)||0),grams=Math.max(0,Number(ingredient.servingGrams)||parseServingMeta(ingredient.serving||"").grams||0);
+  if(amount>0&&!grams&&Number(ingredient.calories)>0)return 0;
+  total+=amount*grams;
+ }
+ return total;
+}
 function mealServingWeightGrams(meal){
  const stated=Number(meal?.servingSizeGrams);
  if(Number.isFinite(stated)&&stated>0&&stated<=10000)return stated;
@@ -6059,6 +6070,8 @@ function renderMealMacroSplit(barId,pctPrefix,values){
  bar.setAttribute("aria-label",total>0?`Calories from ${MEAL_SPLIT_ORDER.map(key=>`${MACRO_DISPLAY_NAMES[key].toLowerCase()} ${pct(key)}%`).join(", ")}`:"No macro calories yet");
 }
 function mealLogAmountValue(value,unit){const amount=Number(value),max=unit==="gram"?10000:1000;return Number.isFinite(amount)&&amount>0&&amount<=max?amount:0;}
+// Servings as an amount a person can read, close enough to keep the calories.
+function mealServingsAmount(servings){return Math.max(.001,Math.round(servings*1000)/1000)}
 function mealLogServings(meal,amount,unit){if(unit!=="gram")return amount;const grams=mealServingWeightGrams(meal);return grams>0?amount/grams:0;}
 function mealConvertLogAmount(meal,amount,from,to){
  if(from===to||!amount)return amount;const grams=mealServingWeightGrams(meal);if(!(grams>0))return 1;
@@ -6078,7 +6091,12 @@ function syncMealUnitButtons(servingId,gramId,meal,unit){
 }
 function updateMealAmountPreview(){
  const input=document.getElementById("mealAmountEatenInput");
- if(mealDraft&&mealLogUnit==="gram"&&!(mealServingWeightGrams(mealDraft)>0)){mealLogUnit="serving";if(input)input.value="1";}
+ // An ingredient without a weight ends logging by grams: keep the same amount of food, in servings.
+ if(mealDraft&&mealLogUnit==="gram"){
+  const grams=mealServingWeightGrams(mealDraft);
+  if(grams>0)lastServingGrams=grams;
+  else{const amount=mealLogAmountValue(input?.value,"gram");mealLogUnit="serving";if(input)input.value=String(amount&&lastServingGrams?mealServingsAmount(amount/lastServingGrams):1);}
+ }
  if(input)mealAmountEaten=mealLogAmountValue(input.value,mealLogUnit);
  const output=document.getElementById("mealAmountPreview");if(!output||!mealDraft)return;
  syncMealUnitButtons("mealUnitServing","mealUnitGram",mealDraft,mealLogUnit);
@@ -6225,6 +6243,8 @@ function openLoggedMealEditor(id){
  replaceMealLogUnit(entry.portionUnit==="gram"&&mealLogAmountValue(entry.portionAmount,"gram")?"gram":"serving");
  setMealAmountEaten(mealLogUnit==="gram"?mealLogAmountValue(entry.portionAmount,"gram"):(mealLogAmountValue(entry.portionAmount,"serving")||mealLogAmountValue(entry.multiplier,"serving")||1));
  const recipe=mealRecipeSnapshot({...copy.recipe,id:entry.mealId??entry.id});
+ // Logged by grams while an ingredient has no weight: show the servings it was counted as, so nothing changes by itself.
+ if(mealLogUnit==="gram"&&!(mealServingWeightGrams(recipe)>0)){replaceMealLogUnit("serving");setMealAmountEaten(mealLogAmountValue(mealServingsAmount(Number(entry.multiplier)||1),"serving")||1)}
  mealDraft={id:entry.mealId!=null?String(entry.mealId):mealId(),name:String(entry.name||recipe.name||""),description:String(saved?.description||""),servings:recipe.servings,ingredients:recipe.ingredients,...(recipe.servingSizeGrams?{servingSizeGrams:recipe.servingSizeGrams}:{})};
  document.getElementById("mealsScreen").classList.add("hidden");
  document.getElementById("mealEditorTitle").textContent="Logged meal";
@@ -7107,17 +7127,26 @@ async function prefetchUSDAHouseholdPortions(matches,meta,diagnosticRequestId=""
   if(activeUSDAFoodPortionPrefetchController===controller)activeUSDAFoodPortionPrefetchController=null;
  }
 }
+// Printed amounts as plain decimals. "1,200" is a thousand and more (groups of three digits), any other comma is a
+// decimal comma, and "2/3", "1 1/2", "2-1/2" and "½" are fractions.
+const PRINTED_FRACTIONS={"¼":"1/4","½":"1/2","¾":"3/4","⅓":"1/3","⅔":"2/3","⅕":"1/5","⅖":"2/5","⅗":"3/5","⅘":"4/5","⅙":"1/6","⅚":"5/6","⅛":"1/8","⅜":"3/8","⅝":"5/8","⅞":"7/8"};
+function plainAmounts(value){
+ return String(value??"").replace(/[¼-¾⅓-⅞]/g,c=>PRINTED_FRACTIONS[c]?` ${PRINTED_FRACTIONS[c]}`:c)
+  .replace(/(?<![\d.,/])(?:(\d{1,3})(?:[^\S\r\n]+|-))?(\d{1,2})\/(\d{1,2})(?![\d/])/g,(text,whole,top,bottom)=>Number(bottom)>0?String(Math.round((Number(whole||0)+top/bottom)*1e4)/1e4):text)
+  .replace(/(?<![\d.,])[1-9]\d{0,2}(?:,\d{3})+(?![\d,])/g,text=>text.replace(/,/g,""))
+  .replace(/,/g,".");
+}
 function parseUnitServing(value){
  const text=String(value||"").trim();
- const match=text.match(/^(\d+(?:\.\d+)?)\s*(.*?)\s*$/);
+ const match=plainAmounts(text).trim().match(/^(\d+(?:\.\d+)?)\s*(.*?)\s*$/);
  if(!match)return {count:0,unit:"",text:""};
  return {count:Math.max(0,Number(match[1])||0),unit:match[2].trim(),text};
 }
 function parseServingMeta(value){
- const text=String(value||"").toLowerCase().replace(/,/g,".");
+ const text=plainAmounts(value||"").toLowerCase();
  // Capture serving mass separately from piece/measure count. A label can say
  // "2 pastries (96 g)" or simply "96 g".
- const gramMatch=text.match(/\(?\s*(\d+(?:\.\d+)?)\s*g\s*\)?/i);
+ const gramMatch=text.match(/(\d+(?:\.\d+)?)\s*g(?:r|ms?|ram(?:s|os?|m|mi|mes?)?)?\b/i);
  let grams=gramMatch?Number(gramMatch[1]):"";
  if(grams!==""&&(!Number.isFinite(grams)||grams<=0||grams>1000))grams="";
  const knownUnitMatch=text.match(/(\d+(?:\.\d+)?)\s+(?:(rounded|heaping|level)\s+)?(scoops?|scoopfuls?|pastries?|pastelillos?|pop\s*tarts?|donuts?|pieces?|piece|cookies?|bars?|biscuits?|crackers?|slices?|tortillas?|dumplings?|nuggets?|eggs?|cups?|tablespoons?|tbsp|teaspoons?|tsp|servings?)\b/i);
@@ -7489,8 +7518,11 @@ function openFoodModal(manual,data=null){
  const existingPieces=legacyEstimatedPieces?"":(data?.piecesPerServingText||data?.unitPerServing||(data?.piecesPerServing?`${data.piecesPerServing} ${servingMeta.unit||"pieces"}`:(servingMeta.pieces?`${servingMeta.pieces} ${servingMeta.unit||"pieces"}`:"")));
  const savedPieces=existingPieces||"";
  const servingDescription=data?.serving||(savedPieces?`${savedPieces}${(data?.servingGrams??servingMeta.grams)?` (${data?.servingGrams??servingMeta.grams} g)`:""}`:((data?.servingGrams??servingMeta.grams)?`${data?.servingGrams??servingMeta.grams} g`:""));
- const initialSalt=data?.salt!=null&&data.salt!==""?Number(data.salt):(data?.sodium!=null&&data.sodium!==""?Math.round(Number(data.sodium)/400*1000)/1000:"");
- const initialSodium=initialSalt!==""?Math.round(Number(initialSalt)*400*10)/10:(data?.sodium??"");
+ // Salt and sodium each keep the value given. One that is missing, or 0 beside a positive other, is worked out from
+ // it: sodium (mg) = salt (g) × 400.
+ const given=value=>value!=null&&value!=="",hasSalt=given(data?.salt)&&!(Number(data.salt)===0&&Number(data?.sodium)>0),hasSodium=given(data?.sodium)&&!(Number(data.sodium)===0&&Number(data?.salt)>0);
+ const initialSalt=hasSalt?Number(data.salt):hasSodium?Math.round(Number(data.sodium)/400*1000)/1000:"";
+ const initialSodium=hasSodium?Number(data.sodium):hasSalt?Math.round(Number(data.salt)*400*10)/10:"";
  const fields={foodName:data?.name||"",foodBrand:data?.brand||data?.brandName||data?.brandOwner||"",servingSize:servingDescription,foodCalories:data?.calories??"",foodProtein:data?.protein??"",foodCarbs:data?.carbs??"",foodFat:data?.fat??"",foodSalt:initialSalt,foodSodium:initialSodium,foodFiber:data?.fiber??"",foodSugar:data?.sugar??"",foodSatFat:data?.satFat??"",foodCholesterol:data?.cholesterol??"",foodAddedSugar:data?.addedSugar??"",foodPotassium:data?.potassium??"",foodPolyFat:data?.polyFat??"",foodMonoFat:data?.monoFat??"",foodTransFat:data?.transFat??"",foodVitaminA:data?.vitaminA??"",foodVitaminC:data?.vitaminC??"",foodCalcium:data?.calcium??"",foodIron:data?.iron??"",portionAmount:1,gramsServing:data?.servingGrams??servingMeta.grams??"",piecesServing:savedPieces,packageWeightG:data?.packageWeightG??data?.package_weight_g??"",packagePieceCount:data?.packagePieceCount??data?.package_piece_count??""};
  if(Array.isArray(data?.unreported))for(const key of data.unreported)for(const id of nutrientCoverageFieldIds(key))if(id in fields)fields[id]="";
  Object.entries(fields).forEach(([id,v])=>document.getElementById(id).value=v);
@@ -7601,7 +7633,7 @@ document.getElementById("foodSodium").addEventListener("input",()=>syncSaltSodiu
 function currentBaseFood(){
  const saltText=document.getElementById("foodSalt").value.trim(),sodiumText=document.getElementById("foodSodium").value.trim();
  const saltValue=saltText!==""?foodNutritionNumber("foodSalt"):(sodiumText!==""?Math.max(0,foodNutritionNumber("foodSodium")/400):0);
- const sodiumValue=saltText!==""?Math.round(saltValue*400*10)/10:(sodiumText!==""?foodNutritionNumber("foodSodium"):0);
+ const sodiumValue=sodiumText!==""?foodNutritionNumber("foodSodium"):Math.round(saltValue*400*10)/10;
  return {name:document.getElementById("foodName").value.trim(),brand:document.getElementById("foodBrand").value.trim(),serving:document.getElementById("servingSize").value.trim(),servingGrams:number("gramsServing")||parseServingMeta(document.getElementById("servingSize").value).grams||0,piecesPerServing:parseUnitServing(document.getElementById("piecesServing").value).count||parseServingMeta(document.getElementById("servingSize").value).pieces||0,piecesPerServingText:document.getElementById("piecesServing").value.trim(),piecesPerServingEstimated:false,sourceServingOptions:activeSourcePortionOptions.map(option=>({...option,sourceIds:[...(option.sourceIds||[])]})),packageWeightG:packageWeightGrams(),packagePieceCount:packagePiecesCount(),calories:foodNutritionNumber("foodCalories"),protein:foodNutritionNumber("foodProtein"),carbs:foodNutritionNumber("foodCarbs"),fat:foodNutritionNumber("foodFat"),salt:saltValue,sodium:sodiumValue,fiber:foodNutritionNumber("foodFiber"),sugar:foodNutritionNumber("foodSugar"),satFat:foodNutritionNumber("foodSatFat"),cholesterol:foodNutritionNumber("foodCholesterol"),addedSugar:foodNutritionNumber("foodAddedSugar"),potassium:foodNutritionNumber("foodPotassium"),polyFat:foodNutritionNumber("foodPolyFat"),monoFat:foodNutritionNumber("foodMonoFat"),transFat:foodNutritionNumber("foodTransFat"),vitaminA:foodNutritionNumber("foodVitaminA"),vitaminC:foodNutritionNumber("foodVitaminC"),calcium:foodNutritionNumber("foodCalcium"),iron:foodNutritionNumber("foodIron"),unreported:foodEditorUnreportedKeys(),source:document.getElementById("foodSource")?.value||"Manual entry"};
 }
 function foodIdentityKey(food){return `${foodSearchNorm(food.name)}|${foodSearchNorm(food.brand||"")}`}
@@ -9629,7 +9661,7 @@ async function scanLabelLocal(file,inputElement){
 
 function parsePackageMetadata(raw){
  const source=String(raw||"").replace(/\u00a0/g," ").replace(/[‐‑‒–—]/g,"-");
- const decimalText=source.replace(/,/g,".");
+ const decimalText=plainAmounts(source);
  const lines=decimalText.split(/\r?\n/).map(line=>line.trim()).filter(Boolean);
  const pieceTerm="(?:pieces?|pi[eè]ces?|stuks?|st[uü]ck(?:e)?|stk|pcs?|units?|unit[eé]s?)";
  let packageWeightG="",packagePieceCount="";
@@ -9676,7 +9708,9 @@ function nutrientAmountToPercentDV(value,dailyValue){
 function parseNutrition(raw){
  const clean=String(raw||"").replace(/\r/g,"").replace(/[|]/g," ");
  const lines=clean.split("\n").map(x=>x.trim()).filter(Boolean);
- const flat=clean.replace(/,/g,"").replace(/\s+/g," ");
+ const flat=plainAmounts(clean).replace(/\s+/g," ");
+ // Grams on a label keep a decimal comma ("0,125 g"); energy, mg and µg amounts use it for thousands ("1,200 mg").
+ const printedNumber=(text,unit)=>Number(unit==="g"?String(text).replace(",","."):plainAmounts(text));
 
  function normalizeOcrRow(value){
   return String(value||"")
@@ -9689,7 +9723,7 @@ function parseNutrition(raw){
   const pattern=new RegExp(label+"[^\\d]{0,65}(\\d{1,4}(?:[.,]\\d+)?)\\s*(mg|mcg|kcal|g)?","i");
   const m=normalized.match(pattern);
   if(!m)return "";
-  let rawNumber=m[1].replace(",",".");
+  let rawNumber=opts.unit==="g"?m[1].replace(",","."):plainAmounts(m[1]);
   const unit=(m[2]||"").toLowerCase();
   let n=Number(rawNumber);
   if(!Number.isFinite(n))return "";
@@ -9726,7 +9760,7 @@ function parseNutrition(raw){
    const euReference=/(?:%\s*(?:NRV|RI|VNR)|(?:NRV|RI|VNR)\s*%|reference\s+intake)/i.test(tail);
    const amount=tail.match(/(\d{1,5}(?:[.,]\d+)?)\s*(mcg|µg|ug|mg)\b/i);
    if(euReference&&amount){
-    const value=Number(amount[1].replace(",",".")),unit=amount[2].toLowerCase();
+    const value=printedNumber(amount[1]),unit=amount[2].toLowerCase();
     if(Number.isFinite(value)&&value>=0&&((amountUnit==="mcg"&&["mcg","µg","ug"].includes(unit))||(amountUnit==="mg"&&unit==="mg")))return nutrientAmountToPercentDV(value,dailyValue);
    }
    if(pct){
@@ -9734,7 +9768,7 @@ function parseNutrition(raw){
     if(Number.isFinite(value)&&value>=0&&value<=500)return euReference&&europeanNRV?nutrientAmountToPercentDV(value/100*europeanNRV,dailyValue):value;
    }
    if(amount){
-    const value=Number(amount[1].replace(",",".")),unit=amount[2].toLowerCase();
+    const value=printedNumber(amount[1]),unit=amount[2].toLowerCase();
     if(!Number.isFinite(value)||value<0)continue;
     if(amountUnit==="mcg"&&["mcg","µg","ug"].includes(unit))return nutrientAmountToPercentDV(value,dailyValue);
     if(amountUnit==="mg"&&unit==="mg")return nutrientAmountToPercentDV(value,dailyValue);
@@ -9761,7 +9795,7 @@ function parseNutrition(raw){
     if(value!=="")return value;
     const bare=normalizeOcrRow(next).match(/^\s*(\d{1,4}(?:[.,]\d+)?)\s*(mg|mcg|kcal|g)?\s*$/i);
     if(bare){
-     let n=Number(bare[1].replace(",","."));const unit=(bare[2]||"").toLowerCase();
+     let n=printedNumber(bare[1],opts.unit);const unit=(bare[2]||"").toLowerCase();
      if(opts.unit==="g"&&unit!=="mg"&&n<=opts.max)return n;
      if(opts.unit==="mg"&&unit==="mg"&&n<=opts.max)return n;
      if(!opts.unit&&n<=opts.max)return n;
@@ -9776,11 +9810,11 @@ function parseNutrition(raw){
    if(!/(?:energy|energie|énergie|energ[ií]a|valeur énergétique)/i.test(line))continue;
    const normalized=normalizeOcrRow(line);
    const paired=normalized.match(/\d+(?:[.,]\d+)?\s*kJ\s*[/|]?\s*(\d+(?:[.,]\d+)?)\s*kcal/i);
-   if(paired)return Number(paired[1].replace(",","."));
+   if(paired)return printedNumber(paired[1]);
    const kcal=normalized.match(/(\d+(?:[.,]\d+)?)\s*kcal/i);
-   if(kcal)return Number(kcal[1].replace(",","."));
+   if(kcal)return printedNumber(kcal[1]);
    const kj=normalized.match(/(\d+(?:[.,]\d+)?)\s*kJ/i);
-   if(kj)return Math.round(Number(kj[1].replace(",", "."))/4.184*10)/10;
+   if(kj)return Math.round(printedNumber(kj[1])/4.184*10)/10;
   }
   return "";
  })();
@@ -9824,24 +9858,28 @@ function parseNutrition(raw){
   if(/serving\s+size|tama[ñn]o\s+por\s+raci[oó]n/i.test(lines[i])){
    const nearby=[lines[i],...lines.slice(i+1,i+4)].join(" ");
    const cleaned=normalizeOcrRow(nearby).replace(/\s+/g," ");
-   const candidate=cleaned.match(/(\d+\s+(?:(?:rounded|heaping|level)\s+)?(?:scoops?|scoopfuls?|pastries?|pastelillos?|pieces?|cookies?|bars?|biscuits?|crackers?|slices?)[^.;]{0,75}?\(?\s*\d{1,3}\s*g\s*\)?)/i);
+   const candidate=cleaned.match(/(\d+\s+(?:(?:rounded|heaping|level)\s+)?(?:scoops?|scoopfuls?|pastries?|pastelillos?|pieces?|cookies?|bars?|biscuits?|crackers?|slices?)(?:[^.;]|\.(?=\d)){0,75}?\(?\s*\d{1,3}(?:[.,]\d+)?\s*g\b\s*\)?)/i);
    if(candidate)serving=candidate[1].trim().slice(0,100);
    if(!serving){
-    const gramOnly=cleaned.match(/(\d{2,3})\s*g\b/i);
+    const gramOnly=cleaned.match(/(?<![\d.,])(\d{2,3}(?:[.,]\d+)?)\s*g\b/i);
     if(gramOnly)serving=`${gramOnly[1]} g`;
    }
    if(serving)break;
   }
  }
  if(!serving){
-  const broad=normalizeOcrRow(flat).match(/(?:serving(?:\s+size)?|portion|raci[oó]n)[^.\n]{0,90}?(\d+\s+(?:(?:rounded|heaping|level)\s+)?(?:scoops?|scoopfuls?|pastries?|pastelillos?|pieces?|cookies?|bars?|g|ml|oz)[^.;]{0,60})/i);
+  const broad=normalizeOcrRow(flat).match(/(?:serving(?:\s+size)?|portion|raci[oó]n)(?:(?!energ|calor|fat|fett|vet|protein|carb|sugar|salt|sodium)[^.\n]){0,90}?((?<![\d.])\d+(?:\.\d+)?\s+(?:(?:rounded|heaping|level)\s+)?(?:scoops?|scoopfuls?|pastries?|pastelillos?|pieces?|cookies?|bars?|g|ml|oz)(?:(?!energ|calor|fat|fett|vet|protein|carb|sugar|salt|sodium|\bper\b)[^.;]){0,60})/i);
   if(broad)serving=broad[1].trim().slice(0,100);
  }
  const servingMeta=parseServingMeta(serving);
- const hasPer100g=/per\s*100\s*g|par\s*100\s*g|\b100\s*g\b|\/\s*100\s*g/i.test(clean);
+ // Values are per 100 g when a table heading says so. A net weight or serving size of 100 g says nothing about that,
+ // and when a per-serving column comes first, the numbers read from each row are per serving.
+ const basisLine=lines.findIndex((line,i)=>/\b100\s*g\b/i.test(line)&&!/(?:serving\s+size|tama[ñn]o\s+por\s+raci[oó]n)[^\d]*$/i.test(lines[i-1]||"")&&!/\bnet|serving\s+size|inhoud|gewicht|contenu|contenido|tama[ñn]o|℮/i.test(line));
+ const beforeBasis=basisLine<0?"":`${lines[basisLine-1]||""} ${lines[basisLine].split(/\b100\s*g\b/i)[0]}`;
+ const hasPer100g=basisLine>=0&&!/(?:per|par|pro|por)\s+(?:serving|portion|portie|raci[oó]n|bar|piece|\d+(?:[.,]\d+)?\s*g\b)/i.test(beforeBasis);
  const packageMeta=parsePackageMetadata(clean);
- if(!serving&&hasPer100g)serving="100 g";
- return {name:"",serving,servingGrams:hasPer100g?100:servingMeta.grams,piecesPerServing:servingMeta.pieces,packageWeightG:packageMeta.packageWeightG,packagePieceCount:packageMeta.packagePieceCount,calories,protein,fat,carbs,salt,sodium,fiber,sugar,satFat,cholesterol,addedSugar,potassium,polyFat,monoFat,transFat,vitaminA,vitaminC,calcium,iron,defaultPortionAmount:hasPer100g?100:1,defaultPortionUnit:hasPer100g?"gram":"",ocrText:clean.trim()+(salt!==""?`\nSalt: ${fmt(salt)} g; estimated sodium: ${fmt(sodium)} mg`:"")};
+ if(hasPer100g)serving="100 g";
+ return {name:"",serving,servingGrams:hasPer100g?100:servingMeta.grams,piecesPerServing:hasPer100g?"":servingMeta.pieces,packageWeightG:packageMeta.packageWeightG,packagePieceCount:packageMeta.packagePieceCount,calories,protein,fat,carbs,salt,sodium,fiber,sugar,satFat,cholesterol,addedSugar,potassium,polyFat,monoFat,transFat,vitaminA,vitaminC,calcium,iron,defaultPortionAmount:hasPer100g?100:1,defaultPortionUnit:hasPer100g?"gram":"",ocrText:clean.trim()+(salt!==""?`\nSalt: ${fmt(salt)} g; estimated sodium: ${fmt(sodium)} mg`:"")};
 }
 
 function parseNutritionCandidates(candidates){
@@ -9866,9 +9904,10 @@ function parseNutritionCandidates(candidates){
   const alternative=ordered.find(item=>item.parsed[key]!==""&&item.parsed[key]!=null);
   if(alternative)result[key]=alternative.parsed[key];
  }
- const servingSource=ordered.find(item=>item.parsed.servingGrams&&item.parsed.piecesPerServing);
+ // Per-100 g values stay on 100 g: another pass's serving text would change what they are for.
+ const per100g=result.defaultPortionUnit==="gram",servingSource=per100g?null:ordered.find(item=>item.parsed.servingGrams&&item.parsed.piecesPerServing);
  if(servingSource)result.serving=servingSource.parsed.serving;
- else{
+ else if(!per100g){
   const anyServing=ordered.find(item=>item.parsed.serving);
   if(anyServing)result.serving=anyServing.parsed.serving;
  }
@@ -10036,7 +10075,7 @@ async function prepareGeminiImage(file,maxBytes=1500000){
 }
 function aiNumber(value){
  if(value===null||value===undefined||String(value).trim()==="")return "";
- const n=Number(String(value).replace(/,/g,".").replace(/[^\d.+-]/g,""));
+ const n=Number(plainAmounts(value).replace(/[^\d.+-]|\.(?!\d)/g,""));
  return Number.isFinite(n)&&n>=0?n:"";
 }
 function mapGeminiNutrition(extraction){
@@ -10048,7 +10087,7 @@ function mapGeminiNutrition(extraction){
  const meta=parseServingMeta(serving);
  const q=per100g?"":aiNumber(extraction.serving_quantity);
  const unit=per100g?"":String(extraction.serving_unit||"").trim();
- const unitText=q!==""&&q>0&&unit?`${fmt(q)} ${unit}`:
+ const unitText=q!==""&&q>0&&unit?`${q} ${unit}`:
   (meta.pieces?`${meta.pieces} ${meta.unit||"pieces"}`:"");
  const grams=per100g?100:get("serving_weight_g");
  const packageWeightValue=get("package_weight_g"),packagePieceCountValue=get("package_piece_count");
@@ -10424,7 +10463,7 @@ function loadGoalWeightKg(){const kg=Number(goalWeightStore()[analyticsCurrentPr
 function saveGoalWeightKg(kg){const store=goalWeightStore(),id=analyticsCurrentProfileData().profileId;if(kg>0)store[id]=Math.round(kg*1000)/1000;else delete store[id];saveRecord(GOAL_WEIGHT_KEY,store)}
 // With a range ({start,end}, the Analytics date range) the projection starts at the range's latest weigh-in and
 // ignores later ones. Without one, it starts at the latest weigh-in of all.
-const GOAL_PROJECTION_HORIZON_DAYS=366;
+const GOAL_PROJECTION_HORIZON_DAYS=366,GOAL_PROJECTION_STALE_DAYS=35;
 function analyticsGoalProjection(profileData=analyticsCurrentProfileData(),goalKg=loadGoalWeightKg(),range=null){
  if(!(goalKg>0))return null;
  const ranged=!!range&&validIsoDate(range.start)&&validIsoDate(range.end)&&range.start<=range.end,now=today(),until=ranged&&range.end<now?range.end:now;
@@ -10432,16 +10471,23 @@ function analyticsGoalProjection(profileData=analyticsCurrentProfileData(),goalK
  if(!model||(ranged&&latest<range.start))return {goalKg,status:"noData",ranged};
  const last=latest,from=ranged?range.start:addIsoDays(last,-34),recent=model.dates.filter(d=>d>=from),count=recent.length,span=count?dayDifference(recent[0],last):0;
  const since=ranged?from:addIsoDays(last,-62),history=model.dates.map((date,i)=>({date,kg:model.kg[i]})).filter(h=>h.date>=since);
+ // With no weigh-in in the last 5 weeks the current rate is unknown. An older date range, with later weigh-ins after it,
+ // still shows the projection as it stood then.
+ const stale={goalKg,status:"stale",history,last,ranged},newest=(profileData.weightEntries||[]).every(e=>!(validIsoDate(e?.date)&&Number(e.kg)>0&&e.date>last&&e.date<=now)),age=dayDifference(last,now);
+ if(newest&&age>GOAL_PROJECTION_STALE_DAYS)return stale;
  if(count<6||span<14)return {goalKg,status:"needsData",count,span,history,last,ranged};
- const end=model.n-1,state={level:model.level[end],rate:model.rate[end],a:model.a[end],b:model.b[end],c:model.c[end],drift:model.drift,turn:model.turn},delta=goalKg-state.level,rateSe=WEIGHT_TREND_SE_SCALE*Math.sqrt(state.c);
- const base={goalKg,status:"ok",state,from:recent[0],last,level:state.level,rate:state.rate,rateClear:Math.abs(state.rate)>WEIGHT_FORECAST_Z80*rateSe,delta,history,count,ranged,model};
+ // The rate has a direction when it is clear by itself, or when the trend clearly moved the same way over the last
+ // 5 weeks. The rate at one moment is uncertain: alone it is rarely clear for someone who steadily loses 0.25 kg a week.
+ const end=model.n-1,state={level:model.level[end],rate:model.rate[end],a:model.a[end],b:model.b[end],c:model.c[end],drift:model.drift,turn:model.turn},delta=goalKg-state.level,rateSe=WEIGHT_TREND_SE_SCALE*Math.sqrt(state.c),moved=weightTrendContrast(model,[[end,1],[Math.max(0,dayDifference(model.start,recent[0]),end-GOAL_PROJECTION_STALE_DAYS),-1]]);
+ const base={goalKg,status:"ok",state,from:recent[0],last,level:state.level,rate:state.rate,rateClear:Math.abs(state.rate)>WEIGHT_FORECAST_Z80*rateSe||moved.est*state.rate>0&&Math.abs(moved.est)>WEIGHT_FORECAST_Z80*moved.se,delta,history,count,ranged,model};
  if(Math.abs(delta)<0.25)return {...base,status:"atGoal"};
  const sign=Math.sign(delta),toward=Math.sign(state.rate)===sign&&Math.abs(state.rate)>1e-3;if(!toward)return {...base,status:"away"};
  // First day each edge of the 80% band reaches the goal.
  let daysEarliest=Infinity,daysLatest=Infinity;for(let h=1;h<=2*GOAL_PROJECTION_HORIZON_DAYS;h++){const f=weightTrendForecast(state,h);if(daysEarliest===Infinity&&sign*(f.kg+sign*f.half-goalKg)>=0)daysEarliest=h;if(sign*(f.kg-sign*f.half-goalKg)>=0){daysLatest=h;break}}
  // The change still to come at this pace is finite, because the rate fades; a goal past it is not reached.
  const reach=state.rate*WEIGHT_FORECAST_TAU_DAYS;if(Math.abs(delta)>=Math.abs(reach)*.98)return {...base,status:"settles",settleKg:state.level+reach,days:Infinity,daysEarliest,daysLatest};
- return {...base,days:Math.max(1,-WEIGHT_FORECAST_TAU_DAYS*Math.log(1-delta/reach)),daysEarliest,daysLatest};
+ const days=Math.max(1,-WEIGHT_FORECAST_TAU_DAYS*Math.log(1-delta/reach));
+ return newest&&days<age?stale:{...base,days,daysEarliest,daysLatest};
 }
 function renderAnalyticsGoalProjection(profileData=analyticsCurrentProfileData(),unit="lb",range=null){
  const panel=document.getElementById("analyticsGoalProjectionPanel"),summary=document.getElementById("analyticsGoalProjectionSummary"),chart=document.getElementById("analyticsGoalProjectionChart"),meta=document.getElementById("analyticsGoalProjectionMeta");if(!panel)return;
@@ -10450,10 +10496,12 @@ function renderAnalyticsGoalProjection(profileData=analyticsCurrentProfileData()
  if(meta)meta.textContent=`Goal ${goalText}`;
  if(p.status==="noData"||p.status==="needsData"){summary.textContent=p.status==="noData"?(p.ranged?"No weigh-ins in this date range. Pick a longer range.":"Log a few weigh-ins to see a projection."):`Needs 6 weigh-ins over at least 14 days ${p.ranged?"in this date range":"in the last 5 weeks"} (now ${p.count} over ${p.span} days).`;chart.innerHTML="";return}
 
+ if(p.status==="stale"){summary.textContent=`Your last weigh-in was ${formatShortDate(p.last)}. Log a few new ones to see a goal date.`;chart.innerHTML="";return}
  const rateText=analyticsFormatSigned(kgToWeight(p.rate*7,unit),2,` ${u}/week`);
  if(p.status==="atGoal")summary.innerHTML=`<strong>You're at your goal.</strong> Trend ${w(p.level)} ${u} · ${escapeHTML(rateText)}`;
- else if(p.status==="away")summary.innerHTML=p.rateClear?`<strong>Trend is moving away from the goal</strong> (${escapeHTML(rateText)}), so there's no arrival date at this rate.`:`<strong>Your trend is about level</strong> (${escapeHTML(rateText)}), so there's no arrival date yet.`;
- else if(p.status==="settles")summary.innerHTML=!p.rateClear?`<strong>Your trend is about level</strong> (${escapeHTML(rateText)}), so there's no arrival date yet.`:`<strong>This pace would level off near ${w(p.settleKg)} ${u}</strong>, before the goal (${escapeHTML(rateText)} now).`;
+ else if(!p.rateClear)summary.innerHTML=`<strong>Your trend is about level</strong> (${escapeHTML(rateText)}), so there's no arrival date yet.`;
+ else if(p.status==="away")summary.innerHTML=`<strong>Trend is moving away from the goal</strong> (${escapeHTML(rateText)}), so there's no arrival date at this rate.`;
+ else if(p.status==="settles")summary.innerHTML=`<strong>This pace would level off near ${w(p.settleKg)} ${u}</strong>, before the goal (${escapeHTML(rateText)} now).`;
  else if(p.days>horizon)summary.innerHTML=`<strong>More than a year away</strong> at ${escapeHTML(rateText)}.`;
  else summary.innerHTML=`<strong>Around ${escapeHTML(date(p.days))}</strong> at ${escapeHTML(rateText)} now · likely ${escapeHTML(date(p.daysEarliest))} to ${p.daysLatest>horizon?"over a year":escapeHTML(date(p.daysLatest))}`;
  summary.insertAdjacentHTML("beforeend",`<span class="goal-projection-basis">From your trend on ${escapeHTML(formatShortDate(p.last))}${p.ranged?", the latest weigh-in in the selected date range":""}</span>`);
@@ -10468,7 +10516,7 @@ function renderAnalyticsGoalProjection(profileData=analyticsCurrentProfileData()
  const trend=trendKg.map((kg,d)=>xy(d,kg)).join(" "),proj=path.map(f=>xy(f.d,f.kg)).join(" ");
  // Weigh-in dots carry no <title>: the chart's own scrub reads every date along the line instead.
  const dots=p.history.map(h=>`<circle class="goal-projection-dot" cx="${X(dayDifference(first,h.date)).toFixed(1)}" cy="${Y(h.kg).toFixed(1)}" r="3.2" fill="#60a5fa" stroke="#0f172a" stroke-width="1"/>`).join("");
- const arrivalX=p.status==="ok"&&p.days<=endDays?X(lastX+p.days):null;
+ const arrivalX=p.status==="ok"&&p.rateClear&&p.days<=endDays?X(lastX+p.days):null;
  const arrival=arrivalX!==null?`<line x1="${arrivalX.toFixed(1)}" x2="${arrivalX.toFixed(1)}" y1="${Y(p.goalKg).toFixed(1)}" y2="${B}" stroke="#22c55e" stroke-dasharray="2 3"/><text class="goal-projection-arrival" x="${Math.max(L+30,Math.min(R-30,arrivalX)).toFixed(1)}" y="${B+45}" text-anchor="middle" font-weight="700" fill="#22c55e">${escapeHTML(date(p.days))}</text>`:"";
  // Date axis: weekly, fortnightly, monthly or quarterly ticks with faint verticals, plus a marker at the latest weigh-in.
  const dateTicks=analyticsGoalProjectionDateTicks(first,maxX);let lastTickX=-Infinity;
@@ -12046,7 +12094,7 @@ function renderActivitySleepCard(start,end){
   out.push(`Logged: ${logged.join(" · ")}`);
   if(s.sleep.length)out.push(`${s.shortSleepNights} of ${s.sleep.length} nights under ${ACTIVITY_SHORT_SLEEP_HOURS} h`);
   const sleepIntake=activitySleepIntakeComparison(start,end);
-  if(sleepIntake)out.push(`Calories after under ${ACTIVITY_SHORT_SLEEP_HOURS} h of sleep: ${fmtWhole(sleepIntake.shortMean)} (${sleepIntake.shortCount} days), after ${ACTIVITY_SHORT_SLEEP_HOURS} h or more: ${fmtWhole(sleepIntake.enoughMean)} (${sleepIntake.enoughCount} days)`);
+  if(sleepIntake)out.push(`Calories after under ${ACTIVITY_SHORT_SLEEP_HOURS} h of sleep: ${fmtWhole(sleepIntake.shortMean)} (${sleepIntake.shortCount} days), after ${ACTIVITY_SHORT_SLEEP_HOURS} h or more: ${fmtWhole(sleepIntake.enoughMean)} (${sleepIntake.enoughCount} days). This can be chance.`);
  }
  lines.innerHTML=out.map(text=>`<p>${escapeHTML(text)}</p>`).join("");
 }
@@ -13382,7 +13430,7 @@ function renderAnalyticsMaintenance(start,end,profileData=analyticsCurrentProfil
  put("analyticsMaintenanceDays",`${counts.weighIns||0} weigh-ins · ${counts.complete||0} Complete, ${(counts.partial||0)+(counts.unconfirmed||0)} other logged, ${counts.none||0} unlogged${left?`, ${left} left out`:""} of ${used} days`);
  analyticsMaintenanceRenderCycleText(profileData,result);
  const check=result.predictionCheck||{},unit=document.getElementById("weightChartUnit")?.value||"lb";
- put("analyticsMaintenancePredictionNote",check.count>=MAINTENANCE_MODEL_RULES.minimumPredictionChecks&&Number.isFinite(check.rmsErrorKg)?`Recent 14-day weight predictions missed by about ${analyticsFormatNumber(kgToWeight(check.rmsErrorKg,unit),1)} ${weightUnitLabel(unit)} on average${check.inflation>1.01?`, more than the model expects, so the range is ${analyticsFormatNumber(check.inflation,1)}× wider`:", in line with the model"}.`:"The 14-day prediction check starts after about four weeks.");
+ put("analyticsMaintenancePredictionNote",check.count>=MAINTENANCE_MODEL_RULES.minimumPredictionChecks&&Number.isFinite(check.rmsErrorKg)?`Recent 14-day weight predictions typically missed by about ${analyticsFormatNumber(kgToWeight(check.rmsErrorKg,unit),1)} ${weightUnitLabel(unit)}${check.inflation>1.01?`, more than the model expects, so the range is ${analyticsFormatNumber(check.inflation,1)}× wider`:", in line with the model"}.`:"The 14-day prediction check starts after about four weeks.");
 }
 // Nutrition goals. Owns the goals of the active profile.
 
@@ -14597,7 +14645,7 @@ const ANALYTICS_SUMMARY_SOURCES={
  trend:"Mann–Kendall test with the Yue & Wang 2004 serial-correlation correction"
 };
 function analyticsSummaryMacroBars(ctx){
- const how="How to read: each bar is one logged day (for date ranges over 92 days, one week's daily "+analyticsCentreWord(false)+"), stacked by calories from protein and carbs (4 kcal/g) and fat (9 kcal/g). Grey is calories logged without a macro split. The white line is a 7-day "+analyticsCentreWord(false)+" and the dashed line your calorie goal. Unlogged days stay empty; they are not zero.";
+ const how="How to read: each bar is one logged day (for date ranges over 92 days, one week's daily "+analyticsCentreWord(false)+"), stacked by calories from protein and carbs (4 kcal/g) and fat (9 kcal/g). Grey is calories logged without a macro split. The white line is the "+analyticsCentreWord(false)+" of the last 7 logged days and the dashed line your calorie goal. Unlogged days stay empty; they are not zero.";
  if(ctx.invalid)return {kind:"description",text:"Choose a valid date range to read this chart.",details:[how]};
  const food=ctx.rows.filter(r=>r.hasFood&&Number.isFinite(r.calories)),n=food.length;
  if(!n)return {kind:"description",text:"No food logged in this date range.",details:[how]};
