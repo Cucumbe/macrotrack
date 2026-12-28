@@ -103,7 +103,7 @@
       async function save(records,reason){
         const storage={};for(const [key,value] of records)storage[key]=typeof value==="string"?value:JSON.stringify(value);
         const createdAt=new Date().toISOString(),id=`${createdAt}-${Math.random().toString(36).slice(2,8)}`;
-        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.79",createdAt,storage}));
+        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.80",createdAt,storage}));
         const bytes=typeof CompressionStream==="function"?await through(text,new CompressionStream("gzip")):text;
         const about={id,reason,createdAt,size:bytes.length,fingerprint:await fingerprint(bytes),checked:false,days:0,lastDay:""};
         await run("readwrite",(info,data)=>{info.put(about,id);data.put(bytes,id)});
@@ -178,7 +178,7 @@
     async function upgradeRecords({records,note,write,reread}){
       const {upgrading,...settled}=note;let stopped=false;
       const putBack=async copy=>{
-        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.79"};
+        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.80"};
         const back=new Map(old);for(const key of now.keys())if(!old.has(key))back.set(key,undefined);
         await write(back,failed);
         return {records:old,note:failed,problem:"failed"};
@@ -191,7 +191,7 @@
       }
       if(Number(records.get(RECORDS_VERSION_KEY)||1)>=RECORDS_VERSION)return {records,note:settled,problem:""};
       // The same app version would only fail in the same way again.
-      if(settled.failed==="2.18.79")return {records,note:settled,problem:"failed"};
+      if(settled.failed==="2.18.80")return {records,note:settled,problem:"failed"};
       const steps=async()=>{
         const copy=await safetyCopies.save(records,"update");
         const earlier=(await safetyCopies.list()).filter(item=>item.reason==="update"&&item.id!==copy&&!item.used);
@@ -217,7 +217,7 @@
         const space=error?.name==="QuotaExceededError";
         if(stored?.get(RECORDS_VERSION_KEY)===String(RECORDS_VERSION)&&sameRecordsUpgraded(records,stored))return {records:stored,note:{...settled},problem:""};
         if(space)return {records,note:settled,problem:"space",error};
-        const failed={...settled,failed:"2.18.79"};
+        const failed={...settled,failed:"2.18.80"};
         await write(new Map(),failed).catch(()=>{/* tried again at the next launch */});
         return {records,note:failed,problem:"failed",error};
       }finally{clearTimeout(limit)}
@@ -3192,6 +3192,127 @@ body[data-color-mode="light"] .settings-save-bar{box-shadow:0 10px 30px #1720331
 @keyframes settingsFlash{0%,35%{box-shadow:0 0 0 2px var(--mt-accent),0 0 0 6px var(--mt-accent-soft)}100%{box-shadow:0 0 0 2px transparent,0 0 0 6px transparent}}
 #settingsModal :is(input,select,textarea):not([type="checkbox"]):not([type="radio"]){font-size:max(16px,1em)}
 @media(prefers-reduced-motion:reduce){#settingsModal,#settingsModal .settings-sheet,#settingsModal.is-closing .settings-sheet,.settings-flash{animation:none!important}.settings-save-bar,.settings-switch,.settings-switch::before,.settings-chip{transition:none!important}}
+    /* Groceries */
+    body{--grocery-meal:#c9dcfb;--grocery-ring:#53647f;--grocery-done:#7f8ea6}
+    body[data-profile-theme="pink"]{--grocery-meal:#f8d3e3;--grocery-ring:#84627a;--grocery-done:#a88a9a}
+    body[data-color-mode="light"]{--grocery-meal:#24477f;--grocery-ring:#9fadc2;--grocery-done:#6b778b}
+    body[data-color-mode="light"][data-profile-theme="pink"]{--grocery-meal:#8a2352;--grocery-ring:#cda2b8;--grocery-done:#8a6f7d}
+    #homeShortcuts #homeGroceriesButton{margin-top:10px}
+    #groceriesScreen button,#grocerySheet button{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+    #groceriesScreen button:focus-visible,#grocerySheet button:focus-visible{outline:3px solid var(--mt-accent);outline-offset:2px}
+    .grocery-copy{height:44px;border-radius:999px;font-size:14px;font-weight:700}
+    #groceriesScreen .groceries-body{display:flex;flex-direction:column;gap:6px;min-height:0}
+    #groceriesScreen .groceries-body>*{flex:0 0 auto}
+    /* Two or three lists share the width; more scroll sideways. */
+    .grocery-tabs{display:flex;align-items:center;gap:4px;padding:4px;border-radius:13px;background:var(--mt-inset)}
+    .grocery-tabs .grocery-seg{flex:1;min-width:0;padding:0;overflow-x:auto;scrollbar-width:none}
+    .grocery-tabs .quick-log-segment-button{flex:1 0 auto;min-width:88px;max-width:190px}
+    .grocery-tabs-new{flex:0 0 48px;height:44px;font-size:22px;color:var(--mt-accent-text)}
+    .quick-log-segment.grocery-seg{display:flex;margin:0}
+    .grocery-seg .quick-log-segment-button{flex:1;min-width:0;height:44px;padding:0 8px;overflow:hidden;font-size:15px;white-space:nowrap;text-overflow:ellipsis}
+    .grocery-spark{color:var(--mt-accent-text)}
+    .grocery-bar{display:flex;align-items:center;gap:9px;margin-top:4px;padding:0 4px 0 14px;border:1px solid var(--mt-line);border-radius:16px;background:var(--mt-inset);font-size:14px;font-weight:600}
+    .grocery-bar-text{flex:1;min-width:0}
+    .grocery-bar button{height:44px;padding:0 12px;font-weight:700;color:var(--mt-accent-text)}
+    .grocery-dots{display:inline-flex;gap:3px;margin-left:5px}
+    .grocery-dots i{width:4px;height:4px;border-radius:50%;background:currentColor;animation:groceryDot 1.2s ease-in-out infinite}
+    .grocery-dots i:nth-child(2){animation-delay:.18s}.grocery-dots i:nth-child(3){animation-delay:.36s}
+    @keyframes groceryDot{0%,70%,100%{opacity:.25}35%{opacity:1}}
+    /* Rows of the list */
+    .grocery-row{display:flex;align-items:center;min-height:56px;border-top:1px solid var(--mt-line)}
+    #groceryItems>.grocery-group:first-child>.grocery-row,#groceryItems>.grocery-row:first-child,.grocery-rail>.grocery-row:first-child{border-top-color:transparent}
+    .grocery-main{display:flex;align-items:center;flex:1;gap:14px;min-width:0;min-height:56px;padding:8px 0;text-align:left}
+    .grocery-ring{display:grid;place-items:center;flex:0 0 auto;box-sizing:border-box;width:26px;height:26px;border:2px solid var(--grocery-ring);border-radius:50%;color:#fff;transition:background-color .16s ease,border-color .16s ease}
+    .grocery-ring[data-state="all"]{border-color:var(--mt-accent);background:var(--mt-accent)}
+    .grocery-ring[data-state="some"]{border-color:var(--mt-accent);color:var(--mt-accent-text)}
+    .grocery-ring svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+    .grocery-text{flex:1;min-width:0}
+    .grocery-name{display:block;overflow-wrap:anywhere;font-size:17px;font-weight:600;line-height:1.3}
+    .grocery-note{display:block;margin:2px 0 0;font-size:13px;font-weight:400;line-height:1.3;color:var(--mt-muted)}
+    .grocery-meal{display:block;overflow-wrap:anywhere;font-family:ui-serif,"New York",Georgia,"Times New Roman",serif;font-size:20px;font-style:italic;font-weight:500;line-height:1.25;letter-spacing:.01em;color:var(--grocery-meal)}
+    .is-done>.grocery-main .grocery-name,.grocery-group.is-done .grocery-meal{color:var(--grocery-done);text-decoration:line-through;text-decoration-thickness:1px}
+    .is-done>.grocery-main .grocery-note{color:var(--grocery-done)}
+    .grocery-off{flex:0 0 44px;height:48px;margin-right:-10px;font-size:20px;color:var(--grocery-done)}
+    .grocery-who{flex:0 0 auto;max-width:90px;overflow:hidden;font-size:12px;font-weight:600;color:var(--mt-muted);white-space:nowrap;text-overflow:ellipsis}
+    .grocery-group-tick{display:flex;align-items:center;flex:0 0 40px;height:56px}
+    .grocery-group-name{display:flex;align-items:center;flex:1;gap:10px;min-width:0;min-height:56px;text-align:left}
+    .grocery-group-name .grocery-meal{flex:1;min-width:0}
+    .grocery-count{flex:0 0 auto;font-size:13px;font-weight:400;color:var(--mt-muted)}
+    .grocery-chevron{flex:0 0 auto;width:20px;height:20px;fill:none;stroke:var(--mt-muted);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;transition:transform .18s ease}
+    [aria-expanded="true"]>.grocery-chevron{transform:rotate(180deg)}
+    .grocery-rail{margin-left:12px;padding-left:27px;border-left:1px solid var(--mt-line)}
+    .grocery-empty{margin:0;padding:150px 50px 24px;font-size:16px;text-align:center;color:var(--mt-muted)}
+    .grocery-list-actions{display:flex;gap:8px;margin-top:10px}
+    .grocery-fill{flex:1;height:50px;border-radius:14px;background:var(--mt-accent-soft);font-size:16px;font-weight:700;color:var(--mt-accent-text)}
+    .grocery-fill:disabled{opacity:.6}
+    .grocery-clear{height:50px;padding:0 18px;border:1px solid var(--mt-line);border-radius:14px;font-size:16px;font-weight:700;color:var(--mt-muted)}
+    .grocery-ideas{margin-top:14px}
+    .grocery-ideas-title{display:flex;align-items:center;gap:10px;width:100%;height:48px;font-size:19px;font-weight:800;text-align:left}
+    .grocery-ideas-title span{flex:1}
+    .grocery-idea>.grocery-row{min-height:60px}
+    .grocery-idea-fold{display:grid;place-items:center;flex:0 0 40px;height:48px}
+    .grocery-idea-parts{margin-bottom:12px}
+    .grocery-idea-parts>.grocery-note{margin:0 0 4px}
+    .grocery-more{min-height:44px;padding:0;font-size:14px;font-weight:700;text-align:left;color:var(--mt-accent-text)}
+    .grocery-link{flex:0 0 auto;font-size:14px;font-weight:700;color:var(--mt-accent-text)}
+    /* The field and the main buttons stay at the bottom */
+    #groceriesScreen .grocery-footer{display:flex;flex-direction:column;flex:0 0 auto;gap:10px;margin-bottom:calc(-1*env(safe-area-inset-bottom,0px));padding:12px 16px calc(14px + env(safe-area-inset-bottom,0px));border-width:1px 0 0;border-radius:0}
+    #groceriesScreen.is-typing .grocery-footer{margin-bottom:var(--grocery-keyboard,0px);padding-bottom:12px}
+    #groceriesScreen.is-typing .grocery-footer-row{display:none}
+    .grocery-add,.grocery-footer-row,.grocery-rename{display:flex;gap:8px;margin:0}
+    #groceriesScreen .grocery-add .field,#grocerySheet .field{flex:1;box-sizing:border-box;width:100%;height:50px;padding:0 14px;border-radius:14px;font-size:17px}
+    #groceriesScreen .grocery-add button{flex:0 0 50px;height:50px;border-radius:14px;font-size:24px;font-weight:500;line-height:1}
+    #groceriesScreen .grocery-footer-row button{flex:1;height:50px;border-radius:14px;font-size:16px;font-weight:700}
+    #groceriesScreen .grocery-footer-row #groceryDoneButton{flex:1.6}
+    #groceriesScreen .is-dim,#grocerySheet .is-dim{color:var(--grocery-done)}
+    /* The panel */
+    #grocerySheet{z-index:80;padding:max(16px,env(safe-area-inset-top,0px)) 0 0;background:#020617ad}
+    #grocerySheet .grocery-sheet{display:flex;flex-direction:column;max-width:576px;max-height:calc(92dvh - var(--grocery-keyboard,0px));margin-bottom:var(--grocery-keyboard,0px);padding:0;border-width:1px 0 0;border-radius:28px 28px 0 0;box-shadow:0 -12px 40px #0008;outline:none;overflow:hidden}
+    .grocery-sheet-head{flex:0 0 auto;touch-action:none}
+    .grocery-sheet-header{display:flex;align-items:flex-start;gap:12px;padding:8px 20px 14px}
+    .grocery-sheet-header .quick-log-close{flex-basis:44px;width:44px;height:44px;margin-top:-2px}
+    .grocery-sheet-header .quick-log-title{overflow-wrap:anywhere}
+    .grocery-sheet-context{display:flex;align-items:center;gap:8px;margin-top:3px}
+    .grocery-sheet-context .quick-log-context{margin:0}
+    #grocerySheetBack{margin-left:-4px}
+    .grocery-sheet-body{display:flex;flex-direction:column;gap:18px;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:4px 20px calc(18px + env(safe-area-inset-bottom,0px))}
+    #grocerySheet.is-typing .grocery-sheet-body{padding-bottom:16px}
+    .grocery-sheet-body>*,#grocerySheet .grocery-field>.field{flex:0 0 auto}
+    .grocery-field{display:flex;flex-direction:column;gap:8px}
+    .grocery-field>p,.grocery-field>label,.grocery-label{margin:0;font-size:16px;font-weight:700}
+    .grocery-hint{margin:0;padding:12px 0;font-size:14px;line-height:1.4;color:var(--mt-muted)}
+    #grocerySheet .grocery-primary{height:50px;border-radius:14px;font-size:16px;font-weight:700}
+    #grocerySheet .grocery-rename button{flex:0 0 76px;height:50px;border-radius:14px;font-size:16px;font-weight:700}
+    .grocery-box{padding:2px 16px;border-radius:18px;background:var(--mt-inset)}
+    .grocery-plan{display:flex;align-items:center;gap:10px;min-height:68px;padding:10px 16px;text-align:left}
+    .grocery-plan .grocery-label{display:block}
+    /* As tall as the space allows, and it scrolls inside. */
+    .grocery-scroll{max-height:min(480px,54dvh);overflow-y:auto;overscroll-behavior:contain}
+    .grocery-browse{height:min(480px,54dvh)}
+    .grocery-pick{display:flex;align-items:center;min-height:50px}
+    .grocery-box .grocery-pick+.grocery-pick,.grocery-box .grocery-choice+.grocery-choice,.grocery-meal-card+.grocery-meal-card{border-top:1px solid var(--mt-line)}
+    .grocery-pick-main{display:flex;align-items:center;flex:1;gap:12px;min-width:0;min-height:50px;text-align:left}
+    .grocery-pick-mark{flex:0 0 18px;font-size:20px;font-weight:600;line-height:1;text-align:center;color:var(--mt-accent-text)}
+    .grocery-pick .grocery-name{font-size:16px}
+    .grocery-pick.is-on .grocery-pick-mark{font-size:16px;color:var(--grocery-done)}
+    .grocery-pick.is-on .grocery-name{color:var(--grocery-done);text-decoration:line-through;text-decoration-thickness:1px}
+    .grocery-pick>.grocery-link{min-height:48px;padding-left:12px}
+    .grocery-options{flex:0 0 48px;height:48px;margin-right:-12px;font-size:18px;color:var(--mt-muted)}
+    .grocery-choice{display:flex;align-items:center;gap:12px;width:100%;min-height:60px;padding:8px 0;text-align:left}
+    .grocery-choice .grocery-name{font-size:16px}
+    .grocery-meal-head{display:flex;align-items:center;gap:10px;width:100%;min-height:64px;padding:9px 0;text-align:left}
+    .grocery-meal-parts{padding-bottom:12px}
+    .grocery-meal-parts .grocery-rail{margin-left:2px;padding-left:16px}
+    .grocery-part{width:100%;min-height:48px;padding:4px 0}
+    .grocery-part .grocery-name{font-size:16px}
+    .grocery-part.is-off .grocery-name{color:var(--grocery-done)}
+    .grocery-servings{display:flex;align-items:center;justify-content:space-between;min-height:52px}
+    .grocery-stepper{display:flex;align-items:center;border:1px solid var(--mt-line);border-radius:999px}
+    .grocery-stepper span{width:40px;font-weight:700;text-align:center;font-variant-numeric:tabular-nums}
+    .grocery-stepper button{width:46px;height:44px;font-size:22px;font-weight:600;color:var(--mt-accent-text)}
+    .grocery-delete{height:50px;border:1px solid #ef444466;border-radius:14px;font-size:16px;font-weight:700;color:#f87171}
+    body[data-color-mode="light"] .grocery-delete{color:#b91c1c}
+    @media(prefers-reduced-motion:reduce){.grocery-ring,.grocery-chevron{transition:none!important}.grocery-dots i{animation:none!important;opacity:.7}}
 /* Motion (2.18.61): sheets rise, dialogs pop, full screens push in with a soft edge shadow. Short enough to never wait on. */
 @keyframes mtModalFade{from{background-color:#0000}}
 @keyframes mtSheetRise{from{transform:translate3d(0,calc(100% + 24px),0)}}
@@ -3411,6 +3532,7 @@ img,video{max-width:100%;height:auto}
 .blur{--tw-blur:blur(8px);filter:var(--tw-blur) var(--tw-brightness) var(--tw-contrast) var(--tw-grayscale) var(--tw-hue-rotate) var(--tw-invert) var(--tw-saturate) var(--tw-sepia) var(--tw-drop-shadow)}
 .filter{filter:var(--tw-blur) var(--tw-brightness) var(--tw-contrast) var(--tw-grayscale) var(--tw-hue-rotate) var(--tw-invert) var(--tw-saturate) var(--tw-sepia) var(--tw-drop-shadow)}
 .transition{transition-property:color, background-color, border-color, fill, stroke, opacity, box-shadow, transform, filter, -webkit-text-decoration-color, -webkit-backdrop-filter;transition-property:color, background-color, border-color, text-decoration-color, fill, stroke, opacity, box-shadow, transform, filter, backdrop-filter;transition-property:color, background-color, border-color, text-decoration-color, fill, stroke, opacity, box-shadow, transform, filter, backdrop-filter, -webkit-text-decoration-color, -webkit-backdrop-filter;transition-timing-function:cubic-bezier(0.4, 0, 0.2, 1);transition-duration:150ms}
+.ease-in-out{transition-timing-function:cubic-bezier(0.4, 0, 0.2, 1)}
 .ease-out{transition-timing-function:cubic-bezier(0, 0, 0.2, 1)}
 </style>
 </head>
@@ -3505,6 +3627,7 @@ img,video{max-width:100%;height:auto}
       <button id="homeLogCycleButton" type="button" onclick="openCycleScreen()" class="home-shortcut panel" aria-label="Log cycle"><span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="16" rx="2.5"/><path d="M8 3v4M16 3v4M3.5 9.5h17M8 13h.01M12 13h.01M16 13h.01M8 17h.01M12 17h.01"/></svg></span><span class="home-shortcut-label">Cycle</span><span class="home-shortcut-sub">Log</span></button>
       <button id="homeAnalyticsButton" type="button" onclick="openAnalyticsScreen()" class="home-shortcut panel" aria-label="Analytics"><span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 20h16M7 16.5v-5M12 16.5V7M17 16.5v-7.5"/></svg></span><span class="home-shortcut-label">Analytics</span><span class="home-shortcut-sub">Trends</span></button>
     </div>
+    <button id="homeGroceriesButton" type="button" class="home-checkin-button panel" onclick="openGroceries()" aria-describedby="homeGroceriesSummary"><span class="home-checkin-text"><span class="home-checkin-label">Groceries</span><span id="homeGroceriesSummary" class="home-checkin-summary">Your shopping lists</span></span></button>
   </section>
 
   <section id="foodDiaryPreviewPanel" class="home-section" aria-labelledby="homeDiaryTitle">
@@ -4331,6 +4454,45 @@ img,video{max-width:100%;height:auto}
 </div>
   </div>
 </div>
+<div id="groceriesScreen" class="detail-screen hidden" aria-label="Groceries">
+  <div class="detail-header">
+    <button type="button" onclick="closeGroceries()" data-detail-back class="secondary rounded-full w-12 h-12 text-2xl" aria-label="Back to dashboard">‹</button>
+    <h2 class="text-center text-lg font-bold">Groceries</h2>
+    <button type="button" onclick="copyGroceries()" class="secondary grocery-copy" aria-label="Copy what is left to get">Copy</button>
+  </div>
+  <div id="groceriesBody" class="detail-body groceries-body">
+    <div class="grocery-tabs"><div id="groceryTabs" class="quick-log-segment grocery-seg" role="tablist" aria-label="Grocery lists"></div><button type="button" class="grocery-tabs-new" data-grocery="newList" aria-label="Lists: add or edit">+</button></div>
+    <div id="groceryBar" class="grocery-bar hidden" role="status"></div>
+    <section id="groceryItems" aria-label="To get"></section>
+    <div id="groceryListActions" class="grocery-list-actions"></div>
+    <section id="groceryIdeas" class="grocery-ideas hidden" aria-label="AI suggestions"></section>
+  </div>
+  <footer class="grocery-footer panel">
+    <form class="grocery-add" onsubmit="event.preventDefault();addTypedGroceries()">
+      <input id="groceryInput" class="field" aria-label="Add items" autocomplete="off" autocapitalize="sentences" enterkeyhint="done" maxlength="400" placeholder="Add eggs, milk, bread…" oninput="syncGroceryAddButton()">
+      <button id="groceryAddButton" type="submit" class="secondary" aria-label="Add to list" onmousedown="event.preventDefault()">+</button>
+    </form>
+    <div class="grocery-footer-row">
+      <button type="button" class="secondary" data-grocery="openMeals">Meals</button>
+      <button type="button" class="secondary" data-grocery="openBrowse">Browse</button>
+      <button type="button" id="groceryDoneButton" class="secondary" data-grocery="finish">Done shopping</button>
+    </div>
+  </footer>
+</div>
+
+<div id="grocerySheet" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="grocerySheetTitle" aria-describedby="grocerySheetContext" onclick="if(event.target===this)closeGrocerySheet()">
+  <div id="grocerySheetPanel" class="modal-content grocery-sheet" tabindex="-1">
+    <div id="grocerySheetHead" class="grocery-sheet-head">
+      <div class="quick-log-grabber" aria-hidden="true"><span></span></div>
+      <header class="grocery-sheet-header">
+        <button type="button" id="grocerySheetBack" class="quick-log-close hidden" data-grocery="back" aria-label="Back">‹</button>
+        <div class="min-w-0 flex-1"><h2 id="grocerySheetTitle" class="quick-log-title"></h2><div class="grocery-sheet-context"><p id="grocerySheetContext" class="quick-log-context"></p><details id="grocerySheetTip" class="info-tip hidden"><summary aria-label="What the AI gets to see">i</summary><div class="info-tip-popover"><p>The AI (Google Gemini) picks from what you both logged lately: food names and amounts, average calories and protein, your goals, your last lists and your note. You are Blue and Pink to it.</p><p>Your names, weight, cycle and workouts are never sent. New food names are tidied up the same way when Groceries opens.</p></div></details></div></div>
+        <button type="button" class="quick-log-close" onclick="closeGrocerySheet()" aria-label="Close">×</button>
+      </header>
+    </div>
+    <div id="grocerySheetBody" class="grocery-sheet-body"></div>
+  </div>
+</div>
 <div id="foodLibraryScreen" class="detail-screen hidden" aria-label="My foods">
   <div class="detail-header">
     <button type="button" onclick="closeFoodBrowse()" data-detail-back class="secondary rounded-full w-12 h-12 text-2xl" aria-label="Back">‹</button>
@@ -5040,7 +5202,7 @@ img,video{max-width:100%;height:auto}
           <div id="settingsSectionShared" class="settings-group-title-row"><h3 class="settings-group-title">Shared workspace</h3>
             <details class="info-tip info-tip-right">
               <summary aria-label="Shared workspace information" title="Information">i</summary>
-              <div class="info-tip-popover">Each profile has its own diary and tracking history. My foods and meals are shared; shared workspace data is encrypted before sync.</div>
+              <div class="info-tip-popover">Each profile has its own diary and tracking history. My foods, meals and groceries are shared; shared workspace data is encrypted before sync.</div>
             </details>
           </div>
           <div id="sharedWorkspaceSection" class="settings-group settings-card">
@@ -5058,7 +5220,7 @@ img,video{max-width:100%;height:auto}
             </div>
             <div id="sharedWorkspaceConnected" class="hidden">
               <div class="flex items-center justify-between gap-2"><strong id="sharedWorkspaceTitle" class="text-sm">Shared space connected</strong><span id="sharedSyncIndicator" class="text-xs text-emerald-300">Connected</span></div>
-              <p id="sharedWorkspaceStatus" class="text-xs muted mt-1">Each profile has its own tracking records and preferences. My foods and meals are shared.</p>
+              <p id="sharedWorkspaceStatus" class="text-xs muted mt-1">Each profile has its own tracking records and preferences. My foods, meals and groceries are shared.</p>
               <div class="grid grid-cols-2 gap-2 mt-3">
                 <button id="sharedInviteCreateButton" type="button" class="secondary py-3" onclick="createSharedInvitation()">Invite partner</button>
                 <button type="button" class="secondary py-3" onclick="syncSharedWorkspaceNow(true)">Sync now</button>
@@ -5202,7 +5364,7 @@ img,video{max-width:100%;height:auto}
 
 <script type="text/macrotrack" id="macroTrackApp">
 // The app version. tools/build.py fills it in from app/version.json.
-const APP_VERSION="2.18.79";
+const APP_VERSION="2.18.80";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -5229,6 +5391,8 @@ function setDayTimeZone(zone){
  // A zone this phone doesn't know: its own date is the best guess.
  try{if(zone!==dayFormat?.resolvedOptions().timeZone)dayFormat=zone?new Intl.DateTimeFormat("en-US",{timeZone:zone,calendar:"gregory",numberingSystem:"latn",year:"numeric",month:"2-digit",day:"2-digit"}):null}catch{dayFormat=null}
 }
+// The zone a new diary entry is logged in: that of the profile on screen, like today().
+function dayTimeZone(){return (dayFormat||new Intl.DateTimeFormat()).resolvedOptions().timeZone||""}
 function dateString(d){return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-")}
 function homeDateShift(iso,days){const d=new Date(iso+"T12:00:00");d.setDate(d.getDate()+Number(days||0));return dateString(d)}
 // Calendar arithmetic without Date objects: with years of records these run hundreds of thousands of times per screen.
@@ -5610,15 +5774,15 @@ updateFoodSearchDiagnosticsStatus();
 let toastTimer=null;
 // Toasts: a small pill at the top that wraps long text, stays longer for longer messages and
 // dismisses on tap. Routine confirmations of something already visible on screen are not toasted.
-// A toast may carry one action (such as Undo); it then stays up a little longer.
+// A toast may carry an action (such as Undo) and a second one before it; it then stays up a little longer.
 function showToast(msg,options={}){
  const el=document.getElementById("toast");if(!el)return;const text=String(msg??"").trim();if(!text)return;
  el.textContent=text;el.classList.remove("hidden");clearTimeout(toastTimer);
  if(!el.dataset.dismissBound){el.dataset.dismissBound="1";el.addEventListener("click",()=>{clearTimeout(toastTimer);el.classList.add("hidden")})}
  const action=options&&options.actionLabel&&typeof options.onAction==="function";
- if(action){
-  const button=document.createElement("button");button.type="button";button.className="toast-action";button.textContent=options.actionLabel;
-  button.addEventListener("click",event=>{event.stopPropagation();clearTimeout(toastTimer);el.classList.add("hidden");options.onAction();});
+ for(const [label,run] of action?[...(options.moreLabel?[[options.moreLabel,options.onMore]]:[]),[options.actionLabel,options.onAction]]:[]){
+  const button=document.createElement("button");button.type="button";button.className="toast-action";button.textContent=label;
+  button.addEventListener("click",event=>{event.stopPropagation();clearTimeout(toastTimer);el.classList.add("hidden");run();});
   el.appendChild(button);
  }
  toastTimer=setTimeout(()=>el.classList.add("hidden"),action?7000:Math.min(5000,Math.max(1900,900+text.length*38)));
@@ -5817,7 +5981,8 @@ const DETAIL_BACK_ACTIONS={
  mealEditorScreen:closeMealEditor,
  nutritionDetails:closeNutritionDetails,
  analyticsScreen:analyticsScreenBack,
- foodLibraryScreen:closeFoodBrowse
+ foodLibraryScreen:closeFoodBrowse,
+ groceriesScreen:closeGroceries
 };
 let detailEdgePointer=null;
 function detailEdgeSwipeQualifies(startX,startY,endX,endY){
@@ -6401,7 +6566,7 @@ function logSavedMeal(id,amountEaten=1,unitValue="serving"){
  // A repeated tap on the same meal within 1.5 s is treated as one log, never a duplicate diary line.
  const guardKey=`${meal.id}|${selectedDate}`,nowMs=Date.now();if(lastMealLog.key===guardKey&&nowMs-lastMealLog.at<1500)return false;lastMealLog={key:guardKey,at:nowMs};
  const now=new Date().toISOString();
- const entry={id:crypto.randomUUID?crypto.randomUUID():String(Date.now()),date:selectedDate,...loggedMealFields(mealRecipeSnapshot(meal),amount,unit),mealId:meal.id,timestamp:now,updatedAt:now};
+ const entry={id:crypto.randomUUID?crypto.randomUUID():String(Date.now()),date:selectedDate,...loggedMealFields(mealRecipeSnapshot(meal),amount,unit),mealId:meal.id,timestamp:now,updatedAt:now,...diaryEntryZone()};
  foods.push(entry);persist();autoUpdateLoggingCompleteness(entry.date);promptYesterdayCompleteAfterFirstLog(entry.date);render();document.getElementById("mealEditorScreen").classList.add("hidden");document.getElementById("mealsScreen").classList.add("hidden");setMealDraft(null);setMealDraftOriginal("");
  showToast(`Added “${meal.name}” to ${entry.date===today()?"today":formatShortDate(entry.date)}.`);
  return true;
@@ -6492,6 +6657,9 @@ let foods=loadFoods();
 function setFoods(value){return foods=value}
 function loadFoods(){return migrateLoggedMeals(readRecordList(STORAGE_KEY)||[],loadMeals())}
 function dailyFoods(){return foods.filter(f=>f.date===selectedDate)}
+// Where an entry was logged, as its time zone: Groceries keeps what is eaten in each country apart. It stays when the
+// entry is edited. Entries from before this was noted have none.
+function diaryEntryZone(existing=null){const tz=existing?existing.tz:dayTimeZone();return tz?{tz}:{}}
 function diaryEntryTimestamp(entry){
  const raw=entry?.timestamp??entry?.updatedAt??entry?.createdAt??"";
  if(typeof raw==="number"&&Number.isFinite(raw))return raw<1e12?raw*1000:raw;
@@ -7716,7 +7884,7 @@ function commitFoodLog(base,existingId=null){
   const multiplier=getMultiplier();
   if(multiplier<=0||!Number.isFinite(multiplier)){showToast("Enter a valid portion size.");return;}
   const now=new Date().toISOString();
-  const entry={id:editingId||(crypto.randomUUID?crypto.randomUUID():String(Date.now())),date:(editingId&&foods.find(f=>f.id===editingId)?.date)||selectedDate,name:base.name,brand:base.brand||"",serving:base.serving,portionLabel:getPortionLabel(),portionUnit:document.getElementById("portionUnit")?.value||"serving",portionAmount:number("portionAmount"),servingGrams:base.servingGrams,piecesPerServing:base.piecesPerServing,piecesPerServingText:base.piecesPerServingText,piecesPerServingEstimated:Boolean(base.piecesPerServingEstimated),sourceServingOptions:base.sourceServingOptions||[],packageWeightG:base.packageWeightG||0,packagePieceCount:base.packagePieceCount||0,source:base.source,multiplier,calories:base.calories*multiplier,protein:base.protein*multiplier,carbs:base.carbs*multiplier,fat:base.fat*multiplier,salt:base.salt*multiplier,sodium:base.sodium*multiplier,fiber:base.fiber*multiplier,sugar:base.sugar*multiplier,satFat:base.satFat*multiplier,cholesterol:base.cholesterol*multiplier,addedSugar:base.addedSugar*multiplier,potassium:base.potassium*multiplier,polyFat:base.polyFat*multiplier,monoFat:base.monoFat*multiplier,transFat:base.transFat*multiplier,vitaminA:base.vitaminA*multiplier,vitaminC:base.vitaminC*multiplier,calcium:base.calcium*multiplier,iron:base.iron*multiplier,timestamp:now,updatedAt:now,...foodEntryQualityFields(base,document.getElementById("foodEstimated")?.checked===true)};
+  const entry={id:editingId||(crypto.randomUUID?crypto.randomUUID():String(Date.now())),date:(editingId&&foods.find(f=>f.id===editingId)?.date)||selectedDate,name:base.name,brand:base.brand||"",serving:base.serving,portionLabel:getPortionLabel(),portionUnit:document.getElementById("portionUnit")?.value||"serving",portionAmount:number("portionAmount"),servingGrams:base.servingGrams,piecesPerServing:base.piecesPerServing,piecesPerServingText:base.piecesPerServingText,piecesPerServingEstimated:Boolean(base.piecesPerServingEstimated),sourceServingOptions:base.sourceServingOptions||[],packageWeightG:base.packageWeightG||0,packagePieceCount:base.packagePieceCount||0,source:base.source,multiplier,calories:base.calories*multiplier,protein:base.protein*multiplier,carbs:base.carbs*multiplier,fat:base.fat*multiplier,salt:base.salt*multiplier,sodium:base.sodium*multiplier,fiber:base.fiber*multiplier,sugar:base.sugar*multiplier,satFat:base.satFat*multiplier,cholesterol:base.cholesterol*multiplier,addedSugar:base.addedSugar*multiplier,potassium:base.potassium*multiplier,polyFat:base.polyFat*multiplier,monoFat:base.monoFat*multiplier,transFat:base.transFat*multiplier,vitaminA:base.vitaminA*multiplier,vitaminC:base.vitaminC*multiplier,calcium:base.calcium*multiplier,iron:base.iron*multiplier,timestamp:now,updatedAt:now,...diaryEntryZone(editingId?foods.find(f=>f.id===editingId)||{}:null),...foodEntryQualityFields(base,document.getElementById("foodEstimated")?.checked===true)};
   const editingEntry=Boolean(editingId);
   // The entry is gone when the other phone deleted it meanwhile: this later change brings it back.
   if(editingEntry&&foods.some(f=>f.id===editingId))setFoods(foods.map(f=>f.id===editingId?entry:f));else foods.push(entry);
@@ -7846,7 +8014,7 @@ function saveQuickEstimate(){
  const existing=quickEstimateEditingId!=null?foods.find(f=>String(f.id)===String(quickEstimateEditingId)):null;
  const now=new Date().toISOString(),zero={};
  for(const key of ["salt",...NUTRIENT_COVERAGE_KEYS])zero[key]=0;
- const entry={id:existing?.id||(crypto.randomUUID?crypto.randomUUID():String(Date.now())),date:existing?.date||selectedDate,name:v.name,brand:"",serving:"quick add",portionLabel:v.estimated?"Estimated":"Quick add",portionUnit:"serving",portionAmount:1,servingGrams:0,piecesPerServing:0,piecesPerServingText:"",piecesPerServingEstimated:false,sourceServingOptions:[],packageWeightG:0,packagePieceCount:0,source:QUICK_ESTIMATE_SOURCE,multiplier:1,calories:v.calories,protein:v.protein,carbs:v.carbs,fat:v.fat,...zero,unreported:[...NUTRIENT_COVERAGE_KEYS],timestamp:existing?.timestamp||now,updatedAt:now};
+ const entry={id:existing?.id||(crypto.randomUUID?crypto.randomUUID():String(Date.now())),date:existing?.date||selectedDate,name:v.name,brand:"",serving:"quick add",portionLabel:v.estimated?"Estimated":"Quick add",portionUnit:"serving",portionAmount:1,servingGrams:0,piecesPerServing:0,piecesPerServingText:"",piecesPerServingEstimated:false,sourceServingOptions:[],packageWeightG:0,packagePieceCount:0,source:QUICK_ESTIMATE_SOURCE,multiplier:1,calories:v.calories,protein:v.protein,carbs:v.carbs,fat:v.fat,...zero,unreported:[...NUTRIENT_COVERAGE_KEYS],timestamp:existing?.timestamp||now,updatedAt:now,...diaryEntryZone(existing)};
  if(v.estimated)entry.estimated=true;
  if(existing)setFoods(foods.map(f=>f.id===existing.id?entry:f));else foods.push(entry);
  persist();autoUpdateLoggingCompleteness(entry.date);recordDiagnostic("food_logged");closeQuickEstimate();render();
@@ -16392,6 +16560,1094 @@ function setCompactInfoNote(node,summary,detail,label="About this view"){
   window.visualViewport.addEventListener("scroll",()=>{if(activeTip)closeInfoTip();},{passive:true});
  }
 })();
+// The household's grocery records: one list that both phones share, like meals. Owns that list.
+//
+// Every row has a type. Its id is made from its content, so the same thing added on both phones is one record:
+//   list    list|be               name, country, days, who, answers, note, skip, fills
+//   item    item|be|egg           something to get: name, done, ai, amount, unit, note, needs, own, at, addedBy
+//   trip    trip|be|3             a finished shop. Each list keeps its last ten, in turn
+//   ideas   ideas|be              the AI's suggestions for a list
+//   rule    rule|be|egg           always, less, not (this list) or never (list "all")
+//   food    food|<diary name>     what a diary name is called on the list, and how it is bought
+//   rename  rename|<name>         the user's own name for it
+//   meal    meal|<name>           a home-cooked meal found in the diary
+
+const GROCERIES_KEY="macrotrack_groceries_v1";
+let groceries=loadGroceries();
+// Goes up with every change, so that what is worked out from the records knows when it is out of date.
+let groceriesRevision=0;
+function setGroceries(rows){groceries=rows;groceriesRevision++;return groceries}
+function loadGroceries(){return (readRecordList(GROCERIES_KEY)||[]).filter(row=>row&&typeof row==="object"&&row.id!=null&&row.type)}
+function groceryRows(type){return groceries.filter(row=>row.type===type)}
+function groceryById(id){return groceries.find(row=>row.id===id)||null}
+
+const singular=word=>{
+ if(word.length<4||/(?:ss|us|is)$/.test(word)||!/s$/.test(word))return word;
+ return /(?:oes|ches|shes|sses|xes)$/.test(word)?word.slice(0,-2):word.slice(0,-1);
+};
+// The same for "Eggs", "egg" and "EGG ". Letters of any script count, accents don't.
+function groceryKey(name){
+ const text=String(name??"").trim().toLowerCase(),plain=text.normalize("NFKD").replace(/\p{M}/gu,"").replace(/[’'`]/g,"").replace(/[^\p{L}\p{N}]+/gu," ").trim();
+ const words=(plain||text).split(" "),last=words.pop();
+ return [...words,singular(last).replace(/ie$/,"y")].join(" ").slice(0,80);
+}
+const rowContent=row=>{if(!row)return "";const {updatedAt,by,...content}=row;return canonicalSharedText(content)};
+// Writes rows and removes others in one step. Rows are replaced, never changed in place. Returns what
+// undoGroceryChange() needs to take it back.
+function changeGroceries(put,drop=[]){
+ const rows=new Map(groceries.map(row=>[row.id,row])),undo=[];
+ for(const id of drop)if(rows.has(id)){undo.push({id,before:rows.get(id),after:null});rows.delete(id)}
+ for(const wanted of put){
+  const old=rows.get(wanted.id)||null,row=Object.fromEntries(Object.entries(wanted).filter(([,value])=>value!==undefined));
+  if(rowContent(old)===rowContent(row))continue;
+  const removed=undo.find(step=>step.id===row.id);
+  if(removed)removed.after=row;else undo.push({id:row.id,before:old,after:row});
+  rows.set(row.id,{...row,updatedAt:sharedNowIso()});
+ }
+ if(undo.length){setGroceries([...rows.values()]);saveGroceries()}
+ return undo;
+}
+// Puts back what a change replaced. What was changed again since then stays as it is now.
+function undoGroceryChange(undo){
+ const put=[],drop=[];
+ for(const {id,before,after} of undo||[]){
+  if(rowContent(groceryById(id))!==rowContent(after))continue;
+  if(before)put.push(before);else drop.push(id);
+ }
+ return changeGroceries(put,drop);
+}
+function saveGroceries(){
+ if(sharedWorkspaceState)captureSharedGroceriesToState(false);
+ saveRecord(GROCERIES_KEY,groceries);
+ if(sharedWorkspaceState){persistSharedWorkspaceLocal();scheduleSharedSync()}
+ schedulePasskeyBackupUpload();
+}
+// The grocery lists: what is on them, and what happens to it.
+
+const DEFAULT_LISTS=[{id:"list|be",name:"Belgium",country:"Belgium",days:3},{id:"list|us",name:"US",country:"US",days:7}];
+const TRIPS_KEPT=10,NAME_MAX=60;
+const groceryListKey=list=>list.id.slice(5);
+// Belgium and US exist until they are deleted; their rows are only saved once something about them changes.
+function groceryLists(){
+ const saved=groceryRows("list"),lists=[...DEFAULT_LISTS.filter(list=>!saved.some(row=>row.id===list.id)),...saved.filter(row=>!row.gone)];
+ const place=list=>{const index=DEFAULT_LISTS.findIndex(item=>item.id===list.id);return index<0?DEFAULT_LISTS.length:index};
+ return lists.map(list=>({type:"list",country:"",days:3,who:"both",answers:{},note:"",skip:[],fills:0,at:0,...list})).sort((a,b)=>place(a)-place(b)||a.at-b.at||(a.id<b.id?-1:1));
+}
+function groceryList(key){return groceryLists().find(list=>groceryListKey(list)===key)||null}
+function saveGroceryList(list,patch){return changeGroceries([{...list,...patch}])}
+// A name that is there already opens that list, and Belgium or US comes back as the list of that country.
+function createGroceryList(name,who){
+ const same=list=>groceryKey(list.name)===groceryKey(name),there=groceryLists().find(same),before=DEFAULT_LISTS.find(same);
+ if(there)return groceryListKey(there);
+ if(before){changeGroceries([{...before,type:"list",who}]);return groceryListKey(before)}
+ const list={id:"list|"+makeLocalId("l"),type:"list",name:groceryName(name),country:"",days:3,who,at:sharedNow()};
+ changeGroceries([list]);return groceryListKey(list);
+}
+// A list that is there from the start only comes back when it is marked as gone.
+function deleteGroceryList(list){
+ const key=groceryListKey(list),own=row=>row.list===key;
+ return changeGroceries([{id:list.id,type:"list",gone:true}],["item","trip","ideas","rule"].flatMap(type=>groceryRows(type).filter(own).map(row=>row.id)));
+}
+
+const groceryItemId=(key,name)=>`item|${key}|${groceryKey(name)}`;
+function groceryName(text){const name=String(text??"").replace(/\s+/g," ").trim().slice(0,NAME_MAX);return name&&name[0].toUpperCase()+name.slice(1)}
+function groceryItems(key){return groceryRows("item").filter(row=>row.list===key).sort((a,b)=>a.at-b.at||(a.id<b.id?-1:1))}
+function groceryItem(key,name){return groceryById(groceryItemId(key,name))}
+// Adds to a list. rows: {name, needs?, ai?, amount?, unit?, note?}. Something that is already there is joined, never
+// repeated: a ticked item becomes something to get again, and what a meal needs of it is added up.
+function addGroceries(key,rows,{patch=null,alsoPut=[],alsoDrop=[]}={}){
+ const put=new Map();let at=Math.max(sharedNow(),...groceryItems(key).map(item=>item.at+1)),added=0;
+ for(const wanted of rows){
+  const name=groceryName(wanted.name),id=groceryItemId(key,name);if(!name)continue;
+  const removed=alsoDrop.includes(id),same=put.get(id)||(removed?null:groceryById(id)),needs=wanted.needs||[];
+  if(!same||same.done)added++;
+  if(!same){
+   put.set(id,{id,type:"item",list:key,name,at:at++,...(needs.length?{needs}:{}),...(wanted.ai?{ai:true}:{addedBy:sharedAuthor()||undefined}),
+    ...(wanted.amount?{amount:wanted.amount,unit:wanted.unit||""}:{}),...(wanted.note?{note:wanted.note}:{})});
+   continue;
+  }
+  const next={...same,done:undefined,needs:[...(same.needs||[]).filter(need=>!needs.some(other=>other.meal===need.meal)),...needs]};
+  if(!next.needs.length)delete next.needs;
+  // Typed by hand first, needed for a meal later: it stays when the meal is taken off.
+  if(needs.length&&!same.needs?.length&&!same.ai)next.own=true;
+  if(!wanted.ai&&!needs.length)Object.assign(next,{own:same.needs?.length?true:same.own,ai:undefined,amount:undefined,unit:undefined,note:undefined});
+  put.set(id,next);
+ }
+ return {added,undo:changeGroceries([...alsoPut,...put.values(),...(patch?[{...groceryList(key),...patch}]:[])],alsoDrop)};
+}
+function tickGroceries(items,done){return changeGroceries(items.map(item=>({...item,done:done||undefined})))}
+// Something the AI added is not added again before the next shop.
+function takeOffGrocery(key,item){
+ const list=groceryList(key),name=groceryKey(item.name);
+ return changeGroceries(item.ai&&!list.skip.includes(name)?[{...list,skip:[...list.skip,name]}]:[],[item.id]);
+}
+// Takes a meal off: its ingredients go, except what another meal needs or was typed by hand. One that the AI chose is
+// not chosen again before the next shop.
+function takeOffGroceryMeal(key,meal){
+ const put=[],drop=[],list=groceryList(key),byAI=groceryItems(key).some(item=>item.needs?.some(need=>need.meal===meal&&need.ai));
+ if(byAI&&!list.skip.includes(groceryKey(meal)))put.push({...list,skip:[...list.skip,groceryKey(meal)]});
+ for(const item of groceryItems(key).filter(row=>row.needs?.some(need=>need.meal===meal))){
+  const needs=item.needs.filter(need=>need.meal!==meal);
+  if(needs.length)put.push({...item,needs});else if(item.own)put.push({...item,needs:undefined,own:undefined});else drop.push(item.id);
+ }
+ return changeGroceries(put,drop);
+}
+function clearGroceries(key){return changeGroceries([],[...groceryItems(key).map(item=>item.id),`ideas|${key}`])}
+function groceryTrips(key){return groceryRows("trip").filter(row=>row.list===key).sort((a,b)=>b.n-a.n)}
+// Ticked items leave the list and are remembered as the last shop. Answers and "not this time" were for this shop.
+function finishGroceryShop(key){
+ const items=groceryItems(key),got=items.filter(item=>item.done),list=groceryList(key),n=(groceryTrips(key)[0]?.n||0)+1,names=rows=>rows.map(item=>item.name);
+ const trip={id:`trip|${key}|${n%TRIPS_KEPT}`,type:"trip",list:key,n,date:today(),days:list.days,who:list.who,got:names(got),off:list.skip.length?list.skip:undefined};
+ return {left:items.length-got.length,undo:changeGroceries([trip,{...list,answers:{},note:"",skip:[]}],[...got.map(item=>item.id),`ideas|${key}`])};
+}
+
+// ---- Rules ----
+function groceryRules(key){
+ const rules=new Map();
+ for(const row of groceryRows("rule"))if(row.list===key||row.list==="all")if(rules.get(row.key)?.rule!=="never")rules.set(row.key,row);
+ return rules;
+}
+// rule: "" takes it away.
+function setGroceryRule(key,name,rule){
+ const food=groceryKey(name),list=groceryList(key),own=`rule|${key}|${food}`,all=`rule|all|${food}`;
+ if(!rule)return changeGroceries([],[own,all]);
+ const row={id:rule==="never"?all:own,type:"rule",list:rule==="never"?"all":key,key:food,name,rule,...(rule==="less"?{since:list.fills}:{})};
+ return changeGroceries([row],[rule==="never"?own:all]);
+}
+// "Suggest less often" is every other fill, starting with the next one left out.
+function groceryRuleBlocks(rule,list){return rule?.rule==="never"||rule?.rule==="not"||(rule?.rule==="less"&&(list.fills-(rule.since||0))%2===0)}
+
+// ---- Amounts ----
+const PLURALS={loaf:"loaves",bunch:"bunches",box:"boxes",pouch:"pouches",batch:"batches",dish:"dishes",kg:"kg",g:"g",ml:"ml",l:"l",lb:"lb",oz:"oz"};
+// One word in the singular; "" for what is counted by the piece.
+function groceryUnit(text){
+ const unit=String(text??"").trim().toLowerCase();
+ if(/^(?:pieces?|pcs?|items?|units?|each|count|x)$/.test(unit))return "";
+ if(/^grams?$/.test(unit))return "g";
+ return Object.keys(PLURALS).find(one=>PLURALS[one]===unit)||(/[^s]s$/.test(unit)&&unit.length>3?unit.slice(0,-1):unit);
+}
+const units=(unit,n)=>n===1||!unit?unit:PLURALS[unit]||unit+"s";
+// "280 g", "1.2 kg", "3 bottles", "6".
+function groceryAmountText(n,unit){
+ if(unit==="g"||unit==="ml"){const v=Math.max(1,Math.round(n));return v>=1000?`${fmt(v/1000)} ${unit==="g"?"kg":"l"}`:`${v} ${unit}`}
+ const v=Math.max(1,Math.ceil(n-1e-9)); // whole packs and pieces only
+return [v,units(unit,v)].filter(Boolean).join(" ");
+}
+// What stands under an item: how much its meals need, or why the AI added it.
+function groceryItemNote(item){
+ const needs=item.needs||[];
+ if(!needs.length)return item.note||(item.amount?groceryAmountText(item.amount,item.unit):"");
+ const totals=new Map();for(const need of needs)totals.set(need.unit,(totals.get(need.unit)||0)+need.n);
+ return [[...totals].map(([unit,n])=>groceryAmountText(n,unit)).join(" + "),needs.length>1?"also for "+needs.slice(1).map(need=>need.meal).join(", "):""].filter(Boolean).join(" · ");
+}
+// What this phone remembers about Groceries for itself: the list last opened, what is folded, what Undo needs, and the
+// AI's prepared answer. Never synced or backed up.
+
+const GROCERY_DEVICE_KEY="macrotrack_device_groceries_v1";
+let device=readSetting(GROCERY_DEVICE_KEY)||{};
+// What is noted under a name, or for one list under it.
+function groceryNote(name,key){return key===undefined?device[name]:device[name]?.[key]}
+function noteGrocery(name,value,key){
+ const next=key===undefined?value:{...device[name],[key]:value};
+ if(key!==undefined&&value===undefined)delete next[key];
+ device={...device,[name]:next};saveSetting(GROCERY_DEVICE_KEY,device);
+}
+// What the diaries say about shopping: which foods and meals this household eats, how often and how much.
+
+const GROCERY_DAYS_BACK=35;
+const ENOUGH_DAYS=7; // with fewer logged days in a country, what was eaten elsewhere says more
+
+// ---- Who ----
+// theme is what the AI knows a person by: never their name.
+function groceryPeople(){
+ const profiles=sharedWorkspaceState?.profiles||[];
+ if(!profiles.length)return [{id:"me",name:"You",theme:"Blue"}];
+ return profiles.map(profile=>({id:profile.id,name:profile.name||(profile.theme==="pink"?"Pink":"Blue"),theme:profile.theme==="pink"?"Pink":"Blue"}));
+}
+function groceryEaters(list){const people=groceryPeople(),one=people.filter(person=>person.id===list.who);return one.length?one:people}
+const otherDiaries=new Map(); // profile -> its diary and goals, read again when their text changes
+function diaryOf(person){
+ const active=activeSharedProfile();if(!active||active.id===person.id)return {foods,goals};
+ const storage=sharedWorkspaceState.profiles.find(profile=>profile.id===person.id)?.storage||{},text=storage[STORAGE_KEY]||"[]",goalText=storage[GOAL_KEY]||"null";
+ const read=otherDiaries.get(person.id);if(read?.text===text&&read.goalText===goalText)return read;
+ const now={text,goalText,foods:[],goals:null};
+ try{const rows=JSON.parse(text);if(Array.isArray(rows))now.foods=rows}catch(error){recordDiagnostic("grocery_diary_unreadable",{message:error?.message||String(error)})}
+ try{now.goals=JSON.parse(goalText)}catch{/* no goals are known then */}
+ otherDiaries.set(person.id,now);return now;
+}
+
+// ---- Where ----
+// Entries note the phone's time zone. Everything logged before they did was eaten in Belgium.
+const US_ZONES=/^(?:US\/|America\/(?:New_York|Detroit|Chicago|Denver|Phoenix|Los_Angeles|Anchorage|Boise|Juneau|Sitka|Metlakatla|Yakutat|Nome|Adak|Menominee|Indiana\/|Kentucky\/|North_Dakota\/)|Pacific\/Honolulu)/;
+const groceryCountryOf=zone=>US_ZONES.test(String(zone||""))?"US":"Belgium";
+// The other country, where a list without a history of its own gets its foods from.
+const groceryElsewhere=list=>list.country==="US"?"Belgium":"the US";
+const phoneZone=()=>Intl.DateTimeFormat().resolvedOptions().timeZone||"";
+const phoneCountry=()=>groceryCountryOf(phoneZone());
+
+// ---- Names ----
+const diaryNameKey=(name,brand)=>`${String(name||"").trim()}|${String(brand||"").trim()}`.toLowerCase().slice(0,160);
+let names={revision:-1};
+function groceryNames(){
+ if(names.revision===groceriesRevision)return names;
+ const known=new Map(groceryRows("food").map(row=>[row.id.slice(5),row])),renames=new Map(groceryRows("rename").map(row=>[row.id.slice(7),row.to])),kinds=new Map();
+ const renamed=name=>{let now=name;for(let step=0;step<5&&renames.has(groceryKey(now));step++)now=renames.get(groceryKey(now));return now};
+ // What is known about a name goes by most of the diary names behind it.
+ for(const row of known.values()){const key=groceryKey(renamed(row.to));if(!kinds.has(key))kinds.set(key,{name:renamed(row.to),kind:row.kind||"food",unit:row.unit||"",size:Number(row.size)||0})}
+ return names={revision:groceriesRevision,known,kinds,renamed};
+}
+// The name on the list for one diary name, with how it is bought.
+function groceryFoodFor(name,brand){
+ const {known,kinds,renamed}=groceryNames(),row=known.get(diaryNameKey(name,brand)),to=renamed(row?row.to:groceryName(name));
+ return {name:to,kind:"food",unit:"",size:0,...kinds.get(groceryKey(to)),known:Boolean(row)};
+}
+function groceryFoodInfo(name){const {kinds,renamed}=groceryNames();return kinds.get(groceryKey(renamed(name)))||null}
+const groceryRenamed=name=>groceryNames().renamed(name);
+
+// ---- What was eaten ----
+function eatenGrams(food){
+ const meta=parseServingMeta(food.serving||""),each=Number(food.servingGrams)||meta.grams||Number(String(food.serving||"").match(/(\d+(?:\.\d+)?)\s*ml\b/i)?.[1])||0;
+ return Math.max(0,each*(Number(food.multiplier)||0));
+}
+// One row per food; a logged meal counts as its ingredients. Quick adds without a name say nothing.
+function eatenFoods(entries){
+ const rows=[];
+ for(const entry of entries){
+  const about={date:entry.date,country:entry.tz?groceryCountryOf(entry.tz):"Belgium",time:String(entry.timestamp||"")};
+  if(loggedMealHasRecipe(entry)&&entry.recipe.ingredients.length){
+   const share=(Number(entry.multiplier)||0)/mealRecipeServings(entry.recipe);
+   for(const part of entry.recipe.ingredients)rows.push({...about,name:part.name,brand:part.brand,grams:eatenGrams(part)*share,meal:entry.name});
+  }else rows.push({...about,name:entry.name,brand:entry.brand,grams:eatenGrams(entry)});
+ }
+ return rows.filter(row=>String(row.name||"").trim());
+}
+const average=(entries,days,key)=>Math.round(entries.reduce((sum,entry)=>sum+(Number(entry[key])||0),0)/Math.max(1,days));
+let historyCache={};
+// Everything the diaries of the last five weeks say for one list and the people eating.
+function groceryHistory(list){
+ const eaters=groceryEaters(list),day=today(),parts=[groceriesRevision,day,list.id,list.country,eaters.map(person=>person.id).join(),meals.map(meal=>meal.id+meal.updatedAt).join(),...eaters.flatMap(person=>{const diary=diaryOf(person);return [diary.foods,diary.foods.length,diary.goals]})];
+ if(historyCache.parts?.length===parts.length&&historyCache.parts.every((part,index)=>part===parts[index]))return historyCache.history;
+ const people=eaters.map(person=>{
+  const diary=diaryOf(person),entries=diary.foods.filter(entry=>entry&&entry.date<=day),newest=entries.reduce((last,entry)=>entry.date>last?entry.date:last,"");
+  // After a long pause the last five weeks that were logged still tell what they like.
+  const until=newest&&dayDifference(newest,day)>GROCERY_DAYS_BACK?newest:day,since=addIsoDays(until,-GROCERY_DAYS_BACK);
+  return {...person,goals:diary.goals,entries:entries.filter(entry=>entry.date>since&&entry.date<=until)};
+ });
+ const daysIn=(entries,country)=>new Set(entries.filter(entry=>!country||(entry.tz?groceryCountryOf(entry.tz):"Belgium")===country).map(entry=>entry.date)).size;
+ const local=Boolean(list.country)&&people.reduce((sum,person)=>sum+daysIn(person.entries,list.country),0)>=ENOUGH_DAYS;
+ // A country without a history of its own starts from what is eaten elsewhere.
+ const fresh=Boolean(list.country)&&!local&&people.some(person=>person.entries.length);
+ const byName=new Map(),eaten=[];
+ for(const person of people){
+  person.used=local?person.entries.filter(entry=>(entry.tz?groceryCountryOf(entry.tz):"Belgium")===list.country):person.entries;
+  person.logged=daysIn(person.used);person.produce=new Set();
+  for(const key of ["calories","protein"])person[key]=average(person.used,person.logged,key);
+  for(const row of eatenFoods(person.used)){
+   const food=groceryFoodFor(row.name,row.brand),key=groceryKey(food.name);
+   eaten.push({...row,person:person.id,key,kind:food.kind,known:food.known,food:food.name});
+   if(food.kind==="produce")person.produce.add(row.date);
+   if(food.kind==="out")continue;
+   let seen=byName.get(key);
+   if(!seen)byName.set(key,seen={...food,key,by:{},dates:new Set(),names:new Set(),last:row.date});
+   const mine=seen.by[person.id]??={days:new Set(),grams:0,times:0};
+   mine.days.add(row.date);mine.grams+=row.grams;mine.times++;seen.dates.add(row.date);seen.names.add(row.name.trim());
+   if(row.date>seen.last)seen.last=row.date;
+  }
+ }
+ const foodsEaten=[...byName.values()];
+ // Often and lately: a food fades by about half in two and a half weeks.
+ for(const food of foodsEaten){food.days=Object.values(food.by).reduce((sum,mine)=>sum+mine.days.size,0);food.score=food.days*Math.pow(.96,Math.max(0,dayDifference(food.last,day)))}
+ foodsEaten.sort((a,b)=>b.score-a.score||(a.key<b.key?-1:1));
+ const history={people,foods:foodsEaten,eaten,local,fresh,logged:people.reduce((sum,person)=>sum+person.logged,0)};
+ history.meals=homeMeals(history);
+ historyCache={parts,history};
+ return history;
+}
+// How many to buy for a number of days, from what each person eats of it on an average day.
+function groceryBuyAmount(food,history,days,share=1){
+ let grams=0;
+ for(const person of history.people){const mine=food.by[person.id];if(mine)grams+=(mine.grams||mine.times*200)/Math.max(ENOUGH_DAYS,person.logged)*days*share}
+ return food.size>0?{amount:Math.min(99,Math.max(1,Math.ceil(grams/food.size-.25))),unit:food.unit}:null;
+}
+
+// ---- Meals ----
+const LASTS_LONG=/\b(?:oil|ketchup|mayo|mayonnaise|mustard|salt|pepper|spices?|seasoning|vinegar)\b/i;
+// Meals from My meals, and home-cooked ones found in the diary, with grams for one serving.
+function homeMeals(history){
+ const all=new Map(),add=(name,items,saved)=>{
+  const joined=new Map();
+  for(const item of items){const old=joined.get(groceryKey(item.name));if(old)old.grams+=item.grams;else joined.set(groceryKey(item.name),{...item})}
+  if(joined.size&&!all.has(groceryKey(name)))all.set(groceryKey(name),{key:groceryKey(name),name,saved,items:[...joined.values()]});
+ };
+ for(const meal of meals){
+  const servings=mealRecipeServings(meal);
+  add(groceryName(meal.name),(meal.ingredients||[]).filter(part=>String(part.name||"").trim()).map(part=>{const name=groceryFoodFor(part.name,part.brand).name;return {name,grams:eatenGrams(part)/servings,extra:LASTS_LONG.test(name)}}),true);
+ }
+ for(const meal of groceryRows("meal"))add(meal.name,meal.items.map(item=>({name:groceryRenamed(item.name),grams:item.grams,extra:item.extra===true})),false);
+ const onDay=new Map();
+ for(const row of history.eaten){const day=`${row.person}|${row.date}`;if(!onDay.has(day))onDay.set(day,{person:row.person,date:row.date,keys:new Set(),meals:new Set()});onDay.get(day).keys.add(row.key);if(row.meal)onDay.get(day).meals.add(groceryKey(row.meal))}
+ for(const meal of all.values()){
+  const core=meal.items.filter(item=>!item.extra).map(item=>groceryKey(item.name)),needed=Math.max(2,Math.ceil(core.length*.6));
+  const days=[...onDay.values()].filter(day=>day.meals.has(meal.key)||(core.length>1&&core.filter(key=>day.keys.has(key)).length>=needed));
+  meal.by=Object.fromEntries(history.people.map(person=>[person.id,days.filter(day=>day.person===person.id).length]));
+  meal.days=new Set(days.map(day=>day.date)).size;meal.last=days.reduce((last,day)=>day.date>last?day.date:last,"");
+ }
+ return [...all.values()].sort((a,b)=>b.days-a.days||(b.last>a.last?1:b.last<a.last?-1:0)||(a.name<b.name?-1:1));
+}
+function groceryMealNote(meal){
+ if(!meal.days)return meal.saved?"From My meals":"Not eaten lately";
+ return meal.days===1?`Eaten on ${formatShortDate(meal.last)}`:`Eaten on ${fmt(meal.days)} days, last on ${formatShortDate(meal.last)}`;
+}
+// What a number of servings needs of one ingredient. What is counted by the piece is counted, the rest is weighed.
+function groceryNeed(item,servings){
+ const info=groceryFoodInfo(item.name),grams=(Number(item.grams)||0)*servings;
+ if(!(grams>0))return {n:servings,unit:""};
+ return info&&!info.unit&&info.size>0?{n:grams/info.size,unit:""}:{n:grams,unit:"g"};
+}
+const groceryNeedText=(item,servings)=>{const {n,unit}=groceryNeed(item,servings);return groceryAmountText(n,unit)};
+// The questions AI fill can ask. They come from patterns in the diaries, and only when the answer changes the list.
+// Every question has an answer beforehand: the one that fits the habit.
+
+const QUESTIONS_SHOWN=3;
+const lower=text=>text.length>1&&text[1]===text[1].toUpperCase()&&/[A-Z]/.test(text[1])?text:text[0].toLowerCase()+text.slice(1);
+// Brands keep their capital in the middle of a sentence: only names of plain foods lose it.
+const inSentence=food=>/^(?:Nutella|Kinder|Coca|Coke|Ferrero|Oreo|Red Bull|Pepsi|Sprite|Fanta|Alpro|Danone)/.test(food)?food:lower(food);
+const daysText=n=>n===1?"1 day":n+" days";
+// Returns {id, q, why, options: [{name, say, ...effect}], standard}. `say` is that answer in a few words; an effect
+// is what it changes: want or drop a meal, want, halve or skip a food, sweets, more protein, more vegetables.
+function groceryQuestions(history,list,blocked=()=>false){
+ const found=[],day=today(),people=history.people,one=people.length===1?people[0]:null,subject=one?one.name==="You"?"You":one.name:"You";
+ if(history.fresh||history.logged<5)return found;
+ const recent=date=>date&&dayDifference(date,day)<=21,allowed=food=>!blocked(food.key);
+ const meal=history.meals.find(item=>item.days>=2&&recent(item.last)&&!blocked(item.key));
+ if(meal)found.push({id:"meal|"+meal.key,score:3+meal.days/history.logged*10,q:`${meal.name} again?`,why:`${subject} had it on ${daysText(meal.days)}, last on ${formatShortDate(meal.last)}`,
+  options:[{name:"Yes",say:lower(meal.name),wantMeal:meal.key},{name:"Not this time",say:`no ${lower(meal.name)}`,dropMeal:meal.key}]});
+ // Something had almost every day, several at a time: the amount matters most.
+ const inMeal=new Set(meal?.items.map(item=>item.name)||[]);
+ let most=null;
+ for(const food of history.foods)if(food.kind==="food"&&food.size&&!inMeal.has(food.name)&&allowed(food))for(const person of people){
+  const mine=food.by[person.id];if(!mine||person.logged<5)continue;
+  const aDay=mine.grams/person.logged/food.size;
+  if(mine.days.size/person.logged>=.4&&aDay>=.7&&aDay>(most?.aDay||0))most={food,person,aDay};
+ }
+ if(most)found.push({id:"amount|"+most.food.key,score:4,q:`Same amount of ${inSentence(most.food.name)}?`,why:`${most.person.name==="You"?"You have":most.person.name+" has"} about ${Math.max(1,Math.round(most.aDay))} a day`,
+  options:[{name:"Same",say:`usual ${inSentence(most.food.name)}`},{name:"Fewer",say:`fewer ${inSentence(most.food.name)}`,half:most.food.key},{name:"None",say:`no ${inSentence(most.food.name)}`,skip:most.food.key}]});
+ // Eaten regularly, then not for a while: probably finished.
+ const stopped=history.foods.filter(food=>food.kind==="food"&&food.dates.size>=3&&food.key!==most?.food.key&&!inMeal.has(food.name)&&allowed(food)).map(food=>({food,gap:dayDifference(food.last,day)})).filter(({food,gap})=>gap>=5&&gap<=24&&gap>=1.8*35/Math.max(3,food.dates.size)).sort((a,b)=>b.food.dates.size-a.food.dates.size)[0];
+ if(stopped){
+  const {food}=stopped,eaters=people.filter(person=>food.by[person.id]),who=one?subject:eaters.length===1?eaters[0].name:"You";
+  found.push({id:"out|"+food.key,score:2.5+food.dates.size/10,q:`Out of ${inSentence(food.name)}?`,why:`${who} had it on ${daysText(food.dates.size)}, last on ${formatShortDate(food.last)}`,
+   options:[{name:"Yes",say:inSentence(food.name),want:food.key},{name:"Still have some",say:`no ${inSentence(food.name)}`,skip:food.key}]});
+ }
+ const treats=people.map(person=>({person,days:new Set(history.eaten.filter(row=>row.person===person.id&&row.kind==="treat").map(row=>row.date)).size})).sort((a,b)=>b.days/Math.max(1,b.person.logged)-a.days/Math.max(1,a.person.logged))[0];
+ if(treats?.person.logged>=5&&treats.days/treats.person.logged>=.5)found.push({id:"sweet",score:2.2+treats.days/treats.person.logged,q:"Something sweet too?",why:`On ${treats.days} of ${treats.person.name==="You"?"your":treats.person.name+"’s"} ${treats.person.logged} logged days`,standard:1,
+  options:[{name:"Yes",say:"something sweet",sweet:true},{name:"Not this time",say:"nothing sweet"}]});
+ const short=people.filter(person=>person.logged>=5&&Number(person.goals?.protein)>0&&person.protein<person.goals.protein*.8).sort((a,b)=>a.protein/a.goals.protein-b.protein/b.goals.protein)[0];
+ if(short)found.push({id:"protein",score:2.1,q:"More protein this time?",why:`${short.name==="You"?"You average":short.name+" averages"} ${short.protein} of ${Math.round(short.goals.protein)} g a day`,standard:1,
+  options:[{name:"Yes",say:"more protein",protein:true},{name:"As usual",say:""}]});
+ const greens=people.filter(person=>person.logged>=5).map(person=>({person,share:person.produce.size/person.logged})).sort((a,b)=>a.share-b.share)[0];
+ if(greens&&greens.share<.35)found.push({id:"greens",score:2,q:"More fruit and vegetables?",why:`On ${greens.person.produce.size} of ${greens.person.name==="You"?"your":greens.person.name+"’s"} ${greens.person.logged} logged days`,standard:1,
+  options:[{name:"Yes",say:"more fruit and vegetables",greens:true},{name:"As usual",say:""}]});
+ return found.sort((a,b)=>b.score-a.score).slice(0,QUESTIONS_SHOWN).map(({score,...question})=>({standard:0,...question}));
+}
+function groceryAnswer(list,question){const chosen=list.answers?.[question.id];return question.options[chosen]?chosen:question.standard}
+// All answers together, as what they change.
+function groceryAnswerEffects(list,questions){
+ const effects={wantMeals:[],dropMeals:[],want:[],half:[],skip:[],sweet:false,protein:false,greens:false};
+ for(const question of questions){
+  const option=question.options[groceryAnswer(list,question)];
+  if(option.wantMeal)effects.wantMeals.push(option.wantMeal);
+  if(option.dropMeal)effects.dropMeals.push(option.dropMeal);
+  for(const key of ["want","half","skip"])if(option[key])effects[key].push(option[key]);
+  for(const key of ["sweet","protein","greens"])if(option[key])effects[key]=true;
+ }
+ return effects;
+}
+// "Pesto pasta, usual protein drinks, Nutella": what Fill will do as things stand.
+function groceryPlanText(list,questions){
+ const text=[...questions.map(question=>question.options[groceryAnswer(list,question)].say),list.note.trim()?"your note":""].filter(Boolean).join(", ")||"basics you often eat";
+ return text[0].toUpperCase()+text.slice(1);
+}
+// Requests to the Worker's grocery AI.
+
+// The Worker of before this feature answers 405: nothing more is asked until MacroTrack is opened again.
+let missing=false;
+const groceryAIReady=()=>!missing&&navigator.onLine!==false&&Boolean(getCloudWorkerConfig());
+async function askGroceryAI(task,text,limitMs){
+ try{
+  const response=await cloudWorkerRequest("/groceries",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({task,text}),signal:AbortSignal.timeout(limitMs)});
+  const answer=await response.json();
+  if(!answer?.ok||!answer.result)throw new Error("The grocery answer was incomplete.");
+  return answer;
+ }catch(error){if(error?.status===405||error?.status===404)missing=true;throw error}
+}
+// Turns diary names ("Proteïnedrank vanille") into names for a shopping list ("Protein shakes") with the AI, in
+// the background and only for names that are new. Until then, and without the AI, the diary's own names are used.
+
+const NAMES_AT_ONCE=220,NAMES_LIMIT_MS=60000,NAMES_RETRY_MS=10*60000,TEXT_MAX=29000,MEALS_KEPT=30;
+// What a whole package weighs when the AI gives the amount that was eaten instead.
+const PACKAGES={pack:400,bag:500,box:300,jar:300,tub:300,loaf:500,carton:500,bottle:500,can:330,dozen:660};
+const packageGrams=(unit,size,kind)=>kind!=="treat"&&size<100&&PACKAGES[unit]||Math.round(size);
+const median=values=>{const sorted=[...values].sort((a,b)=>a-b);return sorted.length?Math.round(sorted[sorted.length>>1]):0};
+// Every diary name of the household without a shopping name, most eaten first.
+function newDiaryNames(history){
+ const names=new Map();
+ for(const row of history.eaten){
+  if(row.known)continue;
+  const key=diaryNameKey(row.name,row.brand);let seen=names.get(key);
+  if(!seen)names.set(key,seen={key,name:String(row.name).trim(),brand:String(row.brand||"").trim(),days:new Set(),grams:[]});
+  seen.days.add(row.person+row.date);if(row.grams)seen.grams.push(row.grams);
+ }
+ return [...names.values()].sort((a,b)=>b.days.size-a.days.size).slice(0,NAMES_AT_ONCE);
+}
+const everyone=()=>groceryHistory({id:"list|",country:"",who:"both"});
+// One or two new names that were eaten once can wait.
+function groceryNamesWanted(){
+ const names=newDiaryNames(everyone());
+ return names.length>=5||names.some(name=>name.days.size>1)||(names.length>0&&!groceryRows("food").length);
+}
+function groceryNamesText(names,history){
+ const known=new Map();for(const row of groceryRows("food"))if(row.kind!=="out")known.set(groceryKey(row.to),`${row.to} (${row.kind})`);
+ const lines=names.map((name,index)=>`${index+1}. ${name.name}${name.brand&&!name.name.toLowerCase().includes(name.brand.toLowerCase())?` (${name.brand})`:""}${name.grams.length?`, ${median(name.grams)} g`:""}`);
+ const themes=new Map(groceryEaters({who:"both"}).map(person=>[person.id,person.theme])),days=new Map();
+ for(const row of [...history.eaten].sort((a,b)=>a.time<b.time?-1:1)){
+  if(row.kind==="out")continue;
+  const day=`${row.date.slice(5)} ${themes.get(row.person)}`;if(!days.has(day))days.set(day,new Set());
+  days.get(day).add(row.known?row.food:String(row.name).trim().slice(0,40));
+ }
+ let text=["DIARY NAMES",...lines,...(known.size?["\nKNOWN NAMES",[...known.values()].join("; ")]:[]),"\nDAYS"].join("\n");
+ // The newest days matter most when not all of them fit.
+ for(const [day,eaten] of [...days].sort((a,b)=>a[0]<b[0]?1:-1)){const line=`\n${day}: ${[...eaten].join("; ")}`;if(text.length+line.length>TEXT_MAX)break;text+=line}
+ return text;
+}
+function saveGroceryNames(names,result){
+ const put=[],taken=new Set(),known=new Map(groceryRows("food").map(row=>[groceryKey(row.to),row]));
+ for(const food of result.foods){
+  const name=groceryName(food.name),said=groceryUnit(food.unit),unit=/^(?:m?g|kg|m?l|cl|dl|oz|lb)$/.test(said)?"pack":said,kind=food.kind==="produce"&&/potato/i.test(name)?"food":food.kind;
+  const about=known.get(groceryKey(name))||{to:name,kind,unit,size:packageGrams(unit,food.size,kind)};
+  for(const id of food.ids){
+   const diary=names[id-1];if(!diary||taken.has(id))continue;taken.add(id);
+   put.push({id:"food|"+diary.key,type:"food",to:about.to,kind:about.kind,unit:about.unit,size:about.size});
+  }
+ }
+ // A name the AI left out keeps its own, so it isn't asked for again every time.
+ names.forEach((diary,index)=>{if(!taken.has(index+1))put.push({id:"food|"+diary.key,type:"food",to:groceryName(diary.name),kind:"food",unit:"",size:0})});
+ const meals=groceryRows("meal"),core=meal=>new Set(meal.items.filter(item=>!item.extra).map(item=>groceryKey(groceryRenamed(item.name))));
+ const alike=(a,b)=>{const both=[...a].filter(key=>b.has(key)).length;return both/Math.max(1,a.size+b.size-both)>=.6};
+ for(const meal of result.meals){
+  const row={id:"meal|"+groceryKey(meal.name),type:"meal",name:groceryName(meal.name),items:meal.items.map(item=>({name:groceryName(item.name),grams:Math.round(item.grams),...(item.extra?{extra:true}:{})}))};
+  // A meal that is known already keeps its name and amounts, and one that was removed stays away.
+  if(meals.length<MEALS_KEPT&&core(row).size&&!meals.some(old=>old.id===row.id||alike(core(old),core(row)))){meals.push(row);put.push(row)}
+ }
+ changeGroceries(put);
+}
+let naming=null;
+const groceryNamesBusy=()=>Boolean(naming);
+// Resolves when the names are ready, or when they can't be made now. Never rejects.
+function learnGroceryNames(){
+ if(naming)return naming;
+ if(!groceryAIReady()||Date.now()-(groceryNote("namesTriedAt")||0)<NAMES_RETRY_MS||!groceryNamesWanted())return Promise.resolve(false);
+ const history=everyone(),names=newDiaryNames(history);
+ noteGrocery("namesTriedAt",Date.now());
+ naming=askGroceryAI("foods",groceryNamesText(names,history),NAMES_LIMIT_MS)
+  .then(answer=>{saveGroceryNames(names,answer.result);noteGrocery("namesTriedAt",0);return true})
+  .catch(error=>{recordDiagnostic("grocery_names_failed",{message:error?.message||String(error),status:error?.status||0});return false})
+  .finally(()=>{naming=null});
+ return naming;
+}
+// AI fill: what the AI is told, what becomes of its answer, and the count of usual foods that takes over without it.
+//
+// The AI chooses. This file does the arithmetic (how much to buy, what a meal needs) and keeps the rules (never, not
+// this time, already on the list), so an answer that forgets one of them still gives a right list.
+
+const FOODS_TOLD=30,FILL_LIMIT_MS=30000,NAMES_WAIT_MS=12000,PREPARE_RETRY_MS=10*60000,IDEAS_SHOWN=3;
+
+// Everything that decides a fill, for the list as it is set now.
+function groceryFillPlan(key){
+ const list=groceryList(key),history=groceryHistory(list),rules=groceryRules(key);
+ const never=food=>["never","not"].includes(rules.get(food)?.rule),resting=food=>list.skip.includes(food)||groceryRuleBlocks(rules.get(food),list);
+ const questions=groceryQuestions(history,list,resting),effects=groceryAnswerEffects(list,questions),later=food=>resting(food)||effects.skip.includes(food);
+ return {key,list,history,rules,questions,effects,people:history.people.length,never,later,always:[...rules.values()].filter(row=>row.rule==="always"),note:list.note.trim()};
+}
+
+// ---- What the AI is told ----
+function groceryFillText(plan){
+ const {key,list,history,questions,effects,rules,note}=plan,{people}=history,day=today(),place=list.country==="US"?"the US":list.country;
+ const listed=names=>themed(names.join(", ")),ago=date=>`last ${Math.max(0,dayDifference(date,day))} days ago`;
+ const onList=groceryItems(key).filter(item=>!item.ai||item.done).map(item=>item.name),later=history.foods.filter(food=>plan.later(food.key)).map(food=>food.name);
+ // People are Blue and Pink here, never their names, also where the note or the list uses them, and also who isn't eating.
+ const themed=text=>groceryPeople().reduce((now,person)=>person.name.length>1&&person.name!=="You"?now.replace(new RegExp(`(?<!\\p{L})${person.name.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")}(?!\\p{L})`,"giu"),person.theme):now,text);
+ const told=food=>{
+  const buy=groceryBuyAmount(food,history,list.days,effects.half.includes(food.key)?.5:1);
+  return `- ${food.name}: ${people.filter(person=>food.by[person.id]).map(person=>`${person.theme} ${food.by[person.id].days.size}`).join(", ")} days, ${ago(food.last)}${buy?`, buy ${buy.amount}${buy.unit?" "+buy.unit:""}`:""}`;
+ },foods=history.foods.filter(food=>!plan.never(food.key)),treats=foods.filter(food=>food.kind==="treat");
+ // Only answers that were given: the ones the app filled in are habits, which the lists below tell already.
+ const answered=questions.filter(question=>question.options[list.answers?.[question.id]]);
+ const trips=groceryTrips(key).slice(0,3).map(trip=>`- ${formatShortDate(trip.date)}, ${trip.days} days: bought ${listed(trip.got.slice(0,25))||"nothing"}${trip.off?.length?`; took off ${listed(trip.off)}`:""}`);
+ return [
+  `Today is ${formatShortDate(day)}. Shopping ${place?`in ${place} `:`for “${themed(list.name)}” `}for ${list.days} day${list.days===1?"":"s"}. Eating: ${people.map(person=>person.theme).join(" and ")} (${people.length} ${people.length===1?"person":"people"}).`,
+  ...people.map(person=>`${person.theme} logged ${person.logged} days in the last 5 weeks: ${person.calories} kcal, ${person.protein} g protein a day.${person.goals?.calories?` Goal ${Math.round(person.goals.calories)} kcal, ${Math.round(person.goals.protein)} g protein.`:""}`),
+  `Fruit or vegetables: ${people.map(person=>`${person.theme} ${person.produce.size} of ${person.logged} days`).join(", ")}.`,
+  history.fresh?`They have no history in ${place} yet. FOODS and MEALS are from ${groceryElsewhere(list)}.`:"",
+  "\nFOODS",...foods.filter(food=>food.kind!=="treat").slice(0,FOODS_TOLD).map(told),
+  ...(treats.length&&(note||effects.sweet)?["\nTREATS",...treats.slice(0,6).map(told)]:[]),
+  "\nMEALS",...(history.meals.filter(meal=>meal.days&&!plan.later(meal.key)&&!effects.dropMeals.includes(meal.key)).slice(0,10).map(meal=>`- ${meal.name}: ${people.filter(person=>meal.by[person.id]).map(person=>`${person.theme} ${meal.by[person.id]}`).join(", ")} days, ${ago(meal.last)}; ${listed(meal.items.map(item=>item.name))}`)),
+  `\nON THE LIST: ${listed(onList)||"nothing"}`,
+  trips.length?"LAST SHOPS\n"+trips.join("\n"):"",
+  plan.always.length?`ALWAYS: ${listed(plan.always.map(row=>row.name))}`:"",
+  [...rules.values()].some(row=>plan.never(row.key))?`NEVER: ${listed([...rules.values()].filter(row=>plan.never(row.key)).map(row=>row.name))}`:"",
+  later.length?`SKIP: ${listed(later)}`:"",
+  answered.length?"ANSWERS\n"+answered.map(question=>`- ${question.q} ${question.options[groceryAnswer(list,question)].name}`).join("\n"):"",
+  note?`NOTE: ${themed(note.slice(0,300))}`:""
+ ].filter(Boolean).join("\n");
+}
+// A prepared answer fits as long as the day and everything the user can set are the same. A food logged in between
+// changes little: the amounts are worked out when the list is filled.
+function groceryFillStamp(plan){
+ const {list,questions,rules,note}=plan;
+ return JSON.stringify([today(),list.id,list.name,list.days,list.who,note,questions.map(question=>[question.id,groceryAnswer(list,question)]),[...list.skip].sort(),[...rules.values()].map(row=>[row.key,row.rule,plan.later(row.key)]).sort()]);
+}
+
+// ---- Without the AI ----
+// The same kind of answer, from counting: what this household usually eats in that many days.
+function countedGroceryFill(plan){
+ const {list,history,effects,people}=plan,usable=food=>food.kind!=="treat"&&!plan.never(food.key)&&!plan.later(food.key);
+ const meals=history.meals.filter(meal=>meal.days>1&&!plan.later(meal.key)&&!effects.dropMeals.includes(meal.key)).slice(0,Math.ceil(list.days/2)).map(meal=>({name:meal.name,servings:people,without:[]}));
+ // How often a food would be eaten in these days; every person counts.
+ const times=food=>history.people.reduce((sum,person)=>sum+(food.by[person.id]?.days.size||0)/Math.max(7,person.logged)*list.days,0);
+ const likely=history.foods.filter(food=>usable(food)&&food.days>1&&!LASTS_LONG.test(food.name));
+ const items=likely.filter(food=>times(food)>=.5),most=list.days>5?14:list.days>2?9:6;
+ for(const food of likely)if(items.length<3&&!items.includes(food))items.push(food);
+ if(effects.protein){const best=likely.filter(food=>food.kind==="food"&&/chicken|turkey|skyr|egg|fish|salmon|tuna|protein|beef|yogurt|cottage/i.test(food.name)).find(food=>!items.includes(food));if(best)items.unshift(best)}
+ if(effects.greens)items.unshift(...likely.filter(food=>food.kind==="produce"&&!items.includes(food)).slice(0,2));
+ return {meals,items:items.slice(0,most).map(food=>({name:food.name,amount:0,unit:""})),ideas:[]};
+}
+
+// ---- From an answer to the list ----
+// Returns the rows to add and the ideas to show.
+function groceryFillRows(plan,answer){
+ const {key,list,history,effects,rules,people,note}=plan,taken=new Set(groceryItems(key).filter(item=>!item.ai||item.done).map(item=>groceryKey(item.name)));
+ const rows=new Map(),eaten=new Map(history.foods.map(food=>[food.key,food])),blocked=food=>plan.never(food)||plan.later(food),mealFoods=new Set();
+ const byKey=new Map(history.meals.map(meal=>[meal.key,meal])),chosen=new Map();
+ for(const meal of answer.meals){const known=byKey.get(groceryKey(meal.name));if(known&&!blocked(known.key)&&!effects.dropMeals.includes(known.key))chosen.set(known.key,{known,servings:meal.servings,without:meal.without.map(groceryKey)})}
+ // The answers count, whatever the AI made of them. Only a note can mean something else.
+ if(!note)for(const want of effects.wantMeals)if(!chosen.has(want)&&byKey.has(want))chosen.set(want,{known:byKey.get(want),servings:people,without:[]});
+ for(const {known,servings,without} of [...chosen.values()].slice(0,Math.ceil(list.days/2)+1)){
+  const plates=Math.min(note?20:people*2,Math.max(1,Math.round(servings)||people));
+  for(const item of known.items){
+   const food=groceryKey(item.name);
+   if(item.extra||without.includes(food)||blocked(food))continue;
+   mealFoods.add(food);
+   const row=rows.get(food)||{name:item.name,ai:true,needs:[]};
+   row.needs.push({meal:known.name,...groceryNeed(item,plates),ai:true});rows.set(food,row);
+  }
+ }
+ // "Not this time" for a meal is also for its ingredients.
+ const notNow=new Set(note?[]:history.meals.filter(meal=>list.skip.includes(meal.key)||effects.dropMeals.includes(meal.key)).flatMap(meal=>meal.items.map(item=>groceryKey(item.name))));
+ const most=(list.days>5?18:list.days>3?13:10)+(note?4:0),amountOf=(food,wanted)=>{
+  const usual=eaten.has(food)?groceryBuyAmount(eaten.get(food),history,list.days,effects.half.includes(food)?.5:1):null,asked=wanted?.amount>0?{amount:Math.min(99,wanted.amount),unit:groceryUnit(wanted.unit)}:null;
+  // Without a note the count from the diary is right; with one, the AI may have a reason for more or fewer.
+  if(!usual)return asked;
+  return note&&asked&&asked.unit===usual.unit&&asked.amount<=usual.amount*5?asked:usual;
+ };
+ let treats=0,added=0;
+ const add=(name,wanted,sure=false)=>{
+  const now=groceryRenamed(groceryName(name)),food=groceryKey(now),info=groceryFoodInfo(now),always=rules.get(food)?.rule==="always";
+  if(!food||rows.has(food)||taken.has(food)||mealFoods.has(food)||blocked(food)||info?.kind==="out")return;
+  if(info?.kind==="treat"&&!always&&!sure&&(!(effects.sweet||note)||treats>=2))return;
+  if(LASTS_LONG.test(now)&&!always&&!sure&&!note)return;
+  if((added>=most||notNow.has(food))&&!always&&!sure)return;
+  if(info?.kind==="treat")treats++;
+  added++;
+  const amount=amountOf(food,wanted);
+  rows.set(food,{name:info?.name||now,ai:true,...(amount||{}),...(always?{note:"Always included"}:amount?{}:{note:eaten.has(food)?"One of your usuals":""})});
+ };
+ for(const row of plan.always)add(row.name,null,true);
+ for(const want of effects.want)if(eaten.has(want))add(eaten.get(want).name,null,true);
+ for(const item of answer.items)add(item.name,item);
+ // A short answer is topped up with what they eat most, unless a note may be the reason for it.
+ if(!note){const least=list.days>5?8:list.days>2?4:2;for(const food of countedGroceryFill(plan).items)if(added<least)add(food.name,null)}
+ if(effects.sweet&&!treats){const treat=history.foods.find(food=>food.kind==="treat"&&!blocked(food.key));if(treat)add(treat.name,null,true)}
+ // An ingredient that was typed by hand stays that; one that is ticked already is in the cart.
+ const items=groceryItems(key),ready=[...rows].filter(([food])=>!items.some(item=>item.done&&groceryKey(item.name)===food)).map(([,row])=>row);
+ const seen=new Set([...byKey.keys()]),ideas=[];
+ for(const idea of answer.ideas){
+  const food=groceryKey(idea.name),meal=idea.items.length>1,parts=idea.items.map(item=>({name:groceryFoodInfo(item.name)?.name||groceryName(item.name),grams:item.grams})).filter(item=>!plan.never(groceryKey(item.name)));
+  if(!food||seen.has(food)||plan.never(food))continue;
+  // New means new: not "Boiled eggs" for someone who eats eggs, or the parts of a meal they make already.
+  if(meal?history.meals.some(known=>parts.every(part=>known.items.some(item=>groceryKey(item.name)===groceryKey(part.name)))):[...eaten.keys(),...rows.keys(),...taken].some(known=>` ${food} `.includes(` ${known} `)))continue;
+  seen.add(food);
+  const why=history.people.reduce((text,person)=>text.replace(new RegExp(`\\b${person.theme}\\b`,"g"),person.name==="You"?"you":person.name),idea.why);
+  ideas.push({name:groceryName(idea.name),why:groceryName(why),...(meal?{items:parts}:{}),...(meal&&idea.kcal>=100&&idea.kcal<=1500?{kcal:Math.round(idea.kcal/10)*10,protein:idea.protein}:{})});
+ }
+ return {rows:ready,ideas};
+}
+const eatersText=(list,people)=>`${list.days===1?"1 day":list.days+" days"}${people.length===1&&people[0].id===list.who?" · "+people[0].name:""}`;
+// Puts an answer on the list. Earlier picks that aren't ticked make way; what was typed or ticked stays.
+function applyGroceryFill(key,answer,byAI){
+ const plan=groceryFillPlan(key),{rows,ideas}=groceryFillRows(plan,answer),items=groceryItems(key),old=items.filter(item=>item.ai&&!item.done);
+ // Meals of an earlier fill also leave the ingredients that were typed by hand.
+ const alsoPut=items.filter(item=>!item.ai&&!item.done&&item.needs?.some(need=>need.ai)).map(item=>{const needs=item.needs.filter(need=>!need.ai);return {...item,needs:needs.length?needs:undefined,own:needs.length?item.own:undefined}});
+ const before=changeGroceries(alsoPut);
+ const {added,undo}=addGroceries(key,rows,{patch:{fills:plan.list.fills+1},alsoDrop:[...old.map(item=>item.id),...(byAI&&!ideas.length?[`ideas|${key}`]:[])],alsoPut:ideas.length?[{id:`ideas|${key}`,type:"ideas",list:key,ideas,shown:IDEAS_SHOWN}]:[]});
+ noteGrocery("bars",{kind:"fill",byAI,text:eatersText(plan.list,groceryEaters(plan.list)),undo:joinedUndo(before,undo)},key);
+ return added;
+}
+// Two changes as one: what was there before the first, and what is there after the last.
+function joinedUndo(first,second){
+ const steps=new Map(first.map(step=>[step.id,step]));
+ for(const step of second)steps.set(step.id,steps.has(step.id)?{...step,before:steps.get(step.id).before}:step);
+ return [...steps.values()];
+}
+function undoGroceryBar(key){const bar=groceryNote("bars",key);noteGrocery("bars",undefined,key);if(bar?.undo)undoGroceryChange(bar.undo)}
+
+// ---- Asking ahead ----
+const requests=new Map(); // list -> {stamp, promise}
+function requestGroceryFill(plan,limitMs){
+ const stamp=groceryFillStamp(plan),running=requests.get(plan.key);
+ if(running?.stamp===stamp)return running.promise;
+ const promise=askGroceryAI("fill",groceryFillText(plan),limitMs).then(({result})=>{noteGrocery("prepared",{stamp,answer:result},plan.key);return result}).finally(()=>{if(requests.get(plan.key)?.promise===promise)requests.delete(plan.key)});
+ requests.set(plan.key,{stamp,promise});
+ return promise;
+}
+function preparedGroceryFill(plan){const ready=groceryNote("prepared",plan.key);return ready?.stamp===groceryFillStamp(plan)?ready.answer:null}
+const worthAsking=plan=>plan.history.foods.length>=3||Boolean(plan.note);
+// Runs when Groceries opens: tidies new names, then has an answer ready before it is asked for. Only when something
+// changed, and not while an earlier fill is still being shopped.
+async function prepareGroceryFill(key){
+ await learnGroceryNames();
+ if(!groceryAIReady()||!groceryList(key))return;
+ const plan=groceryFillPlan(key);
+ if(preparedGroceryFill(plan)||!worthAsking(plan)||groceryItems(key).some(item=>item.ai)||Date.now()-(groceryNote("preparedAt",key)||0)<PREPARE_RETRY_MS)return;
+ noteGrocery("preparedAt",Date.now(),key);
+ await requestGroceryFill(plan,FILL_LIMIT_MS).catch(error=>recordDiagnostic("grocery_prepare_failed",{message:error?.message||String(error),status:error?.status||0}));
+}
+let filling=null; // {key, stop}
+// For one list, or any when none is named.
+const groceryFilling=key=>key?filling?.key===key:Boolean(filling);
+function stopGroceryFill(){filling?.stop()}
+// Fills the list with the AI's answer, or by counting when there is none within half a minute.
+async function fillGroceries(key,changed){
+ if(filling)return;
+ const ready=preparedGroceryFill(groceryFillPlan(key));
+ if(ready){applyGroceryFill(key,ready,true);changed();return}
+ const startedAt=Date.now(),connected=groceryAIReady(),left=()=>Math.max(1000,FILL_LIMIT_MS-(Date.now()-startedAt));
+ let stopped=false,answer=null;
+ const stop=new Promise(resolve=>{filling={key,stop(){stopped=true;resolve(null)}}}),within=promise=>{let timer;return Promise.race([promise,stop,new Promise(resolve=>{timer=setTimeout(resolve,left(),null)})]).finally(()=>clearTimeout(timer))};
+ changed();
+ try{
+  if(connected&&worthAsking(groceryFillPlan(key))){
+   // Names that are being tidied make a better list; they get the first part of the time.
+   if(groceryNamesBusy()||groceryNamesWanted())await Promise.race([within(learnGroceryNames()),new Promise(resolve=>setTimeout(resolve,NAMES_WAIT_MS))]);
+   if(!stopped)answer=await within(requestGroceryFill(groceryFillPlan(key),left()));
+  }
+ }catch(error){recordDiagnostic("grocery_fill_failed",{message:error?.message||String(error),status:error?.status||0})}
+ finally{filling=null}
+ if(stopped||!groceryList(key)){changed();return}
+ const added=applyGroceryFill(key,answer||countedGroceryFill(groceryFillPlan(key)),Boolean(answer));
+ changed();
+ if(answer){if(!added)showToast("Nothing to add. It’s all on your list.")}
+ else if(!added)showToast(connected?"No usual foods to add yet. Log a few days first.":"AI can’t be reached right now. Try again when you’re online.");
+ else showToast(connected?"AI didn’t answer, so these are your usual foods.":"AI can’t be reached, so these are your usual foods.");
+}
+// The panel over the Groceries screen: AI fill, Meals, Browse, the options of one food, and lists.
+
+const FILL_DAYS=[1,2,3,4,5,7],BROWSE_MAX=60,SERVINGS_MAX=20;
+let sheet=null,returnFocus=null; // {kind, ...what that kind of panel remembers}
+function openGrocerySheet(kind,more={}){
+ const root=document.getElementById("grocerySheet"),fresh=!sheet;if(!root)return;
+ if(fresh)returnFocus=document.activeElement instanceof HTMLElement?document.activeElement:null;
+ document.getElementById("groceryInput")?.blur();
+ sheet={kind,...more};renderGrocerySheet(true);
+ if(fresh){root.classList.remove("hidden");document.getElementById("grocerySheetPanel").focus({preventScroll:true})}
+}
+function closeGrocerySheet(){
+ if(!sheet)return;
+ keepGrocerySheetNote();
+ if(document.activeElement instanceof HTMLElement&&document.getElementById("grocerySheet").contains(document.activeElement))document.activeElement.blur();
+ sheet=null;document.getElementById("grocerySheet").classList.add("hidden");
+ if(returnFocus?.isConnected)returnFocus.focus({preventScroll:true});returnFocus=null;
+}
+// "Anything else?" is saved when the field is left or a button is used, not with every letter.
+function keepGrocerySheetNote(){
+ const field=document.getElementById("groceryFillNote"),list=field&&groceryList(openGroceryListKey());if(!list)return;
+ const note=field.value.trim().slice(0,300);if(note!==list.note)saveGroceryList(list,{note});
+}
+
+// ---- Drawing ----
+const segment=(label,action,options)=>`<div class="quick-log-segment grocery-seg" role="radiogroup" aria-label="${escapeHTML(label)}">${options.map(([name,value,on])=>`<button type="button" class="quick-log-segment-button" role="radio" data-grocery="${action}" data-value="${escapeHTML(value)}" aria-checked="${on}">${escapeHTML(name)}</button>`).join("")}</div>`;
+const shopDaysText=list=>list.days===1?"1 day":list.days+" days";
+const eatersOf=list=>{const people=groceryPeople(),eaters=groceryEaters(list);return people.length<2?"":eaters.length>1?", both of you":`, just ${eaters[0].name}`};
+const eaterOptions=who=>{const people=groceryPeople();return [["Both of us","both",!people.some(person=>person.id===who)],...people.map(person=>[person.name,person.id,person.id===who])]};
+const field=(id,label,attributes)=>`<div class="grocery-field"><label for="${id}">${label}</label><input id="${id}" class="field" autocomplete="off" ${attributes}></div>`;
+const PANELS={
+ fill(key,list){
+  const plan=groceryFillPlan(key);
+  return {title:"AI fill",context:"Ready to go. Adjusting is optional.",body:`<button type="button" class="grocery-box grocery-plan" data-grocery="adjust"><span class="grocery-text"><span class="grocery-label">${escapeHTML(shopDaysText(list)+eatersOf(list))}</span><span class="grocery-note">${escapeHTML(groceryPlanText(list,plan.questions))}</span></span><span class="grocery-link">Adjust ›</span></button>${fillButton(list)}`};
+ },
+ adjust(key,list){
+  const {questions}=groceryFillPlan(key),people=groceryPeople();
+  return {title:"AI fill",context:"For "+shopDaysText(list)+eatersOf(list),back:"Back to the summary",body:`<div class="grocery-field"><p>How many days?</p>${segment("How many days","setDays",FILL_DAYS.map(n=>[String(n),String(n),list.days===n]))}</div>${people.length>1?`<div class="grocery-field"><p>Who’s eating?</p>${segment("Who is eating","setWho",eaterOptions(list.who))}</div>`:""}${questions.map(question=>`<div class="grocery-field"><p>${escapeHTML(question.q)}<span class="grocery-note">${escapeHTML(question.why)}</span></p>${segment(question.q,"answer",question.options.map((option,index)=>[option.name,`${index}|${question.id}`,groceryAnswer(list,question)===index]))}</div>`).join("")||'<p class="grocery-hint">No habits here yet. Questions start after a week here.</p>'}${field("groceryFillNote","Anything else?",`maxlength="300" enterkeyhint="done" placeholder="Friends over Friday, no cooking…" value="${escapeHTML(list.note)}"`)}${fillButton(list)}`};
+ },
+ meals(key,list){
+  const meals=groceryHistory(list).meals.filter(meal=>!groceryRules(key).has(meal.key)||!["never","not"].includes(groceryRules(key).get(meal.key).rule));
+  if(!meals.length)return {title:"Meals",context:"Adding to "+list.name,body:`<p class="grocery-hint">${groceryNamesBusy()?"Looking for meals in your diary…":"Meals you cook at home show up here once they’re in your diary or My meals."}</p>`};
+  if(sheet.open===undefined)openMeal(meals[0],list);
+  const open=meals.find(meal=>meal.key===sheet.open);
+  return {title:"Meals",context:"Adding to "+list.name,body:`<div class="grocery-box grocery-scroll">${meals.map(meal=>`<div class="grocery-meal-card"><button type="button" class="grocery-meal-head" data-grocery="pickMeal" data-value="${escapeHTML(meal.key)}" aria-expanded="${meal===open}"><span class="grocery-text"><span class="grocery-meal">${escapeHTML(meal.name)}</span><span class="grocery-note">${escapeHTML(groceryMealNote(meal))}</span></span>${GROCERY_CHEVRON}</button>${meal===open?mealParts(meal):""}</div>`).join("")}</div>${open?`<button type="button" class="primary grocery-primary" data-grocery="addMeal">Add ${escapeHTML(open.name)}</button>`:""}`};
+ },
+ browse(key,list){
+  const history=groceryHistory(list),source=history.fresh?"usuals":sheet.source||"usuals",rules=groceryRules(key),hidden=food=>["never","not"].includes(rules.get(food.key)?.rule),has=name=>{const item=groceryItem(key,name);return Boolean(item&&!item.done)};
+  const row=(food,options)=>{const rule=rules.get(food.key)?.rule;return groceryPickRow(food.name,has(food.name),options?{tail:rule==="always"?'<span class="grocery-count">Always</span>':rule==="less"?'<span class="grocery-count">Less often</span>':"",after:`<button type="button" class="grocery-options" data-grocery="foodOptions" data-value="${escapeHTML(food.name)}" aria-label="Options for ${escapeHTML(food.name)}">⋯</button>`}:{})};
+  let rows="";
+  if(source==="usuals"){
+   rows=history.foods.filter(food=>food.kind!=="treat"&&!hidden(food)).slice(0,BROWSE_MAX).map(food=>row(food,true)).join("")||`<p class="grocery-hint">${history.logged?"Nothing here yet.":"What you log shows up here after a few days."}</p>`;
+   const away=[...rules.values()].filter(rule=>["never","not"].includes(rule.rule)).sort((a,b)=>a.name<b.name?-1:1);
+   if(away.length)rows+=`<button type="button" class="grocery-more" data-grocery="showHidden" aria-expanded="${Boolean(sheet.hidden)}">${sheet.hidden?"Hide":"Show"} what’s never suggested · ${away.length}</button>${sheet.hidden?away.map(rule=>`<div class="grocery-pick"><span class="grocery-text"><span class="grocery-name">${escapeHTML(rule.name)}</span></span><button type="button" class="grocery-link" data-grocery="suggestAgain" data-value="${escapeHTML(rule.name)}">Suggest again</button></div>`).join(""):""}`;
+  }else if(source==="last"){
+   const last=(groceryTrips(key)[0]?.got||[]).map(name=>({name,key:groceryKey(name)})),left=last.filter(food=>!has(food.name));
+   rows=last.map(food=>row(food,false)).join("")+(left.length>1?`<button type="button" class="grocery-more" data-grocery="addLast">Add all ${left.length}</button>`:"")||'<p class="grocery-hint">What you tick off shows up here after Done shopping.</p>';
+  }else rows=history.foods.filter(food=>food.kind==="treat"&&!hidden(food)).slice(0,BROWSE_MAX).map(food=>row(food,true)).join("")||'<p class="grocery-hint">No treats in your diary lately.</p>';
+  const tabs=history.fresh?"":segment("Browse","source",[["Usuals","usuals",source==="usuals"],["Last time","last",source==="last"],["Treats","treats",source==="treats"]]);
+  return {title:"Browse",context:groceryNamesBusy()?"Tidying up the names from your diary…":(history.fresh?`Basics you eat in ${groceryElsewhere(list)} · adding to `:"Adding to ")+list.name,body:`${tabs}<div class="grocery-box grocery-scroll grocery-browse" role="region" aria-label="Foods to add" tabindex="0">${rows}</div>`};
+ },
+ food:(key,list)=>({title:sheet.name,context:foodAbout(list,sheet.name),back:"Back to Browse",body:`<div class="grocery-field"><label for="groceryRename">Name on your list</label><div class="grocery-rename"><input id="groceryRename" class="field" autocomplete="off" maxlength="60" enterkeyhint="done" value="${escapeHTML(sheet.name)}"><button type="button" id="groceryRenameSave" class="secondary" data-grocery="rename">Save</button></div></div>${ruleRows(key,list,true)}`}),
+ why:(key,list)=>({title:sheet.name,context:"Taken off this time. What about next time?",body:ruleRows(key,list,false)}),
+ list(){
+  const people=groceryPeople(),lists=groceryLists();
+  return {title:"New list",context:"For any place or trip",body:`${field("groceryListName","Name",`maxlength="40" enterkeyhint="done" placeholder="Vacation, Mom’s house…" value="${escapeHTML(sheet.name||"")}"`)}${people.length>1?`<div class="grocery-field"><p>Who’s eating?</p>${segment("Who is eating","listWho",[["Both of us","both",sheet.who!=="me"],["Just me","me",sheet.who==="me"]])}</div>`:""}<button type="button" id="groceryListCreate" class="${sheet.name?.trim()?"primary":"secondary is-dim"} grocery-primary" data-grocery="createList">Create list</button><div class="grocery-field"><p>Your lists</p><div class="grocery-box">${lists.map(item=>`<button type="button" class="grocery-choice" data-grocery="editList" data-value="${escapeHTML(groceryListKey(item))}"><span class="grocery-text"><span class="grocery-name">${escapeHTML(item.name)}</span></span><span class="grocery-link">Edit ›</span></button>`).join("")}</div></div>`};
+ },
+ editList(){
+  const list=groceryList(sheet.list),last=groceryLists().length<2;
+  return {title:list.name,context:"The name shows on both phones",back:"Back to your lists",body:`<div class="grocery-field"><label for="groceryListRename">Name</label><div class="grocery-rename"><input id="groceryListRename" class="field" autocomplete="off" maxlength="40" enterkeyhint="done" value="${escapeHTML(list.name)}"><button type="button" id="groceryListRenameSave" class="secondary" data-grocery="renameList">Save</button></div></div>${last?"":'<button type="button" class="grocery-delete" data-grocery="deleteList">Delete this list</button>'}`};
+ }
+};
+const fillButton=list=>`<button type="button" class="primary grocery-primary" data-grocery="fill">Fill for ${shopDaysText(list)}</button>`;
+function mealParts(meal){
+ const off=new Set(sheet.off);
+ return `<div class="grocery-meal-parts"><div class="grocery-servings"><span class="grocery-label">Servings</span><span class="grocery-stepper"><button type="button" data-grocery="servings" data-value="-1" aria-label="One serving less">−</button><span aria-live="polite">${sheet.servings}</span><button type="button" data-grocery="servings" data-value="1" aria-label="One serving more">+</button></span></div><div class="grocery-rail">${meal.items.map(item=>{const on=!off.has(groceryKey(item.name));return `<button type="button" class="grocery-main grocery-part${on?"":" is-off"}" role="checkbox" data-grocery="mealPart" data-value="${escapeHTML(groceryKey(item.name))}" aria-checked="${on}"><span class="grocery-ring" data-state="${on?"all":"none"}" aria-hidden="true">${on?GROCERY_TICK:""}</span><span class="grocery-text"><span class="grocery-name">${escapeHTML(item.name)}</span></span><span class="grocery-count">${groceryNeedText(item,sheet.servings)}</span></button>`}).join("")}</div>${meal.saved?"":'<button type="button" class="grocery-more" data-grocery="removeMeal">Remove from Meals</button>'}</div>`;
+}
+// The same choices whether a pick was just taken off or opened from Browse.
+function ruleRows(key,list,browsing){
+ const rule=groceryRules(key).get(groceryKey(sheet.name))?.rule||"";
+ const rows=[browsing?["always","Always include","In every AI fill for this list"]:["skip","Still have some","Back after your next shop"],["less","Suggest less often","Every other fill"],["not","Not for "+list.name,"Stays on your other lists"],["never","Never suggest","You can still type it yourself"]];
+ return `<div class="grocery-box">${rows.map(([id,name,sub])=>`<button type="button" class="grocery-choice" data-grocery="rule" data-value="${id}" aria-pressed="${rule===id}"><span class="grocery-text"><span class="grocery-name">${escapeHTML(name)}</span><span class="grocery-note">${sub}</span></span>${rule===id?'<span class="grocery-link" aria-hidden="true">✓</span>':""}</button>`).join("")}</div>`;
+}
+// "Joins 9 names in your diary, like “Drinkyoghurt perzik”. Eaten on 14 days."
+function foodAbout(list,name){
+ const food=groceryHistory(list).foods.find(row=>row.key===groceryKey(name));if(!food)return "Not in your diary lately.";
+ const names=[...food.names].filter(one=>groceryKey(one)!==food.key),example=names.sort((a,b)=>a.length-b.length)[0]?.slice(0,60),days=`Eaten on ${food.dates.size===1?"1 day":food.dates.size+" days"}.`;
+ return `${food.names.size>1&&example?`Joins ${food.names.size} names in your diary, like “${example}”. `:example?`In your diary as “${example}”. `:""}${days}`;
+}
+function openMeal(meal,list){sheet.open=meal.key;sheet.servings=groceryEaters(list).length;sheet.off=meal.items.filter(item=>item.extra).map(item=>groceryKey(item.name))}
+function renderGrocerySheet(fresh=false){
+ const key=openGroceryListKey(),list=groceryList(key);if(!sheet)return;
+ // The other phone deleted the list that is open here.
+ if(!list||(sheet.kind==="editList"&&!groceryList(sheet.list))){closeGrocerySheet();return}
+ const body=document.getElementById("grocerySheetBody"),typing=document.activeElement instanceof HTMLInputElement&&body.contains(document.activeElement);
+ // Something from the other phone arrived: the field that is being typed in stays.
+ if(typing&&!fresh)return;
+ const panel=PANELS[sheet.kind](key,list),back=document.getElementById("grocerySheetBack"),box=body.querySelector(".grocery-scroll"),top=[body.scrollTop,box?.scrollTop||0];
+ document.getElementById("grocerySheetTitle").textContent=panel.title;document.getElementById("grocerySheetContext").textContent=panel.context;
+ document.getElementById("grocerySheetTip").classList.toggle("hidden",panel.title!=="AI fill");
+ back.classList.toggle("hidden",!panel.back);if(panel.back)back.setAttribute("aria-label",panel.back);
+ keepingFocus(body,()=>{body.innerHTML=panel.body});
+ body.scrollTop=fresh?0:top[0];const next=body.querySelector(".grocery-scroll");if(next)next.scrollTop=fresh?0:top[1];
+}
+document.getElementById("grocerySheetBody")?.addEventListener("input",event=>{
+ const text=event.target.value.trim(),mark=(id,on)=>{const button=document.getElementById(id);button.classList.toggle("primary",on);button.classList.toggle("secondary",!on);button.classList.toggle("is-dim",!on&&id==="groceryListCreate")};
+ if(event.target.id==="groceryListName"){sheet.name=event.target.value;mark("groceryListCreate",Boolean(text))}
+ if(event.target.id==="groceryRename")mark("groceryRenameSave",Boolean(text)&&text!==sheet.name);
+ if(event.target.id==="groceryListRename")mark("groceryListRenameSave",Boolean(text)&&text!==groceryList(sheet.list)?.name);
+});
+document.getElementById("grocerySheetBody")?.addEventListener("keydown",event=>{
+ if(event.key!=="Enter"||!(event.target instanceof HTMLInputElement))return;
+ event.preventDefault();const button={groceryListName:"groceryListCreate",groceryRename:"groceryRenameSave",groceryListRename:"groceryListRenameSave"}[event.target.id];
+ if(button)document.getElementById(button).click();else event.target.blur();
+});
+document.getElementById("grocerySheetBody")?.addEventListener("focusout",event=>{if(event.target.id==="groceryFillNote")keepGrocerySheetNote()});
+document.addEventListener("keydown",event=>{if(event.key==="Escape"&&sheet){event.preventDefault();event.stopPropagation();closeGrocerySheet()}},true);
+
+// ---- What the buttons do ----
+const show=(kind,more={})=>openGrocerySheet(kind,more);
+const GROCERY_SHEET_ACTIONS={
+ back(){if(sheet.kind==="food")show("browse",{source:sheet.source});else if(sheet.kind==="editList")show("list");else show("fill")},
+ adjust(){show("adjust")},
+ setDays(key,value){saveGroceryList(groceryList(key),{days:Number(value)});renderGroceries()},
+ setWho(key,value){saveGroceryList(groceryList(key),{who:value});renderGroceries()},
+ answer(key,value){const list=groceryList(key),at=value.indexOf("|");saveGroceryList(list,{answers:{...list.answers,[value.slice(at+1)]:Number(value.slice(0,at))}});renderGroceries()},
+ fill(key){closeGrocerySheet();document.getElementById("groceriesBody").scrollTop=0;fillGroceries(key,renderGroceries)},
+ pickMeal(key,value){const list=groceryList(key);if(sheet.open===value)sheet.open="";else openMeal(groceryHistory(list).meals.find(meal=>meal.key===value),list);renderGrocerySheet()},
+ servings(key,value){sheet.servings=Math.min(SERVINGS_MAX,Math.max(1,sheet.servings+Number(value)));renderGrocerySheet()},
+ mealPart(key,value){sheet.off=sheet.off.includes(value)?sheet.off.filter(name=>name!==value):[...sheet.off,value];renderGrocerySheet()},
+ addMeal(key){
+  const meal=groceryHistory(groceryList(key)).meals.find(row=>row.key===sheet.open),items=meal?.items.filter(item=>!sheet.off.includes(groceryKey(item.name)))||[];
+  if(!items.length){showToast("Choose at least one ingredient.");return}
+  const {undo}=addGroceries(key,items.map(item=>({name:item.name,needs:[{meal:meal.name,...groceryNeed(item,sheet.servings)}]})));
+  closeGrocerySheet();renderGroceries();groceryUndoToast("Added "+meal.name,undo);
+ },
+ removeMeal(){
+  const row=groceryRows("meal").find(meal=>groceryKey(meal.name)===sheet.open);if(!row)return;
+  const undo=changeGroceries([{...row,gone:true}]);sheet.open="";renderGroceries();groceryUndoToast("Removed "+row.name,undo);
+ },
+ source(key,value){show("browse",{source:value})},
+ pick(key,name){const item=groceryItem(key,name);if(item&&!item.done)changeGroceries([],[item.id]);else addGroceries(key,[{name}]);renderGroceries()},
+ addLast(key){addGroceries(key,(groceryTrips(key)[0]?.got||[]).filter(name=>{const item=groceryItem(key,name);return !item||item.done}).map(name=>({name})));renderGroceries()},
+ showHidden(){sheet.hidden=!sheet.hidden;renderGrocerySheet()},
+ suggestAgain(key,name){setGroceryRule(key,name,"");renderGroceries()},
+ foodOptions(key,name){show("food",{name,source:sheet.source})},
+ rename(key){
+  const from=sheet.name,to=groceryName(document.getElementById("groceryRename").value);if(!to)return;
+  if(to!==from)renameGrocery(from,to);
+  show("browse",{source:sheet.source});renderGroceries();
+ },
+ rule(key,value){
+  const {name,kind,source}=sheet,list=groceryList(key),on=groceryRules(key).get(groceryKey(name))?.rule===value;
+  if(value==="skip"){closeGrocerySheet();showToast("Skipping it this time");return}
+  const undo=setGroceryRule(key,name,on?"":value);
+  if(kind==="food"&&!["not","never"].includes(value)){show("browse",{source});return}
+  if(kind==="food")show("browse",{source});else closeGrocerySheet();
+  renderGroceries();groceryUndoToast({less:"Suggesting it less often",not:`Not for ${list.name} anymore`,never:`${name} won’t be suggested`}[value],undo);
+ },
+ listWho(key,value){sheet.who=value;renderGrocerySheet()},
+ createList(){
+  const name=groceryName(document.getElementById("groceryListName").value);if(!name){document.getElementById("groceryListName").focus();return}
+  const me=groceryPeople().find(person=>person.id.slice(-8)===sharedAuthor())?.id,made=createGroceryList(name,sheet.who==="me"&&me?me:"both");
+  closeGrocerySheet();showGroceryList(made);
+ },
+ editList(key,value){show("editList",{list:value})},
+ renameList(){const list=groceryList(sheet.list),name=groceryName(document.getElementById("groceryListRename").value);if(!name)return;saveGroceryList(list,{name});show("list");renderGroceries()},
+ deleteList(){const list=groceryList(sheet.list),undo=deleteGroceryList(list);show("list");renderGroceries();groceryUndoToast(`Deleted ${list.name}`,undo)}
+};
+// A new name goes everywhere the old one stands: the lists, the rules and, from now on, what the diary is called.
+function renameGrocery(from,to){
+ const oldKey=groceryKey(from),newKey=groceryKey(to),put=[{id:"rename|"+oldKey,type:"rename",to}],drop=[];
+ // Back to a name it had before: no round trip.
+ if(groceryRows("rename").some(row=>row.id==="rename|"+newKey))drop.push("rename|"+newKey);
+ if(oldKey===newKey)drop.push("rename|"+oldKey);
+ for(const item of groceryRows("item").filter(row=>groceryKey(row.name)===oldKey)){
+  const id=groceryItemId(item.list,to),same=id!==item.id&&groceryItems(item.list).find(row=>row.id===id);
+  if(id!==item.id)drop.push(item.id);
+  if(!same)put.push({...item,id,name:to});
+ }
+ for(const rule of groceryRows("rule").filter(row=>row.key===oldKey)){if(newKey!==oldKey)drop.push(rule.id);put.push({...rule,id:`rule|${rule.list}|${newKey}`,key:newKey,name:to})}
+ for(const food of groceryRows("food").filter(row=>groceryKey(row.to)===oldKey&&oldKey===newKey))put.push({...food,to});
+ changeGroceries(put.filter(row=>oldKey!==newKey||row.type!=="rename"),drop);
+}
+
+// ---- Drag down to close ----
+let drag=null;
+const sheetHead=document.getElementById("grocerySheetHead");
+sheetHead?.addEventListener("pointerdown",event=>{if(event.isPrimary&&!event.target.closest("button"))drag={id:event.pointerId,y:event.clientY,at:performance.now()}});
+sheetHead?.addEventListener("pointermove",event=>{
+ if(drag?.id!==event.pointerId)return;
+ const down=Math.max(0,event.clientY-drag.y),panel=document.getElementById("grocerySheetPanel");
+ if(!drag.on&&down>6){drag.on=true;capturePointer(sheetHead,event.pointerId)}
+ if(drag.on){panel.style.transition="none";panel.style.transform=`translate3d(0,${down}px,0)`}
+});
+for(const type of ["pointerup","pointercancel"])sheetHead?.addEventListener(type,event=>{
+ if(drag?.id!==event.pointerId)return;
+ const down=event.clientY-drag.y,fast=down/Math.max(1,performance.now()-drag.at)>.6,close=type==="pointerup"&&drag.on&&(down>110||(fast&&down>30)),panel=document.getElementById("grocerySheetPanel");
+ drag=null;panel.style.removeProperty("transition");panel.style.removeProperty("transform");if(close)closeGrocerySheet();
+});
+// The Groceries screen and its row on Home.
+
+const GROCERY_TICK='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',GROCERY_CHEVRON='<svg class="grocery-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
+const PART='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"/></svg>',PLUS='<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1v10M1 6h10"/></svg>',SPARK='<span class="grocery-spark" aria-hidden="true">✧</span>';
+const countText=(n,one)=>`${n} ${n===1?one:one+"s"}`;
+
+// ---- Which list ----
+// The list of the country the phone is in, which its time zone tells. A list of their own that was open last comes back
+// until the phone is somewhere else; the other country's list stays open only until Groceries is closed.
+let visitedList="";
+function openGroceryListKey(){
+ const lists=groceryLists(),noted=groceryNote("tab"),country=phoneCountry();
+ if(visitedList&&lists.some(list=>groceryListKey(list)===visitedList))return visitedList;
+ const last=noted?.zone===phoneZone()&&lists.find(list=>groceryListKey(list)===noted.key);
+ const list=last||lists.find(item=>item.country===country)||lists[0];
+ return list?groceryListKey(list):"";
+}
+function showGroceryList(key){
+ const country=phoneCountry(),list=groceryList(key);
+ visitedList=list.country&&list.country!==country?key:"";if(!visitedList)noteGrocery("tab",{key,zone:phoneZone()});
+ renderGroceries();const body=document.getElementById("groceriesBody");if(body)body.scrollTop=0;prepare();
+}
+const isOpen=()=>!document.getElementById("groceriesScreen")?.classList.contains("hidden");
+// Names and answers arrive while the screen is used: show what changed when they do.
+function prepare(){const key=openGroceryListKey();if(key&&isOpen())prepareGroceryFill(key).then(()=>{if(isOpen())renderGroceries()})}
+function openGroceries(){renderGroceries({open:true});document.getElementById("groceriesScreen").classList.remove("hidden");document.getElementById("groceriesBody").scrollTop=0;prepare()}
+function closeGroceries(){
+ if(document.activeElement instanceof HTMLElement)document.activeElement.blur();
+ closeGrocerySheet();document.getElementById("groceriesScreen").classList.add("hidden");
+ liftGroceriesAboveKeyboard();
+ if(visitedList){visitedList="";renderGroceries()}
+}
+
+// ---- Drawing ----
+function renderGroceries({open=isOpen()}={}){
+ const key=openGroceryListKey();renderHomeRow(key);
+ if(!open)return;
+ keepingFocus(document.getElementById("groceriesScreen"),()=>{
+  const items=groceryItems(key),ticked=items.some(item=>item.done);
+  document.getElementById("groceryTabs").innerHTML=groceryLists().map(list=>`<button type="button" class="quick-log-segment-button" role="tab" data-grocery="tab" data-value="${escapeHTML(groceryListKey(list))}" aria-selected="${groceryListKey(list)===key}">${escapeHTML(list.name)}</button>`).join("");
+  renderBar(key,items);renderItems(key,items);renderIdeas(key);
+  document.getElementById("groceryListActions").innerHTML=`<button type="button" class="grocery-fill" data-grocery="openFill"${groceryFilling()?" disabled":""}><span aria-hidden="true">✧</span> ${groceryFilling(key)?"Filling…":"AI fill"}</button>${items.length?'<button type="button" class="grocery-clear" data-grocery="clear">Clear list</button>':""}`;
+  const done=document.getElementById("groceryDoneButton");done.className=ticked?"primary":"secondary is-dim";done.setAttribute("aria-disabled",String(!ticked));
+  syncGroceryAddButton();
+ });
+ renderGrocerySheet();
+}
+function renderHomeRow(key){
+ const summary=document.getElementById("homeGroceriesSummary");if(!summary)return;
+ const items=groceryItems(key),left=items.filter(item=>!item.done).length,list=groceryList(key);
+ summary.textContent=list?`${list.name} · ${left?left+" to get":items.length?"all ticked":"nothing on it yet"}`:"Your shopping lists";
+}
+// Redraws a part of the page; the button that was used keeps the focus.
+function keepingFocus(root,draw){
+ const active=document.activeElement instanceof HTMLElement&&root.contains(document.activeElement)?document.activeElement:null,{grocery,value}=active?.dataset||{};
+ draw();
+ if(grocery&&!active.isConnected)[...root.querySelectorAll(`[data-grocery="${grocery}"]`)].find(button=>button.dataset.value===value)?.focus({preventScroll:true});
+}
+function renderBar(key,items){
+ const root=document.getElementById("groceryBar"),bar=groceryNote("bars",key),picks=items.filter(item=>item.ai&&!item.done).length;let html="";
+ if(groceryFilling(key))html=`${SPARK}<span class="grocery-bar-text">Filling your list<span class="grocery-dots" aria-hidden="true"><i></i><i></i><i></i></span></span><button type="button" data-grocery="stopFill">Cancel</button>`;
+ else if(bar?.kind==="cleared"&&!items.length)html='<span class="grocery-bar-text">List cleared</span><button type="button" data-grocery="undoBar">Undo</button>';
+ else if(bar?.kind==="fill"&&picks)html=`${bar.byAI?SPARK:""}<span class="grocery-bar-text">${bar.byAI?"AI added":"Added"} ${countText(picks,"item")}${bar.text?" · "+escapeHTML(bar.text):""}</span><button type="button" data-grocery="undoBar">Undo</button>`;
+ root.innerHTML=html;root.classList.toggle("hidden",!html);
+}
+const ring=(state,mark)=>`<span class="grocery-ring" data-state="${state}" aria-hidden="true">${mark}</span>`;
+function itemRow(item){
+ const id=escapeHTML(item.id),name=escapeHTML(item.name),note=groceryItemNote(item),other=item.addedBy&&item.addedBy!==sharedAuthor()?sharedWorkspaceState?.profiles.find(profile=>profile.id.slice(-8)===item.addedBy):null;
+ return `<div class="grocery-row${item.done?" is-done":""}"><button type="button" class="grocery-main" data-grocery="tick" data-value="${id}" aria-pressed="${Boolean(item.done)}">${ring(item.done?"all":"none",item.done?GROCERY_TICK:"")}<span class="grocery-text"><span class="grocery-name">${name}</span>${note||(item.ai&&!item.needs)?`<span class="grocery-note">${item.ai&&!item.needs?SPARK+" ":""}${escapeHTML(note||"Added by AI")}</span>`:""}</span>${other?`<span class="grocery-who" data-theme="${other.theme==="pink"?"pink":"blue"}">${escapeHTML(other.name||"")}</span>`:""}</button><button type="button" class="grocery-off" data-grocery="takeOff" data-value="${id}" aria-label="Take off ${name}">×</button></div>`;
+}
+// An ingredient shows once, under the first meal that needs it.
+const mealOf=item=>item.needs?.[0]?.meal||"";
+function renderItems(key,items){
+ const folds=groceryNote("folds",key)||[],meals=[...new Set(items.map(mealOf).filter(Boolean))];
+ const groups=meals.map(meal=>{
+  const mine=items.filter(item=>mealOf(item)===meal),got=mine.filter(item=>item.done).length,all=got===mine.length,open=!folds.includes(meal),name=escapeHTML(meal);
+  return `<div class="grocery-group${all?" is-done":""}"><div class="grocery-row"><button type="button" class="grocery-group-tick" role="checkbox" data-grocery="tickMeal" data-value="${name}" aria-checked="${all?"true":got?"mixed":"false"}" aria-label="Tick off all of ${name}">${ring(all?"all":got?"some":"none",all?GROCERY_TICK:got?PART:"")}</button><button type="button" class="grocery-group-name" data-grocery="foldMeal" data-value="${name}" aria-expanded="${open}"><span class="grocery-meal">${name}</span><span class="grocery-count">${mine.every(item=>item.ai)?SPARK+" ":""}${got} of ${mine.length}</span>${GROCERY_CHEVRON}</button><button type="button" class="grocery-off" data-grocery="takeOffMeal" data-value="${name}" aria-label="Take off ${name}">×</button></div>${open?`<div class="grocery-rail">${mine.map(itemRow).join("")}</div>`:""}</div>`;
+ });
+ document.getElementById("groceryItems").innerHTML=groups.join("")+items.filter(item=>!mealOf(item)).map(itemRow).join("")||'<p class="grocery-empty">Nothing on this list yet</p>';
+}
+// Ideas that are on the list already, or that nothing is left of, don't show.
+const shownIdeas=key=>{
+ const row=groceryById(`ideas|${key}`);if(!row)return null;
+ const has=name=>{const item=groceryItem(key,name);return item&&!item.done};
+ const open=row.ideas.filter(idea=>idea.items?idea.items.some(item=>!has(item.name)):!has(idea.name));
+ return {row,has,shown:open.slice(0,row.shown),more:open.length>row.shown};
+};
+function renderIdeas(key){
+ const root=document.getElementById("groceryIdeas"),ideas=shownIdeas(key),folded=groceryNote("ideasFolded")===true;
+ root.classList.toggle("hidden",!ideas?.shown.length);if(!ideas?.shown.length){root.innerHTML="";return}
+ const plates=groceryEaters(groceryList(key)).length,openIdea=groceryNote("openIdea",key);
+ const rows=ideas.shown.map(idea=>{
+  const name=escapeHTML(idea.name),meal=Boolean(idea.items),open=meal&&openIdea===idea.name,on=meal?idea.items.filter(item=>ideas.has(item.name)).length:0;
+  const sub=!meal?idea.why||"New for you":"New meal · "+(on?`${on} of ${idea.items.length} on your list`:idea.kcal?`about ${idea.kcal} kcal, ${idea.protein} g protein`:countText(idea.items.length,"ingredient"));
+  return `<div class="grocery-idea"><div class="grocery-row"><button type="button" class="grocery-main" data-grocery="addIdea" data-value="${name}" aria-label="Add ${name}"><span class="quick-log-recent-plus" aria-hidden="true">${PLUS}</span><span class="grocery-text"><span class="${meal?"grocery-meal":"grocery-name"}">${name}</span><span class="grocery-note">${escapeHTML(sub)}</span></span></button>${meal?`<button type="button" class="grocery-idea-fold" data-grocery="openIdea" data-value="${name}" aria-expanded="${open}" aria-label="Ingredients for ${name}">${GROCERY_CHEVRON}</button>`:""}<button type="button" class="grocery-off" data-grocery="dropIdea" data-value="${name}" aria-label="Never suggest ${name}">×</button></div>${open?`<div class="grocery-rail grocery-idea-parts">${idea.why?`<p class="grocery-note">${escapeHTML(idea.why)}</p>`:""}${idea.items.map(item=>groceryPickRow(item.name,ideas.has(item.name),{action:"ideaPart",value:idea.name+"|"+item.name,tail:`<span class="grocery-count">${groceryNeedText(item,plates)}</span>`})).join("")}</div>`:""}</div>`;
+ });
+ root.innerHTML=`<button type="button" class="grocery-ideas-title" data-grocery="foldIdeas" aria-expanded="${!folded}"><span>AI suggestions · ${ideas.shown.length}</span>${GROCERY_CHEVRON}</button>${folded?"":rows.join("")+(ideas.more?'<button type="button" class="grocery-more" data-grocery="moreIdeas">More ideas</button>':"")}`;
+}
+// One kind of row wherever something can be added: + adds it, ✓ and crossed out means it is on the list.
+function groceryPickRow(name,on,{action="pick",value=name,tail="",after=""}={}){
+ return `<div class="grocery-pick${on?" is-on":""}"><button type="button" class="grocery-pick-main" data-grocery="${action}" data-value="${escapeHTML(value)}" aria-pressed="${on}"><span class="grocery-pick-mark" aria-hidden="true">${on?"✓":"+"}</span><span class="grocery-text"><span class="grocery-name">${escapeHTML(name)}</span></span>${tail}</button>${after}</div>`;
+}
+
+// ---- What the buttons do ----
+function groceryUndoToast(text,undo,more=null){
+ showToast(text,{actionLabel:"Undo",onAction(){undoGroceryChange(undo);renderGroceries()},...(more?{moreLabel:more[0],onMore:more[1]}:{})});
+}
+const ideaMeal=(idea,key,parts=idea.items)=>parts.map(item=>({name:item.name,needs:[{meal:idea.name,...groceryNeed(item,groceryEaters(groceryList(key)).length)}]}));
+const findIdea=(key,name)=>groceryById(`ideas|${key}`)?.ideas.find(idea=>idea.name===name);
+const withoutIdea=(key,name)=>{const row=groceryById(`ideas|${key}`);return {...row,ideas:row.ideas.filter(idea=>idea.name!==name)}};
+// The note above the list is about the last fill or clear: using the list ends it.
+const endBar=key=>{if(groceryNote("bars",key))noteGrocery("bars",undefined,key)};
+const GROCERY_ACTIONS={
+ tab(key,value){if(value!==key)showGroceryList(value)},
+ newList(){openGrocerySheet("list")},
+ openMeals(){openGrocerySheet("meals")},
+ openBrowse(){openGrocerySheet("browse")},
+ openFill(key){openGrocerySheet("fill");if(!groceryFilling(key))prepare()},
+ stopFill(){stopGroceryFill()},
+ undoBar(key){undoGroceryBar(key);renderGroceries()},
+ tick(key,value){const item=groceryById(value);if(!item)return;endBar(key);tickGroceries([item],!item.done);renderGroceries()},
+ tickMeal(key,meal){
+  const items=groceryItems(key).filter(item=>mealOf(item)===meal),got=items.filter(item=>item.done).length,all=got===items.length;endBar(key);
+  const undo=tickGroceries(items,!all);renderGroceries();
+  if(got&&!all)groceryUndoToast("Ticked off "+meal,undo);
+ },
+ foldMeal(key,meal){const folds=groceryNote("folds",key)||[];noteGrocery("folds",folds.includes(meal)?folds.filter(name=>name!==meal):[...folds,meal],key);renderGroceries()},
+ takeOff(key,value){
+  const item=groceryById(value);if(!item)return;
+  const undo=takeOffGrocery(key,item);renderGroceries();
+  groceryUndoToast("Took off "+item.name,undo,item.ai&&!item.done?["Why?",()=>openGrocerySheet("why",{name:item.name})]:null);
+ },
+ takeOffMeal(key,meal){
+  const byAI=groceryItems(key).some(item=>item.needs?.some(need=>need.meal===meal&&need.ai)),undo=takeOffGroceryMeal(key,meal);
+  renderGroceries();groceryUndoToast("Took off "+meal,undo,byAI?["Why?",()=>openGrocerySheet("why",{name:meal})]:null);
+ },
+ clear(key){const undo=clearGroceries(key);noteGrocery("bars",{kind:"cleared",undo},key);renderGroceries();document.getElementById("groceriesBody").scrollTop=0},
+ finish(key){
+  if(!groceryItems(key).some(item=>item.done)){showToast("Tick what you got first.");return}
+  endBar(key);const {left,undo}=finishGroceryShop(key);renderGroceries();groceryUndoToast(left?`${left} left for next time`:"All done",undo);
+ },
+ foldIdeas(){noteGrocery("ideasFolded",groceryNote("ideasFolded")!==true);renderGroceries()},
+ openIdea(key,name){noteGrocery("openIdea",groceryNote("openIdea",key)===name?undefined:name,key);renderGroceries()},
+ moreIdeas(key){changeGroceries([{...groceryById(`ideas|${key}`),shown:99}]);renderGroceries()},
+ addIdea(key,name){
+  const idea=findIdea(key,name);if(!idea)return;
+  const {undo}=addGroceries(key,idea.items?ideaMeal(idea,key):[{name}],{alsoPut:[withoutIdea(key,name)]});
+  renderGroceries();groceryUndoToast("Added "+name,undo);
+ },
+ ideaPart(key,value){
+  const [name,part]=value.split("|"),idea=findIdea(key,name),item=idea?.items.find(row=>row.name===part);if(!item)return;
+  const on=groceryItem(key,part);if(on&&!on.done)changeGroceries([],[on.id]);else addGroceries(key,ideaMeal(idea,key,[item]));
+  renderGroceries();
+ },
+ dropIdea(key,name){
+  if(!findIdea(key,name))return;
+  const undo=[...changeGroceries([withoutIdea(key,name)]),...setGroceryRule(key,name,"never")];
+  renderGroceries();groceryUndoToast("Won’t suggest it again",undo);
+ },
+ ...GROCERY_SHEET_ACTIONS
+};
+function runGroceryAction(event){
+ const button=event.target instanceof Element?event.target.closest("[data-grocery]"):null;if(!button||button.disabled)return;
+ // A tap on a button leaves a field focused on iPhone, and the panel isn't redrawn while someone types in it.
+ const field=document.activeElement;if(field instanceof HTMLInputElement&&document.getElementById("grocerySheet").contains(field))field.blur();
+ keepGrocerySheetNote();
+ GROCERY_ACTIONS[button.dataset.grocery]?.(openGroceryListKey(),button.dataset.value||"");
+}
+for(const id of ["groceriesScreen","grocerySheet"])document.getElementById(id)?.addEventListener("click",runGroceryAction);
+
+// ---- Typing ----
+function syncGroceryAddButton(){const button=document.getElementById("groceryAddButton");if(button)button.className=document.getElementById("groceryInput").value.trim()?"primary":"secondary"}
+// "eggs, milk, bread" are three things. So is a list pasted line by line.
+function addTypedGroceries(){
+ const input=document.getElementById("groceryInput"),key=openGroceryListKey(),names=input.value.split(/[,;\n]/).map(groceryName).filter(name=>groceryKey(name));if(!names.length||!key)return;
+ const bar=groceryNote("bars",key);if(bar?.kind==="cleared")endBar(key);
+ const {added}=addGroceries(key,names.map(name=>({name})));
+ input.value="";renderGroceries();
+ if(!added){showToast("Already on the list");return}
+ const last=[...document.querySelectorAll('#groceryItems [data-grocery="tick"]')].find(row=>row.dataset.value===groceryItem(key,names.at(-1))?.id),body=document.getElementById("groceriesBody");
+ if(last){const box=last.getBoundingClientRect(),view=body.getBoundingClientRect();if(box.bottom>view.bottom||box.top<view.top)scrollElementWithinContainer(last,body)}
+}
+// Pasting several lines into a one-line field would join them into one word.
+document.getElementById("groceryInput")?.addEventListener("paste",event=>{
+ const text=event.clipboardData?.getData("text")||"";if(!/\n/.test(text))return;
+ event.preventDefault();const input=event.currentTarget;input.setRangeText(text.split(/\r?\n/).map(line=>line.trim()).filter(Boolean).join(", "),input.selectionStart,input.selectionEnd,"end");syncGroceryAddButton();
+});
+async function copyGroceries(){
+ const names=groceryItems(openGroceryListKey()).filter(item=>!item.done).map(item=>item.name);
+ if(!names.length){showToast("Nothing left to get.");return}
+ try{await navigator.clipboard.writeText(names.join("\n"));showToast("Copied "+countText(names.length,"item"))}catch{/* not allowed by the browser */showToast("Couldn’t copy the list.")}
+}
+// Keeps the field above the on-screen keyboard, like Quick Log. Back to the bottom when Groceries is closed.
+function liftGroceriesAboveKeyboard(){
+ const view=window.visualViewport,lift=isOpen()&&view&&Math.abs((Number(view.scale)||1)-1)<.01?Math.max(0,Math.round(window.innerHeight-view.height-view.offsetTop)):0;
+ for(const id of ["groceriesScreen","grocerySheet"]){const root=document.getElementById(id);root?.style.setProperty("--grocery-keyboard",lift+"px");root?.classList.toggle("is-typing",lift>80)}
+}
+for(const type of ["resize","scroll"])window.visualViewport?.addEventListener(type,liftGroceriesAboveKeyboard,{passive:true});
 // Home settings kept on this phone.
 const HOME_PROFILE_SWIPE_KEY="macrotrack_home_profile_swipe_enabled_v1";
 // Device-only preference: the new-entry glow on diary rows is on unless turned off in Settings.
@@ -16998,7 +18254,7 @@ function markNewDiaryRows(entries){
  }
 }
 function renderHomeDateDashboard(options={}){renderDate(options);renderHomeDashboardSummary();renderFoods();refreshActivityCheckinChip()}
-function render(){renderDate();renderHomeDashboardSummary();renderFoods();renderMyFoodViews();renderFoodSearch();renderMeals();updateAnalyticsProfileUI();applyActivityTrackingSetting();refreshActivityCheckinChip()}
+function render(){renderDate();renderHomeDashboardSummary();renderFoods();renderMyFoodViews();renderFoodSearch();renderMeals();renderGroceries();updateAnalyticsProfileUI();applyActivityTrackingSetting();refreshActivityCheckinChip()}
 // Swiping between days.
 
 const SWIPE_SNAP_BACK_MS=150,SWIPE_ENTER_MS=135;
@@ -17844,8 +19100,8 @@ const SHARED_DEVICE_ID_KEY = "macrotrack_shared_device_id_v1";
 const SHARED_RESTORE_KEY = "macrotrack_shared_restore_v1";
 // Diary, goals, weight, cycle data and profile-specific preferences belong to one
 // profile only. Appearance is intentionally device-local so both profiles use the
-// same light/dark choice on a given installation. My foods and meals are shared by
-// both profiles and live at the top of the shared space (sharedMyFoods, sharedMeals).
+// same light/dark choice on a given installation. My foods, meals and groceries are shared by
+// both profiles and live at the top of the shared space (sharedMyFoods, sharedMeals, sharedGroceries).
 const SHARED_PROFILE_KEYS = [
  STORAGE_KEY, GOAL_KEY, WEIGHT_KEY, CYCLE_KEY, WORKOUT_TYPES_KEY, WORKOUT_ENTRIES_KEY, LOGGING_QUALITY_KEY, ENERGY_MODEL_INPUTS_KEY, LIFE_CONTEXT_KEY, DAILY_ACTIVITY_KEY, DAILY_RATINGS_KEY,
  "macrotrack_weight_unit_v1", "macrotrack_cycle_estimate_refreshed_at_v1",
@@ -17863,7 +19119,7 @@ const SHARED_LIST_KEYS = [
 const OPAQUE_PROFILE_STORAGE_EXCLUSIONS = new Set([
  APPEARANCE_KEY, "macrotrack_active_profile_theme_v1", HOME_PROFILE_SWIPE_KEY, HOME_DATE_EDGE_SWIPE_KEY, DIARY_ENTRY_ANIMATION_KEY,
  DAY_STATUS_PLACEMENT_KEY, DAY_STATUS_CALENDAR_COLORS_KEY, ...Object.values(ANALYTICS_CHART_GESTURE_KEYS),
- ...LEGACY_FOOD_KEYS, MY_FOODS_KEY, MEALS_KEY,
+ ...LEGACY_FOOD_KEYS, MY_FOODS_KEY, MEALS_KEY, GROCERIES_KEY,
  ANALYTICS_VIEW_PREFERENCES_KEY, "macrotrack_weight_chart_unit_v1", "macrotrack_food_search_market_override_v1",
  "macrotrack_fdc_key_v1", "macrotrack_gemini_app_token_v1", "macrotrack_gemini_connection_test_v1",
  "macrotrack_gemini_scan_usage_local_v1", "macrotrack_usda_portions_session_v1", FOOD_SEARCH_PENDING_KEY,
@@ -18111,7 +19367,7 @@ function moveSharedStamp(state,{record:[owner,key,id],field,change,at}){
   const from=change.at,to=new Date(at).toISOString(),same=value=>sharedStampMs(value)===from;
   const inRows=rows=>rows.map(row=>row?.id!=null&&String(row.id)===id&&same(row[field])?{...row,[field]:to}:row);
   if(owner==="shared"){
-    const list=field==="deletedAt"?(key==="sharedMeals"?"sharedMealTombstones":"sharedMyFoodTombstones"):key;
+    const list=field==="deletedAt"?{sharedMeals:"sharedMealTombstones",sharedGroceries:"sharedGroceryTombstones"}[key]||"sharedMyFoodTombstones":key;
     if(Array.isArray(state[list]))state[list]=inRows(state[list]);
     return;
   }
@@ -18227,6 +19483,7 @@ function mergeSharedMealRows(a,b,tombstones=[]){
   const named=rows=>parseSharedFoodRows(rows).filter(row=>row&&String(row.name||"").trim());
   return mergeSharedRows(named(a),named(b),latestDeletions(tombstones)).sort((x,y)=>sharedRecordStamp(y)-sharedRecordStamp(x)||(String(x.id)<String(y.id)?-1:1));
 }
+function mergeSharedGroceryRows(a,b,tombstones=[]){return mergeSharedRows(a,b,latestDeletions(tombstones))}
 function mergeSharedProfiles(a,b){
   const about=({storage,tombstones,storageUpdatedAt,storageUpdatedBy,...profile})=>canonicalSharedText(profile);
   const at=sharedStampMs(a.updatedAt),bt=sharedStampMs(b.updatedAt),newest=bt>at||(bt===at&&about(b)>about(a))?b:a;
@@ -18275,7 +19532,9 @@ function mergeSharedStates(a,b) {
   const sharedMeals=mergeSharedMealRows(a[SHARED_MEALS_KEY],b[SHARED_MEALS_KEY],sharedMealTombstones);
   const sharedMyFoodTombstones=mergeMyFoodTombstones(a.sharedMyFoodTombstones,b.sharedMyFoodTombstones);
   const sharedMyFoods=mergeMyFoodLists(a.sharedMyFoods||[],b.sharedMyFoods||[],sharedMyFoodTombstones);
-  return {format:"MacroTrack-shared-workspace",version:2,foodCollectionsVersion:3,workspaceId:a.workspaceId,createdAt:[a.createdAt,b.createdAt].filter(Boolean).sort()[0],updatedAt:[a.updatedAt,b.updatedAt].filter(Boolean).sort().pop()||sharedNowIso(),profiles,sharedMeals,sharedMealTombstones,sharedMyFoods,sharedMyFoodTombstones};
+  const sharedGroceryTombstones=mergeSharedTombstones(a.sharedGroceryTombstones,b.sharedGroceryTombstones,t=>String(t.id));
+  const sharedGroceries=mergeSharedGroceryRows(a.sharedGroceries,b.sharedGroceries,sharedGroceryTombstones);
+  return {format:"MacroTrack-shared-workspace",version:2,foodCollectionsVersion:3,workspaceId:a.workspaceId,createdAt:[a.createdAt,b.createdAt].filter(Boolean).sort()[0],updatedAt:[a.updatedAt,b.updatedAt].filter(Boolean).sort().pop()||sharedNowIso(),profiles,sharedMeals,sharedMealTombstones,sharedMyFoods,sharedMyFoodTombstones,sharedGroceries,sharedGroceryTombstones};
 }
 
 // ---- Going back to an earlier version ----
@@ -18310,6 +19569,7 @@ function undoOwnSharedChanges(version,current,author){
     }
   }
   wanted.sharedMeals=rows(wanted.sharedMeals,current.sharedMeals,current.sharedMealTombstones||[]);
+  wanted.sharedGroceries=rows(wanted.sharedGroceries,current.sharedGroceries,current.sharedGroceryTombstones||[]);
   const foodIds=food=>new Set([food.id,...(food.aliases||[])].map(String));
   wanted.sharedMyFoods=parseSharedFoodRows(wanted.sharedMyFoods).map(food=>{
     const ids=foodIds(food),newer=(current.sharedMyFoods||[]).find(item=>[...foodIds(item)].some(id=>ids.has(id)));
@@ -18494,6 +19754,27 @@ function captureSharedMealsToState(save=true){
   if(changed)sharedWorkspaceState.updatedAt=sharedNowIso();
   if(save)persistSharedWorkspaceLocal();
 }
+function syncSharedGroceriesFromState(){
+  if(!sharedWorkspaceState)return;
+  setGroceries(mergeSharedGroceryRows(sharedWorkspaceState.sharedGroceries,[],sharedWorkspaceState.sharedGroceryTombstones));
+  saveRecord(GROCERIES_KEY,groceries)
+}
+function captureSharedGroceriesToState(save=true){
+  if(!sharedWorkspaceState)return;
+  const before=new Map(parseSharedFoodRows(sharedWorkspaceState.sharedGroceries).map(row=>[String(row.id),row])),current=new Set();
+  const markers=new Map((sharedWorkspaceState.sharedGroceryTombstones||[]).filter(t=>t?.id!=null).map(t=>[String(t.id),t]));
+  const stamp=(id,field,base)=>stampSharedChange(["shared","sharedGroceries",id],field,base);
+  for(const row of groceries){
+    const id=String(row.id),old=before.get(id);current.add(id);
+    if(old===row)continue; // the space holds the same rows, so nearly every row stops here
+    if(old&&sharedRowComparable(old)===sharedRowComparable(row)){keepStamp(row,old);continue}
+    row.updatedAt=stamp(id,"updatedAt",Math.max(sharedStampMs(old?.updatedAt),sharedStampMs(markers.get(id)?.deletedAt)));markSharedAuthor(row);
+  }
+  for(const [id,old] of before)if(!current.has(id))markers.set(id,markSharedAuthor({id,deletedAt:stamp(id,"deletedAt",Math.max(sharedStampMs(old.updatedAt),sharedStampMs(markers.get(id)?.deletedAt)))}));
+  sharedWorkspaceState.sharedGroceryTombstones=[...markers.values()];
+  sharedWorkspaceState.sharedGroceries=[...groceries];
+  if(save)persistSharedWorkspaceLocal();
+}
 // Startup: bring the space to one shared My foods list (merging each profile's former
 // list into it), then add this device's copy so the device and the space agree.
 function migrateSharedWorkspaceFoods(){
@@ -18502,6 +19783,9 @@ function migrateSharedWorkspaceFoods(){
   sharedWorkspaceState.sharedMyFoods=mergeMyFoodLists(sharedWorkspaceState.sharedMyFoods,myFoods,sharedWorkspaceState.sharedMyFoodTombstones);
   syncSharedFoodsFromState();
   syncSharedMealsFromState();
+  // A list made before the phones were connected, or saved just before the app was closed.
+  if(!sharedWorkspaceState.sharedGroceries&&groceries.length)captureSharedGroceriesToState(false);
+  syncSharedGroceriesFromState();
   persistSharedWorkspaceLocal();
 }
 // Encrypts invitations and whole snapshots of the shared space. Parts are encrypted in parts.js.
@@ -18551,7 +19835,7 @@ async function sharedDecryptState(encoded){
 // The shared space in parts: how records are divided, named and encrypted. No requests and no side effects.
 //
 // One text for the whole space stopped fitting after about two years. Now each profile's diary is divided by
-// month, its other lists by year, and My foods and meals into a fixed number of groups. Each part is
+// month, its other lists by year, and My foods, meals and groceries into a fixed number of groups. Each part is
 // compressed and encrypted on its own, so a phone sends and receives only the parts that changed. An encrypted
 // list of all parts takes the place of the former snapshot and starts with "MT3-".
 //
@@ -18559,7 +19843,7 @@ async function sharedDecryptState(encoded){
 // same ids, and the Worker learns nothing from them. After decryption the fingerprint is checked again.
 
 const SHARED_PARTS_PREFIX="MT3-";
-const SHARED_PARTS_VERSION=3,SHARED_SPACE_LISTS=["sharedMeals","sharedMealTombstones","sharedMyFoods","sharedMyFoodTombstones"];
+const SHARED_PARTS_VERSION=3,SHARED_SPACE_LISTS=["sharedMeals","sharedMealTombstones","sharedMyFoods","sharedMyFoodTombstones","sharedGroceries","sharedGroceryTombstones"];
 const SHARED_FOOD_GROUPS=16,SHARED_UPDATE_NEEDED="Update MacroTrack on this phone to keep syncing. Your entries are safe on it.";
 
 // ---- Dividing ----
@@ -18581,7 +19865,7 @@ function sharedGroups(state){
   return groups;
 }
 function sharedPartOf(group,row){
-  if(group==="shared/sharedMeals"||group==="shared/sharedMyFoods"){
+  if(["shared/sharedMeals","shared/sharedMyFoods","shared/sharedGroceries"].includes(group)){
     let sum=0;for(const letter of String(row.id))sum=(sum*31+letter.charCodeAt(0))%65521;
     return `${group}#${sum%SHARED_FOOD_GROUPS}`;
   }
@@ -18849,13 +20133,14 @@ function applyMergedSharedState(merged){
   const previous=sharedWorkspaceState,activeId=activeSharedProfile()?.id;
   const storageOf=(state,id)=>state?.profiles?.find(p=>p.id===id)?.storage||{};
   const profileIds=[...new Set([...(previous?.profiles||[]),...(merged.profiles||[])].map(p=>p.id))];
-  const beforeMeals=JSON.stringify(meals),beforeFoods=JSON.stringify(myFoods);
+  const beforeMeals=JSON.stringify(meals),beforeFoods=JSON.stringify(myFoods),beforeGroceries=JSON.stringify(groceries);
   setSharedWorkspaceState(merged);persistSharedWorkspaceLocal();
-  syncSharedMealsFromState();syncSharedFoodsFromState();
+  syncSharedMealsFromState();syncSharedFoodsFromState();syncSharedGroceriesFromState();
   const current=activeSharedProfile(),newDay=followToday();
  if(current&&!sameSharedValue(storageOf(previous,activeId),current.storage||{})){setProfileStorageSnapshot(current.storage||{});syncSharedMealsFromState();render();renderLabelReaderToggle();}
  else if(beforeMeals!==JSON.stringify(meals)||beforeFoods!==JSON.stringify(myFoods)||profileIds.some(id=>(storageOf(previous,id)[STORAGE_KEY]||"[]")!==(storageOf(merged,id)[STORAGE_KEY]||"[]"))){render();if(typeof renderMyFoodViews==="function")renderMyFoodViews();}
  else if(newDay)render();
+ if(beforeGroceries!==JSON.stringify(groceries))renderGroceries();
  renderSharedProfilePicker();
 }
 // One exchange: read the space, merge it with this phone's records, write what the space doesn't have yet.
@@ -19114,9 +20399,10 @@ function spaceAfterJoining(remote,joined){
   migrateJoiningProfileEnergyModelInputs(migrated,times,preJoinStorage,joined.isAdditionalDevice,now);
   Object.assign(profile,{storage:migrated,storageUpdatedAt:times,updatedAt:now});
   // The joining partner's diary, goals, weight, workout and cycle history stay in
-  // their profile. This device's My foods and meals join the shared lists.
+  // their profile. This device's My foods, meals and groceries join the shared lists.
   state.sharedMyFoods=mergeMyFoodLists(state.sharedMyFoods,myFoods,state.sharedMyFoodTombstones);
   state.sharedMeals=mergeSharedMealRows(state.sharedMeals,meals,state.sharedMealTombstones);
+  state.sharedGroceries=mergeSharedGroceryRows(state.sharedGroceries,groceries,state.sharedGroceryTombstones);
   return state;
 }
 async function joinSharedWorkspace(){
@@ -19180,7 +20466,7 @@ function renderSharedSettings(){
   const inviteButton=document.getElementById("sharedInviteCreateButton");if(inviteButton)inviteButton.classList.toggle("hidden",!isOwnerDevice);
   const addDeviceButton=document.getElementById("sharedAddDeviceButton");if(addDeviceButton)addDeviceButton.classList.toggle("hidden",!sharedDeviceProfileId);
   const title=document.getElementById("sharedWorkspaceTitle");if(title)title.textContent="Shared space connected";
-  const status=document.getElementById("sharedWorkspaceStatus");if(status)status.textContent=`${sharedWorkspaceState.profiles.length} profiles · separate diaries and goals · shared My foods and meals · encrypted sync`;
+  const status=document.getElementById("sharedWorkspaceStatus");if(status)status.textContent=`${sharedWorkspaceState.profiles.length} profiles · separate diaries and goals · shared My foods, meals and groceries · encrypted sync`;
   renderSharedProfilePicker();
   if(typeof refreshSettingsSummaries==="function")refreshSettingsSummaries();
 }
@@ -19189,13 +20475,13 @@ async function createSharedWorkspace(){
   const cfg=getCloudWorkerConfig();if(!cfg){showToast("Configure the Worker URL and private app access code, or connect an existing shared workspace first.");return;}
   const ownerName=(document.getElementById("sharedMyName")?.value||"My profile").trim().slice(0,40)||"My profile";
   const partnerName=(document.getElementById("sharedPartnerName")?.value||"Partner").trim().slice(0,40)||"Partner";
-  if(!confirm(`Create a shared space for ${ownerName} and ${partnerName}? Each profile will have its own diary, goals, weight and cycle history. My foods and meals will be shared.`))return;
+  if(!confirm(`Create a shared space for ${ownerName} and ${partnerName}? Each profile will have its own diary, goals, weight and cycle history. My foods, meals and groceries will be shared.`))return;
   const workspaceId=sharedId("space"),ownerProfileId=sharedId("profile"),partnerProfileId=sharedId("profile"),deviceId=sharedInstallDeviceId();
   const rawKey=crypto.getRandomValues(new Uint8Array(32)),keyHex=bytesToHex(rawKey),now=new Date().toISOString();
   const state={format:"MacroTrack-shared-workspace",version:1,workspaceId,createdAt:now,updatedAt:now,profiles:[
     {id:ownerProfileId,name:ownerName,theme:"blue",updatedAt:now,storage:getProfileStorageSnapshot(),tombstones:[]},
     createEmptySharedProfile(partnerProfileId,partnerName,"pink")
-  ],sharedMeals:sharedJsonCopy(meals),sharedMealTombstones:[],sharedMyFoods:sharedJsonCopy(myFoods),sharedMyFoodTombstones:[],foodCollectionsVersion:3};
+  ],sharedMeals:sharedJsonCopy(meals),sharedMealTombstones:[],sharedMyFoods:sharedJsonCopy(myFoods),sharedMyFoodTombstones:[],sharedGroceries:sharedJsonCopy(groceries),sharedGroceryTombstones:[],foodCollectionsVersion:3};
   try{
     const response=await sharedFetch(cfg.workerUrl,"/shared/create",{method:"POST",body:JSON.stringify({workspaceId,profileId:ownerProfileId,deviceId})},cfg.appToken);
     setSharedWorkspaceState(state);setSharedWorkspaceKeyRaw(keyHex);setSharedDeviceToken(response.deviceToken);setSharedDeviceProfileId(ownerProfileId);setSharedWorkspaceUrl(cfg.workerUrl);setSharedRevision(0);
@@ -19316,14 +20602,14 @@ function csvDayQualityCells(dayFoods,date){
 // One backup format, two ways to keep it: the passkey backup (encrypted, automatic,
 // restores everything including sync) and a backup file you download yourself.
 // A backup holds this device's MacroTrack storage: both profiles (inside the shared
-// workspace snapshot), the active profile's records, My foods, meals and settings.
+// workspace snapshot), the active profile's records, My foods, meals, groceries and settings.
 
 const BACKUP_FORMAT="MacroTrack-backup",BACKUP_VERSION=2,BACKUP_STORAGE_PREFIX="macrotrack_";
 // Never backed up: the root APP_TOKEN, this device's sync slot (each device gets
 // its own), and device-only logs and caches. Restoring leaves these as they are.
 const BACKUP_DEVICE_ONLY_KEYS=new Set([
  "macrotrack_storage_engine_v1",SHARED_CLOCK_KEY,SHARED_PENDING_KEY,SHARED_RESTORE_KEY,"macrotrack_gemini_app_token_v1","macrotrack_shared_device_id_v1","macrotrack_shared_revision_v1","macrotrack_shared_sync_dirty_v1","macrotrack_device_profile_id_hint_v1",
- DIAG_KEY,FOOD_SEARCH_DIAG_KEY,FOOD_SEARCH_TRACE_KEY,FOOD_SEARCH_PENDING_KEY,"macrotrack_usda_portions_session_v1"
+ DIAG_KEY,FOOD_SEARCH_DIAG_KEY,FOOD_SEARCH_TRACE_KEY,FOOD_SEARCH_PENDING_KEY,"macrotrack_usda_portions_session_v1",GROCERY_DEVICE_KEY
 ]);
 const BACKUP_DEVICE_ONLY_PREFIXES=["macrotrack_online_search_cache_"];
 // API keys travel only inside the encrypted passkey backup, never in a plain file.
@@ -19364,7 +20650,7 @@ function validateBackupSnapshot(backup,options={}){
   if(totalChars>BACKUP_MAX_CHARS)throw new Error("The backup is too large to restore safely.");
   if(backupKeyIncluded(key,options))storage[key]=value;
  }
- for(const key of [STORAGE_KEY,MY_FOODS_KEY,MEALS_KEY,WEIGHT_KEY,CYCLE_KEY,WORKOUT_TYPES_KEY,WORKOUT_ENTRIES_KEY,LOGGING_QUALITY_KEY,LIFE_CONTEXT_KEY,DAILY_ACTIVITY_KEY,DAILY_RATINGS_KEY]){
+ for(const key of [STORAGE_KEY,MY_FOODS_KEY,MEALS_KEY,WEIGHT_KEY,CYCLE_KEY,WORKOUT_TYPES_KEY,WORKOUT_ENTRIES_KEY,LOGGING_QUALITY_KEY,LIFE_CONTEXT_KEY,DAILY_ACTIVITY_KEY,DAILY_RATINGS_KEY,GROCERIES_KEY]){
   if(storage[key]!==undefined&&!Array.isArray(parseBackupJson(storage,key,"data ("+key+")")))throw new Error("The backup contains an invalid list ("+key+").");
  }
  if(storage[MY_FOODS_KEY]!==undefined){const rows=JSON.parse(storage[MY_FOODS_KEY]);if(rows.length>50000||rows.some(row=>!row||typeof row!=="object"||Array.isArray(row)||typeof row.name!=="string"||row.id==null))throw new Error("The backup contains an invalid My foods list.")}
@@ -19465,13 +20751,14 @@ function initBackup(){
 // what this phone changed or deleted since then is undone; entries logged since then and everything the other
 // phone changed stay (undoOwnSharedChanges in sync/merge.js). A safety copy of the current records is made first.
 
-// The records in a backup's storage as one space: both profiles, meals and My foods. A backup made without a
+// The records in a backup's storage as one space: both profiles, meals, My foods and groceries. A backup made without a
 // shared space becomes the one profile `ownProfile`.
 function spaceOfBackup(storage,workspaceId,ownProfile){
   const space=JSON.parse(storage[SHARED_WORKSPACE_KEY]||"null")||{workspaceId,profiles:[{id:ownProfile,theme:"blue",storage:{},tombstones:[]}]};
   const active=space.profiles.find(profile=>profile.id===storage[SHARED_ACTIVE_PROFILE_KEY])||(space.profiles.length===1?space.profiles[0]:null);
   if(active)for(const key of SHARED_PROFILE_KEYS)if(storage[key]!==undefined)active.storage={...active.storage,[key]:storage[key]};
   if(!space.sharedMeals)space.sharedMeals=parseSharedFoodRows(storage[MEALS_KEY]);
+  if(!space.sharedGroceries)space.sharedGroceries=parseSharedFoodRows(storage[GROCERIES_KEY]);
   if(!space.sharedMyFoods&&storage[MY_FOODS_KEY]!==undefined)space.sharedMyFoods=parseSharedFoodRows(storage[MY_FOODS_KEY]);
   return space;
 }
@@ -19486,7 +20773,7 @@ function storageGoingBack(version,author=sharedAuthor()){
   const merged=mergeSharedStates(now,undoOwnSharedChanges(wanted,now,connected?author:"")),active=merged.profiles.find(profile=>profile.id===onScreen)||merged.profiles[0];
   const storage={...version};
   for(const key of SHARED_PROFILE_KEYS){if(active.storage[key]===undefined)delete storage[key];else storage[key]=active.storage[key]}
-  storage[MEALS_KEY]=JSON.stringify(merged.sharedMeals);storage[MY_FOODS_KEY]=JSON.stringify(merged.sharedMyFoods);
+  storage[MEALS_KEY]=JSON.stringify(merged.sharedMeals);storage[MY_FOODS_KEY]=JSON.stringify(merged.sharedMyFoods);storage[GROCERIES_KEY]=JSON.stringify(merged.sharedGroceries);
   if(connected){
     storage[SHARED_WORKSPACE_KEY]=JSON.stringify(merged);storage[SHARED_ACTIVE_PROFILE_KEY]=active.id;
     // Where this phone syncs is not something to go back on.
