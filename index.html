@@ -103,7 +103,7 @@
       async function save(records,reason){
         const storage={};for(const [key,value] of records)storage[key]=typeof value==="string"?value:JSON.stringify(value);
         const createdAt=new Date().toISOString(),id=`${createdAt}-${Math.random().toString(36).slice(2,8)}`;
-        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.77",createdAt,storage}));
+        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.78",createdAt,storage}));
         const bytes=typeof CompressionStream==="function"?await through(text,new CompressionStream("gzip")):text;
         const about={id,reason,createdAt,size:bytes.length,fingerprint:await fingerprint(bytes),checked:false,days:0,lastDay:""};
         await run("readwrite",(info,data)=>{info.put(about,id);data.put(bytes,id)});
@@ -178,7 +178,7 @@
     async function upgradeRecords({records,note,write,reread}){
       const {upgrading,...settled}=note;let stopped=false;
       const putBack=async copy=>{
-        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.77"};
+        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.78"};
         const back=new Map(old);for(const key of now.keys())if(!old.has(key))back.set(key,undefined);
         await write(back,failed);
         return {records:old,note:failed,problem:"failed"};
@@ -191,7 +191,7 @@
       }
       if(Number(records.get(RECORDS_VERSION_KEY)||1)>=RECORDS_VERSION)return {records,note:settled,problem:""};
       // The same app version would only fail in the same way again.
-      if(settled.failed==="2.18.77")return {records,note:settled,problem:"failed"};
+      if(settled.failed==="2.18.78")return {records,note:settled,problem:"failed"};
       const steps=async()=>{
         const copy=await safetyCopies.save(records,"update");
         const earlier=(await safetyCopies.list()).filter(item=>item.reason==="update"&&item.id!==copy&&!item.used);
@@ -217,7 +217,7 @@
         const space=error?.name==="QuotaExceededError";
         if(stored?.get(RECORDS_VERSION_KEY)===String(RECORDS_VERSION)&&sameRecordsUpgraded(records,stored))return {records:stored,note:{...settled},problem:""};
         if(space)return {records,note:settled,problem:"space",error};
-        const failed={...settled,failed:"2.18.77"};
+        const failed={...settled,failed:"2.18.78"};
         await write(new Map(),failed).catch(()=>{/* tried again at the next launch */});
         return {records,note:failed,problem:"failed",error};
       }finally{clearTimeout(limit)}
@@ -242,7 +242,7 @@
       const managed=key=>key.startsWith(PREFIX)&&!LOCAL_ONLY.has(key);
       let engine="local",values=null,db=null,opening=null,loading=null;
       let note={version:1,inCharge:true},upgradeProblem="";
-      let mirroring=false,switching=false,adoption=null,launchCopy=null,wasCleared=false;
+      let sealed=false,mirroring=false,switching=false,adoption=null,launchCopy=null,wasCleared=false;
       let saveQueued=false,saving=0,failures=0,retryTimer=0,onProblem=()=>{};
       const unsaved=new Set(),waiters=[];
 
@@ -414,6 +414,7 @@
       const store={
         getItem(key){key=String(key);if(inDatabase(key))return textOf(values.get(key));try{return localStorage.getItem(key)}catch{/* blocked: see above */return null}},
         setItem(key,value){
+          if(sealed)return;
           key=String(key);value=String(value);
           if(inDatabase(key)){values.set(key,value);touch(key);return}
           try{localStorage.setItem(key,value)}
@@ -421,6 +422,7 @@
           if(managed(key))touch(key);
         },
         removeItem(key){
+          if(sealed)return;
           key=String(key);
           if(inDatabase(key)){if(values.delete(key))touch(key);return}
           try{localStorage.removeItem(key)}catch{/* blocked: there is nothing to remove */}
@@ -429,7 +431,7 @@
         keys(){const local=localKeys().filter(key=>key!==ENGINE_KEY);return engine==="database"?[...values.keys(),...local.filter(key=>!managed(key))]:local},
         // For the large shared workspace: in the database it is saved as an object, without
         // turning it into one long text on every change. The caller keeps owning the object.
-        setObject(key,value){if(inDatabase(key)){values.set(key,value);touch(key)}else store.setItem(key,JSON.stringify(value))},
+        setObject(key,value){if(sealed)return;if(inDatabase(key)){values.set(key,value);touch(key)}else store.setItem(key,JSON.stringify(value))},
         getObject(key){const value=inDatabase(key)?values.get(key):localStorage.getItem(key);return typeof value==="string"?JSON.parse(value):value??null},
         // Runs the app once its records are in memory: at once with "local", after the read with "database".
         whenReady(run){
@@ -437,6 +439,8 @@
           const start=()=>{if(engine==="local"&&!localRecords().size)store.setItem(RECORDS_VERSION_KEY,String(RECORDS_VERSION));run()};
           if(loading)loading.then(start).finally(()=>document.documentElement.classList.remove("storage-loading"));else start();
         },
+        // After a restore, until the app has restarted: what it still has in memory must not replace the restored records.
+        seal(on){sealed=on},
         adoptDatabase,saved,
         onProblem(handler){onProblem=handler},
         get engine(){return engine},
@@ -5198,7 +5202,7 @@ img,video{max-width:100%;height:auto}
 
 <script type="text/macrotrack" id="macroTrackApp">
 // The app version. tools/build.py fills it in from app/version.json.
-const APP_VERSION="2.18.77";
+const APP_VERSION="2.18.78";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -6573,21 +6577,12 @@ function pruneMyFoods(list,limit=MY_FOODS_LIMIT,keepId=null){
  const remove=new Set(candidates.slice(0,list.length-limit).map(food=>food.id));
  return list.filter(food=>!remove.has(food.id));
 }
-// Merges copies of the list (two devices, a migration, a join) into one: matched by
-// id or former id, then by name and brand. Deleted foods stay deleted unless they were
-// used, starred or edited after the deletion. Merging never prunes: only adding a food
-// on this device applies the cap, so a merge or migration keeps every record.
-// Of a food's ids, the first in alphabetical order is its id and the others its aliases.
-// All copies of one food become one record: copies that share an id, a former id (alias) or a name. The result
-// depends only on which copies there are, never on their order, so both phones end up with the same list.
-function mergeMyFoodLists(a,b=[],tombstones=[]){
- const deleted=(tombstones||[]).filter(t=>t&&t.key===MY_FOODS_KEY&&(t.id!=null||t.identity));
- const groups=[],groupOf=new Map(); // "id …" or "name …" -> the group of copies it belongs to
- for(const raw of [...(Array.isArray(a)?a:[]),...(Array.isArray(b)?b:[])]){
-  const row=normalizeMyFood(raw);if(!row)continue;
-  const ids=[row.id,...(row.aliases||[])],identity=myFoodIdentity(row);
-  if(deleted.length){const alive=myFoodAliveStamp(row);if(deleted.some(t=>(ids.includes(String(t.id))||(t.identity&&t.identity===identity))&&myFoodStamp(t.deletedAt)>=alive))continue}
-  const names=ids.map(id=>"id "+id);if(identity&&identity!=="|")names.push("name "+identity);
+function foodIds(row){return [row.id,...(row.aliases||[])]}
+// One record for every group of rows that share a name given by namesOf.
+function joinMyFoodCopies(rows,namesOf){
+ const groups=[],groupOf=new Map(); // name -> the group of copies it belongs to
+ for(const row of rows){
+  const names=namesOf(row);
   let group=null;
   for(const known of new Set(names.map(name=>groupOf.get(name)).filter(Boolean))){
    if(!group){group=known;continue}
@@ -6597,11 +6592,30 @@ function mergeMyFoodLists(a,b=[],tombstones=[]){
   group.rows.push(row);group.names.push(...names);for(const name of names)groupOf.set(name,group);
  }
  const order=new Map(),text=row=>{if(!order.has(row))order.set(row,JSON.stringify([row.id,myFoodDefinitionKey(row),row.updatedAt,row.lastUsed,row.starredAt,row.lastAmount,row.aliases]));return order.get(row)};
- const list=groups.filter(group=>group.rows.length).map(({rows})=>{
+ return groups.filter(group=>group.rows.length).map(({rows})=>{
   if(rows.length>1)return rows.sort((x,y)=>text(x)<text(y)?-1:1).reduce(mergeMyFoodRecords);
-  const [row]=rows,ids=[row.id,...(row.aliases||[])].sort();
+  const [row]=rows,ids=foodIds(row).sort();
   return ids[0]===row.id?row:{...row,id:ids[0],aliases:ids.slice(1)};
  });
+}
+// Merges copies of the list (two devices, a migration, a join) into one: matched by
+// id or former id, then by name and brand. Deleted foods stay deleted unless they were
+// used, starred or edited after the deletion. Merging never prunes: only adding a food
+// on this device applies the cap, so a merge or migration keeps every record.
+// Of a food's ids, the first in alphabetical order is its id and the others its aliases.
+// All copies of one food become one record: first copies that share an id or a former id (alias), then the foods
+// that have the same name after that. An older copy's former name must not join two foods. The result depends
+// only on which copies there are, never on their order, so both phones end up with the same list.
+function mergeMyFoodLists(a,b=[],tombstones=[]){
+ const deleted=(tombstones||[]).filter(t=>t&&t.key===MY_FOODS_KEY&&(t.id!=null||t.identity));
+ const rows=[];
+ for(const raw of [...(Array.isArray(a)?a:[]),...(Array.isArray(b)?b:[])]){
+  const row=normalizeMyFood(raw);if(!row)continue;
+  if(deleted.length){const ids=foodIds(row),identity=myFoodIdentity(row),alive=myFoodAliveStamp(row);if(deleted.some(t=>(ids.includes(String(t.id))||(t.identity&&t.identity===identity))&&myFoodStamp(t.deletedAt)>=alive))continue}
+  rows.push(row);
+ }
+ const nameOf=row=>{const identity=myFoodIdentity(row);return identity&&identity!=="|"?[identity]:[]};
+ const list=joinMyFoodCopies(joinMyFoodCopies(rows,foodIds),nameOf);
  return sortMyFoods(list);
 }
 // One-time migration of the former Saved foods and Recently logged lists. Every food
@@ -7672,7 +7686,8 @@ function commitFoodLog(base,existingId=null){
   const now=new Date().toISOString();
   const entry={id:editingId||(crypto.randomUUID?crypto.randomUUID():String(Date.now())),date:(editingId&&foods.find(f=>f.id===editingId)?.date)||selectedDate,name:base.name,brand:base.brand||"",serving:base.serving,portionLabel:getPortionLabel(),portionUnit:document.getElementById("portionUnit")?.value||"serving",portionAmount:number("portionAmount"),servingGrams:base.servingGrams,piecesPerServing:base.piecesPerServing,piecesPerServingText:base.piecesPerServingText,piecesPerServingEstimated:Boolean(base.piecesPerServingEstimated),sourceServingOptions:base.sourceServingOptions||[],packageWeightG:base.packageWeightG||0,packagePieceCount:base.packagePieceCount||0,source:base.source,multiplier,calories:base.calories*multiplier,protein:base.protein*multiplier,carbs:base.carbs*multiplier,fat:base.fat*multiplier,salt:base.salt*multiplier,sodium:base.sodium*multiplier,fiber:base.fiber*multiplier,sugar:base.sugar*multiplier,satFat:base.satFat*multiplier,cholesterol:base.cholesterol*multiplier,addedSugar:base.addedSugar*multiplier,potassium:base.potassium*multiplier,polyFat:base.polyFat*multiplier,monoFat:base.monoFat*multiplier,transFat:base.transFat*multiplier,vitaminA:base.vitaminA*multiplier,vitaminC:base.vitaminC*multiplier,calcium:base.calcium*multiplier,iron:base.iron*multiplier,timestamp:now,updatedAt:now,...foodEntryQualityFields(base,document.getElementById("foodEstimated")?.checked===true)};
   const editingEntry=Boolean(editingId);
-  if(editingEntry)setFoods(foods.map(f=>f.id===editingId?entry:f));else foods.push(entry);
+  // The entry is gone when the other phone deleted it meanwhile: this later change brings it back.
+  if(editingEntry&&foods.some(f=>f.id===editingId))setFoods(foods.map(f=>f.id===editingId?entry:f));else foods.push(entry);
   if(!editingEntry&&String(base.name||"").trim()){
     if(existingId!=null)foodEditorMyFoodId=existingId;
     const record=saveEditorFoodDefinition(base,now);
@@ -13723,7 +13738,15 @@ const SETTINGS_EDGE_ZONE=32,SETTINGS_EDGE_DISTANCE=76;
 })();
 // Opening, saving and discarding Settings.
 
-let settingsInitialSnapshot=null;
+let settingsInitialSnapshot=null,settingsGoalsAtOpen="",settingsInputsAtOpen="";
+// The goals in the form, or null (with a message) when another nutrient's target isn't valid.
+function readGoalFields(){
+ const calories=goalNumber("goalCalories"),carbs=goalNumber("goalCarbs"),fat=goalNumber("goalFat"),protein=goalNumber("goalProtein"),grams=goalEditorLastSource==="grams";
+ const percentIds=goalInputIds("percent"),macroPercent={carbs:goalNumber(percentIds.carbs),fat:goalNumber(percentIds.fat),protein:goalNumber(percentIds.protein)};
+ const otherNutrients=readOtherNutrientGoalFields();if(!otherNutrients)return null;
+ return {calories:grams?Math.round(macroCalories(carbs,fat,protein)):calories,carbs,fat,protein,macroMode:grams?"grams":"percent",macroPercent,otherNutrients};
+}
+const sameFields=(value,text)=>JSON.stringify({...value,updatedAt:null})===text;
 
 function getSettingsFormSnapshot(){
  const modal=document.getElementById("settingsModal");
@@ -13794,6 +13817,7 @@ function openSettings(options={}){
  if(!keepPage)resetSettingsNavigation();
  refreshSettingsSummaries();
  renderSharedSettings();
+ settingsGoalsAtOpen=JSON.stringify({...readGoalFields(),updatedAt:null});settingsInputsAtOpen=JSON.stringify({...readEnergyModelInputFields(),updatedAt:null});
  settingsInitialSnapshot=getSettingsFormSnapshot();updateSettingsSaveBar();
  renderPasskeyBackupStatus();renderSafetyCopies();
 }
@@ -13813,9 +13837,8 @@ function saveSettings(){
  if(Math.abs(sum-100)>0.05||Object.values(macroPercent).some(x=>x<0||x>100)){showToast("Macro percentages must total 100%.");return}
  const macroCaloriesFromGrams=macroCalories(carbs,fat,protein);
  if(macroCaloriesFromGrams<=0){showToast("Enter at least one macro target greater than zero.");return}
- const otherNutrients=readOtherNutrientGoalFields();if(!otherNutrients)return;
+ const v=readGoalFields();if(!v)return;
  const nextEnergyModelInputs=readEnergyModelInputFields();if(!nextEnergyModelInputs)return;
- const v={calories:goalEditorLastSource==="grams"?Math.round(macroCaloriesFromGrams):calories,carbs,fat,protein,macroMode:goalEditorLastSource==="grams"?"grams":"percent",macroPercent,otherNutrients};
  const appearance=document.getElementById("appearanceMode").value;
  const enabled=document.getElementById("geminiEnabled").checked;
  const workerUrl=document.getElementById("geminiWorkerUrl").value.trim().replace(/\/+$/,"");
@@ -13832,7 +13855,9 @@ function saveSettings(){
  const goalWeightRaw=String(document.getElementById("goalWeightInput")?.value||"").trim(),goalWeightUnit=document.getElementById("weightChartUnit")?.value||"lb",goalWeightKg=goalWeightRaw?weightToKg(Number(goalWeightRaw),goalWeightUnit):null;
  if(goalWeightRaw&&!(goalWeightKg>=20&&goalWeightKg<=350)){showToast(`Enter a goal weight between ${goalWeightUnit==="lb"?"44 and 770 lb":"20 and 350 kg"}, or leave it blank.`);return}
  saveGoalWeightKg(goalWeightKg);
- setGoals(v);setEnergyModelInputs(nextEnergyModelInputs);
+ // Only what was changed here: the goals shown may be older than those another phone saved meanwhile.
+ if(!sameFields(v,settingsGoalsAtOpen))setGoals(v);
+ if(!sameFields(nextEnergyModelInputs,settingsInputsAtOpen))setEnergyModelInputs(nextEnergyModelInputs);
  try{
   deviceStore.setItem(ENERGY_MODEL_INPUTS_KEY,JSON.stringify(energyModelInputs));
   deviceStore.setItem(APPEARANCE_KEY,["system","light","dark"].includes(appearance)?appearance:"dark");
@@ -13855,7 +13880,7 @@ function saveSettings(){
   deviceStore.removeItem("macrotrack_online_search_cache_v5");
  }catch(e){recordDiagnostic("settings_storage_error",{message:e.message})}
  {const activitySetting=document.getElementById("activityTrackingSetting");if(activitySetting)setActivityTrackingEnabled(activitySetting.checked);const mark=document.getElementById("cardioCalendarMarkSetting");if(mark)deviceStore.setItem(CARDIO_CALENDAR_MARK_KEY,mark.checked?"true":"false");const markStyle=document.getElementById("cardioCalendarMarkStyle");if(markStyle)deviceStore.setItem(CARDIO_CALENDAR_MARK_STYLE_KEY,markStyle.value==="dot"?"dot":"icon");refreshWorkoutCalendarIndicators();}
- persist();stampSharedProfileStorageKey(GOAL_KEY);stampSharedProfileStorageKey(ENERGY_MODEL_INPUTS_KEY);saveHomeCheckinSetting({show:document.getElementById("homeCheckinShow")?.checked!==false,placement:document.getElementById("homeCheckinPlacement")?.value});saveCheckinReminderSettings();applyQuickAddIconSetting();applyHomeProfileSwipeSetting();applyHomeDateEdgeSwipeSetting();closeSettings(true);render();renderLabelReaderToggle();showToast("Settings saved.");
+ persist();saveHomeCheckinSetting({show:document.getElementById("homeCheckinShow")?.checked!==false,placement:document.getElementById("homeCheckinPlacement")?.value});saveCheckinReminderSettings();applyQuickAddIconSetting();applyHomeProfileSwipeSetting();applyHomeDateEdgeSwipeSetting();closeSettings(true);render();renderLabelReaderToggle();showToast("Settings saved.");
 }
 // Daily rows and averages every card reads.
 
@@ -17032,17 +17057,21 @@ window.addEventListener("pagehide",()=>settleStrandedParallelHomeSwipe());
 // Each person's phone notes its time zone in their own profile. While a phone shows the other person's profile,
 // "today" is that person's date, so what is logged there lands on their day.
 
-const PROFILE_TIME_ZONE_KEY="macrotrack_profile_time_zone_v1";
+const PROFILE_TIME_ZONE_KEY="macrotrack_profile_time_zone_v1",NOTED_TIME_ZONE_KEY="macrotrack_device_time_zone_v1";
 // A form in use keeps its day past midnight. One that was left open for longer than this moves along.
 const FORM_LEFT_BEHIND_MS=60*60*1000,FOLLOW_TODAY_CHECK_MS=30*1000;
 const DAY_FORMS="#foodModal,#mealEditorScreen,#mealLogSheet,#quickEstimateModal,#activityCheckinModal";
 let followedToday=today(),followTodayHiddenAt=0;
 
 function ownProfileId(){return sharedDeviceProfileId||deviceStore.getItem(SHARED_DEVICE_PROFILE_HINT_KEY)||""}
-// Writes this phone's time zone in its owner's profile. True when it changed and has to be sent.
+// Writes this phone's time zone in its owner's profile. True when it changed and has to be sent. Each phone notes a
+// zone once: two phones of one person in different zones would otherwise overwrite each other forever.
 function noteOwnTimeZone(){
  const profile=sharedDeviceToken?sharedProfileById(sharedDeviceProfileId):null,zone=Intl.DateTimeFormat().resolvedOptions().timeZone||"";
- if(!profile||!zone||profile.storage?.[PROFILE_TIME_ZONE_KEY]===zone)return false;
+ if(!profile||!zone)return false;
+ const noted=deviceStore.getItem(NOTED_TIME_ZONE_KEY),known=profile.storage?.[PROFILE_TIME_ZONE_KEY];
+ if(noted!==zone)saveSetting(NOTED_TIME_ZONE_KEY,zone);
+ if(known===zone||(known&&noted===zone))return false;
  profile.storage={...profile.storage,[PROFILE_TIME_ZONE_KEY]:zone};stampProfileValue(profile,PROFILE_TIME_ZONE_KEY);
  persistSharedWorkspaceLocal();return true;
 }
@@ -17981,7 +18010,7 @@ function saveSharedClock(){
 // version (or deletion) this change replaces.
 function stampSharedChange(record,field,base=0){
   const raw=Date.now(),at=Math.max(raw+sharedClock.offset,base+1);
-  if(sharedWorkspaceState&&sharedAuthor()){
+  if(sharedWorkspaceState){
     // Changing an edit that was never sent: what counts is the version the other phone knows.
     const unsent=SHARED_STAMP_FIELDS.map(name=>sharedPendingChanges[JSON.stringify([...record,name])]).find(change=>change?.at===base);
     sharedPendingChanges[JSON.stringify([...record,field])]={at,raw,offset:sharedClock.offset,contact:sharedClock.contact,base:unsent?unsent.base:base};
@@ -18634,9 +18663,11 @@ async function cloudWorkerRequest(path,options={}){
  if(!response.ok){let message="Cloud worker request failed (HTTP "+response.status+").",body={},responseText="";try{responseText=await response.text();if(contentType.includes("json")){try{body=JSON.parse(responseText);if(body?.error)message=body.error}catch{/* not JSON after all: the HTTP status says enough */}}}catch{/* the connection broke off: the HTTP status says enough */}const error=new Error(message);error.status=response.status;error.provider=String(body?.provider||"").slice(0,40);error.providerStatus=Number(body?.providerStatus||0)||0;error.providerRequestId=String(body?.providerRequestId||"").slice(0,100);error.diagnostics=body?.diagnostics&&typeof body.diagnostics==="object"?body.diagnostics:null;error.cfRay=response.headers.get("cf-ray")||"";error.retryAfter=response.headers.get("retry-after")||"";error.responseContentType=contentType;error.responseCharacters=responseText.length;error.responsePreview=responseText.slice(0,10000);throw error}
  return response;
 }
+// iOS can leave a request hanging after the app was in the background. Without an end, no later sync could start.
+const SHARED_REQUEST_LIMIT_MS=120000;
 async function sharedFetch(workerUrl,path,options={},token=""){
   const headers=new Headers(options.headers||{});headers.set("Content-Type",headers.get("Content-Type")||"application/json");if(token)headers.set("Authorization","Bearer "+token);
-  const response=await fetch(workerUrl+path,{...options,headers,cache:"no-store"});let data=null;const contentType=response.headers.get("content-type")||"";
+  const response=await fetch(workerUrl+path,{...options,headers,cache:"no-store",signal:AbortSignal.timeout(SHARED_REQUEST_LIMIT_MS)});let data=null;const contentType=response.headers.get("content-type")||"";
   if(contentType.includes("json")){try{data=await response.json()}catch(error){if(response.ok)throw new Error("The answer from the server was incomplete. Try again.",{cause:error})}}
   if(!response.ok)throw Object.assign(new Error(data?.error||`Shared workspace request failed (HTTP ${response.status}).`),{status:response.status,body:data});
   return data||{};
@@ -18744,7 +18775,9 @@ function scheduleSharedSync(delay=3500){
   setSharedSyncTimer(setTimeout(()=>{setSharedSyncTimer(null);syncSharedWorkspaceNow(false)},delay));
 }
 async function checkSharedWorkspaceRevision(){
-  if(document.hidden||navigator.onLine===false||!sharedWorkspaceState||!sharedDeviceToken||!sharedWorkspaceKeyRaw||sharedSyncHasPriority()||sharedSyncBusy||sharedRevisionCheckBusy)return false;
+  if(document.hidden||navigator.onLine===false||!sharedWorkspaceState||!sharedDeviceToken||!sharedWorkspaceKeyRaw||sharedSyncBusy||sharedSyncTimer||sharedRevisionCheckBusy)return false;
+  // Changes are still waiting because the last sync failed: try again.
+  if(sharedSyncHasPriority())return syncSharedWorkspaceNow(false);
   setSharedRevisionCheckBusy(true);
   try{
     const startedAt=Date.now(),remote=await sharedRequest("/shared/revision",{method:"GET"});
@@ -18753,7 +18786,7 @@ async function checkSharedWorkspaceRevision(){
     // In that case, let the normal merge/push cycle resolve both devices first.
     if(document.hidden||sharedSyncHasPriority()||sharedSyncBusy)return false;
     const revision=Number(remote.revision);
-    if(Number.isSafeInteger(revision)&&revision>sharedRevision)return await syncSharedWorkspaceNow(false);
+    if(Number.isSafeInteger(revision)&&revision!==sharedRevision)return await syncSharedWorkspaceNow(false);
     return true;
   }catch(error){
     recordDiagnostic("shared_revision_check_failed",{message:error?.message||String(error)});
@@ -18857,7 +18890,8 @@ async function initSharedWorkspace(){
     const savedRevision=savedRevisionRaw===null||savedRevisionRaw===""?NaN:Number(savedRevisionRaw);
     const hasSavedRevision=Number.isSafeInteger(savedRevision)&&savedRevision>=0;
     if(hasSavedRevision)replaceSharedRevision(savedRevision);
-    const localSyncPending=deviceStore.getItem(SHARED_SYNC_DIRTY_KEY)==="1";
+    // A change made before the keys were read above could not schedule a sync.
+    const localSyncPending=deviceStore.getItem(SHARED_SYNC_DIRTY_KEY)==="1"||Object.keys(sentSharedChanges()).length>0;
     setSharedSyncNeedsPriority(localSyncPending||!hasSavedRevision);
     window.addEventListener("online",()=>{
       if(sharedSyncHasPriority())scheduleSharedSync(1000);
@@ -18930,6 +18964,7 @@ function switchActiveProfile(id){
   document.body.dataset.profileTheme=target.theme==="pink"?"pink":"blue";
   applyAppearanceMode(getSavedAppearanceMode());
   loadActiveProfileFromState();
+  resetWeightForm();closeDateRangeForm(); // what was being edited belongs to the profile that was on screen
   const clearSwitchMode=()=>requestAnimationFrame(()=>document.body.classList.remove("profile-theme-switching"));
   requestAnimationFrame(clearSwitchMode);
 }
@@ -19014,11 +19049,31 @@ function migrateJoiningProfileEnergyModelInputs(targetStorage={},targetTimestamp
   return true;
  }catch{/* these inputs can't be read: the shared ones stay */return false;}
 }
+// The joined space with this phone's records in it. Changes nothing yet: when something can't be read, it throws.
+function spaceAfterJoining(remote,joined){
+  const own=sharedWorkspaceState;
+  // The phone was in this space before: it still holds every profile, with its own changes and deletions.
+  if(own?.workspaceId===joined.workspaceId){captureActiveProfileToWorkspace();return mergeSharedStates(remote,settleSharedChanges(own))}
+  // Merged with nothing: lists read from the space's parts become this phone's stored texts.
+  const state=mergeSharedStates(remote,{...remote,profiles:[]}),preJoinStorage=getProfileStorageSnapshot();
+  if(!state.profiles.some(profile=>profile.id===joined.profileId))state.profiles.push(createEmptySharedProfile(joined.profileId,joined.profileName,"pink"));
+  const profile=state.profiles.find(item=>item.id===joined.profileId),now=sharedNowIso();
+  const migrated=mergeJoiningProfileStorage(profile.storage||{},preJoinStorage,profile.tombstones||[]),times={...profile.storageUpdatedAt};
+  // For a profile's first installation, import local goals and preferences.
+  // When pairing a second installation, the existing cloud profile remains
+  // authoritative so stale/default local settings cannot overwrite it.
+  if(!joined.isAdditionalDevice)for(const key of [GOAL_KEY,"macrotrack_weight_unit_v1","macrotrack_cycle_estimate_refreshed_at_v1"])if(preJoinStorage[key]){migrated[key]=preJoinStorage[key];times[key]=now}
+  migrateJoiningProfileEnergyModelInputs(migrated,times,preJoinStorage,joined.isAdditionalDevice,now);
+  Object.assign(profile,{storage:migrated,storageUpdatedAt:times,updatedAt:now});
+  // The joining partner's diary, goals, weight, workout and cycle history stay in
+  // their profile. This device's My foods and meals join the shared lists.
+  state.sharedMyFoods=mergeMyFoodLists(state.sharedMyFoods,myFoods,state.sharedMyFoodTombstones);
+  state.sharedMeals=mergeSharedMealRows(state.sharedMeals,meals,state.sharedMealTombstones);
+  return state;
+}
 async function joinSharedWorkspace(){
-  if(sharedDeviceToken&&sharedWorkspaceKeyRaw){showToast("This device is already connected to a shared space.");return;}
-  // A standalone install may contain disconnected local data. Preserve it and
-  // merge it into the invited profile after downloading the canonical cloud state.
-  const preJoinStorage=getProfileStorageSnapshot();
+  // Keys without a space are left from a join that was cut off: it can be done again.
+  if(sharedDeviceToken&&sharedWorkspaceKeyRaw&&sharedWorkspaceState){showToast("This device is already connected to a shared space.");return;}
   let pendingJoinAccess=null;
   await deviceStore.adoptDatabase(); // the space may not fit in localStorage
   const raw=(document.getElementById("sharedInviteCodeInput")?.value||"").trim();
@@ -19033,41 +19088,22 @@ async function joinSharedWorkspace(){
     setSharedWorkspaceKeyRaw(keyHex);
     const remote=await readSharedSpace((path,options)=>sharedFetch(workerUrl,path,options,joined.deviceToken),joined.workspaceId);
     if(!remote.state)throw new Error("The shared space does not have an initial snapshot yet. Ask the person who created it to open MacroTrack and sync again.");
-    setSharedDeviceToken(joined.deviceToken);setSharedDeviceProfileId(joined.profileId);setSharedWorkspaceUrl(workerUrl);setSharedRevision(remote.revision);
-    // Merged with nothing: lists read from the space's parts become this phone's stored texts.
-    setSharedWorkspaceState(mergeSharedStates(remote.state,{...remote.state,profiles:[]}));
     await writeSharedIndexedRecord({id:"shared-workspace-key",keyHex,workspaceId:joined.workspaceId});
-    await writeSharedIndexedRecord({id:"shared-device-token",token:sharedDeviceToken,workspaceId:joined.workspaceId,deviceId,profileId:joined.profileId});
+    await writeSharedIndexedRecord({id:"shared-device-token",token:joined.deviceToken,workspaceId:joined.workspaceId,deviceId,profileId:joined.profileId});
+    // Joining another space than before: this phone's copy of the old one makes way, so it is kept as a safety copy.
+    if(sharedWorkspaceState&&sharedWorkspaceState.workspaceId!==joined.workspaceId)await safetyCopies.save(Object.entries(backupStorageSnapshot()),"join");
+    // From here to the first sync nothing waits, so the phone is either as it was or fully joined.
+    const state=spaceAfterJoining(remote.state,joined);
+    pendingJoinAccess=null;
+    setSharedDeviceToken(joined.deviceToken);setSharedDeviceProfileId(joined.profileId);setSharedWorkspaceUrl(workerUrl);setSharedRevision(remote.revision);setSharedWorkspaceState(state);
     deviceStore.setItem(SHARED_WORKER_URL_KEY,workerUrl);deviceStore.setItem(SHARED_DEVICE_PROFILE_HINT_KEY,joined.profileId);
-    if(!sharedProfileById(joined.profileId))sharedWorkspaceState.profiles.push(createEmptySharedProfile(joined.profileId,joined.profileName,"pink"));
-    const joiningProfile=sharedProfileById(joined.profileId);
-    if(joiningProfile){
-      const prior=joiningProfile.storage||{};const migrated=mergeJoiningProfileStorage(prior,preJoinStorage,joiningProfile.tombstones||[]);
-      // For a profile's first installation, import local goals and preferences.
-      // When pairing a second installation, the existing cloud profile remains
-      // authoritative so stale/default local settings cannot overwrite it.
-      const joinedProfileNow=sharedNowIso();
-      joiningProfile.storageUpdatedAt=joiningProfile.storageUpdatedAt&&typeof joiningProfile.storageUpdatedAt==="object"?{...joiningProfile.storageUpdatedAt}:{};
-      if(!joined.isAdditionalDevice&&preJoinStorage[GOAL_KEY]){migrated[GOAL_KEY]=preJoinStorage[GOAL_KEY];joiningProfile.storageUpdatedAt[GOAL_KEY]=joinedProfileNow;}
-      migrateJoiningProfileEnergyModelInputs(migrated,joiningProfile.storageUpdatedAt,preJoinStorage,joined.isAdditionalDevice,joinedProfileNow);
-      for(const key of ["macrotrack_weight_unit_v1","macrotrack_cycle_estimate_refreshed_at_v1"]){
-        if(!joined.isAdditionalDevice&&preJoinStorage[key]){migrated[key]=preJoinStorage[key];joiningProfile.storageUpdatedAt[key]=joinedProfileNow;}
-      }
-      joiningProfile.storage=migrated;joiningProfile.updatedAt=joinedProfileNow;
-      // The joining partner's diary, goals, weight, workout and cycle history stay in
-      // their profile. This device's My foods and meals join the shared lists.
-      sharedWorkspaceState.sharedMyFoods=mergeMyFoodLists(sharedWorkspaceState.sharedMyFoods,myFoods,sharedWorkspaceState.sharedMyFoodTombstones);
-      sharedWorkspaceState.sharedMeals=mergeSharedMealRows(sharedWorkspaceState.sharedMeals,meals,sharedWorkspaceState.sharedMealTombstones);
-      syncSharedFoodsFromState();
-      syncSharedMealsFromState();
-    }
     deviceStore.setItem("macrotrack_gemini_worker_url_v1",workerUrl);
+    syncSharedFoodsFromState();syncSharedMealsFromState();
     deviceStore.setItem(SHARED_ACTIVE_PROFILE_KEY,joined.profileId);persistSharedWorkspaceLocal();loadActiveProfileFromState();renderSharedSettings();
     saveSetting(SHARED_SYNC_DIRTY_KEY,"1")
     const initialSyncSucceeded=await syncSharedWorkspaceNow(false);
     await renderPasskeyBackupStatus();
     startSharedRevisionPolling();
-    pendingJoinAccess=null;
     if(initialSyncSucceeded)showToast(`Connected ${joined.profileName||"the profile"}. Local diary history was merged and the cloud workspace is synchronized.`);
     else showToast("Device connected. Local data is retained and still needs to sync; keep MacroTrack open and use Sync now if necessary.");
   }catch(error){
@@ -19319,7 +19355,8 @@ function backupProfileNames(storage){
 }
 
 // ---- Backup file ----
-function reloadWhenSaved(delay){setTimeout(async()=>{await deviceStore.saved(15000);location.reload()},delay)}
+// Until the reload the app still holds the records from before the restore, so nothing more is saved.
+function reloadWhenSaved(delay){deviceStore.seal(true);setTimeout(async()=>{await deviceStore.saved(15000);location.reload()},delay)}
 function setBackupFileStatus(message,isError=false){
  const el=document.getElementById("backupFileStatus");if(!el)return;
  el.textContent=message;el.classList.toggle("text-red-300",!!isError);
@@ -19393,14 +19430,20 @@ function spaceOfBackup(storage,workspaceId,ownProfile){
 // The storage to write for going back to `version`, starting from what is on this phone now. Null when the two
 // belong to different shared spaces.
 function storageGoingBack(version,author=sharedAuthor()){
-  const current=backupStorageSnapshot(),connected=Boolean(sharedWorkspaceState),workspaceId=sharedWorkspaceState?.workspaceId||"",own=activeSharedProfile()?.id||"this-phone";
+  const current=backupStorageSnapshot(),connected=Boolean(sharedWorkspaceState),workspaceId=sharedWorkspaceState?.workspaceId||"",onScreen=activeSharedProfile()?.id||"this-phone";
+  // A backup from before sharing holds the records of this phone's owner, whoever is on screen now.
+  const own=sharedDeviceProfileId||deviceStore.getItem(SHARED_DEVICE_PROFILE_HINT_KEY)||onScreen;
   const now=spaceOfBackup(current,workspaceId,own),wanted=spaceOfBackup(version,workspaceId,own);
   if(wanted.workspaceId!==now.workspaceId)return null;
-  const merged=mergeSharedStates(now,undoOwnSharedChanges(wanted,now,connected?author:"")),active=merged.profiles.find(profile=>profile.id===own)||merged.profiles[0];
+  const merged=mergeSharedStates(now,undoOwnSharedChanges(wanted,now,connected?author:"")),active=merged.profiles.find(profile=>profile.id===onScreen)||merged.profiles[0];
   const storage={...version};
   for(const key of SHARED_PROFILE_KEYS){if(active.storage[key]===undefined)delete storage[key];else storage[key]=active.storage[key]}
   storage[MEALS_KEY]=JSON.stringify(merged.sharedMeals);storage[MY_FOODS_KEY]=JSON.stringify(merged.sharedMyFoods);
-  if(connected){storage[SHARED_WORKSPACE_KEY]=JSON.stringify(merged);storage[SHARED_ACTIVE_PROFILE_KEY]=active.id}
+  if(connected){
+    storage[SHARED_WORKSPACE_KEY]=JSON.stringify(merged);storage[SHARED_ACTIVE_PROFILE_KEY]=active.id;
+    // Where this phone syncs is not something to go back on.
+    if(current[SHARED_WORKER_URL_KEY]!==undefined)storage[SHARED_WORKER_URL_KEY]=current[SHARED_WORKER_URL_KEY];
+  }
   else{delete storage[SHARED_WORKSPACE_KEY];delete storage[SHARED_ACTIVE_PROFILE_KEY]}
   return storage;
 }
@@ -19417,7 +19460,7 @@ async function saveCopyBeforeRestore(){
 }
 
 // ---- Settings ----
-const SAFETY_COPY_REASONS={update:"Before an update",restore:"Before a restore"};
+const SAFETY_COPY_REASONS={update:"Before an update",restore:"Before a restore",join:"Before joining a space"};
 const RECORDS_UPGRADE_PROBLEMS={space:"Your records weren't updated: too little space. They all still work.",failed:"Your records couldn't be updated. They are unchanged and still work."};
 function setSafetyCopyStatus(message,isError=false){
   const status=document.getElementById("safetyCopyStatus");if(!status)return;
@@ -19723,12 +19766,14 @@ async function passkeyCommitRestore(session){
   deviceStore.setItem(SHARED_SYNC_DIRTY_KEY,"1");
   // The first sync applies the same rule to what the shared space holds.
   if(goBack)deviceStore.setItem(SHARED_RESTORE_KEY,"1");else deviceStore.removeItem(SHARED_RESTORE_KEY);
+  deviceStore.seal(true); // see reloadWhenSaved()
   await writeSharedIndexedRecord({id:"shared-workspace-key",keyHex:payload.identity.workspaceKeyHex,workspaceId:meta.workspaceId});
   await writeSharedIndexedRecord({id:"shared-device-token",token:newDeviceToken,workspaceId:meta.workspaceId,deviceId:newDeviceId,profileId:meta.profileId,role:meta.role});
   await writeSharedIndexedRecord({id:PASSKEY_KEY_ID,key:packageKey});
   await writeSharedIndexedRecord({id:PASSKEY_META_ID,credentialId:meta.credentialId,workspaceId:meta.workspaceId,profileId:meta.profileId,role:meta.role,rpId:new URL(workerUrl).hostname,createdAt:new Date().toISOString()});
   await forgetDeviceKey(PASSKEY_UPLOAD_STATE_ID);
  }catch(error){
+  deviceStore.seal(false);
   try{
    if(previousStorage)replaceBackupStorage(previousStorage);
    for(const [key,value] of Object.entries(previousDeviceKeys)){if(value===null)deviceStore.removeItem(key);else deviceStore.setItem(key,value)}
