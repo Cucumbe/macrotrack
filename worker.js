@@ -25,9 +25,9 @@
  * in index.html or a public GitHub repository.
  */
 const ALLOWED_ORIGIN = "https://cucumbe.github.io";
-const MODEL = "gemini-3.5-flash-lite"; // Nutrition-label photos, and the grocery list's backup model.
+const MODEL = "gemini-3.5-flash-lite"; // The grocery list's backup model.
 const FOOD_SEARCH_MODEL = "@cf/google/gemma-4-26b-a4b-it";
-const MACROTRACK_VERSION = "2.18.80";
+const MACROTRACK_VERSION = "2.18.81";
 const MAX_IMAGE_BASE64_CHARS = 2_100_000;
 const MAX_TOTAL_IMAGE_BASE64_CHARS = 4_400_000;
 const MAX_EXTRACT_REQUEST_BYTES = 4_700_000;
@@ -74,60 +74,6 @@ const requestBuckets = new Map();
 const REQUEST_WINDOW_MS = 10 * 60 * 1000;
 const MAX_REQUESTS_PER_WINDOW = 12;
 
-const nutritionSchema = {
-  type: "object",
-  properties: {
-    food_name: { type: "string", description: "Visible food or product variant name, excluding the separately identified brand where possible; empty if not readable." },
-    brand: { type: "string", description: "Prominently printed product brand from the package front or another supplied image of the same product; empty if no brand can be identified confidently." },
-    nutrition_basis: { type: "string", description: "Exactly one of: per_100g, per_100ml, per_serving, per_package, unknown. Identify the basis printed on the label or clearly stated in the written summary." },
-    serving_description: { type: "string", description: "Exact printed serving amount if the declaration is per serving or package. For a per-100-g declaration use 100 g. Empty if not stated." },
-    serving_weight_g: { type: "string", description: "Serving mass in grams only when explicitly printed; for per_100g use 100; empty otherwise." },
-    serving_quantity: { type: "string", description: "Count in the printed serving, such as 1 or 2, only when explicitly printed; empty otherwise." },
-    serving_unit: { type: "string", description: "Serving unit such as pastry, piece, scoop, slice, or cup; empty if not stated." },
-    package_weight_g: { type: "string", description: "Net package weight or clearly identified full-container nutrition-column amount in grams; do not use an ordinary portion size." },
-    package_piece_count: { type: "string", description: "Total number of individual pieces in the complete package (for example 7 in '80 g ℮ - 7 pièces/stuks/Stück'); only when explicitly printed, otherwise empty." },
-    calories_kcal: { type: "string", description: "Energy in kcal for the identified nutrition_basis, including a midpoint when the source gives a range. When kJ and kcal are both shown, use kcal, never kJ. Empty if unreadable." },
-    protein_g: { type: "string", description: "Protein / eiwitten / protéines / Eiweiß grams for the identified nutrition_basis." },
-    carbohydrates_g: { type: "string", description: "Carbohydrate / koolhydraten / glucides / Kohlenhydrate grams for the identified nutrition_basis." },
-    total_fat_g: { type: "string", description: "Total fat / vetten / matières grasses / Fett grams for the identified nutrition_basis." },
-    saturated_fat_g: { type: "string", description: "Saturated fat / verzadigde vetzuren / acides gras saturés / gesättigte Fettsäuren grams." },
-    cholesterol_mg: { type: "string", description: "Cholesterol milligrams when explicitly listed; empty if absent." },
-    sodium_mg: { type: "string", description: "Sodium in milligrams only if sodium is explicitly provided; convert an explicitly stated sodium gram amount to milligrams. Do not treat salt as sodium." },
-    salt_g: { type: "string", description: "Salt / zout / sel / Salz grams for the identified nutrition_basis, if printed. Do not confuse with sodium." },
-    salt_label_entry: { type: "string", description: "Copy the exact visible salt entry from the label or written summary, including its label and number or range plus unit, for example zout/sel/Salz: 0,66 g. Empty only if no salt entry is visible." },
-    dietary_fiber_g: { type: "string", description: "Dietary fiber / voedingsvezels / fibres alimentaires / Ballaststoffe grams, if printed." },
-    total_sugars_g: { type: "string", description: "Total sugars / suikers / sucres / Zucker grams, if printed." },
-    added_sugars_g: { type: "string", description: "Added sugars only if explicitly listed; empty if absent." },
-    potassium_mg: { type: "string", description: "Potassium milligrams only if explicitly listed; empty if absent." },
-    polyunsaturated_fat_g: { type: "string", description: "Polyunsaturated fat grams only if separately listed; empty if absent." },
-    monounsaturated_fat_g: { type: "string", description: "Monounsaturated fat grams only if separately listed; empty if absent." },
-    trans_fat_g: { type: "string", description: "Trans fat grams only if separately listed; empty if absent." },
-    vitamin_a_percent_dv: { type: "string", description: "Vitamin A as percent Daily Value (0-500). Prefer printed %DV. If only an amount in mcg RAE is printed, convert using 900 mcg RAE = 100% DV. Do not convert IU unless the form is explicit and unambiguous; otherwise empty." },
-    vitamin_c_percent_dv: { type: "string", description: "Vitamin C as percent Daily Value (0-500). Prefer printed %DV. If only mg are printed, convert using 90 mg = 100% DV." },
-    calcium_percent_dv: { type: "string", description: "Calcium as percent Daily Value (0-500). Prefer printed %DV. If only mg are printed, convert using 1300 mg = 100% DV." },
-    iron_percent_dv: { type: "string", description: "Iron as percent Daily Value (0-500). Prefer printed %DV. If only mg are printed, convert using 18 mg = 100% DV." },
-    confidence: { type: "string", description: "Overall reading confidence: high, medium, or low." },
-    uncertain_fields: { type: "array", items: { type: "string" }, description: "Field names whose text or value was difficult to read or ambiguous." }
-  },
-  required: [
-    "food_name", "brand", "nutrition_basis", "serving_description", "serving_weight_g",
-    "serving_quantity", "serving_unit", "package_weight_g", "package_piece_count", "calories_kcal",
-    "protein_g", "carbohydrates_g", "total_fat_g", "saturated_fat_g",
-    "cholesterol_mg", "sodium_mg", "salt_g", "salt_label_entry", "dietary_fiber_g",
-    "total_sugars_g", "added_sugars_g", "potassium_mg",
-    "polyunsaturated_fat_g", "monounsaturated_fat_g", "trans_fat_g",
-    "vitamin_a_percent_dv", "vitamin_c_percent_dv", "calcium_percent_dv", "iron_percent_dv",
-    "confidence", "uncertain_fields"
-  ]
-};
-
-const NUTRIENT_ESTIMATE_FIELDS = Object.freeze([
-  "calories_kcal", "protein_g", "carbohydrates_g", "total_fat_g", "saturated_fat_g",
-  "cholesterol_mg", "sodium_mg", "salt_g", "dietary_fiber_g", "total_sugars_g",
-  "added_sugars_g", "potassium_mg", "polyunsaturated_fat_g", "monounsaturated_fat_g",
-  "trans_fat_g", "vitamin_a_percent_dv", "vitamin_c_percent_dv", "calcium_percent_dv", "iron_percent_dv"
-]);
-
 // A printed amount as a number string. A comma before groups of three digits separates thousands ("1,200 mg",
 // "1,050 kcal"); any other comma is a decimal comma. Gram amounts of a nutrient always use a decimal comma ("1,250 g").
 export function printedAmountText(value, grams = false) {
@@ -145,31 +91,11 @@ function formatNutritionEstimate(value) {
   return String(Number(value.toFixed(4)));
 }
 
-const MILLIGRAM_NUTRIENT_FIELDS = new Set(["cholesterol_mg", "sodium_mg", "potassium_mg"]);
 const GRAM_NUTRIENT_FIELDS = new Set([
   "protein_g", "carbohydrates_g", "total_fat_g", "saturated_fat_g", "salt_g",
   "dietary_fiber_g", "total_sugars_g", "added_sugars_g", "polyunsaturated_fat_g",
   "monounsaturated_fat_g", "trans_fat_g"
 ]);
-
-export function normalizeNutritionField(field, value) {
-  let raw = String(value ?? ""), kilojoules = false;
-  // "1,674 kJ / 400 kcal": take the kcal, or convert when only kJ is printed.
-  if (field === "calories_kcal" && /\bkj\b|\dkj\b/i.test(raw)) {
-    const kcal = raw.match(/\d[\d.,]*\s*kcal\b/i);
-    if (kcal) raw = kcal[0];
-    else kilojoules = true;
-  }
-  const hasMilligrams = /\bmg\b/i.test(raw);
-  const hasGrams = /\b(?:g|grams?)\b/i.test(raw);
-  const normalized = normalizeNutritionEstimate(printedAmountText(raw, !hasMilligrams && (hasGrams || GRAM_NUTRIENT_FIELDS.has(field))));
-  if (normalized === "") return "";
-  let amount = Number(normalized);
-  if (MILLIGRAM_NUTRIENT_FIELDS.has(field) && hasGrams && !hasMilligrams) amount *= 1000;
-  if (GRAM_NUTRIENT_FIELDS.has(field) && hasMilligrams && !hasGrams) amount /= 1000;
-  if (kilojoules) amount = Math.round(amount / 4.184 * 10) / 10;
-  return formatNutritionEstimate(amount);
-}
 
 // Convert a single estimate or range to one numeric string. When a range is
 // supplied, average its first two endpoints; ignore later parenthetical values.
@@ -189,21 +115,6 @@ export function normalizeNutritionEstimate(value) {
     if (Number.isFinite(high)) return formatNutritionEstimate((low + high) / 2);
   }
   return formatNutritionEstimate(low);
-}
-
-export function parseSaltLabelEntry(text) {
-  const value = String(text || "").replace(/\u00a0/g, " ");
-  // Accept both a single printed value and a range from a nutrition summary,
-  // including formats that repeat the unit after both range endpoints.
-  const match = value.match(/\b(?:zout|sel|salz|salt)(?:\s*\/\s*(?:zout|sel|salz|salt))*\s*[:=]?\s*([<>≤≥~≈]?\s*\d+(?:[.,]\d+)?)\s*(mg|g)?\s*(?:[–—-]\s*([<>≤≥~≈]?\s*\d+(?:[.,]\d+)?)\s*(mg|g)?)?/i);
-  if (!match) return "";
-  const unit = String(match[4] || match[2] || "").toLowerCase();
-  if (unit !== "g" && unit !== "mg") return "";
-  const first = numericEstimateToken(printedAmountText(match[1], unit === "g"));
-  const second = match[3] ? numericEstimateToken(printedAmountText(match[3], unit === "g")) : NaN;
-  if (!Number.isFinite(first)) return "";
-  const amount = Number.isFinite(second) ? (first + second) / 2 : first;
-  return String(Number((unit === "mg" ? amount / 1000 : amount).toFixed(4)));
 }
 
 function json(data, status = 200, origin = ALLOWED_ORIGIN) {
@@ -527,24 +438,6 @@ function passkeyRecoveryResponseHeaders() {
     "Cache-Control": "no-store",
     "Vary": "Origin"
   };
-}
-
-function getOutputText(payload) {
-  if (typeof payload?.output_text === "string") return payload.output_text;
-  const collections = [payload?.output, payload?.steps, payload?.interaction?.output];
-  for (const collection of collections) {
-    if (!Array.isArray(collection)) continue;
-    for (const item of collection) {
-      const content = item?.content || item?.parts || [];
-      if (Array.isArray(content)) {
-        for (const part of content) {
-          if (typeof part?.text === "string") return part.text;
-        }
-      }
-      if (typeof item?.text === "string") return item.text;
-    }
-  }
-  return "";
 }
 
 function getClientIp(request) {
@@ -3346,6 +3239,345 @@ function runGroceryTask(task, text, env) {
   });
 }
 
+// ---------------- LABEL PHOTOS ----------------
+// The model only copies what is printed, one entry per column of the table. This code does the conversions and the
+// arithmetic, so a wrong reading shows up as numbers that do not add up. Two different models read every label at the
+// same time: what they agree on is almost always right, and what they do not agree on is marked for the person to check.
+const LABEL_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
+// The first two read together. On 72 real labels the first was right most often, so it decides when both seem fine.
+const LABEL_MODELS = [
+  { model: "gemini-3.1-flash-lite" },
+  { model: "gemini-3.5-flash-lite" },
+  { model: "gemini-3.8-flash", effort: "low" },
+  { model: "gemini-3.6-flash", effort: "low" }
+];
+const LABEL_ASK_LIMIT_MS = 20_000, LABEL_BACKUP_AFTER_MS = 4_000, LABEL_LIMIT_MS = 38_000;
+const LABEL_SECOND_WAIT_MS = 6_000, LABEL_SECOND_WAIT_DOUBT_MS = 12_000, LABEL_ROUND_PAUSES_MS = [1_500, 3_000];
+const LABEL_TURN_LIMIT_MS = 3_500, LABEL_TURN_WAIT_MS = 3_000;
+const LABEL_TURN_PROMPT = "Each image shows one photo four times, turned a quarter each time: A, B, C and D. In exactly one of the four the printed text stands upright, so that it reads from left to right with letters standing on their feet. Look at the largest text and the nutrition table in each tile. Answer with the upright tile of each image, in the order of the images.";
+const LABEL_TURN_SCHEMA = { type: "object", properties: { upright: { type: "array", items: { type: "string", enum: ["A", "B", "C", "D"] } } }, required: ["upright"], additionalProperties: false };
+const LABEL_PROMPT = `You transcribe food packaging for a nutrition tracker. All images show one product: some may show the front, some the nutrition table, some only part of it. The text may be sideways, upside down, curved, blurry or in any language; read it in whatever direction it runs.
+Copy what is printed. Never calculate, convert, round, translate units, estimate or fill in a value from general knowledge. Every value is a string copied from the label with its unit when printed next to it, for example "4,9 g", "<0.5 g", "0g", "traces". Use "" for anything that is not printed or that you cannot read with certainty, and list what is printed but not readable in unreadable.
+columns: one entry for each amount the nutrition table gives values for, such as per 100 g, per 100 ml, per serving or portion, per package, or as prepared. Take each value from the column it is printed under and check the row and the column again before answering. header is the column heading as printed. basis is 100g, 100ml, serving, package or other. amount is the amount that column is for, with its unit, such as "100 g", "30 g", "240 mL" or "2/3 cup (55 g)". prepared is true only for values that include something added at home, such as milk. A column with only percentages is not a column.
+Energy: put the kcal number in energy_kcal and the kJ number in energy_kj. salt is the salt row (zout, sel, Salz, salt) and sodium the sodium row; never copy one to the other. Salt is often the last value, after protein. added_sugars is the "includes X g added sugars" line. Vitamins and minerals: the amount in calcium, iron, vitamin_a, vitamin_c and potassium, and the percentage in calcium_percent, iron_percent, vitamin_a_percent and vitamin_c_percent.
+serving_size is the printed serving or portion size in full, such as "2 Tbsp (32 g)", "1 cup (240mL)" or "30 g". servings_per_package is as printed. net_content is the printed content of the whole package, such as "454 g", "1.5 L" or "6 x 33 cl". piece_count is the number of pieces in the package, only when printed.
+name is the product and its variety as printed on the package, without the brand, in one language. brand is the printed brand. Leave them "" when the package name is not visible; never use a heading of the table.
+panel is complete when a nutrition table is visible with energy, fat, carbohydrate and protein readable, partial when part of it is missing or unreadable, and none when there is no nutrition table. An ingredient list is not a nutrition table. A screenshot or written list of nutrition values counts as a table; when it gives a range, copy the range.`;
+// Label row -> field of the app, and the unit the app keeps it in.
+const LABEL_VALUES = {
+  fat: ["fat", "g"], saturated_fat: ["satFat", "g"], trans_fat: ["transFat", "g"], polyunsaturated_fat: ["polyFat", "g"], monounsaturated_fat: ["monoFat", "g"],
+  cholesterol: ["cholesterol", "mg"], carbohydrate: ["carbs", "g"], sugars: ["sugar", "g"], added_sugars: ["addedSugar", "g"], fiber: ["fiber", "g"], protein: ["protein", "g"],
+  salt: ["salt", "g"], sodium: ["sodium", "mg"], potassium: ["potassium", "mg"]
+};
+// U.S. Daily Values, and the EU reference amounts that EU percentages are based on (vitamins in mcg or mg).
+const LABEL_VITAMINS = { calcium: ["calcium", "mg", 1300, 800], iron: ["iron", "mg", 18, 14], vitamin_a: ["vitaminA", "mcg", 900, 800], vitamin_c: ["vitaminC", "mg", 90, 80] };
+const LABEL_VITAMIN_FIELDS = new Set(Object.values(LABEL_VITAMINS).map(([field]) => field));
+const LABEL_CORE = ["calories", "fat", "carbs", "protein"];
+const LABEL_SCHEMA = (() => {
+  const text = { type: "string" };
+  const object = properties => ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
+  const rows = ["energy_kcal", "energy_kj", ...Object.keys(LABEL_VALUES), ...Object.keys(LABEL_VITAMINS).flatMap(name => [name, `${name}_percent`])];
+  return object({
+    panel: { type: "string", enum: ["complete", "partial", "none"] },
+    name: text, brand: text, serving_size: text, servings_per_package: text, net_content: text, piece_count: text,
+    columns: { type: "array", items: object({
+      header: text, basis: { type: "string", enum: ["100g", "100ml", "serving", "package", "other"] }, amount: text, prepared: { type: "boolean" },
+      ...Object.fromEntries(rows.map(name => [name, text]))
+    }) },
+    unreadable: { type: "array", items: text }
+  });
+})();
+const labelRound = value => Math.round(value * 1000) / 1000;
+
+// A printed amount as a number in the wanted unit (g, mg, mcg or kcal), and the size of its last printed digit.
+// "<0,5 g" and "less than 1 g" are half of that amount. A percentage is not an amount.
+export function labelValue(value, unit) {
+  let text = String(value ?? "").replace(/\u00a0/g, " ").trim();
+  if (!text || (/%/.test(text) && !/\d\s*(?:m|mc|µ|μ)?g\b/i.test(text))) return null;
+  if (!/\d/.test(text)) return /^(?:traces?|tr\.?|sporen|spuren|nil|zero)\b/i.test(text) ? { value: 0, step: 0.5 } : null;
+  const below = /<|≤|\bless than\b|\bminder dan\b|\bmoins de\b|\bweniger als\b/i.test(text);
+  const printed = text.match(/(kcal|kj|mg|mcg|µg|μg|ug|g)\b/i)?.[1]?.toLowerCase().replace(/^(?:µg|μg|ug)$/, "mcg") || unit;
+  // Thousands: "1.533 kJ", "1 533 kJ" and "1,200 mg", but never for grams ("0,125 g").
+  if (printed !== "g") text = text.replace(/(?<![\d.,])([1-9]\d{0,2})[.\s](\d{3})(?![\d.,])/g, "$1$2");
+  const amount = normalizeNutritionEstimate(printedAmountText(text, printed === "g"));
+  if (amount === "") return null;
+  const scale = { g: 1e6, mg: 1e3, mcg: 1 }, factor = scale[printed] && scale[unit] ? scale[printed] / scale[unit] : 1;
+  const decimals = text.match(/\d[.,](\d+)/)?.[1].length || 0;
+  return { value: labelRound(Number(amount) * factor * (below ? 0.5 : 1)), step: (below ? Number(amount) : 10 ** -decimals) * factor };
+}
+
+// The grams and millilitres in a printed amount: "1 cup (240 mL)", "2 oz (56g)", "33 cl", "1,5 L", "8 fl oz". Of
+// "6 x 33 cl" it is one can.
+export function labelAmount(value) {
+  const text = printedAmountText(String(value ?? "").replace(/\u00a0/g, " ").replace(/(\d)\s*[x×]\s*(?=\d)/gi, "$1 × "));
+  const read = units => {
+    for (const [pattern, factor] of units) {
+      const match = text.match(new RegExp(`(\\d+(?:\\.\\d+)?|\\.\\d+)\\s*(?:${pattern})(?![a-z])`, "i"));
+      if (match && Number(match[1]) > 0) return labelRound(Number(match[1]) * factor);
+    }
+    return 0;
+  };
+  const grams = read([["grams?|gr?|gramme[ns]?", 1], ["kg|kilograms?", 1000]]);
+  const ml = read([["ml|millilit(?:er|re)s?", 1], ["cl", 10], ["dl", 100], ["l|lit(?:er|re)s?|ltr", 1000], ["fl\\.?\\s*oz\\.?|fluid ounces?", 29.5735]]);
+  return { grams: grams || (ml ? 0 : read([["oz\\.?|ounces?", 28.3495], ["lbs?\\.?|pounds?", 453.592]])), ml };
+}
+
+function labelText(value, max) { return String(value ?? "").replace(/\s+/g, " ").trim().slice(0, max); }
+
+// One printed column with the app's field names, or null when it has no values.
+function labelColumn(raw, sheet) {
+  const amountText = labelText(raw?.amount, 80), values = {}, steps = {};
+  const put = (field, found) => { if (found) { values[field] = found.value; steps[field] = found.step; } };
+  put("calories", labelValue(raw?.energy_kcal, "kcal"));
+  const kilojoules = labelValue(raw?.energy_kj, "kj");
+  for (const [row, [field, unit]] of Object.entries(LABEL_VALUES)) put(field, labelValue(raw?.[row], unit));
+  if (!LABEL_CORE.some(field => field in values) && !kilojoules) return null;
+  let basis = ["100g", "100ml", "serving", "package"].includes(raw?.basis) ? raw.basis : "serving";
+  let amount = labelAmount(amountText);
+  if (basis === "100g") amount = { grams: 100, ml: 0 };
+  else if (basis === "100ml") amount = { grams: 0, ml: 100 };
+  else if (!amount.grams && !amount.ml) amount = labelAmount(basis === "package" ? sheet.net_content : sheet.serving_size);
+  if (basis !== "100g" && amount.grams === 100 && !amount.ml && /^\D{0,12}100\s*g/i.test(amountText)) basis = "100g";
+  if (basis !== "100ml" && amount.ml === 100 && !amount.grams && /^\D{0,12}100\s*ml/i.test(amountText)) basis = "100ml";
+  // Percentages follow the EU reference amounts when the label is per 100 g or ml or lists salt, else the U.S. ones.
+  const european = basis === "100g" || basis === "100ml" || (values.salt !== undefined && values.sodium === undefined);
+  for (const [row, [field, unit, dailyUS, dailyEU]] of Object.entries(LABEL_VITAMINS)) {
+    const found = /\biu\b/i.test(String(raw?.[row] ?? "")) ? null : labelValue(raw?.[row], unit), percent = normalizeNutritionEstimate(printedAmountText(raw?.[`${row}_percent`]));
+    if (percent !== "" && !european) values[field] = Number(percent);
+    else if (found) values[field] = Math.round(found.value / dailyUS * 1000) / 10;
+    else if (percent !== "") values[field] = Math.round(Number(percent) * dailyEU / dailyUS * 10) / 10;
+  }
+  // U.S. labels round calories, cholesterol and sodium to 5 or 10 and small amounts of fat to 0.5.
+  if (!kilojoules && !european) for (const [field, step] of [["calories", values.calories > 50 ? 10 : 5], ["sodium", values.sodium > 140 ? 10 : 5], ["cholesterol", 5], ["potassium", 10], ["fat", 0.5], ["satFat", 0.5]]) {
+    if (field in values) steps[field] = Math.max(steps[field], values[field] >= 5 && step < 1 ? 1 : step);
+  }
+  if (kilojoules && values.calories === undefined) { values.calories = Math.round(kilojoules.value / 4.184); steps.calories = 1; }
+  if (values.salt === undefined && values.sodium !== undefined) { values.salt = labelRound(values.sodium / 400); steps.salt = (steps.sodium || 1) / 400; }
+  else if (values.sodium === undefined && values.salt !== undefined) { values.sodium = Math.round(values.salt * 4000) / 10; steps.sodium = (steps.salt || 0.01) * 400; }
+  return { basis, text: amountText, ...amount, prepared: raw?.prepared === true, values, steps, kj: kilojoules?.value ?? null };
+}
+
+// The model's answer as the app needs it, with what does not add up in `doubts` (field -> reason).
+export function readLabelSheet(sheet) {
+  if (!sheet || typeof sheet !== "object" || !Array.isArray(sheet.columns)) throw new Error("NO_LABEL");
+  const columns = [];
+  for (const raw of sheet.columns.slice(0, 8)) {
+    const column = labelColumn(raw, sheet);
+    if (column && !columns.some(other => other.basis === column.basis && other.grams === column.grams && other.ml === column.ml && other.prepared === column.prepared)) columns.push(column);
+  }
+  // Per 100 g or ml is the most exact; then a serving, then the whole package. Values with added milk come last.
+  const order = { "100g": 0, "100ml": 0, serving: 1, package: 2 }, filled = column => LABEL_CORE.filter(field => field in column.values).length;
+  columns.sort((a, b) => a.prepared - b.prepared || filled(b) - filled(a) || order[a.basis] - order[b.basis]);
+  const label = {
+    name: labelText(sheet.name, 120), brand: labelText(sheet.brand, 80), columns,
+    servingText: labelText(sheet.serving_size, 80), serving: labelAmount(sheet.serving_size), pack: labelAmount(sheet.net_content),
+    pieces: Number(labelText(sheet.piece_count, 20).match(/\d+/)?.[0]) || 0
+  };
+  label.status = !columns.length || sheet.panel === "none" ? "none" : filled(columns[0]) < LABEL_CORE.length ? "partial" : "complete";
+  if (label.status === "none") label.columns = [];
+  const doubts = labelDoubts(label), [main] = label.columns;
+  // Glare or a fold often hides part of the kcal ("58" for 584). The kJ beside it says what it was.
+  if (doubts.calories === "energy_units") {
+    const calories = Math.round(main.kj / 4.184), mended = { ...label, columns: [{ ...main, values: { ...main.values, calories } }] };
+    if ("fat" in doubts && !("calories" in labelDoubts(mended))) { main.values.calories = calories; return { ...label, doubts: { ...labelDoubts(label), calories: "calories_from_kj" } }; }
+  }
+  return { ...label, doubts };
+}
+
+// Which values of the first column cannot be right, by the label's own arithmetic.
+export function labelDoubts(label) {
+  const doubts = {}, [main, ...others] = label.columns;
+  if (!main) return doubts;
+  const doubt = (reason, ...fields) => fields.forEach(field => { if (field in main.values) doubts[field] ||= reason; });
+  const v = main.values, known = (...fields) => fields.every(field => v[field] !== undefined);
+  if (main.kj !== null && known("calories") && Math.abs(main.kj / 4.184 - v.calories) > Math.max(4, v.calories * 0.04)) doubt("energy_units", "calories");
+  if (known("calories", "fat", "carbs", "protein")) {
+    // Fibre counts 0 to 2 kcal per gram and is part of the carbs on U.S. labels only, so the energy is a range.
+    const fixed = v.protein * 4 + v.fat * 9, fiber = v.fiber || 0, low = fixed + Math.max(0, v.carbs - fiber) * 4, high = fixed + v.carbs * 4 + fiber * 2;
+    const room = Math.max(12, (main.steps.fat * 9 + main.steps.carbs * 4 + main.steps.protein * 4) * 0.6);
+    if (v.calories < low * 0.88 - room || v.calories > high * 1.12 + room) doubt("energy_sum", "calories", "fat", "carbs", "protein");
+  }
+  const above = (part, whole) => known(part, whole) && v[part] > v[whole] + Math.max(main.steps[part] || 0, main.steps[whole] || 0) * 0.6 + 0.001;
+  for (const [part, whole] of [["satFat", "fat"], ["sugar", "carbs"], ["addedSugar", "sugar"], ["transFat", "fat"]]) if (above(part, whole)) doubt("part_above_whole", part, whole);
+  if (main.grams > 0 && known("fat", "carbs", "protein") && v.fat + v.carbs + v.protein > main.grams * 1.04 + 1) doubt("above_weight", "fat", "carbs", "protein");
+  if (main.grams > 0 && known("calories") && v.calories > main.grams * 9.1 + 5) doubt("above_weight", "calories");
+  // The other columns say the same per gram or ml, up to their rounding.
+  for (const other of others) {
+    if (other.prepared !== main.prepared) continue;
+    const factor = main.grams && other.grams ? other.grams / main.grams : main.ml && other.ml ? other.ml / main.ml : 0;
+    if (!factor) continue;
+    for (const field of ["calories", ...Object.values(LABEL_VALUES).map(([name]) => name)]) {
+      if (!known(field) || other.values[field] === undefined) continue;
+      const step = Math.max(other.steps[field] || 0, other.values[field] >= 10 && field !== "sodium" ? 1 : 0), room = step * 0.75 + (main.steps[field] || 0) * factor * 0.75 + other.values[field] * 0.04;
+      if (Math.abs(v[field] * factor - other.values[field]) > room) doubt("columns_differ", field);
+    }
+  }
+  return doubts;
+}
+
+// Two readings of the same label as one. A value they do not agree on is taken from the reading whose numbers add up,
+// and is marked when that does not settle it.
+export function mergeLabelReadings(first, second) {
+  if (!second) return { ...first, readings: 1 };
+  const weight = label => ({ complete: 0, partial: 40, none: 100 })[label.status] + Object.keys(label.doubts).length;
+  const [best, other] = weight(second) < weight(first) ? [second, first] : [first, second];
+  const result = { ...best, readings: 2, doubts: { ...best.doubts } };
+  for (const key of ["name", "brand", "servingText"]) if (!result[key]) result[key] = other[key];
+  for (const key of ["serving", "pack"]) if (!result[key].grams && !result[key].ml) result[key] = other[key];
+  if (!result.pieces) result.pieces = other.pieces;
+  const [main] = best.columns;
+  if (!main || !other.columns.length) return result;
+  const twin = other.columns.find(column => column.basis === main.basis && column.prepared === main.prepared && Math.abs(column.grams - main.grams) < 0.01 && Math.abs(column.ml - main.ml) < 0.01);
+  if (!twin) { for (const field of LABEL_CORE) if (field in main.values) result.doubts[field] ||= "readings_differ"; return result; }
+  const column = { ...main, values: { ...main.values }, steps: { ...main.steps } };
+  result.columns = [column, ...best.columns.slice(1)];
+  const taken = field => { column.values[field] = twin.values[field]; column.steps[field] = twin.steps[field]; };
+  for (const field of new Set([...Object.keys(main.values), ...Object.keys(twin.values)])) {
+    const mine = main.values[field], theirs = twin.values[field];
+    if (mine === undefined) { taken(field); if (!LABEL_VITAMIN_FIELDS.has(field)) result.doubts[field] ||= "read_once"; continue; }
+    if (theirs === undefined || Math.abs(mine - theirs) <= Math.max(0.001, mine * 0.001)) continue;
+    // Which of the two fits the rest of its own reading? Two that both fit, or neither, need the person's eyes.
+    const mineFits = !(field in best.doubts), theirsFits = !(field in other.doubts);
+    if (theirsFits && !mineFits) { taken(field); delete result.doubts[field]; }
+    else if (theirsFits || !mineFits) result.doubts[field] = "readings_differ";
+  }
+  const left = labelDoubts(result);
+  for (const [field, reason] of Object.entries(result.doubts)) if (!(field in left) && !["readings_differ", "read_once", "calories_from_kj"].includes(reason)) delete result.doubts[field];
+  Object.entries(left).forEach(([field, reason]) => { result.doubts[field] ||= reason; });
+  if (LABEL_CORE.every(field => field in column.values)) result.status = "complete";
+  return result;
+}
+
+async function askAboutPhotos({ model, effort }, images, prompt, schema, env, signal) {
+  const response = await fetch(LABEL_ENDPOINT, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${env.GEMINI_API_KEY}` },
+    signal,
+    body: JSON.stringify({
+      model,
+      ...(effort ? { reasoning_effort: effort } : {}),
+      messages: [{ role: "user", content: [
+        { type: "text", text: prompt },
+        ...images.map(image => ({ type: "image_url", image_url: { url: `data:${image.mimeType};base64,${image.imageBase64}` } }))
+      ] }],
+      response_format: { type: "json_schema", json_schema: { name: "answer", strict: true, schema } }
+    })
+  });
+  if (!response.ok) throw new Error(`HTTP_${response.status}`);
+  const data = await response.json();
+  return parseFoodSearchJson(data?.choices?.[0]?.message?.content);
+}
+
+// How far each photo has to turn, in clockwise quarters, or null when nobody answered in time. A sheet shows one photo
+// in its four directions, because a model that is asked for the direction of a single photo calls nearly all upright.
+async function labelTurns(sheets, env, signal) {
+  for (const choice of LABEL_MODELS.slice(0, 2)) {
+    const asked = new AbortController(), stop = () => asked.abort(), timer = setTimeout(stop, LABEL_TURN_LIMIT_MS);
+    signal.addEventListener("abort", stop);
+    try {
+      const answer = await askAboutPhotos(choice, sheets, LABEL_TURN_PROMPT, LABEL_TURN_SCHEMA, env, asked.signal);
+      const turns = (Array.isArray(answer?.upright) ? answer.upright : []).map(tile => "ABCD".indexOf(tile));
+      if (turns.length === sheets.length && turns.every(turn => turn >= 0)) return turns;
+    } catch { /* busy or slow: the next model, and without an answer the photos are read as they are */ }
+    finally { clearTimeout(timer); }
+    if (signal.aborted) break;
+  }
+  return null;
+}
+
+// Two models read at once. One that fails or takes long is replaced by the next, and after the last one it starts
+// over, so a busy service costs seconds instead of the scan. One good reading is enough when the second does not come.
+function readLabelPhotos(images, env, signal) {
+  const controller = new AbortController(), timers = [], failed = [], readings = [], refused = new Set();
+  return new Promise((resolve, reject) => {
+    let next = 0, running = 0, round = 0, busy = false, resting = false, finished = false;
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      timers.forEach(clearTimeout);
+      controller.abort();
+      if (!readings.length) return reject(Object.assign(new Error("LABEL_AI_UNAVAILABLE"), { failed, busy }));
+      readings.sort((a, b) => a.order - b.order);
+      resolve({ label: mergeLabelReadings(readings[0].label, readings[1]?.label), models: readings.map(reading => reading.model), failed });
+    };
+    const after = (delay, action) => timers.push(setTimeout(() => { if (!finished) action(); }, delay));
+    // The second opinion comes from another model. Only when all others refuse, the same one reads the label again.
+    const has = choice => readings.some(reading => reading.model === choice.model);
+    const usable = choice => !refused.has(choice.model) && (!has(choice) || LABEL_MODELS.every(other => refused.has(other.model) || has(other)));
+    const start = () => {
+      if (finished || resting) return;
+      while (next < LABEL_MODELS.length && !usable(LABEL_MODELS[next])) next++;
+      if (next >= LABEL_MODELS.length) {
+        if (round < LABEL_ROUND_PAUSES_MS.length && busy && LABEL_MODELS.some(usable)) {
+          resting = true;
+          after(LABEL_ROUND_PAUSES_MS[round++], () => { resting = false; next = 0; start(); if (!readings.length) start(); });
+        } else if (!running) finish();
+        return;
+      }
+      const order = next++, choice = LABEL_MODELS[order];
+      const asked = new AbortController(), stop = () => asked.abort();
+      let answered = false;
+      running++;
+      controller.signal.addEventListener("abort", stop);
+      after(LABEL_BACKUP_AFTER_MS, () => { if (!answered) { busy = true; start(); } });
+      after(LABEL_ASK_LIMIT_MS, stop);
+      askAboutPhotos(choice, images, LABEL_PROMPT, LABEL_SCHEMA, env, asked.signal).then(readLabelSheet).then(label => {
+        if (finished) return;
+        answered = true;
+        running--;
+        readings.push({ model: choice.model, order, label });
+        if (readings.length > 1) return finish();
+        after(label.status === "partial" || Object.keys(label.doubts).length ? LABEL_SECOND_WAIT_DOUBT_MS : LABEL_SECOND_WAIT_MS, finish);
+        if (!running) start();
+      }, error => {
+        if (finished) return;
+        answered = true;
+        running--;
+        const reason = /^(?:HTTP_\d+|NO_LABEL)$/.test(error?.message || "") ? error.message : asked.signal.aborted ? "slow" : "unreadable";
+        // A model that refuses, or whose allowance is used up, will do so again in a few seconds.
+        if (/^HTTP_4/.test(reason)) refused.add(choice.model);
+        if (!/^HTTP_4(?!29)/.test(reason)) busy = true;
+        failed.push(`${choice.model}: ${reason}`);
+        start();
+      });
+    };
+    after(LABEL_LIMIT_MS, finish);
+    signal.addEventListener("abort", finish);
+    start();
+    start();
+  });
+}
+
+// Reads the photos and looks at the same time whether they lie on their side. When they do, the app gets the turns
+// instead of the values, turns the photos and asks again: turned photos are read wrong far more often.
+async function readLabel(images, sheets, env) {
+  const stop = new AbortController();
+  let turns = null;
+  const looked = sheets.length ? labelTurns(sheets, env, stop.signal).then(found => { turns = found?.some(Boolean) ? found : null; }) : Promise.resolve();
+  const read = readLabelPhotos(images, env, stop.signal), settled = read.then(() => {}, () => { /* thrown again by the await below */ });
+  try {
+    await Promise.race([settled, looked.then(() => turns || settled)]);
+    if (!turns) await Promise.race([looked, new Promise(resolve => setTimeout(resolve, LABEL_TURN_WAIT_MS))]);
+    return turns ? { turns } : await read;
+  } finally { stop.abort(); }
+}
+
+// The answer format of app versions before 2.18.81, which can still be open on a phone.
+function olderLabelAnswer(label) {
+  const main = label.columns[0], v = main?.values || {}, text = value => value === undefined ? "" : String(value);
+  const names = { calories_kcal: "calories", protein_g: "protein", carbohydrates_g: "carbs", total_fat_g: "fat", saturated_fat_g: "satFat", cholesterol_mg: "cholesterol", sodium_mg: "sodium", salt_g: "salt", dietary_fiber_g: "fiber", total_sugars_g: "sugar", added_sugars_g: "addedSugar", potassium_mg: "potassium", polyunsaturated_fat_g: "polyFat", monounsaturated_fat_g: "monoFat", trans_fat_g: "transFat", vitamin_a_percent_dv: "vitaminA", vitamin_c_percent_dv: "vitaminC", calcium_percent_dv: "calcium", iron_percent_dv: "iron" };
+  return {
+    food_name: label.name, brand: label.brand,
+    nutrition_basis: { "100g": "per_100g", "100ml": "per_100ml", serving: "per_serving", package: "per_package" }[main?.basis] || "unknown",
+    serving_description: main?.basis === "100g" ? "100 g" : main?.basis === "100ml" ? "100 ml" : label.servingText || main?.text || "",
+    serving_weight_g: main?.grams ? String(main.grams) : "", serving_quantity: "", serving_unit: "",
+    package_weight_g: label.pack.grams ? String(label.pack.grams) : "", package_piece_count: label.pieces ? String(label.pieces) : "",
+    ...Object.fromEntries(Object.entries(names).map(([older, field]) => [older, text(v[field])])),
+    confidence: label.status === "complete" && !Object.keys(label.doubts).length ? "high" : label.status === "none" ? "low" : "medium",
+    uncertain_fields: Object.keys(names).filter(older => names[older] in label.doubts)
+  };
+}
+
 export default {
   async fetch(request, env) {
     const origin = request.headers.get("Origin") || "";
@@ -3395,7 +3627,7 @@ export default {
       }
       return json({
         ok: true,
-        model: MODEL,
+        model: LABEL_MODELS.slice(0, 2).map(choice => choice.model).join(" + "),
         configured: Boolean(env.GEMINI_API_KEY),
         foodSearchConfigured: Boolean(env.AI && typeof env.AI.run === "function" && String(env.TAVILY_API_KEY || "").trim()),
         foodSearchWebConfigured: Boolean(env.AI && typeof env.AI.run === "function" && String(env.TAVILY_API_KEY || "").trim()),
@@ -5542,7 +5774,8 @@ export default {
     if (!authorized) return json({ ok: false, error: "Access code not accepted. Join the shared space or enter the private app access code." }, 401);
 
     const ip = getClientIp(request);
-    if (rateLimited(ip)) return json({ ok: false, error: "Temporary request limit reached. Try again later." }, 429);
+    // Scans have their own allowance: food searches used to use it up.
+    if (rateLimited(ip, "scan")) return json({ ok: false, error: "That was a lot of scans. Try again in a few minutes." }, 429);
 
     const contentLength = Number(request.headers.get("Content-Length") || 0);
     if (contentLength > MAX_EXTRACT_REQUEST_BYTES) return json({ ok: false, error: "Combined photos exceed the upload limit. Try fewer photos or crop closer to the useful content." }, 413);
@@ -5559,8 +5792,10 @@ export default {
     if (!images.length || images.length > MAX_LABEL_IMAGES) {
       return json({ ok: false, error: `Choose between 1 and ${MAX_LABEL_IMAGES} photos.` }, 400);
     }
+    // One small sheet per photo that shows it in four directions; older app versions send none.
+    const sheets = Array.isArray(body?.directions) && body.directions.length === images.length ? body.directions : [];
     let totalImageChars = 0;
-    for (const image of images) {
+    for (const image of [...images, ...sheets]) {
       const imageBase64 = image?.imageBase64;
       const mimeType = image?.mimeType;
       if (typeof imageBase64 !== "string" || imageBase64.length < 100 || imageBase64.length > MAX_IMAGE_BASE64_CHARS) {
@@ -5578,98 +5813,15 @@ export default {
       }
     }
 
-    const prompt = [
-      "You extract nutrition and product identity from one or more images supplied together for a single food product. Images may include the package front, a separate package nutrition panel, ingredients/weight panels, or multiple screenshots showing different parts of the same nutrition table. Also accept a single screenshot/photo of a written nutrition summary, search result, AI response, table, or bulleted list; do not require a printed package label.",
-      "Analyze all supplied images together as one evidence set. Use the package-front image to identify the product name and brand, and use the clearest nutrition-panel image(s) for nutrient values. If the nutrition table continues across screenshots, combine complementary rows into one complete set without averaging values from separate images or treating repeated values as separate foods. Use the stated nutrition basis from the selected declaration. Do not mix values from visibly different products or variants. If images appear to show different products and their relationship is unclear, leave ambiguous identity fields empty and use only a clearly matching nutrition panel.",
-      "Return food_name as the product/variant name and brand as the separately printed brand. Do not combine the brand and product name into one field when both can be distinguished. Copy spelling from the package; leave brand empty rather than guessing when no clear brand is visible.",
-      "For a package label, locate the actual nutrition declaration. It may appear at the very bottom of a dense ingredients block, after ingredients and allergen warnings. Do not mistake ingredient text for nutrition values.",
-      "For a written summary or screenshot, read the visible headings, tables, bullets, approximate values, and numeric ranges as nutrition data. A leading tilde (~), approximately, about, or similar means the displayed single number is an estimate; use that number as-is.",
-      "When a nutrient is expressed as a range (for example 189–246 kcal, 9.6–11.8 g, or 0.75–0.94 g), calculate the arithmetic midpoint of its two endpoints and return that one value. Calculate each nutrient midpoint independently. Never concatenate the endpoints or return the range itself. Keep up to four decimal places when needed, use a period as the decimal separator, and omit units from numeric fields.",
-      "When a nutrient is shown as one estimate without a range (for example ~218 kcal or about 11.3 g), use the displayed number unchanged. Do not create a range, average unrelated foods, or infer a missing nutrient. Do not mark a clear approximate value as uncertain solely because it is approximate or was averaged from a range.",
-      "If the image contains multiple foods, product variants, or comparison sections, identify the main food from the most specific heading and use its primary nutrition block. Do not combine values from different variants or from a secondary comparison/example-serving block. Prefer a clearly identified per-100-g or per-100-ml set when one is provided; otherwise use the main item's stated serving or package basis.",
-      "Set food_name to the visible product or variant name, excluding the separate brand when possible. In a written summary without a package name, use the main food/product named in the heading or the most specific matching section. Do not use the search engine name or source website as the food name. Set brand to the prominently printed brand name only when visible in the supplied images.",
-      "Read Dutch, French, German, and English headings. Common equivalents include: gemiddelde voedingswaarde / valeurs nutritionnelles moyennes / durchschnittliche Nährwerte; energie / énergie / Energie; vetten / matières grasses / Fett; waarvan verzadigde vetzuren / acides gras saturés / davon gesättigte Fettsäuren; koolhydraten / glucides / Kohlenhydrate; waarvan suikers / sucres / davon Zucker; voedingsvezels / fibres alimentaires / Ballaststoffe; eiwitten / protéines / Eiweiß; zout / sel / Salz.",
-      "Identify the reference basis. If the selected declaration or summary explicitly says per 100 g, per 100g, or equivalent, set nutrition_basis to per_100g, serving_description to 100 g, and serving_weight_g to 100. If it says per 100 ml, set per_100ml. If it is per portion/serving, set per_serving and read the serving amount and mass. If it is per package, set per_package. If no reference basis is legible, use unknown. Never guess a basis.",
-      "When the energy row gives both kJ and kcal, extract the kcal value. For example, 621 kJ / 148 kcal means calories_kcal is 148, not 621.",
-      "European labels often report salt rather than sodium. Put the salt amount in salt_g and leave sodium_mg empty unless sodium itself is explicitly provided. If a summary explicitly gives sodium in grams, convert that sodium estimate to milligrams. Never copy salt directly into sodium.",
-      "CRITICAL SALT CHECK: Do not stop reading after protein. On many EU packages the nutrition values are printed as one continuous line with no line breaks, and salt is the final item after protein. Search the far right end of the complete nutrition declaration for zout, sel, Salz, or salt. A common exact pattern is 'eiwitten/protéines/Eiweiß: 4,9 g, zout/sel/Salz: 0,66 g'. When a salt entry is visible, populate BOTH salt_g with its numeric value (or range midpoint) and salt_label_entry with the exact visible salt entry. Read comma decimals as decimals. Only leave both fields empty if there is genuinely no legible salt entry.",
-      "Before returning JSON, perform a final right-to-left check of the nutrition declaration specifically for the salt entry, including values that follow protein on the same line. Ignore salt mentions in the ingredients list; only use the salt value in the nutrition declaration. In written summaries, use the salt value from the selected main nutrition block.",
-      "Read calories, protein, carbohydrates, total fat, saturated fat, polyunsaturated fat, monounsaturated fat, trans fat, cholesterol, sodium if explicitly provided, salt if provided, dietary fiber, total sugars, added sugars, potassium, vitamin A, vitamin C, calcium, and iron when present.",
-      "For polyunsaturated fat, monounsaturated fat, and trans fat, capture grams only when each is separately provided; do not infer them from total fat.",
-      "For vitamin A, vitamin C, calcium, and iron, return percent U.S. Daily Value (not the raw amount) in the *_percent_dv fields. Prefer a printed U.S. %DV. If only amounts are provided, use these U.S. Daily Values: vitamin A 900 mcg RAE, vitamin C 90 mg, calcium 1,300 mg, and iron 18 mg. Convert amount / U.S. Daily Value × 100. For vitamin A in IU, do not convert unless the vitamin A form is explicitly specified and the conversion is unambiguous; otherwise leave it empty.",
-      "If a package label identifies the percentage as European NRV, RI, or VNR rather than U.S. %DV, convert it to U.S. %DV using EU reference amounts: vitamin A 800 mcg, vitamin C 80 mg, calcium 800 mg, and iron 14 mg. Prefer a clearly printed absolute amount when available and convert that amount using the U.S. Daily Values above.",
-      "For every nutrient field, return one numeric string only, using a period as the decimal separator and no unit text. For ranges, return the midpoint, not either endpoint. For single estimates, return the number shown. Do not return explanatory text, a range, or a tilde in numeric fields.",
-      "Read the net weight of the complete package into package_weight_g. If the nutrition declaration has both a per-100-g column and a clearly identified second column explicitly calculated for the complete container (for example the full 300-g bottle), package_weight_g may use that full-container amount. Do not use an ordinary suggested serving size or guess package weight.",
-      "Read the total number of individual food pieces in the complete package into package_piece_count only when explicitly stated. Use the package total, not a serving count. If no clear package count is shown, return an empty string. Keep per-100-g nutrient values unchanged when the label gives them per 100 g.",
-      "Ignore percentages unrelated to a nutrient amount, ingredient quantities, allergen warnings, preparation instructions, barcodes, and marketing claims. Do not use values from the ingredients list as nutrition values.",
-      "If a value cannot be read with reasonable confidence, return an empty string and add the field name to uncertain_fields. Use '0' only when zero is explicitly shown. A clearly readable range midpoint or single approximate estimate is usable and should not be marked uncertain solely for being an estimate.",
-      "If a label is bilingual or trilingual, use all languages to identify the same row but extract each nutrient only once. If multiple declarations appear, use the complete declaration with its reference basis. For a written summary with multiple candidate sections, use only the primary matching food's complete nutrition set.",
-      "Set confidence to high, medium, or low based on legibility and completeness. Use medium when the selected values are explicitly estimates or ranges rather than label figures."
-    ].join(" ");
-
-    const geminiRequest = {
-      model: MODEL,
-      store: false,
-      input: [
-        { type: "text", text: prompt },
-        ...images.map(image => ({ type: "image", data: image.imageBase64, mime_type: image.mimeType }))
-      ],
-      response_format: {
-        type: "text",
-        mime_type: "application/json",
-        schema: nutritionSchema
-      }
-    };
-
-    let upstream;
+    const started = Date.now();
     try {
-      upstream = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-goog-api-key": env.GEMINI_API_KEY,
-          "Api-Revision": "2026-05-20"
-        },
-        body: JSON.stringify(geminiRequest)
-      });
-    } catch {
-      return json({ ok: false, error: "Could not reach Gemini. On-device OCR can be used instead." }, 502);
+      const { turns, label, models, failed } = await readLabel(images, sheets, env);
+      if (turns) return json({ ok: true, turns, durationMs: Date.now() - started });
+      return json({ ok: true, label, models, failed, durationMs: Date.now() - started, extraction: olderLabelAnswer(label) });
+    } catch (error) {
+      const failed = Array.isArray(error?.failed) ? error.failed : [];
+      const message = error?.busy ? "The label reader is too busy right now. Try again in a minute." : "The label reader is not available. Check the Gemini key and its limits.";
+      return json({ ok: false, error: message, busy: error?.busy === true, failed, durationMs: Date.now() - started }, 502);
     }
-
-    const upstreamPayload = await upstream.json().catch(() => ({}));
-    if (!upstream.ok) {
-      // Return sanitized status only; do not echo provider headers, keys, or request data.
-      const message = upstream.status === 429 ? "Gemini free-tier rate limit reached." :
-        upstream.status === 503 ? "Gemini is temporarily unavailable." :
-        upstream.status === 400 ? `Gemini could not process the supplied photo${images.length===1?"":"s"}.` :
-        upstream.status === 403 ? "Gemini API key or project access was rejected." :
-        `Gemini request failed (${upstream.status}).`;
-      return json({ ok: false, error: message, providerStatus: upstream.status }, 502);
-    }
-
-    const outputText = getOutputText(upstreamPayload);
-    if (!outputText) return json({ ok: false, error: "Gemini returned no text." }, 502);
-
-    let extraction;
-    try {
-      const cleaned = outputText.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
-      extraction = JSON.parse(cleaned);
-    } catch {
-      return json({ ok: false, error: "Gemini response was not valid nutrition JSON." }, 502);
-    }
-
-    // Normalize estimate strings before the app maps them to numeric fields.
-    // This converts any model-returned range to its arithmetic midpoint and
-    // keeps single approximate values as the displayed number.
-    for (const field of NUTRIENT_ESTIMATE_FIELDS) {
-      extraction[field] = normalizeNutritionField(field, extraction[field]);
-    }
-
-    // Prefer the numeric salt value from the exact transcribed salt entry when
-    // available. Range transcriptions are midpoint-normalized by the parser.
-    const recoveredSalt = parseSaltLabelEntry(extraction.salt_label_entry);
-    if (recoveredSalt !== "") extraction.salt_g = recoveredSalt;
-
-    return json({ ok: true, extraction }, 200);
   }
 };

@@ -1,7 +1,7 @@
 // MacroTrack service worker. The release version is BUILD_VERSION below.
 // Every release bumps BUILD_VERSION. A new worker only waits after all required
 // app-shell assets are fetched, version-matched, and safely cached.
-const BUILD_VERSION = "2.18.80";
+const BUILD_VERSION = "2.18.81";
 const CACHE_NAME = `macrotrack-shell-${BUILD_VERSION}`;
 const ROOT_URL = new URL("./", self.registration.scope).href;
 const INDEX_URL = new URL("./index.html", self.registration.scope).href;
@@ -9,14 +9,6 @@ const SW_URL = new URL("./sw.js", self.registration.scope).href;
 const VERSION_URL = new URL("./version.json", self.registration.scope).href;
 const APPLE_TOUCH_ICON_URL = new URL("./apple-touch-icon-2.16.58.png", self.registration.scope).href;
 const FAVICON_URL = new URL("./favicon-32-2.16.58.png", self.registration.scope).href;
-// Text recognition for label scans. The app loads it on first use and checks its integrity hash.
-const OPTIONAL_EXTERNAL_ASSETS = [
-  "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"
-];
-const PRESERVED_EXTERNAL_HOSTS = new Set([
-  "cdn.jsdelivr.net",
-  "tessdata.projectnaptha.com"
-]);
 function extractAppVersion(html) {
   const match = String(html || "").match(/\bAPP_VERSION\s*=\s*["']([^"']+)["']/);
   return match ? match[1] : "";
@@ -34,29 +26,6 @@ async function fetchRequiredAsset(url) {
     throw new Error(`Required app asset failed to download: ${url} (${response?.status || "network error"})`);
   }
   return response;
-}
-
-async function cacheOptionalExternalAssets(cache) {
-  // These shared CDN dependencies are not release-versioned. Cache them when a
-  // readable CORS response is available, but never let a CDN issue invalidate the
-  // verified first-party release package.
-  await Promise.all(OPTIONAL_EXTERNAL_ASSETS.map(async url => {
-    try {
-      const response = await fetch(new Request(url, { cache: "no-store", mode: "cors" }));
-      if (response && response.ok) await cache.put(url, response.clone());
-    } catch {}
-  }));
-}
-
-async function preserveCachedExternalAssets(newCache, oldCacheName) {
-  const oldCache = await caches.open(oldCacheName);
-  for (const request of await oldCache.keys()) {
-    let host = "";
-    try { host = new URL(request.url).hostname; } catch { continue; }
-    if (!PRESERVED_EXTERNAL_HOSTS.has(host) || await newCache.match(request)) continue;
-    const response = await oldCache.match(request);
-    if (response) await newCache.put(request, response.clone());
-  }
 }
 
 async function verifyStagedCache() {
@@ -131,7 +100,6 @@ self.addEventListener("install", event => {
         cache.put(APPLE_TOUCH_ICON_URL, appleTouchIconResponse.clone()),
         cache.put(FAVICON_URL, faviconResponse.clone())
       ]);
-      await cacheOptionalExternalAssets(cache);
       const staged = await verifyStagedCache();
       // On first install the worker activates automatically. On updates it remains
       // waiting until the current app confirms that synchronization and editing are safe.
@@ -149,8 +117,6 @@ self.addEventListener("activate", event => {
   event.waitUntil((async () => {
     const keys = await caches.keys();
     const oldKeys = keys.filter(key => key.startsWith("macrotrack-shell-") && key !== CACHE_NAME);
-    const newCache = await caches.open(CACHE_NAME);
-    await Promise.all(oldKeys.map(key => preserveCachedExternalAssets(newCache, key).catch(() => {})));
     await Promise.all(oldKeys.map(key => caches.delete(key)));
     await self.clients.claim();
   })());
@@ -209,10 +175,6 @@ self.addEventListener("fetch", event => {
 
   const url = new URL(request.url);
   const isSameOrigin = url.origin === self.location.origin;
-  const isOcrAsset = [
-    "cdn.jsdelivr.net",
-    "tessdata.projectnaptha.com"
-  ].includes(url.hostname);
 
   if (isSameOrigin && request.mode === "navigate") {
     event.respondWith((async () => {
@@ -240,25 +202,6 @@ self.addEventListener("fetch", event => {
       const cached = await cache.match(request);
       if (cached) return cached;
       return fetch(request);
-    })());
-    return;
-  }
-
-  if (isOcrAsset) {
-    event.respondWith((async () => {
-      const cache = await caches.open(CACHE_NAME);
-      const cached = await cache.match(request);
-      if (cached) return cached;
-      try {
-        const response = await fetch(request);
-        if (response && response.ok) await cache.put(request, response.clone());
-        return response;
-      } catch {
-        return new Response(
-          "OCR asset is not cached yet. Connect once and run a label scan before using offline mode.",
-          { status: 503, headers: { "Content-Type": "text/plain; charset=utf-8" } }
-        );
-      }
     })());
   }
 });
