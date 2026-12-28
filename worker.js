@@ -27,7 +27,7 @@
 const ALLOWED_ORIGIN = "https://cucumbe.github.io";
 const MODEL = "gemini-3.5-flash-lite"; // Nutrition-label photo extraction only.
 const FOOD_SEARCH_MODEL = "@cf/google/gemma-4-26b-a4b-it";
-const MACROTRACK_VERSION = "2.18.73";
+const MACROTRACK_VERSION = "2.18.79";
 const MAX_IMAGE_BASE64_CHARS = 2_100_000;
 const MAX_TOTAL_IMAGE_BASE64_CHARS = 4_400_000;
 const MAX_EXTRACT_REQUEST_BYTES = 4_700_000;
@@ -128,6 +128,13 @@ const NUTRIENT_ESTIMATE_FIELDS = Object.freeze([
   "trans_fat_g", "vitamin_a_percent_dv", "vitamin_c_percent_dv", "calcium_percent_dv", "iron_percent_dv"
 ]);
 
+// A printed amount as a number string. A comma before groups of three digits separates thousands ("1,200 mg",
+// "1,050 kcal"); any other comma is a decimal comma. Gram amounts of a nutrient always use a decimal comma ("1,250 g").
+export function printedAmountText(value, grams = false) {
+  const text = String(value ?? "");
+  return (grams ? text : text.replace(/(?<![\d.,])[1-9]\d{0,2}(?:,\d{3})+(?![\d,])/g, match => match.replace(/,/g, ""))).replace(/,/g, ".");
+}
+
 function numericEstimateToken(value) {
   const number = Number(String(value || "").replace(/[<>≤≥~≈]/g, "").replace(/\s+/g, "").replace(",", "."));
   return Number.isFinite(number) && number >= 0 ? number : NaN;
@@ -146,14 +153,21 @@ const GRAM_NUTRIENT_FIELDS = new Set([
 ]);
 
 export function normalizeNutritionField(field, value) {
-  const normalized = normalizeNutritionEstimate(value);
-  if (normalized === "") return "";
-  const raw = String(value || "");
+  let raw = String(value ?? ""), kilojoules = false;
+  // "1,674 kJ / 400 kcal": take the kcal, or convert when only kJ is printed.
+  if (field === "calories_kcal" && /\bkj\b|\dkj\b/i.test(raw)) {
+    const kcal = raw.match(/\d[\d.,]*\s*kcal\b/i);
+    if (kcal) raw = kcal[0];
+    else kilojoules = true;
+  }
   const hasMilligrams = /\bmg\b/i.test(raw);
   const hasGrams = /\b(?:g|grams?)\b/i.test(raw);
+  const normalized = normalizeNutritionEstimate(printedAmountText(raw, !hasMilligrams && (hasGrams || GRAM_NUTRIENT_FIELDS.has(field))));
+  if (normalized === "") return "";
   let amount = Number(normalized);
   if (MILLIGRAM_NUTRIENT_FIELDS.has(field) && hasGrams && !hasMilligrams) amount *= 1000;
   if (GRAM_NUTRIENT_FIELDS.has(field) && hasMilligrams && !hasGrams) amount /= 1000;
+  if (kilojoules) amount = Math.round(amount / 4.184 * 10) / 10;
   return formatNutritionEstimate(amount);
 }
 
@@ -177,18 +191,18 @@ export function normalizeNutritionEstimate(value) {
   return formatNutritionEstimate(low);
 }
 
-function parseSaltLabelEntry(text) {
+export function parseSaltLabelEntry(text) {
   const value = String(text || "").replace(/\u00a0/g, " ");
   // Accept both a single printed value and a range from a nutrition summary,
   // including formats that repeat the unit after both range endpoints.
   const match = value.match(/\b(?:zout|sel|salz|salt)(?:\s*\/\s*(?:zout|sel|salz|salt))*\s*[:=]?\s*([<>≤≥~≈]?\s*\d+(?:[.,]\d+)?)\s*(mg|g)?\s*(?:[–—-]\s*([<>≤≥~≈]?\s*\d+(?:[.,]\d+)?)\s*(mg|g)?)?/i);
   if (!match) return "";
-  const first = numericEstimateToken(match[1]);
-  const second = match[3] ? numericEstimateToken(match[3]) : NaN;
-  if (!Number.isFinite(first)) return "";
-  const amount = Number.isFinite(second) ? (first + second) / 2 : first;
   const unit = String(match[4] || match[2] || "").toLowerCase();
   if (unit !== "g" && unit !== "mg") return "";
+  const first = numericEstimateToken(printedAmountText(match[1], unit === "g"));
+  const second = match[3] ? numericEstimateToken(printedAmountText(match[3], unit === "g")) : NaN;
+  if (!Number.isFinite(first)) return "";
+  const amount = Number.isFinite(second) ? (first + second) / 2 : first;
   return String(Number((unit === "mg" ? amount / 1000 : amount).toFixed(4)));
 }
 
@@ -795,8 +809,6 @@ function foodTableCellNumber(cell, field, header) {
   if (!value || /^(?:—|–|-|n\/a)$/i.test(value)) return null;
   const match = value.match(/(?<![\d.,])([0-9]+(?:[.,][0-9]+)?)(?:\s*(kcal|kj|mg|g|%))?(?![a-z])/i);
   if (!match) return null;
-  const amount = Number(String(match[1]).replace(/,/g, "."));
-  if (!Number.isFinite(amount) || amount < 0) return null;
   const cellUnit = String(match[2] || "").toLowerCase();
   const headerText = normalizeFoodSearchText(header);
   // Numeric cells in nutrition tables often omit their units because the
@@ -807,6 +819,9 @@ function foodTableCellNumber(cell, field, header) {
   const headerUnit = headerUnitMatch ? headerUnitMatch[0].trim().replace(/[()\s]/g, "") : "";
   if (cellUnit && headerUnit && cellUnit !== headerUnit) return null;
   const unit = cellUnit || headerUnit;
+  // A serving can weigh over 1,000 g; grams of a nutrient can't.
+  const amount = Number(printedAmountText(match[1], field !== "serving_size_g" && (unit ? unit === "g" : GRAM_NUTRIENT_FIELDS.has(field))));
+  if (!Number.isFinite(amount) || amount < 0) return null;
   if (field === "calories_kcal" && (unit === "kj" || (headerText.includes("kj") && !headerText.includes("kcal")))) return null;
   if (field.endsWith("_percent_dv") && unit !== "%" && !headerText.includes("%")) return null;
   let converted = amount;
@@ -857,7 +872,7 @@ function parseFoodNutritionTableRows(sourceText) {
       const servingText = servingTextIndex >= 0 ? String(cells[servingTextIndex] || "").trim() : "";
       const explicitGramMatch = servingText.match(/(?:^|[\s(])([0-9]+(?:[.,][0-9]+)?)\s*g\b/i);
       const servingSize = explicitGramMatch
-        ? Number(String(explicitGramMatch[1]).replace(/,/g, "."))
+        ? Number(printedAmountText(explicitGramMatch[1]))
         : servingSizeIndex >= 0
           ? foodTableCellNumber(cells[servingSizeIndex], "serving_size_g", headers[servingSizeIndex])
           : null;
@@ -2478,7 +2493,7 @@ function mapOpenFoodFactsServingOptions(product, sourceUrl) {
   const suppliedQuantity = providerNumber(product?.serving_quantity);
   const explicitGram = descriptionRaw.match(/(?:^|[\s(])([0-9]+(?:[.,][0-9]+)?)\s*g\b/i);
   const weight = suppliedQuantity > 0 && suppliedQuantity <= 5000 ? suppliedQuantity
-    : explicitGram ? Number(String(explicitGram[1]).replace(/,/g, ".")) : null;
+    : explicitGram ? Number(printedAmountText(explicitGram[1])) : null;
   if (!(Number.isFinite(weight) && weight > 0 && weight <= 5000)) return [];
   const description = descriptionRaw
     .replace(/\s*\(\s*[0-9]+(?:[.,][0-9]+)?\s*g\s*\)\s*/ig, " ")
@@ -4258,9 +4273,9 @@ export default {
         }
       }
 
-      const cleanNumber = value => {
+      const cleanNumber = (value, field = "") => {
         if (value === null || value === undefined || value === "") return null;
-        const number = Number(String(value).replace(/,/g, "."));
+        const number = Number(printedAmountText(value, GRAM_NUTRIENT_FIELDS.has(field)));
         return Number.isFinite(number) && number >= 0 && number <= 100000000 ? number : null;
       };
       const nutrientLabelPatterns = {
@@ -4308,8 +4323,9 @@ export default {
         const re = new RegExp("(?:" + alias.source + ")\\s*[:=]?\\s*([0-9]+(?:[.,][0-9]+)?)\\s*(kcal|mg|g|%)?", "ig");
         let match;
         while ((match = re.exec(text))) {
-          const raw = Number(String(match[1]).replace(/,/g, ".")); if (!Number.isFinite(raw) || raw < 0) continue;
-          const unit = String(match[2] || "").toLowerCase(); let value = raw;
+          const unit = String(match[2] || "").toLowerCase();
+          const raw = Number(printedAmountText(match[1], unit ? unit === "g" : GRAM_NUTRIENT_FIELDS.has(field))); if (!Number.isFinite(raw) || raw < 0) continue;
+          let value = raw;
           const gramField = /_(?:g)$/.test(field), mgField = /_(?:mg)$/.test(field), percentField = /percent_dv$/.test(field);
           if (gramField && unit === "mg") value = raw / 1000;
           else if (mgField && unit === "g") value = raw * 1000;
@@ -4322,9 +4338,10 @@ export default {
         // Restaurant pages often display energy as "300 Calories" rather
         // than "Calories 300". Accept kcal/calories only (never kJ).
         if (field === "calories_kcal") {
-          const reverse = /(?<![\d.,])([0-9]+(?:[.,][0-9]+)?)\s*(?:kcal|calories?)\b/ig;
+          // "2,000 calories a day" is the daily reference printed on every menu, not the food's energy.
+          const reverse = /(?<![\d.,])([0-9]+(?:[.,][0-9]+)?)\s*(?:kcal|calories?)\b(?!\s+(?:a\s+day|per\s+day|daily|diet))/ig;
           while ((match = reverse.exec(text))) {
-            const value = Number(String(match[1]).replace(/,/g, "."));
+            const value = Number(printedAmountText(match[1]));
             if (Number.isFinite(value) && value >= 0) values.push(Math.round(value * 10000) / 10000);
           }
         }
@@ -4334,10 +4351,12 @@ export default {
         const labelPattern = nutrientLabelPatterns[field];
         if (!labelPattern || numericValue === null || numericValue === undefined) return false;
         const canonical = String(Number(numericValue));
-        const [whole, fraction] = canonical.split(".");
+        const [wholeDigits, fraction] = canonical.split(".");
+        const thousands = !GRAM_NUTRIENT_FIELDS.has(field) && wholeDigits.length > 3;
+        const whole = thousands ? wholeDigits.replace(/\B(?=(?:\d{3})+$)/g, ",?") : wholeDigits;
         const numberPattern = fraction
-          ? `${escapeRegExp(whole)}[.,]${escapeRegExp(fraction)}(?:0+)?`
-          : `${escapeRegExp(whole)}(?:[.,]0+)?`;
+          ? `${whole}[.,]${escapeRegExp(fraction)}(?:0+)?`
+          : `${whole}(?:[.,]0+)?`;
         const numericToken = new RegExp(`(?<![\\d.,])${numberPattern}(?![\\d.,])`, "g");
         const text = String(sourceText || "");
         let match;
@@ -4426,8 +4445,8 @@ export default {
             const cell = rowCells[columnIndex];
             const numericMatches = [...cell.matchAll(/(?<![\d.,])([0-9]+(?:[.,][0-9]+)?)(?:\s*(kcal|kj|mg|g))?(?![a-z])/ig)];
             if (numericMatches.length !== 1) continue;
-            const raw = Number(String(numericMatches[0][1]).replace(/,/g, "."));
             const unit = String(numericMatches[0][2] || "").toLowerCase();
+            const raw = Number(printedAmountText(numericMatches[0][1], unit ? unit === "g" : GRAM_NUTRIENT_FIELDS.has(field)));
             if (!Number.isFinite(raw) || raw < 0) continue;
             let value = raw;
             if (field === "calories_kcal" && unit && unit !== "kcal") continue;
@@ -4464,7 +4483,7 @@ export default {
             const componentSources = optionSources.filter(source =>
               sourceExplicitlySupportsComponentPortion(source.content, optionName, portion) &&
               coreFields.every(field => {
-                const value = cleanNumber(rawOption?.nutrients?.[field]);
+                const value = cleanNumber(rawOption?.nutrients?.[field], field);
                 return value !== null && sourceExplicitlySupportsComponent(source.content, optionName, field, value);
               })
             );
@@ -4472,7 +4491,7 @@ export default {
             const nutrients = {};
             const nutrientSources = {};
             for (const field of allowedNutrients) {
-              const value = cleanNumber(rawOption?.nutrients?.[field]);
+              const value = cleanNumber(rawOption?.nutrients?.[field], field);
               const supportedBy = value === null ? [] : componentSources.filter(source => sourceExplicitlySupportsComponent(source.content, optionName, field, value));
               nutrients[field] = supportedBy.length ? value : null;
               nutrientSources[field] = supportedBy.map(source => source.id);
@@ -4632,7 +4651,7 @@ export default {
         let sourceConflicts = 0;
         const nutrientVerificationAudit = {};
         for (const field of allowedNutrients) {
-          const value = cleanNumber(item?.[field]);
+          const value = cleanNumber(item?.[field], field);
           const explicitValues = [...new Set(sourceEvidence.flatMap(evidence => explicitValuesFor(evidence, field)))];
           // Every cited source that explicitly lists this field must agree. If
           // only one value is present, use it to repair an omitted or mismatched
