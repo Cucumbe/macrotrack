@@ -1,7 +1,7 @@
 /*
  * MacroTrack Worker
  * Deploy as a Cloudflare Worker. Configure these Secrets:
- *   GEMINI_API_KEY  = existing Gemini API key for nutrition-label extraction
+ *   GEMINI_API_KEY  = Gemini API key for nutrition labels and the grocery list
  *   TAVILY_API_KEY  = Tavily Search API key for web research sources
  *   USDA_FDC_API_KEY = optional data.gov key for direct USDA FoodData Central lookups
  *   APP_TOKEN       = master token for initial workspace creation (paired devices use their own tokens)
@@ -25,9 +25,9 @@
  * in index.html or a public GitHub repository.
  */
 const ALLOWED_ORIGIN = "https://cucumbe.github.io";
-const MODEL = "gemini-3.5-flash-lite"; // Nutrition-label photo extraction only.
+const MODEL = "gemini-3.5-flash-lite"; // Nutrition-label photos, and the grocery list's backup model.
 const FOOD_SEARCH_MODEL = "@cf/google/gemma-4-26b-a4b-it";
-const MACROTRACK_VERSION = "2.18.79";
+const MACROTRACK_VERSION = "2.18.80";
 const MAX_IMAGE_BASE64_CHARS = 2_100_000;
 const MAX_TOTAL_IMAGE_BASE64_CHARS = 4_400_000;
 const MAX_EXTRACT_REQUEST_BYTES = 4_700_000;
@@ -3153,6 +3153,199 @@ function parseFoodSearchJson(text) {
   return JSON.parse(candidate.slice(first, last + 1));
 }
 
+// ---- Groceries ----
+// Two tasks for the grocery list, each one request to Gemini with a fixed answer format. The app sends what it
+// worked out from the diary as text; what the model has to do with it is decided here.
+//   foods: turns diary names into the short names people write on a shopping list, and finds home-cooked meals.
+//   fill:  chooses meals, items and new ideas for one shopping trip.
+const GROCERY_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
+const GROCERY_FOODS_PROMPT = `You turn names from a food diary into a short shopping vocabulary for one household's grocery list app.
+
+DIARY NAMES are numbered, in any language, with the usual amount eaten. DAYS show what each person logged, in the order they logged it. KNOWN NAMES, when given, are shopping names already in use, with their kind.
+
+Return foods and meals.
+
+foods: every diary number exactly once, grouped by what you would write on a shopping list.
+- name: plain American English, 1 to 3 words, sentence case, the way people write a shopping list: "Skyr drinks", "Protein shakes", "Pesto", "Penne", "Chicken slices", "Sandwich rolls". Leave out cooking methods, flavors, sizes and words like "high protein" unless they are the point of the product.
+- Never a vague name such as "Pasta", "Fish", "Fruit" or "Prepared meal": say which one.
+- When a KNOWN NAME is the same kind of product, use it word for word. Make a new name only for something new.
+- Group flavors, varieties, brands, sizes, spellings and languages of the same product: all pesto is "Pesto", all gummies and chews are "Candy", all milk-based protein drinks are "Protein shakes". Skyr drinks stay apart from protein shakes.
+- Keep a brand only when people shop for it by brand (Nutella, Oreo, Twix, Coca-Cola).
+- Keep apart what you would not swap (fries and potatoes, salmon and white fish, chicken breast and sliced chicken, penne and ravioli).
+- unit and size: how one is bought, and what one whole package weighs in grams, never the amount eaten: "bottle" 330 for a protein shake, "pack" 500 for penne, "jar" 190 for pesto, "loaf" 500 for bread. unit is one singular word, or "" for things counted by the piece (eggs 55, bananas 120).
+- kind: "produce" for fruit and vegetables only, fresh or frozen (not potatoes, fish, sauces or juice). "food" for other groceries, including drinks, basics and supermarket ready meals. "treat" for candy, chocolate, cookies, cake, chips, ice cream and soda (spreads such as Nutella are "food"). "out" for restaurant food, fast food, takeaway, sushi, finished home dishes ("Homemade lasagna") and anything unclear or that is not food.
+
+meals: home-cooked main dishes this household really made, seen in DAYS as ingredients one person logged on the same day. With a few weeks of DAYS there are usually 5 to 8. Most repeated first, then ones made once.
+- Only dishes with 2 or more ingredients that belong together. No snacks, drinks, sweets, or foods of kind "out". Versions of the same dish are one meal.
+- name: a short everyday dish name with 1 to 4 words: "Tomato pasta", "Meatballs, rice and beans", "Fish and chips".
+- Think of what is on the plate: the main part, the side, the vegetables and the sauce that were logged together. One day can hold two dishes: keep them apart, and never put two of pasta, rice, potatoes and bread in one dish.
+- items: at most 6 names from foods or KNOWN NAMES, with grams for one serving, from the usual amounts. extra is true only for things that last for many meals at home: oil, ketchup, mayonnaise, mustard, spices. Pesto, cheese and cream are not extra.`;
+const GROCERY_FILL_PROMPT = `You fill a grocery list for a household from what they log in a food diary. It must look like the list they would have written themselves: short, practical, their usual foods. They can take anything off, so aim to be right, not complete.
+
+meals: the dinners to cook on this trip, with names from MEALS word for word.
+- About one cooked meal for every 2 days: 1 for 1 or 2 days, 2 for 3 or 4 days, 3 or 4 for a week. Different meals, the ones they repeat first. Not one that was eaten only once long ago when there are better ones.
+- servings: usually the number of people eating. More only when ANSWERS or NOTE bring guests or leftovers.
+- without: its ingredients to leave out because ANSWERS or NOTE say so (still at home, no meat). Usually [].
+- The app adds the ingredients of these meals to the list itself, so never repeat them in items.
+
+items: everything else for the days and people given: breakfasts, drinks, snacks and basics they usually have.
+- Usually 4 to 8 items for 3 days, 8 to 14 for a week. Prefer foods eaten often and lately. Leave out foods eaten once or twice long ago and long-lasting things such as oil, ketchup and mayonnaise, unless ALWAYS, ANSWERS or NOTE ask for them. No candy, cookies, chocolate or soda, also none from TREATS, unless ANSWERS or NOTE ask for something sweet or snacks.
+- name: from FOODS word for word when it is there. amount and unit: how many to buy. "buy" in FOODS is already worked out for these days and people, so copy it unless ANSWERS or NOTE change it. For other foods use everyday units: 2 packs, 1 loaf. unit is "" for things counted by the piece.
+- Leave out what is ON THE LIST, in NEVER or in SKIP. Include all of ALWAYS.
+
+ANSWERS and NOTE come from the shopper, in any language. They win over habits, and NOTE wins over everything. Follow them exactly, also when that means other foods, more people, a food that is still at home, no meat (then no meal or item with meat, chicken or fish: leave that ingredient out with without, or choose something else) or no cooking (then meals is [] and items are things that need no cooking).
+LAST SHOPS show what they bought and what they took off your earlier lists. Learn from it.
+In a country without its own history, use names for things sold there in any supermarket, close to what they eat. No foreign brands. Meals can stay the same.
+
+ideas: 5 things to try that fit what they like and help with their goals.
+- First 3 new simple dinners, all different from each other and from MEALS, built mostly on foods they already eat, each with a vegetable. name: 1 to 4 words, like a dish on a menu. 3 to 5 items with grams for one serving. kcal and protein: a careful estimate for one serving.
+- Then 2 single foods that are not in FOODS or your items, with items [], kcal 0 and protein 0.
+- why: 3 to 8 plain words, a different reason for each idea, about their own foods, goals or habits. Not a sales line.
+- Nothing from NEVER.`;
+const groceryObject = properties => ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
+const groceryList = items => ({ type: "array", items });
+const GROCERY_TEXT = { type: "string" }, GROCERY_NUMBER = { type: "number" };
+// The better model answers first when it can. Its free plan allows 20 requests a day and it is sometimes
+// overloaded, so the others stand in. Within a task they are tried from left to right. Overload often lasts seconds,
+// so when all have failed, the stand-ins are asked again after each of these pauses.
+const GROCERY_PAUSES_MS = [2000, 3000, 4000];
+const GROCERY_BEST_MODEL = { model: "gemini-helium", effort: "minimal", best: true };
+const GROCERY_TASKS = {
+  foods: {
+    prompt: GROCERY_FOODS_PROMPT,
+    maxCharacters: 30000,
+    maxTokens: 16000,
+    // Runs in the background, so it may take its time.
+    backupAfterMs: 14000,
+    waitForBestMs: 32000,
+    limitMs: 55000,
+    models: [GROCERY_BEST_MODEL, { model: "gemini-3.6-flash", effort: "low" }, { model: MODEL, effort: "low" }, { model: "gemini-4-hydrogen", effort: "low" }],
+    schema: groceryObject({
+      foods: groceryList(groceryObject({ name: GROCERY_TEXT, kind: { type: "string", enum: ["food", "produce", "treat", "out"] }, unit: GROCERY_TEXT, size: GROCERY_NUMBER, ids: groceryList({ type: "integer" }) })),
+      meals: groceryList(groceryObject({ name: GROCERY_TEXT, items: groceryList(groceryObject({ name: GROCERY_TEXT, grams: GROCERY_NUMBER, extra: { type: "boolean" } })) }))
+    }),
+    read: readGroceryFoods
+  },
+  fill: {
+    prompt: GROCERY_FILL_PROMPT,
+    maxCharacters: 12000,
+    maxTokens: 6000,
+    backupAfterMs: 8000,
+    waitForBestMs: 15000,
+    limitMs: 27000,
+    models: [GROCERY_BEST_MODEL, { model: MODEL, effort: "low" }, { model: "gemini-4-hydrogen", effort: "low" }],
+    schema: groceryObject({
+      meals: groceryList(groceryObject({ name: GROCERY_TEXT, servings: GROCERY_NUMBER, without: groceryList(GROCERY_TEXT) })),
+      items: groceryList(groceryObject({ name: GROCERY_TEXT, amount: GROCERY_NUMBER, unit: GROCERY_TEXT })),
+      ideas: groceryList(groceryObject({ name: GROCERY_TEXT, why: GROCERY_TEXT, kcal: GROCERY_NUMBER, protein: GROCERY_NUMBER, items: groceryList(groceryObject({ name: GROCERY_TEXT, grams: GROCERY_NUMBER })) }))
+    }),
+    read: readGroceryFill
+  }
+};
+const groceryText = (value, max) => typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, max) : "";
+const groceryAmount = (value, max) => Number.isFinite(value) && value > 0 ? Math.min(max, value) : 0;
+const groceryRows = (value, max) => (Array.isArray(value) ? value : []).filter(row => row && typeof row === "object").slice(0, max);
+// Only the fields the app knows, within sensible limits. Throws when there is nothing to use.
+function readGroceryFoods(data) {
+  const foods = groceryRows(data?.foods, 400).map(row => ({
+    name: groceryText(row.name, 60),
+    kind: ["food", "produce", "treat", "out"].includes(row.kind) ? row.kind : "food",
+    unit: groceryText(row.unit, 16).toLowerCase(),
+    size: groceryAmount(row.size, 20000),
+    ids: (Array.isArray(row.ids) ? row.ids : []).filter(id => Number.isInteger(id) && id > 0).slice(0, 400)
+  })).filter(row => row.name && row.ids.length);
+  if (!foods.length) throw new Error("NO_FOODS");
+  const meals = groceryRows(data?.meals, 10).map(meal => ({
+    name: groceryText(meal.name, 60),
+    items: groceryRows(meal.items, 8).map(item => ({ name: groceryText(item.name, 60), grams: groceryAmount(item.grams, 5000), extra: item.extra === true })).filter(item => item.name && item.grams)
+  })).filter(meal => meal.name && meal.items.filter(item => !item.extra).length > 1);
+  return { foods, meals };
+}
+function readGroceryFill(data) {
+  const meals = groceryRows(data?.meals, 8).map(meal => ({
+    name: groceryText(meal.name, 60),
+    servings: Math.round(groceryAmount(meal.servings, 40)),
+    without: (Array.isArray(meal.without) ? meal.without : []).map(name => groceryText(name, 60)).filter(Boolean).slice(0, 8)
+  })).filter(meal => meal.name);
+  const items = groceryRows(data?.items, 40).map(item => ({ name: groceryText(item.name, 60), amount: groceryAmount(item.amount, 999), unit: groceryText(item.unit, 16).toLowerCase() })).filter(item => item.name);
+  if (!meals.length && !items.length) throw new Error("NO_ITEMS");
+  const ideas = groceryRows(data?.ideas, 8).map(idea => ({
+    name: groceryText(idea.name, 60),
+    why: groceryText(idea.why, 90),
+    kcal: Math.round(groceryAmount(idea.kcal, 3000)),
+    protein: Math.round(groceryAmount(idea.protein, 300)),
+    items: groceryRows(idea.items, 8).map(item => ({ name: groceryText(item.name, 60), grams: Math.round(groceryAmount(item.grams, 5000)) })).filter(item => item.name)
+  })).filter(idea => idea.name);
+  return { meals, items, ideas };
+}
+async function askGroceryModel({ model, effort }, task, text, env, signal) {
+  const response = await fetch(GROCERY_ENDPOINT, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${env.GEMINI_API_KEY}` },
+    signal,
+    body: JSON.stringify({
+      model,
+      reasoning_effort: effort,
+      temperature: 0.2,
+      max_tokens: task.maxTokens,
+      messages: [{ role: "system", content: task.prompt }, { role: "user", content: text }],
+      response_format: { type: "json_schema", json_schema: { name: "groceries", strict: true, schema: task.schema } }
+    })
+  });
+  if (!response.ok) throw new Error(`HTTP_${response.status}`);
+  const data = await response.json();
+  return task.read(parseFoodSearchJson(data?.choices?.[0]?.message?.content));
+}
+// Asks the best model, and the next one as soon as one fails or takes long. A backup's answer that is ready while
+// the best model is still busy waits a moment for it. Everything has to be done within the task's limit.
+function runGroceryTask(task, text, env) {
+  const controller = new AbortController(), timers = [], failed = [];
+  return new Promise((resolve, reject) => {
+    let next = 0, running = 0, rounds = 0, passing = false, bestRunning = false, held = null, finished = false;
+    const finish = (settle, value) => {
+      if (finished) return;
+      finished = true;
+      timers.forEach(clearTimeout);
+      settle(value);
+      controller.abort();
+    };
+    const after = (delay, action) => timers.push(setTimeout(action, delay));
+    const giveUp = () => held ? finish(resolve, held) : finish(reject, Object.assign(new Error("GROCERY_AI_UNAVAILABLE"), { failed }));
+    // Only for what may pass by itself: too busy, too many requests, or a broken answer.
+    const tryAgain = () => {
+      if (!passing || rounds >= GROCERY_PAUSES_MS.length) return giveUp();
+      after(GROCERY_PAUSES_MS[rounds++], () => { next = 1; passing = false; start(); });
+    };
+    const start = () => {
+      if (finished) return;
+      if (next >= task.models.length) { if (!running) tryAgain(); return; }
+      const choice = task.models[next++];
+      let answered = false;
+      running++;
+      if (choice.best) bestRunning = true;
+      after(task.backupAfterMs, () => { if (!answered && !held && next < task.models.length) start(); });
+      askGroceryModel(choice, task, text, env, controller.signal).then(result => {
+        answered = true;
+        running--;
+        const answer = { model: choice.model, result };
+        if (choice.best || !bestRunning) return finish(resolve, answer);
+        held = held || answer;
+      }, error => {
+        if (finished) return;
+        answered = true;
+        running--;
+        if (!/^HTTP_4(?!29)/.test(error?.message || "")) passing = true;
+        failed.push(`${choice.model}: ${/^(?:HTTP_\d+|NO_\w+)$/.test(error?.message || "") ? error.message : "unreadable"}`);
+        if (choice.best) { bestRunning = false; if (held) return finish(resolve, held); if (running) return; }
+        if (!held) start();
+      });
+    };
+    after(task.waitForBestMs, () => { bestRunning = false; if (held) finish(resolve, held); });
+    after(task.limitMs, giveUp);
+    start();
+  });
+}
+
 export default {
   async fetch(request, env) {
     const origin = request.headers.get("Origin") || "";
@@ -3238,6 +3431,32 @@ export default {
     }
 
     if (origin !== ALLOWED_ORIGIN) return json({ ok: false, error: "Origin not allowed." }, 403);
+
+    if (url.pathname === "/groceries" && request.method === "POST") {
+      const startedAt = Date.now();
+      const suppliedToken = bearerToken(request);
+      let authorized = Boolean(env.APP_TOKEN && safeEqual(suppliedToken, env.APP_TOKEN));
+      if (!authorized && env.USAGE_DB && /^[a-f0-9]{64}$/i.test(suppliedToken)) {
+        try { authorized = Boolean(await getSharedDevice(request, env.USAGE_DB)); }
+        catch { authorized = false; }
+      }
+      if (!authorized) return json({ ok: false, error: "Access code not accepted." }, 401);
+      if (rateLimited(getClientIp(request), "groceries")) return json({ ok: false, error: "Too many grocery requests. Try again in a few minutes." }, 429);
+      if (Number(request.headers.get("Content-Length") || 0) > 120000) return json({ ok: false, error: "Grocery request is too large." }, 413);
+      let body;
+      try { body = await request.json(); } catch { return json({ ok: false, error: "Grocery request must be valid JSON." }, 400); }
+      const task = Object.hasOwn(GROCERY_TASKS, body?.task) ? GROCERY_TASKS[body.task] : null;
+      const text = typeof body?.text === "string" ? body.text.trim() : "";
+      if (!task || !text) return json({ ok: false, error: "Unknown grocery request." }, 400);
+      if (text.length > task.maxCharacters) return json({ ok: false, error: "Grocery request is too large." }, 413);
+      if (!env.GEMINI_API_KEY) return json({ ok: false, error: "Gemini is not configured." }, 503);
+      try {
+        const { model, result } = await runGroceryTask(task, text, env);
+        return json({ ok: true, task: body.task, model, durationMs: Date.now() - startedAt, result });
+      } catch (error) {
+        return json({ ok: false, error: "AI isn't available right now.", tried: error?.failed || [], durationMs: Date.now() - startedAt }, 503);
+      }
+    }
 
     if (url.pathname === "/food-portions" && request.method === "POST") {
       const portionStartedAt = Date.now();
