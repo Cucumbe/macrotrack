@@ -27,7 +27,7 @@
 const ALLOWED_ORIGIN = "https://cucumbe.github.io";
 const MODEL = "gemini-3.5-flash-lite"; // Reads web pages, and is the grocery list's backup model.
 const FOOD_TRANSLATION_MODEL = "@cf/google/gemma-4-26b-a4b-it";
-const MACROTRACK_VERSION = "2.18.97";
+const MACROTRACK_VERSION = "2.18.100";
 const MAX_IMAGE_BASE64_CHARS = 2_100_000;
 const MAX_TOTAL_IMAGE_BASE64_CHARS = 4_400_000;
 const MAX_EXTRACT_REQUEST_BYTES = 4_700_000;
@@ -73,6 +73,10 @@ const R2_USAGE_WINDOW_DAYS = 32;
 const requestBuckets = new Map();
 const REQUEST_WINDOW_MS = 10 * 60 * 1000;
 const MAX_REQUESTS_PER_WINDOW = 12;
+// Two phones at home share an address, and an open grocery list looks for changes every two seconds.
+const MAX_SHARED_REQUESTS_PER_WINDOW = 3000;
+const MAX_RECOVERY_REQUESTS_PER_WINDOW = 200;
+const MAX_JOINS_PER_WINDOW = 30;
 
 // A printed amount as a number string. A comma before groups of three digits separates thousands ("1,200 mg",
 // "1,050 kcal"); any other comma is a decimal comma. Gram amounts of a nutrient always use a decimal comma ("1,250 g").
@@ -444,7 +448,7 @@ function getClientIp(request) {
   return request.headers.get("CF-Connecting-IP") || "unknown";
 }
 
-function rateLimited(ip, bucket = "default") {
+function rateLimited(ip, bucket = "default", limit = MAX_REQUESTS_PER_WINDOW) {
   const now = Date.now();
   const bucketKey = `${String(bucket || "default").slice(0, 40)}:${ip}`;
   let entry = requestBuckets.get(bucketKey);
@@ -458,7 +462,7 @@ function rateLimited(ip, bucket = "default") {
       if (now - value.startedAt > REQUEST_WINDOW_MS) requestBuckets.delete(key);
     }
   }
-  return entry.count > MAX_REQUESTS_PER_WINDOW;
+  return entry.count > limit;
 }
 
 function getR2UsageWindow() {
@@ -3345,6 +3349,7 @@ export default {
     // public WebAuthn credentials and opaque AES-GCM recovery packages. The PRF
     // output and all derived encryption keys remain inside the browser.
     if (url.pathname.startsWith("/passkey/recovery/")) {
+      if (rateLimited(getClientIp(request), "recovery", MAX_RECOVERY_REQUESTS_PER_WINDOW)) return json({ ok: false, error: "Too many backup requests. Try again in a few minutes." }, 429);
       if (!env.USAGE_DB || !env.BACKUPS) return json({ ok: false, error: "Passkey recovery storage is unavailable." }, 503);
 
       if (url.pathname === "/passkey/recovery/register/options" && request.method === "POST") {
@@ -3584,6 +3589,7 @@ export default {
     // before it reaches D1. APP_TOKEN is used only to create the first space;
     // joined devices authenticate with their own random, revocable device token.
     if (url.pathname.startsWith("/shared/")) {
+      if (rateLimited(getClientIp(request), "shared", MAX_SHARED_REQUESTS_PER_WINDOW) || (["/shared/create", "/shared/join"].includes(url.pathname) && rateLimited(getClientIp(request), "join", MAX_JOINS_PER_WINDOW))) return json({ ok: false, error: "Too many requests. Try again in a few minutes." }, 429);
       if (!env.USAGE_DB) return json({ ok: false, error: "D1 binding USAGE_DB is unavailable." }, 503);
 
       if (url.pathname === "/shared/create" && request.method === "POST") {

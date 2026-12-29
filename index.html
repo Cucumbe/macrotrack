@@ -103,7 +103,7 @@
       async function save(records,reason){
         const storage={};for(const [key,value] of records)storage[key]=typeof value==="string"?value:JSON.stringify(value);
         const createdAt=new Date().toISOString(),id=`${createdAt}-${Math.random().toString(36).slice(2,8)}`;
-        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.98",createdAt,storage}));
+        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.100",createdAt,storage}));
         const bytes=typeof CompressionStream==="function"?await through(text,new CompressionStream("gzip")):text;
         const about={id,reason,createdAt,size:bytes.length,fingerprint:await fingerprint(bytes),checked:false,days:0,lastDay:""};
         await run("readwrite",(info,data)=>{info.put(about,id);data.put(bytes,id)});
@@ -178,7 +178,7 @@
     async function upgradeRecords({records,note,write,reread}){
       const {upgrading,...settled}=note;let stopped=false;
       const putBack=async copy=>{
-        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.98"};
+        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.100"};
         const back=new Map(old);for(const key of now.keys())if(!old.has(key))back.set(key,undefined);
         await write(back,failed);
         return {records:old,note:failed,problem:"failed"};
@@ -191,7 +191,7 @@
       }
       if(Number(records.get(RECORDS_VERSION_KEY)||1)>=RECORDS_VERSION)return {records,note:settled,problem:""};
       // The same app version would only fail in the same way again.
-      if(settled.failed==="2.18.98")return {records,note:settled,problem:"failed"};
+      if(settled.failed==="2.18.100")return {records,note:settled,problem:"failed"};
       const steps=async()=>{
         const copy=await safetyCopies.save(records,"update");
         const earlier=(await safetyCopies.list()).filter(item=>item.reason==="update"&&item.id!==copy&&!item.used);
@@ -217,7 +217,7 @@
         const space=error?.name==="QuotaExceededError";
         if(stored?.get(RECORDS_VERSION_KEY)===String(RECORDS_VERSION)&&sameRecordsUpgraded(records,stored))return {records:stored,note:{...settled},problem:""};
         if(space)return {records,note:settled,problem:"space",error};
-        const failed={...settled,failed:"2.18.98"};
+        const failed={...settled,failed:"2.18.100"};
         await write(new Map(),failed).catch(()=>{/* tried again at the next launch */});
         return {records,note:failed,problem:"failed",error};
       }finally{clearTimeout(limit)}
@@ -5457,7 +5457,7 @@ img,video{max-width:100%;height:auto}
 
 <script type="text/macrotrack" id="macroTrackApp">
 // The app version. tools/build.py fills it in from app/version.json.
-const APP_VERSION="2.18.98";
+const APP_VERSION="2.18.100";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -10603,9 +10603,10 @@ function cycleRegularityLimit(age=typeof energyModelInputs==="object"&&energyMod
 // Days from ovulation to the next period: mean and SD across people and cycles.
 const CYCLE_LUTEAL=Object.freeze({mean:13,sd:2.4});
 // The 80% window for ovulation as cycle days (day 1 = the start): the next-period chances minus the luteal length.
+// After 28 days the next period starts on cycle day 29.
 function cycleOvulationWindow(chances){
  const luteal=[];let sum=0;for(let d=7;d<=19;d++){const p=Math.exp(-.5*((d-CYCLE_LUTEAL.mean)/CYCLE_LUTEAL.sd)**2);luteal.push([d,p]);sum+=p}
- const days=new Map();for(const {day,p} of chances)if(p>1e-6)for(const [d,q] of luteal){const at=Math.max(1,day-d);days.set(at,(days.get(at)||0)+p*q/sum)}
+ const days=new Map();for(const {day,p} of chances)if(p>1e-6)for(const [d,q] of luteal){const at=Math.max(1,day+1-d);days.set(at,(days.get(at)||0)+p*q/sum)}
  const list=[...days].sort((a,b)=>a[0]-b[0]),at=share=>{let s=0;for(const [d,p] of list){s+=p;if(s>=share)return d}return list[list.length-1][0]};
  return {from:at(.1),to:at(.9),passedBy:day=>list.reduce((s,[d,p])=>s+(d<day?p:0),0)};
 }
@@ -12965,10 +12966,12 @@ function maintenanceModelSmooth(run,end,from=0){
 }
 function maintenanceModelTrendWeight(x,p,n){const gw=HALL2011_CONSTANTS.glycogenWaterKgPerKg,h=[1,1,gw,1];let mean=0,variance=0;for(let i=0;i<4;i++){mean+=h[i]*x[i];for(let j=0;j<4;j++)variance+=h[i]*h[j]*p[i*n+j]}return {mean,variance}}
 // 14-day check: from each day's filtered state, predict trend weight 14 days ahead with the intake that
-// was later logged and no weigh-ins, then compare with the smoothed trend weight on that date.
+// was later logged and no weigh-ins, then compare with the smoothed trend weight on that date. Without any
+// weigh-in after the start there is nothing to compare with: both are the same prediction, which would always agree.
 function maintenanceModelPredictionCheck(run,smooth,days,setup,end,rules){
  const n=run.layout.n,t=maintenanceModelHallTerms(),H=rules.predictionHorizonDays,first=Math.max(H,end-rules.predictionWindowDays+1),rows=[];
- for(let target=first;target<=end;target++){
+ let lastWeighIn=end;while(lastWeighIn>0&&!Number.isFinite(days[lastWeighIn].weightKg))lastWeighIn--;
+ for(let target=first;target<=end&&target-H<lastWeighIn;target++){
   const origin=target-H;let x=Float64Array.from(run.xf[origin]),p=run.pf[origin];
   for(let d=origin;d<target;d++){x=maintenanceModelTransition(x,days[d],setup,run.layout,t,rules,0).next;p=maintenanceModelPropagateCovariance(p,run.tr[d],n)}
   const predicted=maintenanceModelTrendWeight(x,p,n),actual=maintenanceModelTrendWeight(smooth.xs[target],smooth.ps[target],n),error=actual.mean-predicted.mean;
@@ -13022,9 +13025,10 @@ function maintenanceModelDayNutrients(rows,logged){
  if(!(logged>0))return {carbFraction:null,sodiumMg:null};
  let macroKcal=0,carbKcal=0,sodiumKcal=0,sodiumMg=0;
  for(const entry of rows){
-  const kcal=Math.max(0,Number(entry?.calories)||0),carbs=Math.max(0,Number(entry?.carbs)||0),fat=Math.max(0,Number(entry?.fat)||0),protein=Math.max(0,Number(entry?.protein)||0),sodium=Math.max(0,Number(entry?.sodium)||0);
+  const kcal=Math.max(0,Number(entry?.calories)||0),carbs=Math.max(0,Number(entry?.carbs)||0),fat=Math.max(0,Number(entry?.fat)||0),protein=Math.max(0,Number(entry?.protein)||0),sodium=Math.max(0,Number(entry?.sodium)||400*(Number(entry?.salt)||0));
   if(carbs+fat+protein>0){macroKcal+=kcal;carbKcal+=4*carbs}
-  if(sodium>0){sodiumKcal+=kcal;sodiumMg+=sodium}
+  // Salt counts as sodium, and a printed zero as known; a blank doesn't (see food/coverage.js).
+  if(sodium>0||(Array.isArray(entry?.unreported)&&!entry.unreported.includes("sodium"))){sodiumKcal+=kcal;sodiumMg+=sodium}
  }
  return {carbFraction:macroKcal>=0.8*logged&&macroKcal>0?Math.min(1,carbKcal/macroKcal):null,sodiumMg:sodiumKcal>=0.8*logged?sodiumMg*logged/sodiumKcal:null};
 }
@@ -13937,9 +13941,11 @@ function saveAnalyticsViewPreferences(patch={}){
  prefs[profileId]=next;
  try{deviceStore.setItem(ANALYTICS_VIEW_PREFERENCES_KEY,JSON.stringify(prefs));return true}catch(error){recordDiagnostic("analytics_preferences_storage_error",{message:error?.message||String(error)});return false}
 }
+// A range such as "the last 30 days" is of the day it was made on.
+let analyticsRangeDay="";
 function initializeAnalyticsViewForActiveProfile(force=false){
  const profileData=analyticsCurrentProfileData(),profileId=profileData.profileId;
- if(!force&&analyticsRangeInitialized&&analyticsRangeProfileId===profileId)return;
+ if(!force&&analyticsRangeInitialized&&analyticsRangeProfileId===profileId&&analyticsRangeDay===today())return;
  const prefs=readAnalyticsViewPreferences()[profileId]||{},allowed=["overview","nutrition","training","weight",...(isPinkProfileActive()?["cycle"]:[])];
  setAnalyticsActiveTab(allowed.includes(prefs.tab)?prefs.tab:"overview");
  replaceAnalyticsWeightMovingAverage(prefs.weightMovingAverage===true);
@@ -13950,7 +13956,7 @@ function initializeAnalyticsViewForActiveProfile(force=false){
  const start=document.getElementById("analyticsStartDate"),end=document.getElementById("analyticsEndDate"),select=document.getElementById("analyticsRangePreset");
  if(start)start.value=range.start;if(end)end.value=range.end;if(select)select.value=preset;
  if(analyticsRangeProfileId!==profileId)clearAnalyticsChartRangeHistory();
- setAnalyticsRangeProfileId(profileId);setAnalyticsRangeInitialized(true);
+ setAnalyticsRangeProfileId(profileId);setAnalyticsRangeInitialized(true);analyticsRangeDay=today();
  renderAnalyticsRangePresetAvailability();setAnalyticsRangePresetVisibility();
 }
 function resetAnalyticsProfileViewState(){
@@ -19075,6 +19081,7 @@ function checkToday(options){
  if(noteOwnTimeZone())scheduleSharedSync(1500);
  if(!followToday(options))return;
  render();if(!document.getElementById("nutritionDetails")?.classList.contains("hidden"))renderNutritionDetails();
+ refreshAnalyticsForActiveProfile();
 }
 document.addEventListener("visibilitychange",()=>{
  if(document.hidden){followTodayHiddenAt=Date.now();return}
@@ -20899,6 +20906,7 @@ function applyMergedSharedState(merged){
  if(current&&!sameSharedValue(storageOf(previous,activeId),current.storage||{})){setProfileStorageSnapshot(current.storage||{});syncSharedMealsFromState();render();}
  else if(beforeMeals!==JSON.stringify(meals)||beforeFoods!==JSON.stringify(myFoods)||profileIds.some(id=>(storageOf(previous,id)[STORAGE_KEY]||"[]")!==(storageOf(merged,id)[STORAGE_KEY]||"[]"))){render();if(typeof renderMyFoodViews==="function")renderMyFoodViews();}
  else if(newDay)render();
+ if(newDay)refreshAnalyticsForActiveProfile();
  if(beforeGroceries!==JSON.stringify(groceries)){joinSameGroceries();renderGroceriesWhenFree()}
  renderSharedProfilePicker();
 }
@@ -21089,14 +21097,18 @@ function saveSharedProfileNames(){
 }
 // Inviting and joining a phone.
 
+// The code holds a secret that only the other phone gets. The Worker sees what follows from it, which can't be turned
+// back, so it can check an invitation but never open the key that is wrapped with the secret. In codes of the first
+// form (MT-SHARE-1) both were the same.
+async function sharedInviteToken(secret){return bytesToHex(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode("macrotrack-invitation:"+secret))))}
 async function createSharedInvitationForProfile(profileId,profileName,purposeLabel){
   if(!sharedWorkspaceState||!sharedDeviceToken||!sharedWorkspaceKeyRaw){showToast("Create or join a shared space first.");return;}
   const synced=await syncSharedWorkspaceNow(false);
   if(!synced)throw new Error("The latest local changes have not synchronized yet. Use Sync now and try again before pairing another device.");
-  const inviteToken=bytesToHex(crypto.getRandomValues(new Uint8Array(32)));
-  const wrappedKey=await wrapSharedWorkspaceKey(sharedWorkspaceKeyRaw,inviteToken);
+  const secret=bytesToHex(crypto.getRandomValues(new Uint8Array(32))),inviteToken=await sharedInviteToken(secret);
+  const wrappedKey=await wrapSharedWorkspaceKey(sharedWorkspaceKeyRaw,secret);
   await sharedRequest("/shared/invite",{method:"POST",body:JSON.stringify({inviteToken,wrappedKey,profileId,profileName:profileName||"Profile"})});
-  const code="MT-SHARE-1."+base64UrlEncode(JSON.stringify({workerUrl:sharedWorkerBaseUrl(),inviteToken}));
+  const code="MT-SHARE-2."+base64UrlEncode(JSON.stringify({workerUrl:sharedWorkerBaseUrl(),secret}));
   const panel=document.getElementById("sharedInviteOutputPanel"),output=document.getElementById("sharedInviteCodeOutput"),title=document.getElementById("sharedInviteCodeTitle");
   if(title)title.textContent=`${purposeLabel||"One-time pairing code"} · expires in 15 minutes`;
   if(panel)panel.classList.remove("hidden");if(output)output.value=code;
@@ -21183,14 +21195,16 @@ async function joinSharedWorkspace(){
   let pendingJoinAccess=null;
   await deviceStore.adoptDatabase(); // the space may not fit in localStorage
   const raw=(document.getElementById("sharedInviteCodeInput")?.value||"").trim();
-  if(!raw.startsWith("MT-SHARE-1.")){showToast("Paste the full MacroTrack invitation code.");return;}
+  const form=/^MT-SHARE-([12])\./.exec(raw)?.[1];
+  if(!form){showToast("Paste the full MacroTrack invitation code.");return;}
   try{
-    const payload=JSON.parse(base64UrlDecode(raw.slice("MT-SHARE-1.".length))),workerUrl=String(payload.workerUrl||"").replace(/\/+$/, ""),inviteToken=String(payload.inviteToken||"");
-    const parsed=new URL(workerUrl);if(parsed.protocol!=="https:"||!/^https:\/\//.test(workerUrl)||!/^([a-f0-9]{64})$/i.test(inviteToken))throw new Error("The invitation code is malformed.");
+    const payload=JSON.parse(base64UrlDecode(raw.slice("MT-SHARE-1.".length))),workerUrl=String(payload.workerUrl||"").replace(/\/+$/, ""),secret=String((form==="1"?payload.inviteToken:payload.secret)||"");
+    const parsed=new URL(workerUrl);if(parsed.protocol!=="https:"||!/^https:\/\//.test(workerUrl)||!/^([a-f0-9]{64})$/i.test(secret))throw new Error("The invitation code is malformed.");
+    const inviteToken=form==="1"?secret:await sharedInviteToken(secret);
     const deviceId=sharedInstallDeviceId();
     const joined=await sharedFetch(workerUrl,"/shared/join",{method:"POST",body:JSON.stringify({inviteToken,deviceId})});
     pendingJoinAccess={workerUrl,deviceToken:joined.deviceToken};
-    const keyHex=await unwrapSharedWorkspaceKey(joined.wrappedKey,inviteToken);
+    const keyHex=await unwrapSharedWorkspaceKey(joined.wrappedKey,secret);
     setSharedWorkspaceKeyRaw(keyHex);
     const remote=await readSharedSpace((path,options)=>sharedFetch(workerUrl,path,options,joined.deviceToken),joined.workspaceId);
     if(!remote.state)throw new Error("The shared space does not have an initial snapshot yet. Ask the person who created it to open MacroTrack and sync again.");
@@ -21281,7 +21295,7 @@ function renderSharedDevices(){
     const label=sharedDeviceInstallLabel(device.deviceId),current=Boolean(device.isCurrent);
     const mayRevoke=!current&&(isOwner||device.profileId===sharedDeviceProfileId);
     const date=device.createdAt?new Date(device.createdAt).toLocaleString():"Date unavailable";
-    return `<div class="rounded-lg border border-slate-700 p-2 flex items-start justify-between gap-2"><div class="min-w-0"><div class="text-sm font-semibold">${escapeHTML(label)}${current?' <span class="text-xs text-emerald-300">· This device</span>':''}</div><div class="text-xs muted">${escapeHTML(profileName)} · ${device.role==="owner"?"Owner":"Member"}</div><div class="text-xs muted">Added ${escapeHTML(date)} · ID …${escapeHTML(String(device.deviceId||"").slice(-6))}</div></div>${mayRevoke?`<button type="button" class="text-xs text-rose-300 underline shrink-0" onclick="revokeSharedDevice('${escapeHTML(device.deviceId)}')">Revoke</button>`:""}</div>`;
+    return `<div class="rounded-lg border border-slate-700 p-2 flex items-start justify-between gap-2"><div class="min-w-0"><div class="text-sm font-semibold">${escapeHTML(label)}${current?' <span class="text-xs text-emerald-300">· This device</span>':''}</div><div class="text-xs muted">${escapeHTML(profileName)} · ${device.role==="owner"?"Owner":"Member"}</div><div class="text-xs muted">Added ${escapeHTML(date)} · ID …${escapeHTML(String(device.deviceId||"").slice(-6))}</div></div>${mayRevoke&&/^[\w-]{8,80}$/.test(device.deviceId)?`<button type="button" class="text-xs text-rose-300 underline shrink-0" onclick="revokeSharedDevice('${escapeHTML(device.deviceId)}')">Revoke</button>`:""}</div>`;
   }).join("");
 }
 async function loadSharedDevices(){
@@ -21848,7 +21862,7 @@ async function passkeyRestoreSession(){
  if(verification.credentialId!==credentialId)throw new Error("The verified passkey did not match the selected one.");
  const packageKey=await passkeyDeriveKey(prfOutput);
  // A Worker from before dated versions has one backup and lists none.
- const versions=Array.isArray(verification.versions)?verification.versions:[],versionId=versions.length>1?await choosePasskeyVersion(versions):String(versions[0]?.id||"");
+ const versions=(Array.isArray(verification.versions)?verification.versions:[]).filter(version=>/^[\w-]{1,80}$/.test(version?.id)),versionId=versions.length>1?await choosePasskeyVersion(versions):String(versions[0]?.id||"");
  if(versionId===null)return null;
  setPasskeyBackupStatus("Downloading your backup…");
  return {...await passkeyFetchAndDecryptPackage(workerUrl,verification,packageKey,versionId),packageKey,verification,workerUrl,isNewest:!versions.length||versionId===versions[0].id};
