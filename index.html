@@ -103,7 +103,7 @@
       async function save(records,reason){
         const storage={};for(const [key,value] of records)storage[key]=typeof value==="string"?value:JSON.stringify(value);
         const createdAt=new Date().toISOString(),id=`${createdAt}-${Math.random().toString(36).slice(2,8)}`;
-        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.88",createdAt,storage}));
+        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.89",createdAt,storage}));
         const bytes=typeof CompressionStream==="function"?await through(text,new CompressionStream("gzip")):text;
         const about={id,reason,createdAt,size:bytes.length,fingerprint:await fingerprint(bytes),checked:false,days:0,lastDay:""};
         await run("readwrite",(info,data)=>{info.put(about,id);data.put(bytes,id)});
@@ -178,7 +178,7 @@
     async function upgradeRecords({records,note,write,reread}){
       const {upgrading,...settled}=note;let stopped=false;
       const putBack=async copy=>{
-        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.88"};
+        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.89"};
         const back=new Map(old);for(const key of now.keys())if(!old.has(key))back.set(key,undefined);
         await write(back,failed);
         return {records:old,note:failed,problem:"failed"};
@@ -191,7 +191,7 @@
       }
       if(Number(records.get(RECORDS_VERSION_KEY)||1)>=RECORDS_VERSION)return {records,note:settled,problem:""};
       // The same app version would only fail in the same way again.
-      if(settled.failed==="2.18.88")return {records,note:settled,problem:"failed"};
+      if(settled.failed==="2.18.89")return {records,note:settled,problem:"failed"};
       const steps=async()=>{
         const copy=await safetyCopies.save(records,"update");
         const earlier=(await safetyCopies.list()).filter(item=>item.reason==="update"&&item.id!==copy&&!item.used);
@@ -217,7 +217,7 @@
         const space=error?.name==="QuotaExceededError";
         if(stored?.get(RECORDS_VERSION_KEY)===String(RECORDS_VERSION)&&sameRecordsUpgraded(records,stored))return {records:stored,note:{...settled},problem:""};
         if(space)return {records,note:settled,problem:"space",error};
-        const failed={...settled,failed:"2.18.88"};
+        const failed={...settled,failed:"2.18.89"};
         await write(new Map(),failed).catch(()=>{/* tried again at the next launch */});
         return {records,note:failed,problem:"failed",error};
       }finally{clearTimeout(limit)}
@@ -1014,7 +1014,7 @@
     .quick-log-chip-text{display:flex;flex-direction:column;align-items:flex-start;min-width:0;line-height:1.25}
     .quick-log-chip-text>span{max-width:100%}
 /* Daily check-in and Groceries share a row under the Home tiles; alone, either takes the whole width. The check-in's
-   circle turns into a green tick once steps and sleep are logged. Placement and visibility are device settings. */
+   circle turns into a muted tick once steps and sleep are logged. Placement and visibility are device settings. */
 .home-shortcut-row{display:flex;gap:10px}
 .home-shortcut-row[data-placement="above"]{margin-bottom:10px}
 .home-shortcut-row:not([data-placement="above"]){margin-top:10px}
@@ -1025,13 +1025,8 @@
 .home-shortcut-wide .home-icon svg{width:26px;height:26px}
 .home-shortcut-wide-text{display:flex;flex-direction:column;gap:2px;min-width:0}
 .home-checkin-status{display:grid;place-items:center;flex:0 0 26px;width:26px;height:26px;box-sizing:border-box;border:2px solid var(--mt-muted);border-radius:50%;transition:background .2s ease,border-color .2s ease}
-.home-checkin-status svg{width:18px;height:18px;fill:none;stroke:#052e16;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;opacity:0;transform:scale(.6);transition:opacity .2s ease,transform .2s ease}
-.is-logged .home-checkin-status{background:#22c55e;border-color:#22c55e}
+.home-checkin-status svg{width:18px;height:18px;fill:none;stroke:var(--mt-muted);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;opacity:0;transform:scale(.6);transition:opacity .2s ease,transform .2s ease}
 .is-logged .home-checkin-status svg{opacity:1;transform:none}
-.is-logged #homeCheckinSummary{color:#4ade80}
-body[data-color-mode="light"] .is-logged .home-checkin-status{background:#16a34a;border-color:#16a34a}
-body[data-color-mode="light"] .home-checkin-status svg{stroke:#fff}
-body[data-color-mode="light"] .is-logged #homeCheckinSummary{color:#15803d}
 @media(prefers-reduced-motion:reduce){.home-shortcut-wide,.home-checkin-status,.home-checkin-status svg{transition:none!important}}
 .activity-checkin-content:focus{outline:none}
 .activity-checkin-footer{grid-template-columns:minmax(0,1fr)}
@@ -5440,7 +5435,7 @@ img,video{max-width:100%;height:auto}
 
 <script type="text/macrotrack" id="macroTrackApp">
 // The app version. tools/build.py fills it in from app/version.json.
-const APP_VERSION="2.18.88";
+const APP_VERSION="2.18.89";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
