@@ -27,7 +27,7 @@
 const ALLOWED_ORIGIN = "https://cucumbe.github.io";
 const MODEL = "gemini-3.5-flash-lite"; // Reads web pages, and is the grocery list's backup model.
 const FOOD_TRANSLATION_MODEL = "@cf/google/gemma-4-26b-a4b-it";
-const MACROTRACK_VERSION = "2.18.92";
+const MACROTRACK_VERSION = "2.18.94";
 const MAX_IMAGE_BASE64_CHARS = 2_100_000;
 const MAX_TOTAL_IMAGE_BASE64_CHARS = 4_400_000;
 const MAX_EXTRACT_REQUEST_BYTES = 4_700_000;
@@ -1868,14 +1868,14 @@ function parseFoodSearchJson(text) {
 // ---- Groceries ----
 // Two tasks for the grocery list, each one request to Gemini with a fixed answer format. The app sends what it
 // worked out from the diary as text; what the model has to do with it is decided here.
-//   foods: turns diary names into the short names people write on a shopping list, and finds home-cooked meals.
+//   foods: turns diary names into the short names people write on a shopping list.
 //   fill:  chooses meals, items and new ideas for one shopping trip.
 const GROCERY_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
 const GROCERY_FOODS_PROMPT = `You turn names from a food diary into a short shopping vocabulary for one household's grocery list app.
 
-DIARY NAMES are numbered, in any language, with the usual amount eaten. DAYS show what each person logged, in the order they logged it. KNOWN NAMES, when given, are shopping names already in use, with their kind.
+DIARY NAMES are numbered, in any language, with the usual amount eaten. KNOWN NAMES, when given, are shopping names already in use, with their kind.
 
-Return foods and meals.
+Return foods.
 
 foods: every diary number exactly once, grouped by what you would write on a shopping list.
 - name: plain American English, 1 to 3 words, sentence case, the way people write a shopping list: "Skyr drinks", "Protein shakes", "Pesto", "Penne", "Chicken slices", "Sandwich rolls". Leave out cooking methods, flavors, sizes and words like "high protein" unless they are the point of the product.
@@ -1885,17 +1885,11 @@ foods: every diary number exactly once, grouped by what you would write on a sho
 - Keep a brand only when people shop for it by brand (Nutella, Oreo, Twix, Coca-Cola).
 - Keep apart what you would not swap (fries and potatoes, salmon and white fish, chicken breast and sliced chicken, penne and ravioli).
 - unit and size: how one is bought, and what one whole package weighs in grams, never the amount eaten: "bottle" 330 for a protein shake, "pack" 500 for penne, "jar" 190 for pesto, "loaf" 500 for bread. unit is one singular word, or "" for things counted by the piece (eggs 55, bananas 120).
-- kind: "produce" for fruit and vegetables only, fresh or frozen (not potatoes, fish, sauces or juice). "food" for other groceries, including drinks, basics and supermarket ready meals. "treat" for candy, chocolate, cookies, cake, chips, ice cream and soda (spreads such as Nutella are "food"). "out" for restaurant food, fast food, takeaway, sushi, finished home dishes ("Homemade lasagna") and anything unclear or that is not food.
-
-meals: home-cooked main dishes this household really made, seen in DAYS as ingredients one person logged on the same day. With a few weeks of DAYS there are usually 5 to 8. Most repeated first, then ones made once.
-- Only dishes with 2 or more ingredients that belong together. No snacks, drinks, sweets, or foods of kind "out". Versions of the same dish are one meal.
-- name: a short everyday dish name with 1 to 4 words: "Tomato pasta", "Meatballs, rice and beans", "Fish and chips".
-- Think of what is on the plate: the main part, the side, the vegetables and the sauce that were logged together. One day can hold two dishes: keep them apart, and never put two of pasta, rice, potatoes and bread in one dish.
-- items: at most 6 names from foods or KNOWN NAMES, with grams for one serving, from the usual amounts. extra is true only for things that last for many meals at home: oil, ketchup, mayonnaise, mustard, spices. Pesto, cheese and cream are not extra.`;
+- kind: "produce" for fruit and vegetables only, fresh or frozen (not potatoes, fish, sauces or juice). "food" for other groceries, including drinks, basics and supermarket ready meals. "treat" for candy, chocolate, cookies, cake, chips, ice cream and soda (spreads such as Nutella are "food"). "out" for restaurant food, fast food, takeaway, sushi, finished home dishes ("Homemade lasagna") and anything unclear or that is not food.`;
 const GROCERY_FILL_PROMPT = `You fill a grocery list for a household from what they log in a food diary. It must look like the list they would have written themselves: practical, their usual foods, and as long as what they will really eat in these days asks for. There is no number of items to aim for: a list may be 3 items or 30.
 
 meals: the dinners to cook on this trip, with names from MEALS word for word.
-- MEALS says how many they usually cook in this many days. Cover that many, no more and no fewer: different meals, first the ones marked DUE (they have it every so many days, and the next time falls in these days), then the ones they repeat most, or a favorite for more than one day with servings for each time. Not one they had yesterday or the day before when there are others, and look at what LAST SHOPS were for, to vary. "not lately" is one they made longer ago: use it when there are too few others. Not one that was eaten only once long ago when there are better ones.
+- MEALS says how many they usually cook in this many days. Cover that many, no more and no fewer: different meals, first the ones marked DUE (they have it every so many days, and the next time falls in these days), then the ones they repeat most, or a favorite for more than one day with servings for each time. Not one they had yesterday or the day before when there are others, and look at what LAST SHOPS were for, to vary. "not lately" is one they made longer ago: use it when there are too few others.
 - servings: the number of people eating, times the days it is cooked for. More only when ANSWERS or NOTE bring guests or leftovers.
 - without: its ingredients to leave out because ANSWERS or NOTE say so (still at home, no meat). Usually [].
 - The app adds the ingredients of these meals to the list itself, so never repeat them in items.
@@ -1953,8 +1947,7 @@ const GROCERY_TASKS = {
     limitMs: 55000,
     models: [GROCERY_BEST_MODEL, { model: "gemini-3.6-flash", effort: "low" }, { model: MODEL, effort: "low" }, { model: "gemini-4-hydrogen", effort: "low" }],
     schema: groceryObject({
-      foods: groceryList(groceryObject({ name: GROCERY_TEXT, kind: { type: "string", enum: ["food", "produce", "treat", "out"] }, unit: GROCERY_TEXT, size: GROCERY_NUMBER, ids: groceryList({ type: "integer" }) })),
-      meals: groceryList(groceryObject({ name: GROCERY_TEXT, items: groceryList(groceryObject({ name: GROCERY_TEXT, grams: GROCERY_NUMBER, extra: { type: "boolean" } })) }))
+      foods: groceryList(groceryObject({ name: GROCERY_TEXT, kind: { type: "string", enum: ["food", "produce", "treat", "out"] }, unit: GROCERY_TEXT, size: GROCERY_NUMBER, ids: groceryList({ type: "integer" }) }))
     }),
     read: readGroceryFoods
   },
@@ -2006,11 +1999,8 @@ function readGroceryFoods(data) {
     ids: (Array.isArray(row.ids) ? row.ids : []).filter(id => Number.isInteger(id) && id > 0).slice(0, 400)
   })).filter(row => row.name && row.ids.length);
   if (!foods.length) throw new Error("NO_FOODS");
-  const meals = groceryRows(data?.meals, 10).map(meal => ({
-    name: groceryText(meal.name, 60),
-    items: groceryRows(meal.items, 8).map(item => ({ name: groceryText(item.name, 60), grams: groceryAmount(item.grams, 5000), extra: item.extra === true })).filter(item => item.name && item.grams)
-  })).filter(meal => meal.name && meal.items.filter(item => !item.extra).length > 1);
-  return { foods, meals };
+  // An app from before meals were left out still reads them.
+  return { foods, meals: [] };
 }
 function readGroceryFill(data) {
   const meals = groceryRows(data?.meals, 8).map(meal => ({
