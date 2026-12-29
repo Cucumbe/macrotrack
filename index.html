@@ -103,7 +103,7 @@
       async function save(records,reason){
         const storage={};for(const [key,value] of records)storage[key]=typeof value==="string"?value:JSON.stringify(value);
         const createdAt=new Date().toISOString(),id=`${createdAt}-${Math.random().toString(36).slice(2,8)}`;
-        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.85",createdAt,storage}));
+        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.86",createdAt,storage}));
         const bytes=typeof CompressionStream==="function"?await through(text,new CompressionStream("gzip")):text;
         const about={id,reason,createdAt,size:bytes.length,fingerprint:await fingerprint(bytes),checked:false,days:0,lastDay:""};
         await run("readwrite",(info,data)=>{info.put(about,id);data.put(bytes,id)});
@@ -178,7 +178,7 @@
     async function upgradeRecords({records,note,write,reread}){
       const {upgrading,...settled}=note;let stopped=false;
       const putBack=async copy=>{
-        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.85"};
+        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.86"};
         const back=new Map(old);for(const key of now.keys())if(!old.has(key))back.set(key,undefined);
         await write(back,failed);
         return {records:old,note:failed,problem:"failed"};
@@ -191,7 +191,7 @@
       }
       if(Number(records.get(RECORDS_VERSION_KEY)||1)>=RECORDS_VERSION)return {records,note:settled,problem:""};
       // The same app version would only fail in the same way again.
-      if(settled.failed==="2.18.85")return {records,note:settled,problem:"failed"};
+      if(settled.failed==="2.18.86")return {records,note:settled,problem:"failed"};
       const steps=async()=>{
         const copy=await safetyCopies.save(records,"update");
         const earlier=(await safetyCopies.list()).filter(item=>item.reason==="update"&&item.id!==copy&&!item.used);
@@ -217,7 +217,7 @@
         const space=error?.name==="QuotaExceededError";
         if(stored?.get(RECORDS_VERSION_KEY)===String(RECORDS_VERSION)&&sameRecordsUpgraded(records,stored))return {records:stored,note:{...settled},problem:""};
         if(space)return {records,note:settled,problem:"space",error};
-        const failed={...settled,failed:"2.18.85"};
+        const failed={...settled,failed:"2.18.86"};
         await write(new Map(),failed).catch(()=>{/* tried again at the next launch */});
         return {records,note:failed,problem:"failed",error};
       }finally{clearTimeout(limit)}
@@ -468,7 +468,9 @@
     #storageLaunchProblem{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:32px;text-align:center;background:var(--app-surface,#090e18);color:#e2e8f0;font:16px/1.45 -apple-system,BlinkMacSystemFont,sans-serif;z-index:99}
     #storageLaunchProblem button{min-height:44px;padding:0 22px;border:0;border-radius:14px;background:#2563eb;color:#fff;font:inherit;font-weight:600}
     html::before{content:"";position:fixed;top:0;left:0;right:0;height:calc(env(safe-area-inset-top,0px) + 1px);background:var(--app-surface,#090e18);pointer-events:none;z-index:54}
-    *{box-sizing:border-box}body{min-height:100%;background:var(--app-surface,#090e18);color:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;-webkit-tap-highlight-color:transparent;padding-bottom:env(safe-area-inset-bottom)}
+    /* A double tap never zooms the page, wherever it lands; pinching still does. On every element, because
+       a list that scrolls does not take this over from the page around it. Gesture surfaces set their own. */
+    *{box-sizing:border-box;touch-action:manipulation}body{min-height:100%;background:var(--app-surface,#090e18);color:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;-webkit-tap-highlight-color:transparent;padding-bottom:env(safe-area-inset-bottom)}
     input,button{font:inherit}.panel{background:#131c2b;border:1px solid #253247;border-radius:18px}.muted{color:#94a3b8}
     .primary{background:#2563eb;color:white;border-radius:14px;font-weight:700}.secondary{background:#253247;color:#e2e8f0;border-radius:12px}
     .field{width:100%;background:#0b1320;border:1px solid #34445c;border-radius:10px;padding:11px;outline:none;min-width:0;color:#f1f5f9}
@@ -492,13 +494,6 @@
     .food-diary-preview-scroll::-webkit-scrollbar{width:5px}
     .food-diary-preview-scroll::-webkit-scrollbar-thumb{background:#64748b66;border-radius:99px}
     #foodDiaryExpandedList .food-row:first-child{padding-top:4px}
-    .meal-preview-scroll{max-height:144px;min-height:64px;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scrollbar-width:thin;padding-right:3px}
-    .meal-preview-scroll::-webkit-scrollbar{width:5px}
-    .meal-preview-scroll::-webkit-scrollbar-thumb{background:#64748b66;border-radius:99px}
-    /* Keep the create action outside the scrolling meal list so it stays visible. */
-    .meal-preview-create-button{display:inline-flex;align-items:center;justify-content:center;min-width:142px;min-height:39px;padding:8px 20px;border-radius:11px;font-size:13px;font-weight:700;line-height:1.2;touch-action:manipulation}
-    .meal-preview-create-button:active{filter:brightness(1.12)}
-
     .meal-action-button{min-height:43px;padding:10px 12px;font-size:13px;font-weight:650;border-radius:11px}
     .meal-picker-row{display:flex;align-items:center;gap:12px;padding:12px;margin-bottom:8px}
     .meal-picker-check{appearance:none;-webkit-appearance:none;width:21px;height:21px;flex:0 0 21px;border:2px solid #64748b;border-radius:50%;background:transparent;margin:0;display:grid;place-items:center;cursor:pointer;transition:background .12s,border-color .12s}
@@ -871,7 +866,7 @@
     .home-library-meta:empty{display:none}
     #homeSwipeContent{padding-bottom:84px}
     .home-shortcut:active,.quick-log-action:active,.quick-log-recent-card:active,.quick-log-chip:active{transform:scale(.965)}
-    .home-shortcut:focus-visible,.home-library-link:focus-visible,.home-section-link:focus-visible,.quick-log-action:focus-visible,.quick-log-recent-card:focus-visible,.quick-log-chip:focus-visible,.quick-log-segment-button:focus-visible,.quick-log-close:focus-visible,.food-amount-step:focus-visible{outline:3px solid var(--mt-accent);outline-offset:2px}
+    .home-shortcut:focus-visible,.home-library-link:focus-visible,.home-section-link:focus-visible,.quick-log-action:focus-visible,.quick-log-recent-open:focus-visible,.quick-log-links button:focus-visible,.quick-log-chip:focus-visible,.quick-log-segment-button:focus-visible,.quick-log-close:focus-visible,.food-amount-step:focus-visible{outline:3px solid var(--mt-accent);outline-offset:2px}
     /* "+ Log something": the single logging entry point, a centred pill above the home indicator. */
     .home-action-dock{left:0;right:0;width:max-content;height:auto;margin-inline:auto;bottom:calc(env(safe-area-inset-bottom,0px) + 14px)}
     .home-action-fab{display:inline-flex;align-items:center;gap:8px;width:auto;height:56px;padding:0 28px 0 24px;border-radius:999px;font-size:18px;font-weight:700;box-shadow:0 10px 28px #0006}
@@ -922,40 +917,33 @@
     .quick-log-search-wrap .search-field{min-height:52px;padding-left:46px;border-color:transparent;border-radius:16px;background:var(--mt-inset);font-size:17px}
     .quick-log-search-button{display:none;flex:0 0 auto;align-items:center;gap:4px;padding:0 16px;border-radius:16px;font-weight:700}
     .quick-log-sheet.is-searching .quick-log-search-button{display:inline-flex}
-    .quick-log-section{margin-top:22px}
-    .quick-log-section-title{margin:0 0 10px;font-size:19px;font-weight:800;letter-spacing:-.005em;line-height:1.2}
-    .quick-log-sheet.is-searching :is(.quick-log-recent,.quick-log-add,.quick-log-library,.quick-log-track){display:none}
+    .quick-log-section{margin-top:14px}
+    .quick-log-section.quick-log-track{margin-top:8px}
+    .quick-log-section.quick-log-recent{margin-top:20px}
+    .quick-log-section-title{margin:0;font-size:19px;font-weight:800;letter-spacing:-.005em;line-height:1.2}
+    .quick-log-sheet.is-searching :is(.quick-log-recent,.quick-log-add,.quick-log-track){display:none}
     .quick-log-recent-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
-    .quick-log-recent-head .quick-log-section-title{margin:0}
     /* Low enough not to push the cards down; the buttons can be hit a little above and below it. */
     .quick-log-recent-head .quick-log-recent-who{flex:0 1 auto;min-width:0;margin:-6px 0 -2px;padding:3px;border-radius:11px}
     .quick-log-recent-head .quick-log-recent-who.hidden{display:none}
     .quick-log-recent-who .quick-log-segment-button{position:relative;min-width:60px;max-width:110px;min-height:30px;padding:0 12px;border-radius:8px;font-size:13px;white-space:nowrap}
     .quick-log-recent-who .quick-log-segment-button::after{content:"";position:absolute;inset:-7px 0}
     #quickLogRecentMine{overflow:clip;overflow-clip-margin:8px;text-overflow:ellipsis}
-    .quick-log-recent-none{grid-row:1/span 2;grid-column:1/span 2;margin:0;padding:10px 0;font-size:14px;color:var(--mt-muted)}
-    .quick-log-recent-grid{display:grid;grid-template-rows:repeat(2,1fr);grid-auto-flow:column;grid-auto-columns:clamp(138px,40vw,172px);gap:10px;margin:0 -20px;padding:0 20px 4px;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;scrollbar-width:none;touch-action:pan-x pan-y;contain:paint}
-    .quick-log-recent-grid::-webkit-scrollbar{display:none}
-    .quick-log-recent-grid>.quick-log-recent-item{position:relative;display:flex;min-width:0;min-height:0}
-    .quick-log-recent-item>.quick-log-recent-card{flex:1 1 auto;min-width:0;border:0}
-    .quick-log-recent-icons{flex:0 0 auto;display:flex;flex-direction:column;gap:6px}
-    .quick-log-recent-card{display:flex;flex-direction:column;align-items:stretch;gap:5px;min-width:0;padding:12px 12px 11px;border-radius:18px;background:var(--mt-inset);text-align:left;color:inherit;touch-action:manipulation;transition:transform .14s ease}
-    .quick-log-recent-top{display:flex;align-items:flex-start;gap:8px;min-width:0}
-    .quick-log-recent-top .quick-log-recent-name{flex:1 1 auto;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.2;min-height:2.4em}
-    .quick-log-recent-plus{flex:0 0 auto;display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--mt-accent-soft);color:var(--mt-accent-text);line-height:0}
-    .quick-log-recent-plus svg{display:block;width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round}
-    /* Every recent card is the same size: both rows share the tallest card's height and the
-       calories and macro bar sit on the card's bottom edge. */
-    .quick-log-recent-card>.quick-log-recent-kcal{margin-top:auto}
-    .quick-log-recent-kcal strong{color:var(--mt-text,inherit);font-weight:750}
-    .quick-log-recent-title{flex:1 1 auto;display:flex;flex-direction:column;gap:2px;min-width:0}
-    .quick-log-recent-title:has(.quick-log-recent-brand) .quick-log-recent-name{min-height:0}
-    .quick-log-recent-brand{max-width:100%;overflow:hidden;font-size:12px;line-height:1.25;color:var(--mt-muted);white-space:nowrap;text-overflow:ellipsis}
-    .quick-log-recent-more{display:grid;place-items:center;grid-row:1/span 2;width:96px;padding:8px;border-radius:18px;border:1px dashed rgba(148,163,184,.35);color:var(--mt-muted);font-size:12px;text-align:center}
+    .quick-log-recent-none{margin:0;padding:10px 0;font-size:14px;color:var(--mt-muted)}
+    .quick-log-links{display:flex;gap:18px}
+    .quick-log-links[hidden],.quick-log-recent-more[hidden]{display:none}
+    .quick-log-links button{min-height:36px;margin:-6px 0 -2px;font-size:14px;font-weight:700;white-space:nowrap;color:var(--mt-accent-text)}
+    /* Recents and Meals stay in reach while the list scrolls under them. Their backing is the sheet's own color. */
+    .quick-log-body,.quick-log-recent{background:inherit}
+    .quick-log-tabs{position:sticky;top:-6px;z-index:2;margin:-6px -6px 4px;padding:6px;background:inherit}
+    .quick-log-tabs .quick-log-segment{margin:0}
+    .quick-log-recent-card{display:flex;align-items:center;gap:12px;margin:0 0 8px;padding:9px 12px;border-radius:16px;background:var(--mt-inset);transition:transform .14s ease}
+    .quick-log-recent-open{flex:1 1 auto;display:grid;gap:3px;min-width:0;text-align:left;color:inherit}
+    .quick-log-recent-card .ql-log-button{flex:none}
+    .quick-log-recent-card .food-macro-bar{height:4px;margin-top:3px}
+    .quick-log-recent-more{padding:14px;border:1px dashed rgba(148,163,184,.5);border-radius:16px;font-size:13px;text-align:center;color:var(--mt-muted)}
     .food-macro-bar{display:flex;gap:2px;width:100%;height:5px;border-radius:99px;overflow:hidden}
     .food-macro-bar i{display:block;min-width:3px}
-    .quick-log-tab-count{margin-left:4px;padding:1px 7px;border-radius:99px;background:rgba(148,163,184,.18);font-size:12px;font-weight:700}
-    .quick-log-tab-count:empty{display:none}
     .ql-food-card,.ql-meal-card{display:flex;align-items:center;gap:10px;margin:0 0 8px;padding:11px 12px;border-radius:16px;background:var(--mt-inset);border:0}
     .ql-food-main{flex:1 1 auto;min-width:0;display:grid;gap:5px}
     .ql-food-name,.ql-meal-name{font-size:15px;font-weight:650;color:inherit}
@@ -990,12 +978,6 @@
     .food-library-tabs{position:relative;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px;margin:0 0 12px;padding:4px;border-radius:13px;background:var(--mt-inset,#1e293b)}
     .food-library-tab{min-height:38px;border-radius:10px;font-size:14px;font-weight:700;color:var(--mt-muted,#94a3b8)}
     .food-library-tab[aria-selected="true"],.food-library-tab[aria-pressed="true"]{background:var(--mt-line);color:inherit;box-shadow:0 1px 3px rgba(0,0,0,.2)}
-    /* My foods star: a 44 px target; filled and amber when starred. */
-    .food-star-toggle{flex:0 0 auto;display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:transparent;color:var(--mt-muted,#94a3b8)}
-    .food-star-toggle svg{display:block;width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round}
-    .food-star-toggle[aria-pressed="true"]{color:#f5b301}
-    .food-star-toggle[aria-pressed="true"] svg{fill:currentColor}
-    .food-star-toggle:focus-visible{outline:3px solid var(--mt-accent);outline-offset:1px}
     .my-food-row{align-items:center}
     .my-food-open{cursor:pointer;border-radius:12px}
     .my-food-open:focus-visible{outline:3px solid var(--mt-accent);outline-offset:2px}
@@ -1010,26 +992,23 @@
     /* The food form opens over My foods, to go on with the list after saving. */
     body:has(#foodLibraryScreen:not(.hidden)) #foodModal{z-index:100}
     .food-library-tab-count{margin-left:4px;font-size:12px;opacity:.75}
-    .quick-log-recent-name{max-width:100%;overflow:hidden;font-size:16px;font-weight:650;white-space:nowrap;text-overflow:ellipsis}
-    .quick-log-recent-kcal{max-width:100%;overflow:hidden;font-size:13px;color:var(--mt-muted);white-space:nowrap;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
-    .quick-log-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-    .quick-log-action{display:flex;align-items:center;gap:12px;min-width:0;min-height:66px;padding:10px 14px;border:1px solid var(--mt-line);border-radius:18px;background:transparent;text-align:left;color:inherit;cursor:pointer;touch-action:manipulation;transition:transform .14s ease}
+    .quick-log-recent-name,.quick-log-recent-meta{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+    .quick-log-recent-name{font-size:16px;font-weight:650;line-height:1.25}
+    .quick-log-recent-meta{font-size:13px;line-height:1.3;color:var(--mt-muted);font-variant-numeric:tabular-nums}
+    .quick-log-recent-meta strong{color:var(--mt-text,inherit);font-weight:750}
+    .quick-log-actions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+    .quick-log-action{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;min-width:0;min-height:74px;padding:8px 2px;border:1px solid var(--mt-line);border-radius:18px;background:transparent;text-align:left;color:inherit;cursor:pointer;touch-action:manipulation;transition:transform .14s ease}
     #quickLogPanel label.quick-log-action[for="photoInput"]{background:transparent!important;border-color:var(--mt-line)!important;color:inherit!important;box-shadow:none}
     .quick-log-action .home-icon{flex:0 0 auto;width:28px;height:28px}
     .quick-log-action-text{display:flex;flex-direction:column;min-width:0}
     .quick-log-action .home-icon svg{width:26px;height:26px}
-    .quick-log-action-title{font-size:16px;font-weight:750;line-height:1.2}
-    .quick-log-action-sub{font-size:13px;color:var(--mt-muted);line-height:1.3}
+    .quick-log-action-title{font-size:13px;font-weight:750;line-height:1.2;white-space:nowrap}
     .quick-log-sheet .main-food-search-results-scroll{max-height:none;min-height:0;overflow:visible}
-    /* The last row is cut off, so it shows that there are more. At the end of the list the menu scrolls on. */
-    .quick-log-sheet .saved-food-home-scroll,.quick-log-sheet .meal-preview-scroll{max-height:352px;min-height:0;overscroll-behavior:auto}
     .quick-log-sheet .main-food-search-results-scroll{margin-top:12px}
     .quick-log-segment{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-bottom:10px;padding:4px;border-radius:13px;background:var(--mt-inset)}
     .quick-log-segment-button{min-height:38px;border-radius:10px;font-size:14px;font-weight:700;color:var(--mt-muted);transition:background-color .16s ease,color .16s ease,box-shadow .16s ease}
     .quick-log-segment-button:is([aria-selected="true"],[aria-current="page"],[aria-checked="true"]){background:#253247;color:#f1f5f9;box-shadow:0 1px 3px #0005}
     .library-switch{flex:0 0 auto;width:100%;margin:0 auto 12px;max-width:576px}
-    .quick-log-more{display:block;margin:6px 0 0 auto;padding:8px 0;font-size:13px;font-weight:700;color:var(--mt-accent-text)}
-    .quick-log-sheet .meal-preview-create-button{min-width:0;width:100%;padding-left:10px;padding-right:10px}
     .quick-log-track-row{display:flex;gap:8px}
     .quick-log-track-row+.quick-log-track-row{margin-top:8px}
     .quick-log-chip-text{display:flex;flex-direction:column;align-items:flex-start;min-width:0;line-height:1.25}
@@ -1087,10 +1066,8 @@ body[data-color-mode="light"] .is-logged #homeCheckinSummary{color:#15803d}
 .workout-cardio-kind[aria-checked="true"]{background:var(--mt-accent,#3b82f6);color:#fff}
 .workout-cardio-kind:focus-visible{outline:3px solid var(--mt-accent);outline-offset:2px}
 
-    .quick-log-section.quick-log-track{margin-top:16px}
     .quick-log-chip{display:flex;flex:1 1 0;align-items:center;justify-content:center;gap:8px;min-width:0;min-height:50px;padding:8px 10px;border-radius:16px;background:var(--mt-inset);font-size:15px;font-weight:700;color:inherit;touch-action:manipulation;transition:transform .14s ease}
     .quick-log-chip .home-icon svg{width:20px;height:20px}
-    .quick-log-panel-enter{animation:analyticsPanelEnter .2s ease-out both}
     body[data-profile-theme="pink"] .quick-log-segment-button:is([aria-selected="true"],[aria-current="page"],[aria-checked="true"]){background:#3b2534;color:#fce7f3}
     body[data-color-mode="light"] .quick-log-overlay{background:#0f172a5c}
     body[data-color-mode="light"] .quick-log-sheet{box-shadow:0 -10px 34px #0f172a29}
@@ -1140,7 +1117,7 @@ body[data-color-mode="light"] .is-logged #homeCheckinSummary{color:#15803d}
     .food-more-details-body{padding-top:4px}
     details[open]>.food-more-details-body,.nutrition-compact-details[open]>.compact-section,.nutrition-compact-details[open]>.grid,.logging-quality-disclosure[open]>:not(summary){animation:detailsReveal .22s ease-out both}
     @keyframes detailsReveal{from{opacity:0;transform:translate3d(0,-4px,0)}to{opacity:1;transform:none}}
-    @media(prefers-reduced-motion:reduce){.home-today-card,.home-shortcut,.home-library-link,.home-diary-row,.home-diary-empty-action,.quick-log-overlay,.quick-log-sheet,.quick-log-action,.quick-log-recent-card,.quick-log-chip,.quick-log-segment-button,.food-amount-step,.food-more-details>summary::after{transition:none!important}.home-today-value.is-updated,.food-swipe-item.is-new-entry .food-swipe-front,.food-swipe-item.is-new-entry .home-diary-row,.quick-log-panel-enter,details[open]>*{animation:none!important}}
+    @media(prefers-reduced-motion:reduce){.home-today-card,.home-shortcut,.home-library-link,.home-diary-row,.home-diary-empty-action,.quick-log-overlay,.quick-log-sheet,.quick-log-action,.quick-log-recent-card,.quick-log-chip,.quick-log-segment-button,.food-amount-step,.food-more-details>summary::after{transition:none!important}.home-today-value.is-updated,.food-swipe-item.is-new-entry .food-swipe-front,.food-swipe-item.is-new-entry .home-diary-row,details[open]>*{animation:none!important}}
     /* Pinch zoom is allowed (no maximum-scale). iOS zooms into any focused field below 16 px,
        so touch devices get at least 16 px form text. Larger explicit sizes still win. */
     @media(hover:none) and (pointer:coarse){:where(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),select,textarea){font-size:16px!important}}
@@ -1993,9 +1970,6 @@ body[data-color-mode="light"] .is-logged #homeCheckinSummary{color:#15803d}
     @media(max-width:380px){.profile-switch-wrap{width:clamp(140px,42vw,164px);gap:3px;padding:2px}.profile-tab{gap:4px;min-height:34px;padding:6px 5px;font-size:10px}.profile-setup-button{font-size:11px;padding:8px 7px}}
     .profile-context{font-size:11px;letter-spacing:.02em;color:#94a3b8;margin:0 0 9px}
     .main-food-search-results-scroll{max-height:min(32vh,285px);min-height:48px;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scrollbar-width:thin;padding-right:3px;margin-top:12px}
-    .saved-food-home-scroll{max-height:164px;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scrollbar-width:thin;padding-right:3px}
-    .saved-food-home-scroll::-webkit-scrollbar{width:5px}
-    .saved-food-home-scroll::-webkit-scrollbar-thumb{background:#64748b66;border-radius:99px}
     .main-food-search-results-scroll::-webkit-scrollbar{width:5px}
     .main-food-search-results-scroll::-webkit-scrollbar-thumb{background:#64748b66;border-radius:99px}
     .food-library-online-button{white-space:nowrap;flex:0 0 auto}
@@ -2715,7 +2689,6 @@ body[data-color-mode="light"] .is-logged #homeCheckinSummary{color:#15803d}
 :where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .macro-bar,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .macro-bar{background:#442c3a}
 :where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .food-row,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .food-row{border-bottom:1px solid #442c3a}
 :where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .food-diary-preview-scroll::-webkit-scrollbar-thumb,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .food-diary-preview-scroll::-webkit-scrollbar-thumb{background:#86697a66}
-:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .meal-preview-scroll::-webkit-scrollbar-thumb,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .meal-preview-scroll::-webkit-scrollbar-thumb{background:#86697a66}
 
 :where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .meal-ingredient-row,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .meal-ingredient-row{border-color:#86697a55}
 :where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .meal-picker-check,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .meal-picker-check{border:2px solid #86697a}
@@ -2753,8 +2726,7 @@ body[data-color-mode="light"]:where([data-profile-theme="pink"]) #homeActionDock
 body[data-color-mode="light"]:where([data-profile-theme="pink"]) .home-action-fab{box-shadow:0 10px 26px #37222e33}
 :where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .quick-log-overlay,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .quick-log-overlay{background:#17020dad}
 :where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .quick-log-grabber span,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .quick-log-grabber span{background:#86697a88}
-:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .quick-log-recent-more,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .quick-log-recent-more{border:1px dashed rgba(179,153,168,.35)}
-:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .quick-log-tab-count,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .quick-log-tab-count{background:rgba(179,153,168,.18)}
+:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .quick-log-recent-more,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .quick-log-recent-more{border:1px dashed rgba(179,153,168,.5)}
 :where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .ql-log-button,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .ql-log-button{background:var(--mt-accent,#ec4599)}
 :where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .ql-edit-button,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .ql-edit-button{border:1px solid rgba(179,153,168,.3)}
 :where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .ql-meal-icon,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .ql-meal-icon{background:rgba(242,135,189,.25);color:#f287bd}
@@ -2990,7 +2962,6 @@ body[data-color-mode="light"]:where([data-profile-theme="pink"]) .analytics-tab-
 :where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .profile-tab:not(.active),:where(body[data-color-mode="light"][data-profile-theme="pink"]) .profile-tab:not(.active){background:#271720}
 :where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .profile-setup-button,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .profile-setup-button{border:1px solid #563a4a}
 :where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .profile-context,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .profile-context{color:#b399a8}
-:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .saved-food-home-scroll::-webkit-scrollbar-thumb,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .saved-food-home-scroll::-webkit-scrollbar-thumb{background:#86697a66}
 :where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .main-food-search-results-scroll::-webkit-scrollbar-thumb,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .main-food-search-results-scroll::-webkit-scrollbar-thumb{background:#86697a66}
 :where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .gemini-food-result,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .gemini-food-result{border:1px solid #563a4a;background:#311b28}
 :where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .gemini-food-sub,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .gemini-food-sub{color:#b399a8}
@@ -3379,6 +3350,8 @@ body[data-color-mode="light"] .settings-save-bar{box-shadow:0 10px 30px #1720331
     .grocery-delete{height:50px;border:1px solid #ef444466;border-radius:14px;font-size:16px;font-weight:700;color:#f87171}
     body[data-color-mode="light"] .grocery-delete{color:#b91c1c}
     @media(prefers-reduced-motion:reduce){#groceriesScreen,#groceriesScreen .grocery-footer,.grocery-ring,.grocery-chevron{transition:none!important}.grocery-dots i{animation:none!important;opacity:.7}}
+    .grocery-plus{flex:0 0 auto;display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--mt-accent-soft);color:var(--mt-accent-text);line-height:0}
+    .grocery-plus svg{display:block;width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round}
     /* Scanning a label: the sheet while it is read, and the review at the top of the food form. */
     body{--mt-check:#fbbf24;--mt-check-soft:#fbbf241f}
     body[data-color-mode="light"]{--mt-check:#b45309;--mt-check-soft:#f59e0b1f}
@@ -3809,21 +3782,15 @@ img,video{max-width:100%;height:auto}
         <div id="foodSearchLocal"></div>
         <div id="foodSearchOnline"></div>
       </div>
-      <section id="quickLogRecentSection" class="quick-log-section quick-log-recent hidden" aria-labelledby="quickLogRecentTitle">
-        <div class="quick-log-recent-head"><h3 id="quickLogRecentTitle" class="quick-log-section-title">Recents</h3><div id="quickLogRecentWho" class="quick-log-segment quick-log-recent-who hidden" role="radiogroup" aria-label="Whose recents"><button type="button" id="quickLogRecentMine" class="quick-log-segment-button" role="radio" onclick="setQuickLogRecentsOfBoth(false)">Mine</button><button type="button" id="quickLogRecentBoth" class="quick-log-segment-button" role="radio" onclick="setQuickLogRecentsOfBoth(true)">Both</button></div></div>
-        <div id="quickLogRecentList" class="quick-log-recent-grid" role="group" aria-label="Recent foods, scroll sideways for more" data-horizontal-scroll="true"></div>
-      </section>
-      <section class="quick-log-section quick-log-add" aria-labelledby="quickLogAddTitle">
-        <h3 id="quickLogAddTitle" class="quick-log-section-title">Add something</h3>
+      <section class="quick-log-section quick-log-add" aria-label="Add something">
         <div class="quick-log-actions">
-          <button type="button" class="quick-log-action" onclick="runHomeAction('browseFoods')"><span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 3v8M5 3v5a2 2 0 0 0 4 0V3M7 11v10M16.5 21V3c-2 1.2-3 3.6-3 7v4h3"/></svg></span><span class="quick-log-action-text"><span class="quick-log-action-title">Food</span><span class="quick-log-action-sub">Browse &amp; search</span></span></button>
-          <label for="photoInput" class="quick-log-action" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}"><span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><path d="M7 12h10"/></svg></span><span class="quick-log-action-text"><span class="quick-log-action-title">Scan label</span><span class="quick-log-action-sub">Read nutrition info</span></span></label>
-          <button type="button" class="quick-log-action" onclick="showQuickLogMeals()"><span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 11h16a8 8 0 0 1-16 0Z"/><path d="M7 7c1.2-1.6 2.8-2.4 5-2.4S15.8 5.4 17 7M8 19h8"/></svg></span><span class="quick-log-action-text"><span class="quick-log-action-title">Saved meal</span><span class="quick-log-action-sub">Log a recipe</span></span></button>
-          <button type="button" class="quick-log-action" onclick="runHomeAction('quickAdd')"><span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 8v8M8 12h8"/></svg></span><span class="quick-log-action-text"><span class="quick-log-action-title">Quick add</span><span class="quick-log-action-sub">Fast estimate</span></span></button>
+          <button type="button" class="quick-log-action" onclick="runHomeAction('browseFoods')"><span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 3v8M5 3v5a2 2 0 0 0 4 0V3M7 11v10M16.5 21V3c-2 1.2-3 3.6-3 7v4h3"/></svg></span><span class="quick-log-action-text"><span class="quick-log-action-title">Food</span></span></button>
+          <label for="photoInput" class="quick-log-action" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}"><span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><path d="M7 12h10"/></svg></span><span class="quick-log-action-text"><span class="quick-log-action-title">Scan label</span></span></label>
+          <button type="button" class="quick-log-action" onclick="showQuickLogMeals()"><span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 11h16a8 8 0 0 1-16 0Z"/><path d="M7 7c1.2-1.6 2.8-2.4 5-2.4S15.8 5.4 17 7M8 19h8"/></svg></span><span class="quick-log-action-text"><span class="quick-log-action-title">Saved meal</span></span></button>
+          <button type="button" class="quick-log-action" onclick="runHomeAction('quickAdd')"><span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 8v8M8 12h8"/></svg></span><span class="quick-log-action-text"><span class="quick-log-action-title">Quick add</span></span></button>
         </div>
       </section>
-      <section class="quick-log-section quick-log-track" aria-labelledby="quickLogTrackTitle">
-        <h3 id="quickLogTrackTitle" class="quick-log-section-title">Other tracking</h3>
+      <section class="quick-log-section quick-log-track" aria-label="Other tracking">
         <div class="quick-log-track-row">
           <button type="button" class="quick-log-chip" onclick="runHomeAction('logWeight')" aria-label="Log weight"><span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="4.5" width="16" height="16" rx="2.5"/><path d="M8.5 10a3.5 3.5 0 0 1 7 0M12 10l1.5-1.5"/></svg></span><span>Weight</span></button>
           <button type="button" class="quick-log-chip" onclick="runHomeAction('logWorkout')" aria-label="Log workout"><span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6.5 7v10M3.5 9v6M17.5 7v10M20.5 9v6M6.5 12h11"/></svg></span><span>Workout</span></button>
@@ -3834,25 +3801,17 @@ img,video{max-width:100%;height:auto}
           <button type="button" class="quick-log-chip" id="quickLogGroceriesButton" onclick="runHomeAction('groceries')" aria-label="Groceries" aria-describedby="quickLogGroceriesSummary"><span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3.5 10h17l-1.6 8.6a1.7 1.7 0 0 1-1.7 1.4H6.8a1.7 1.7 0 0 1-1.7-1.4L3.5 10ZM8 10l3-6M16 10l-3-6M9.5 13.5v3M14.5 13.5v3"/></svg></span><span class="quick-log-chip-text"><span>Groceries</span><span id="quickLogGroceriesSummary" class="quick-log-activity-summary"></span></span></button>
         </div>
       </section>
-      <section id="quickLogLibrary" class="quick-log-section quick-log-library" aria-labelledby="quickLogLibraryTitle">
-        <h3 id="quickLogLibraryTitle" class="quick-log-section-title">Your foods</h3>
-        <div class="quick-log-segment" role="tablist" aria-label="Library">
-          <button type="button" id="quickLogSavedTab" class="quick-log-segment-button" role="tab" aria-selected="true" aria-controls="quickLogSavedPanel" onclick="setQuickLogLibraryTab('saved')">Starred <span id="quickLogSavedTabCount" class="quick-log-tab-count"></span></button>
-          <button type="button" id="quickLogMealsTab" class="quick-log-segment-button" role="tab" aria-selected="false" aria-controls="quickLogMealsPanel" tabindex="-1" onclick="setQuickLogLibraryTab('meals')">Meals <span id="quickLogMealsTabCount" class="quick-log-tab-count"></span></button>
-        </div>
-        <div id="quickLogSavedPanel" role="tabpanel" aria-labelledby="quickLogSavedTab">
-          <div id="savedFoodList" class="text-sm muted saved-food-home-scroll" role="region" aria-label="Starred foods" tabindex="0">Tap ☆ on a food to keep it here.</div>
-          <button type="button" class="quick-log-more" onclick="closeQuickLog({restoreFocus:false});openMyFoodsScreen()">All my foods ›</button>
-        </div>
-        <div id="quickLogMealsPanel" role="tabpanel" aria-labelledby="quickLogMealsTab" hidden>
-          <div class="meal-preview-scroll" aria-label="Saved meals" tabindex="0">
-            <div id="mealPreviewList"><div class="text-center muted text-sm py-4">No meals created yet.</div></div>
-          </div>
-          <div class="grid grid-cols-2 gap-2 mt-2">
-            <button type="button" class="meal-preview-create-button primary" onclick="closeQuickLog({restoreFocus:false});openMealEditor()" aria-label="Create a new meal">＋ New meal</button>
-            <button type="button" class="secondary meal-preview-create-button" onclick="runHomeAction('logMeal')">All meals ›</button>
+      <section id="quickLogRecentSection" class="quick-log-section quick-log-recent" aria-labelledby="quickLogRecentTitle">
+        <div class="quick-log-recent-head"><h3 id="quickLogRecentTitle" class="quick-log-section-title">Your foods</h3><div id="quickLogRecentWho" class="quick-log-segment quick-log-recent-who hidden" role="radiogroup" aria-label="Whose recents"><button type="button" id="quickLogRecentMine" class="quick-log-segment-button" role="radio" onclick="setQuickLogRecentsOfBoth(false)">Mine</button><button type="button" id="quickLogRecentBoth" class="quick-log-segment-button" role="radio" onclick="setQuickLogRecentsOfBoth(true)">Both</button></div><div id="quickLogMealLinks" class="quick-log-links" hidden><button type="button" onclick="openQuickLogMeal()" aria-label="Create a new meal">＋ New</button><button type="button" onclick="runHomeAction('logMeal')">All meals ›</button></div></div>
+        <div class="quick-log-tabs">
+          <div class="quick-log-segment" role="tablist" aria-label="Your foods">
+            <button type="button" id="quickLogRecentTab" class="quick-log-segment-button" role="tab" aria-selected="true" aria-controls="quickLogRecentPanel" onclick="setQuickLogTab('recents')">Recents</button>
+            <button type="button" id="quickLogMealsTab" class="quick-log-segment-button" role="tab" aria-selected="false" aria-controls="quickLogMealsPanel" tabindex="-1" onclick="setQuickLogTab('meals')">Meals</button>
           </div>
         </div>
+        <div id="quickLogRecentPanel" role="tabpanel" aria-labelledby="quickLogRecentTab"><div id="quickLogRecentList"></div></div>
+        <div id="quickLogMealsPanel" role="tabpanel" aria-labelledby="quickLogMealsTab" hidden><div id="mealPreviewList"></div></div>
+        <div id="quickLogMore" class="quick-log-recent-more" aria-hidden="true" hidden>Keep scrolling for more</div>
       </section>
     </div>
   </section>
@@ -4600,7 +4559,7 @@ img,video{max-width:100%;height:auto}
         <label for="foodLibrarySearch" class="compact-label">Find a food</label>
         <details class="info-tip">
           <summary aria-label="AI food search information" title="Information">i</summary>
-          <div class="info-tip-popover">Search My foods instantly. Tap a food to log or edit it; tap ☆ to star it; swipe left to remove it. Press Enter or Search to look a new food up in the USDA and Open Food Facts databases. Check the values before logging.</div>
+          <div class="info-tip-popover">Search My foods instantly. Tap a food to log or edit it; swipe left to remove it. Press Enter or Search to look a new food up in the USDA and Open Food Facts databases. Check the values before logging.</div>
         </details>
       </div>
       <div class="flex gap-2">
@@ -4625,7 +4584,7 @@ img,video{max-width:100%;height:auto}
 
 <div id="foodModal" class="modal hidden">
   <div class="modal-content food-modal-content">
-    <div class="food-modal-header"><div class="min-w-0"><h2 class="text-xl font-bold" id="foodModalTitle">Add food</h2><p id="foodModalContext" class="food-modal-context">Adding to today</p></div><div class="food-modal-header-actions"><button type="button" id="foodModalStarButton" class="food-star-toggle" aria-pressed="false" aria-label="Star this food" title="Star" onclick="toggleFoodModalStar()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"/></svg></button><button type="button" onclick="closeFoodModal()" class="muted text-3xl leading-none px-2 sheet-close-button" aria-label="Close">×</button></div></div>
+    <div class="food-modal-header"><div class="min-w-0"><h2 class="text-xl font-bold" id="foodModalTitle">Add food</h2><p id="foodModalContext" class="food-modal-context">Adding to today</p></div><div class="food-modal-header-actions"><button type="button" onclick="closeFoodModal()" class="muted text-3xl leading-none px-2 sheet-close-button" aria-label="Close">×</button></div></div>
     <div class="food-modal-body">
       <div class="space-y-3">
       <section id="labelReview" class="label-review hidden" aria-live="polite" aria-labelledby="labelReviewTitle">
@@ -5274,7 +5233,7 @@ img,video{max-width:100%;height:auto}
           <div id="settingsSectionBackup" class="settings-group-title-row"><h3 class="settings-group-title">Passkey backup</h3>
             <details class="info-tip info-tip-right">
               <summary aria-label="Passkey backup information" title="Information">i</summary>
-              <div class="info-tip-popover">Backs up everything on this device: both profiles, diaries, My foods with stars, meals, settings and the sync connection. It is encrypted with a key from your passkey before upload, so the Worker never sees your data. It updates by itself after changes, at most every 30 minutes; sync keeps newer changes in between. Older backups are kept too: the newest 3, then one a day for a week, one a week for 5 weeks and one a month for a year. On a new or reset phone, tap Restore with passkey, choose your MacroTrack passkey and the newest date: everything comes back and syncing resumes, with no codes or passwords. To undo a mistake, choose a date before it: your own changes and deletions since then are undone, while entries logged since then and the other phone's changes stay. The device that made the backup is disconnected when you restore, so you don't need to revoke a lost phone first (and if you do, its backup can no longer be restored). Keep iCloud Keychain on.</div>
+              <div class="info-tip-popover">Backs up everything on this device: both profiles, diaries, My foods, meals, settings and the sync connection. It is encrypted with a key from your passkey before upload, so the Worker never sees your data. It updates by itself after changes, at most every 30 minutes; sync keeps newer changes in between. Older backups are kept too: the newest 3, then one a day for a week, one a week for 5 weeks and one a month for a year. On a new or reset phone, tap Restore with passkey, choose your MacroTrack passkey and the newest date: everything comes back and syncing resumes, with no codes or passwords. To undo a mistake, choose a date before it: your own changes and deletions since then are undone, while entries logged since then and the other phone's changes stay. The device that made the backup is disconnected when you restore, so you don't need to revoke a lost phone first (and if you do, its backup can no longer be restored). Keep iCloud Keychain on.</div>
             </details>
           </div>
           <div class="settings-group settings-card">
@@ -5477,7 +5436,7 @@ img,video{max-width:100%;height:auto}
 
 <script type="text/macrotrack" id="macroTrackApp">
 // The app version. tools/build.py fills it in from app/version.json.
-const APP_VERSION="2.18.85";
+const APP_VERSION="2.18.86";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -6581,7 +6540,7 @@ function leaveMealEditor(){
 function closeMealEditor(){
  if(mealEditorDirty()&&!confirm(mealEditorEntryId!=null?"Discard unsaved changes to this entry?":"Discard unsaved changes to this meal?"))return;
  leaveMealEditor();
- if(mealEditorReturnTo==="meals")openMealsScreen();
+ if(mealEditorReturnTo==="meals")openMealsScreen();else returnToQuickLog();
 }
 // The diary fields of a logged meal, all derived from its recipe copy and the amount eaten.
 function loggedMealFields(recipe,amount,unit){
@@ -6682,12 +6641,12 @@ function saveMealDraft(options={}){
  const existingIndex=meals.findIndex(x=>String(x.id)===String(mealDraft.id));
  if(existingIndex>=0)meals[existingIndex]=JSON.parse(JSON.stringify(mealDraft));else meals.push(JSON.parse(JSON.stringify(mealDraft)));
  persist();mealDraftOriginal=JSON.stringify(mealDraft);renderMeals();renderMealsScreen();renderMyFoodViews();
- if(!options.keepOpen){document.getElementById("mealEditorScreen").classList.add("hidden");mealDraft=null;mealDraftOriginal="";if(mealEditorReturnTo==="meals")openMealsScreen();else showToast(`Saved “${free}” to My meals.`);}
+ if(!options.keepOpen){document.getElementById("mealEditorScreen").classList.add("hidden");mealDraft=null;mealDraftOriginal="";if(mealEditorReturnTo==="meals")openMealsScreen();else{showToast(`Saved “${free}” to My meals.`);returnToQuickLog();}}
  return true;
 }
-function saveMealAndLog(){if(!mealDraft)return;if(!(mealDraft.ingredients||[]).length){showToast("Add at least one ingredient before logging this meal.");return;}const unit=mealLogUnit,amount=mealLogAmountValue(document.getElementById("mealAmountEatenInput")?.value,unit);if(!amount){showToast("Enter an amount greater than zero.");document.getElementById("mealAmountEatenInput")?.focus();return;}if(!saveMealDraft({keepOpen:true}))return;const id=mealDraft.id;document.getElementById("mealEditorScreen").classList.add("hidden");mealDraft=null;mealDraftOriginal="";logSavedMeal(id,amount,unit);}
+function saveMealAndLog(){if(!mealDraft)return;if(!(mealDraft.ingredients||[]).length){showToast("Add at least one ingredient before logging this meal.");return;}const unit=mealLogUnit,amount=mealLogAmountValue(document.getElementById("mealAmountEatenInput")?.value,unit);if(!amount){showToast("Enter an amount greater than zero.");document.getElementById("mealAmountEatenInput")?.focus();return;}if(!saveMealDraft({keepOpen:true}))return;const id=mealDraft.id;document.getElementById("mealEditorScreen").classList.add("hidden");mealDraft=null;mealDraftOriginal="";forgetQuickLogReturn();logSavedMeal(id,amount,unit);}
 function duplicateMealFromEditor(){if(!mealDraft)return;const id=mealDraft.id;if(!meals.some(x=>String(x.id)===String(id)))return;if(JSON.stringify(mealDraft)!==mealDraftOriginal&&!confirm("Duplicate the saved version? Unsaved changes to this meal will be discarded."))return;mealDraftOriginal=JSON.stringify(mealDraft);duplicateSavedMeal(id);}
-function deleteMealFromEditor(){if(!mealDraft)return;const id=mealDraft.id,meal=meals.find(x=>String(x.id)===String(id));if(!meal)return;if(!confirm(`Delete “${meal.name}” from My meals?`))return;setMeals(meals.filter(x=>String(x.id)!==String(id)));persist();document.getElementById("mealEditorScreen").classList.add("hidden");mealDraft=null;mealDraftOriginal="";renderMeals();renderMealsScreen();renderMyFoodViews();if(mealEditorReturnTo==="meals")openMealsScreen();}
+function deleteMealFromEditor(){if(!mealDraft)return;const id=mealDraft.id,meal=meals.find(x=>String(x.id)===String(id));if(!meal)return;if(!confirm(`Delete “${meal.name}” from My meals?`))return;setMeals(meals.filter(x=>String(x.id)!==String(id)));persist();document.getElementById("mealEditorScreen").classList.add("hidden");mealDraft=null;mealDraftOriginal="";renderMeals();renderMealsScreen();renderMyFoodViews();if(mealEditorReturnTo==="meals")openMealsScreen();else returnToQuickLog();}
 function removeMealIngredient(id){if(!mealDraft)return;mealDraft.ingredients=(mealDraft.ingredients||[]).filter(x=>String(x.id)!==String(id));renderMealEditor();}
 const mealNameInput=document.getElementById("mealNameInput");
 if(mealNameInput)mealNameInput.addEventListener("input",()=>{if(mealDraft)mealDraft.name=mealNameInput.value;});
@@ -6710,7 +6669,7 @@ function logSavedMeal(id,amountEaten=1,unitValue="serving"){
  const guardKey=`${meal.id}|${selectedDate}`,nowMs=Date.now();if(lastMealLog.key===guardKey&&nowMs-lastMealLog.at<1500)return false;lastMealLog={key:guardKey,at:nowMs};
  const now=new Date().toISOString();
  const entry={id:crypto.randomUUID?crypto.randomUUID():String(Date.now()),date:selectedDate,...loggedMealFields(mealRecipeSnapshot(meal),amount,unit),mealId:meal.id,timestamp:now,updatedAt:now,...diaryEntryZone()};
- foods.push(entry);persist();autoUpdateLoggingCompleteness(entry.date);promptYesterdayCompleteAfterFirstLog(entry.date);render();document.getElementById("mealEditorScreen").classList.add("hidden");document.getElementById("mealsScreen").classList.add("hidden");setMealDraft(null);setMealDraftOriginal("");
+ foods.push(entry);forgetQuickLogReturn();persist();autoUpdateLoggingCompleteness(entry.date);promptYesterdayCompleteAfterFirstLog(entry.date);render();document.getElementById("mealEditorScreen").classList.add("hidden");document.getElementById("mealsScreen").classList.add("hidden");setMealDraft(null);setMealDraftOriginal("");
  showToast(`Added “${meal.name}” to ${entry.date===today()?"today":formatShortDate(entry.date)}.`);
  return true;
 }
@@ -6737,6 +6696,7 @@ function closeMealLogSheet(){
  const modal=document.getElementById("mealLogSheet"),wasOpen=modal&&!modal.classList.contains("hidden");
  if(document.activeElement instanceof HTMLElement&&modal?.contains(document.activeElement))document.activeElement.blur();
  modal?.classList.add("hidden");mealLogSheetState=null;if(wasOpen)setPageScrollLock(false);
+ returnToQuickLog();
 }
 function mealLogSheetMeal(){return mealLogSheetState?meals.find(x=>String(x.id)===String(mealLogSheetState.id))||null:null;}
 function updateMealLogSheet(){
@@ -6770,16 +6730,12 @@ document.addEventListener("keydown",event=>{if(event.key==="Escape"&&!document.g
 
 // A meal in Quick Log: tap to open, Log or Edit.
 function mealCardMarkup(meal){
- const per=mealPerServingTotals(meal),count=(meal.ingredients||[]).length,id=escapeHTML(meal.id),name=escapeHTML(meal.name);return `<div class="ql-meal-card"><button type="button" class="ql-meal-main" onclick="openMealEditor('${id}')" aria-label="Open ${name}"><span class="ql-meal-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 11h16a8 8 0 0 1-16 0Z"/><path d="M7 7c1.2-1.6 2.8-2.4 5-2.4S15.8 5.4 17 7M8 19h8"/></svg></span><span class="ql-meal-text"><span class="ql-meal-name">${name}</span><span class="ql-meal-meta"><strong>${fmtWhole(per.calories)}</strong> kcal per serving · ${count} ${count===1?"ingredient":"ingredients"}</span>${foodMacroBarMarkup(per)}${meal.description?`<span class="ql-meal-desc">${escapeHTML(meal.description)}</span>`:""}</span></button><div class="ql-food-actions"><button type="button" class="ql-log-button" onclick="openMealLogSheet('${id}')" aria-label="Log ${name}">Log</button><button type="button" class="ql-edit-button" aria-label="Edit ${name}" onclick="openMealEditor('${id}')">Edit</button></div></div>`
+ const per=mealPerServingTotals(meal),count=(meal.ingredients||[]).length,id=escapeHTML(meal.id),name=escapeHTML(meal.name);return `<div class="ql-meal-card"><button type="button" class="ql-meal-main" onclick="openQuickLogMeal('${id}',true)" aria-label="Open ${name}"><span class="ql-meal-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 11h16a8 8 0 0 1-16 0Z"/><path d="M7 7c1.2-1.6 2.8-2.4 5-2.4S15.8 5.4 17 7M8 19h8"/></svg></span><span class="ql-meal-text"><span class="ql-meal-name">${name}</span><span class="ql-meal-meta"><strong>${fmtWhole(per.calories)}</strong> kcal per serving · ${count} ${count===1?"ingredient":"ingredients"}</span>${foodMacroBarMarkup(per)}${meal.description?`<span class="ql-meal-desc">${escapeHTML(meal.description)}</span>`:""}</span></button><div class="ql-food-actions"><button type="button" class="ql-log-button" onclick="openQuickLogMeal('${id}')" aria-label="Log ${name}">Log</button><button type="button" class="ql-edit-button" aria-label="Edit ${name}" onclick="openQuickLogMeal('${id}',true)">Edit</button></div></div>`
 }
 function renderMeals(){
- const count=document.getElementById("mealCount"),root=document.getElementById("mealPreviewList");
+ const count=document.getElementById("mealCount");
  if(count)count.textContent=meals.length?String(meals.length):"";
- const tabCount=document.getElementById("quickLogMealsTabCount");if(tabCount)tabCount.textContent=meals.length?String(meals.length):"";
- if(!root)return;
- if(!meals.length){root.innerHTML='<div class="text-center muted text-sm py-4">No meals created yet.</div>';return;}
- const preview=[...meals].sort((a,b)=>mealTime(b)-mealTime(a)).slice(0,20);
- root.innerHTML=preview.map(mealCardMarkup).join("");
+ renderQuickLogMeals({keepLimit:true});
 }
 function openMealsScreen(){renderMealsScreen();document.getElementById("mealsScreen").classList.remove("hidden");}
 function closeMealsScreen(){document.getElementById("mealsScreen").classList.add("hidden");}
@@ -6837,6 +6793,7 @@ function setMyFoods(value){return myFoods=value}
 // nutrients, source) plus personal metadata: starred, lastUsed, useCount (per-device
 // counters in useCounts, so two devices never lose a use when they merge), lastAmount,
 // origin (custom, edited, database or scan) and updatedAt (when the definition changed).
+// The app has no stars any more: "starred" is only kept on foods that had one, so they are never pruned.
 // Diary entries and meal ingredients are copies: editing a food never changes them.
 function myFoodNewId(){return "food_"+(crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2))}
 function myFoodStamp(value){const t=Date.parse(String(value||""));return Number.isFinite(t)?t:0}
@@ -7057,11 +7014,6 @@ function recordMyFoodUse(record,lastAmount=null,now=new Date().toISOString()){
  const amount=normalizeMyFoodAmount(lastAmount);if(amount)updated.lastAmount=amount;
  replaceMyFood(updated,record);myFoods=sortMyFoods(myFoods);
  return updated;
-}
-function setMyFoodStarred(record,starred,now=new Date().toISOString()){
- if(!record)return null;
- const updated={...record,starred:Boolean(starred),starredAt:now};
- replaceMyFood(updated,record);return updated;
 }
 // My foods are shared by both profiles, so their deletions live in the shared space.
 function myFoodTombstoneHolder(){
@@ -7854,7 +7806,6 @@ document.addEventListener("input",event=>{const id=event.target?.id;if(!foodEsti
 document.addEventListener("change",event=>{if(event.target?.id==="foodEstimated")foodEstimatedAuto=false});
 function openFoodModal(manual,data=null){
  if(homeActionMenuOpen)closeQuickLog({restoreFocus:false,immediate:true});
- releaseHeldUnstarredFoods();
  startFoodPortionSession(data);
  editingId=null;
  const servingMeta=parseServingMeta(data?.serving||"");
@@ -7951,10 +7902,10 @@ function resetScannedNutritionValues(){
 }
 function closeFoodModal(){
  const wasMealIngredient=endMealIngredientCapture();
- if(foodModalReturnsToQuickLog)setTimeout(returnToQuickLogSearch,0);
  endFoodPortionSession();
  document.getElementById("foodModal").classList.add("hidden");scannedNutritionBaseline=null;document.getElementById("resetScannedNutritionButton")?.classList.add("hidden");clearLabelPhotos();endLabelReview();closeOpenLabel();
  if(wasMealIngredient&&mealDraft){document.getElementById("mealEditorScreen").classList.remove("hidden");renderMealEditor();}
+ returnToQuickLog();
 }
 function focusFoodCalories(){
  const more=document.getElementById("foodMoreDetails");if(more)more.open=true;
@@ -8010,7 +7961,6 @@ function startFoodEditorSession(data){
 }
 function foodEditorChanged(base){return foodEditorBaseline!==null&&myFoodDefinitionKey(base)!==foodEditorBaseline}
 function editedMyFoodId(){return foodEditorMyFoodId||(editingId&&myFoodByIdentity(currentBaseFood())?.id)||""}
-function foodEditorRecord(base){return (foodEditorMyFoodId&&myFoodById(foodEditorMyFoodId))||myFoodByIdentity(base)}
 // into: the food in My foods that this one turned out to be. keep: that food stays as it is.
 function saveEditorFoodDefinition(base,now=new Date().toISOString(),{saved=false,into=null,keep=false}={}){
  openLabelUsed();
@@ -8060,22 +8010,6 @@ function saveFoodWithoutLogging(){
   showToast("Saved to My foods. Past diary entries are unchanged.");
  },true);
 }
-function updateFoodModalStar(){
- const button=document.getElementById("foodModalStarButton");if(!button)return;
- const base={name:document.getElementById("foodName")?.value||"",brand:document.getElementById("foodBrand")?.value||""};
- const record=String(base.name).trim()?foodEditorRecord(base):null,on=Boolean(record?.starred);
- button.setAttribute("aria-pressed",String(on));button.setAttribute("aria-label",on?"Unstar this food":"Star this food");button.title=on?"Starred":"Star";
-}
-// Starring saves at once. A food not yet in My foods is added with the values shown.
-function toggleFoodModalStar(){
- const base=currentBaseFood();
- if(!base.name){showToast("Enter a food name before starring.");return}
- let record=foodEditorRecord(base);
- if(record)record=setMyFoodStarred(record,!record.starred);
- else{record=saveEditorFoodDefinition(base);record=setMyFoodStarred(record,true);}
- foodEditorMyFoodId=record?.id||foodEditorMyFoodId;
- myFoodsChanged();updateFoodModalStar();
-}
 // Footer: "Save without logging" and "Log" ("Add to meal" for a meal ingredient). Editing a
 // diary entry offers "Save entry" (that entry only) and "Save entry & food" (also My foods).
 function configureFoodModalButtons(){
@@ -8086,7 +8020,6 @@ function configureFoodModalButtons(){
  if(both)both.classList.toggle("hidden",!editingEntry);
  document.getElementById("foodScanButtonText").textContent=editingEntry||foodEditorMyFoodId?"Update from a new label photo":"Scan its label";
  document.body.classList.toggle("meal-ingredient-mode",Boolean(mealIngredientCaptureMode));
- updateFoodModalStar();
 }
 function renderFoodLogTargetOptions(){
   const wrap=document.getElementById("foodLogTargetWrap");
@@ -8109,7 +8042,7 @@ function commitFoodLog(base,how={}){
     recordMyFoodUse(record,how.keep?lastAmountForServing({...base,lastAmount:amount},record):amount,now);
   }
   // 2.18.15: no success toast; the new diary row confirms the log without covering the log buttons.
-  if(foodModalReturnsToQuickLog){setFoodModalReturnsToQuickLog(null);clearFoodSearch("main",{focus:false})}
+  forgetQuickLogReturn();
   persist();autoUpdateLoggingCompleteness(entry.date);recordDiagnostic("food_logged");closeFoodModal();render();
   if(!editingEntry)promptYesterdayCompleteAfterFirstLog(entry.date);
 }
@@ -8772,62 +8705,29 @@ function keepCheckedFood(index){
  renderFoodBrowse();
 }
 function closeTo(a,b){return Math.abs(a-b)<=Math.max(0.02,Math.abs(b)*0.05)}
-// My foods rows, stars and undo.
-// ---------------- MY FOODS: rows, star, delete with Undo ----------------
+// My foods rows and undo.
+// ---------------- MY FOODS: rows, delete with Undo ----------------
 
-const MY_FOOD_STAR_ICON='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"/></svg>';
-function myFoodStarButtonMarkup(food,attrs){
- const on=Boolean(food?.starred),name=escapeHTML(String(food?.name||"food"));
- return `<button type="button" class="food-star-toggle" ${attrs} aria-pressed="${on}" aria-label="${on?"Unstar":"Star"} ${name}" title="${on?"Starred":"Star"}">${MY_FOOD_STAR_ICON}</button>`;
-}
-// One row of My foods. Tapping the row opens the log screen, the star saves at once,
-// and swiping left removes the food (with Undo).
+// One row of My foods. The row and its Log button open the log screen, and swiping left
+// removes the food (with Undo).
 function myFoodRowMarkup(food,context="list"){
  const id=escapeHTML(encodeURIComponent(String(food.id))),shown=myFoodShownPortion(food),n=shown.nutrition;
  const name=escapeHTML(food.name||"Unnamed food"),brand=food.brand?`<span class="food-brand-inline">· ${escapeHTML(food.brand)}</span>`:"";
  const amount=shown.logged?`Last ${escapeHTML(shown.label)}`:escapeHTML(shown.label);
- const content=`<div class="food-row ql-food-card my-food-row"><div class="ql-food-main my-food-open" role="button" tabindex="0" data-my-food-open="${id}" data-my-food-context="${escapeHTML(context)}" aria-label="Log ${name}${food.brand?`, ${escapeHTML(food.brand)}`:""}: ${amount}, ${fmtWhole(n.calories)} kcal"><div class="food-title-line"><span class="ql-food-name">${name}</span>${brand}</div><div class="ql-food-meta">${amount} · <strong>${fmtWhole(n.calories)}</strong> kcal · ${macroInlineMarkup(n,{unit:""})}</div>${foodMacroBarMarkup(n)}</div>${myFoodStarButtonMarkup(food,`data-my-food-star="${id}"`)}</div>`;
+ const content=`<div class="food-row ql-food-card my-food-row"><div class="ql-food-main my-food-open" role="button" tabindex="0" data-my-food-open="${id}" data-my-food-context="${escapeHTML(context)}" aria-label="Log ${name}${food.brand?`, ${escapeHTML(food.brand)}`:""}: ${amount}, ${fmtWhole(n.calories)} kcal"><div class="food-title-line"><span class="ql-food-name">${name}</span>${brand}</div><div class="ql-food-meta">${amount} · <strong>${fmtWhole(n.calories)}</strong> kcal · ${macroInlineMarkup(n,{unit:""})}</div>${foodMacroBarMarkup(n)}</div><button type="button" class="ql-log-button" aria-label="Log ${name}">Log</button></div>`;
  return foodSwipeRow(food,"my",content,false);
 }
-function starredMyFoods(){return myFoods.filter(food=>food.starred)}
-// A food unstarred from a list stays in the starred lists (star empty) until the person leaves:
-// closing Quick Log, switching tab or filter, leaving My foods or opening a food releases it.
-const heldUnstarredFoodIds=new Set();
-let heldUnstarredRenderPending=false;
-function setHeldUnstarredRenderPending(value){return heldUnstarredRenderPending=value}
-function starListMyFoods(){return myFoods.filter(food=>food.starred||heldUnstarredFoodIds.has(String(food.id)))}
-function releaseHeldUnstarredFoods({render=true}={}){
- if(!heldUnstarredFoodIds.size&&!heldUnstarredRenderPending)return;
- heldUnstarredFoodIds.clear();
- if(render){heldUnstarredRenderPending=false;renderMyFoodViews();}else heldUnstarredRenderPending=true;
-}
-// Home count, Quick Log's Starred tab, Recents, the My foods screen and search.
+// Home count, Recents in Quick Log, the My foods screen and search.
 function renderMyFoodViews(){
  const count=document.getElementById("myFoodsCount");if(count)count.textContent=myFoods.length?String(myFoods.length):"";
- const starred=starredMyFoods();
- const tabCount=document.getElementById("quickLogSavedTabCount");if(tabCount)tabCount.textContent=starred.length?String(starred.length):"";
- const el=document.getElementById("savedFoodList");
- if(el){
-  const listed=starListMyFoods();
-  el.classList.toggle("muted",!listed.length);
-  el.innerHTML=listed.length?listed.slice(0,30).map(food=>myFoodRowMarkup(food,"quicklog")).join(""):'<p class="text-sm muted">Tap ☆ on a food to keep it here.</p>';
- }
  if(homeActionMenuOpen)renderQuickLogRecent({keepLimit:true});
  const library=document.getElementById("foodLibraryScreen");if(library&&!library.classList.contains("hidden"))renderFoodBrowse();
- if(!document.getElementById("foodModal")?.classList.contains("hidden"))updateFoodModalStar();
 }
 function myFoodsChanged(){persist();renderMyFoodViews();if(homeActionMenuOpen)renderFoodSearch();}
 function openMyFood(id,context=""){
  const food=myFoodById(id);if(!food)return;
- const open=()=>{openFoodModal(true,{...food});};
- if(context==="search")openFromQuickLogSearch(open);
- else{if(context==="library")closeFoodBrowse();open();}
-}
-function toggleMyFoodStar(id){
- const food=myFoodById(id);if(!food)return;
- const key=String(food.id);
- if(food.starred)heldUnstarredFoodIds.add(key);else heldUnstarredFoodIds.delete(key);
- setMyFoodStarred(food,!food.starred);myFoodsChanged();
+ if(context==="library")closeFoodBrowse();
+ openFromQuickLog(()=>openFoodModal(true,{...food}));
 }
 function deleteMyFoodWithUndo(id){
  const removed=removeMyFood(id);if(!removed)return false;
@@ -8837,9 +8737,7 @@ function deleteMyFoodWithUndo(id){
 }
 document.addEventListener("click",event=>{
  const target=event.target instanceof Element?event.target:null;if(!target)return;
- const star=target.closest("[data-my-food-star]");
- if(star){event.preventDefault();toggleMyFoodStar(decodeURIComponent(star.dataset.myFoodStar||""));return}
- const open=target.closest("[data-my-food-open]");
+ const open=target.closest("[data-my-food-open]")||target.closest(".my-food-row .ql-log-button")?.parentElement.querySelector("[data-my-food-open]");
  if(open){event.preventDefault();openMyFood(decodeURIComponent(open.dataset.myFoodOpen||""),open.dataset.myFoodContext||"");}
 });
 document.addEventListener("keydown",event=>{
@@ -9004,11 +8902,10 @@ function recentFoodCandidates(limit=Infinity){return myFoods.slice(0,limit)}
 // ---------------- FOOD SEARCH ----------------
 
 let localFoodSearchMatches=[];
-// The My foods screen: one list in order of last use, with search and a Starred filter.
+// The My foods screen: one list in order of last use, with search and, when something looks wrong, a To check filter.
 let foodBrowseFilter="all";
-function openMyFoodsScreen(filter="all"){
- releaseHeldUnstarredFoods({render:false});
- foodBrowseFilter=filter==="starred"?"starred":"all";
+function openMyFoodsScreen(){
+ foodBrowseFilter="all";
  const screen=document.getElementById("foodLibraryScreen"),title=document.getElementById("foodLibraryTitle"),input=document.getElementById("foodLibrarySearch"),online=document.getElementById("foodLibraryOnlineResults"),status=document.getElementById("foodLibraryOnlineStatus"),onlineButton=document.getElementById("foodLibraryOnlineSearchButton");
  if(title)title.textContent="My foods";
  const preserveLibrarySearch=onlineSearchActive?.context==="library"||(displayedOnlineContext==="library"&&Boolean(displayedOnlineQuery));
@@ -9021,13 +8918,13 @@ function openMyFoodsScreen(filter="all"){
  if(screen)screen.classList.remove("hidden");
  renderFoodBrowse();
 }
-function closeFoodBrowse(){document.getElementById("foodLibraryScreen").classList.add("hidden");releaseHeldUnstarredFoods()}
+function closeFoodBrowse(){document.getElementById("foodLibraryScreen").classList.add("hidden")}
 // My foods and My meals form one Library: each screen offers a switch to the other.
 function switchLibrarySection(section){
  if(section==="meals"){openMealsScreen();closeFoodBrowse();}
  else{openMyFoodsScreen();closeMealsScreen();}
 }
-function setFoodBrowseFilter(filter){releaseHeldUnstarredFoods({render:false});foodBrowseFilter=["starred","check"].includes(filter)?filter:"all";renderFoodBrowse();document.getElementById("foodLibraryScroll")?.scrollTo({top:0})}
+function setFoodBrowseFilter(filter){foodBrowseFilter=filter==="check"?"check":"all";renderFoodBrowse();document.getElementById("foodLibraryScroll")?.scrollTo({top:0})}
 function renderFoodBrowse(){
  const input=document.getElementById("foodLibrarySearch"),root=document.getElementById("foodLibraryList");if(!input||!root)return;
  const raw=input.value.trim(),parsed=parseCombinedFoodQuery(raw),query=parsed.foodQuery||raw,brand=parsed.brandQuery||"";
@@ -9037,37 +8934,19 @@ function renderFoodBrowse(){
   const status=document.getElementById("foodLibraryOnlineStatus");if(status){status.textContent="";status.classList.add("hidden")}
  }
  const matches=raw?localFoodCandidates(query,brand):myFoods;
- const starredCount=matches.filter(food=>food.starred).length,toCheck=foodsToCheck();
+ const toCheck=foodsToCheck();
  if(!toCheck.length&&foodBrowseFilter==="check")foodBrowseFilter="all";
- const shown=foodBrowseFilter==="starred"?matches.filter(food=>food.starred||heldUnstarredFoodIds.has(String(food.id))):matches;
  const chip=(key,label,n)=>`<button type="button" class="food-library-tab" aria-pressed="${foodBrowseFilter===key}" onclick="setFoodBrowseFilter('${key}')">${label} <span class="food-library-tab-count">${n}</span></button>`;
  const tabsHost=document.getElementById("foodLibraryTabs");
- if(tabsHost)tabsHost.innerHTML=myFoods.length?`<div class="food-library-tabs" role="group" aria-label="Show">${chip("all","All",matches.length)}${chip("starred","Starred",starredCount)}${toCheck.length?chip("check","To check",toCheck.length):""}</div>`:"";
+ if(tabsHost)tabsHost.innerHTML=toCheck.length?`<div class="food-library-tabs" role="group" aria-label="Show">${chip("all","All",matches.length)}${chip("check","To check",toCheck.length)}</div>`:"";
  document.getElementById("foodLibrarySummary").textContent="";
  if(foodBrowseFilter==="check"){
   root.innerHTML=`<section class="food-library-group food-library-group-tabbed"><div class="food-check-intro">These may be wrong or saved twice. You decide what changes. <details class="info-tip"><summary aria-label="About this list" title="Information">i</summary><div class="info-tip-popover">Older versions misread some labels: 1,200 mg as 1.2, or 2/3 cup as 3 cups. MacroTrack compares each food with itself: calories with fat, carbs and protein, parts with totals, and the serving text with its weight. Compare with the package, correct the value and tap Save without logging. Join turns two foods into one, with the name you logged last. Days you already logged keep their numbers.</div></details></div>${toCheck.map(foodCheckRowMarkup).join("")}</section>`;
   return;
  }
- const empty=!myFoods.length?"Foods you log, save or star appear here."
-  :foodBrowseFilter==="starred"&&!raw?"No starred foods yet. Tap ☆ on a food to star it."
-  :"No foods in My foods match this search.";
- root.innerHTML=shown.length?`<section class="food-library-group food-library-group-tabbed">${shown.map(food=>myFoodRowMarkup(food,"library")).join("")}</section>`:`<div class="text-sm muted py-3">${empty}</div>`;
+ const empty=!myFoods.length?"Foods you log or save appear here.":"No foods in My foods match this search.";
+ root.innerHTML=matches.length?`<section class="food-library-group food-library-group-tabbed">${matches.map(food=>myFoodRowMarkup(food,"library")).join("")}</section>`:`<div class="text-sm muted py-3">${empty}</div>`;
 }
-// A star on a search result adds that food to My foods (or updates its star).
-function toggleSearchResultStar(scope,index){
- const state=geminiResultsForScope(scope),food=state.matches[index];if(!food)return;
- let record=myFoodByIdentity(food);
- if(record)record=setMyFoodStarred(record,!record.starred);
- else{
-  const data={...food};for(const key of Object.keys(data))if(key.startsWith("_"))delete data[key];
-  record=saveMyFoodDefinition(data,{origin:myFoodOriginForData(food)});record=setMyFoodStarred(record,true);
- }
- myFoodsChanged();rerenderGeminiScope(scope);
-}
-document.addEventListener("click",event=>{
- const star=event.target instanceof Element?event.target.closest("[data-search-star]"):null;if(!star)return;
- event.preventDefault();toggleSearchResultStar(star.dataset.searchScope||"main",Number(star.dataset.searchStar));
-});
 function renderFoodSearch(){
  const rawQuery=document.getElementById("foodSearchInput").value.trim();
  document.getElementById("quickLogPanel")?.classList.toggle("is-searching",!!rawQuery);
@@ -9092,7 +8971,7 @@ function selectFoodSearchResult(kind,index){
  if(diagnosticId)recordFoodSearchTrace(diagnosticId,{client:{selectedResult:{foodName:food.name||"",brand:food.brand||"",source:food.source||"",sourceUrl:food._usdaSourceUrl||food.sourceUrl||"",serving:food.serving||"",servingGrams:food.servingGrams||0,nutrition:{calories:food.calories,protein:food.protein,carbs:food.carbs,fat:food.fat}}}});
  const data={...food};delete data._localKind;delete data._label;delete data._searchScore;delete data._brandMatch;delete data._cardPortion;for(const key of Object.keys(data))if(key.startsWith("_gemini"))delete data[key];
  const openEditor=()=>openFoodModal(false,data);
- if(kind==="browse-online")openEditor();else openFromQuickLogSearch(openEditor);
+ if(kind==="browse-online")openEditor();else openFromQuickLog(openEditor);
  applyFoodResultPortionChoice(food);
  document.getElementById("foodModalTitle").textContent=`Review ${food.sourceLabel||"online result"}`;
 }
@@ -9268,7 +9147,7 @@ function geminiFoodCardMarkup(food,index,scope){
   const addBrand=food.brand?`<span class="food-brand-inline">· ${escapeHTML(food.brand)}</span>`:"";
   return `<article class="ql-food-card meal-gemini-food-result"><div class="ql-food-main"><div class="food-title-line"><span class="ql-food-name">${escapeHTML(food.name||"Food")}</span>${addBrand}</div><div class="ql-food-meta"><strong>${calories}</strong> kcal · ${escapeHTML(basis)} · ${macros}</div>${foodMacroBarMarkup(scaled)}${foodSearchPortionChipsMarkup(food,index,scope,recommended)}</div><div class="ql-food-actions gemini-food-actions"><button type="button" class="ql-log-button" onclick="${action}" aria-label="Add ${escapeHTML(food.name||"food")}">Add</button></div></article>`;
  }
- return `<article class="gemini-food-result"><div class="gemini-food-main"><div class="font-semibold text-sm break-words">${escapeHTML(food.name||"Food")}${brand}</div><div class="gemini-food-sub">${escapeHTML(basis)} · ${calories} kcal</div><div class="gemini-food-macros">${macros}</div>${food._geminiConfidenceReview?.note?`<div class="gemini-food-doubt">${escapeHTML(food._geminiConfidenceReview.note)}</div>`:""}${foodSearchPortionChipsMarkup(food,index,scope,recommended)}</div><div class="gemini-food-actions">${myFoodStarButtonMarkup(myFoodByIdentity(food)||{name:food.name},`data-search-star="${index}" data-search-scope="${scope}"`)}<button type="button" class="primary gemini-food-action" onclick="${action}">Log</button></div></article>`;
+ return `<article class="gemini-food-result"><div class="gemini-food-main"><div class="font-semibold text-sm break-words">${escapeHTML(food.name||"Food")}${brand}</div><div class="gemini-food-sub">${escapeHTML(basis)} · ${calories} kcal</div><div class="gemini-food-macros">${macros}</div>${food._geminiConfidenceReview?.note?`<div class="gemini-food-doubt">${escapeHTML(food._geminiConfidenceReview.note)}</div>`:""}${foodSearchPortionChipsMarkup(food,index,scope,recommended)}</div><div class="gemini-food-actions"><button type="button" class="primary gemini-food-action" onclick="${action}">Log</button></div></article>`;
 }
 // Badge info bubble: the Worker's reason and what to check, or a short explanation when an older Worker sends none.
 function foodConfidenceInfoMarkup(food){
@@ -14808,13 +14687,12 @@ function analyticsUnlockModal(){document.body.classList.remove("analytics-modal-
 function analyticsFocusables(container){return [...(container?.querySelectorAll('button:not([disabled]),[href],input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])')||[])].filter(el=>!el.hidden&&el.getClientRects().length)}
 function openAnalyticsMetricPicker(){
  const overlay=document.getElementById("analyticsMetricPickerSheet"),trigger=document.getElementById("analyticsMetricPickerTrigger");if(!overlay)return;
- hideAnalyticsChartTooltip();analyticsOverlayReturnFocus=trigger||document.activeElement;analyticsMetricPickerOpen=true;overlay.hidden=false;analyticsLockModal();pushAnalyticsOverlayHistory();
+ hideAnalyticsChartTooltip();analyticsOverlayReturnFocus=trigger||document.activeElement;analyticsMetricPickerOpen=true;overlay.hidden=false;analyticsLockModal();
  requestAnimationFrame(()=>document.getElementById("analyticsMetricPickerClose")?.focus());
 }
-function closeAnalyticsMetricPicker(options={}){
+function closeAnalyticsMetricPicker(){
  const overlay=document.getElementById("analyticsMetricPickerSheet");if(!overlay||!analyticsMetricPickerOpen)return;
  analyticsMetricPickerOpen=false;overlay.hidden=true;if(!analyticsExpandedChartOpen)analyticsUnlockModal();
- if(!options?.fromHistory)popAnalyticsOverlayHistory();
  const focus=analyticsOverlayReturnFocus;analyticsOverlayReturnFocus=null;if(focus?.isConnected)requestAnimationFrame(()=>focus.focus());
 }
 function handleAnalyticsMetricSheetBackdrop(event){if(event.target===event.currentTarget)closeAnalyticsMetricPicker()}
@@ -14839,13 +14717,12 @@ function expandAnalyticsChart(hostId,title,legendId="",trigger=null){
  hideAnalyticsChartTooltip();analyticsOverlayReturnFocus=trigger||document.activeElement;analyticsExpandedChartOpen=true;
  document.getElementById("analyticsChartExpandTitle").textContent=title||"Chart";
  analyticsExpandedChartSource={hostId,legendId};fillExpandedAnalyticsChart();
- overlay.hidden=false;analyticsLockModal();animateAnalyticsChartElements(content);pushAnalyticsOverlayHistory();
+ overlay.hidden=false;analyticsLockModal();animateAnalyticsChartElements(content);
  requestAnimationFrame(()=>document.getElementById("analyticsChartExpandClose")?.focus());
 }
-function closeExpandedAnalyticsChart(options={}){
+function closeExpandedAnalyticsChart(){
  const overlay=document.getElementById("analyticsChartExpandOverlay"),content=document.getElementById("analyticsChartExpandContent"),legend=document.getElementById("analyticsChartExpandLegend");if(!overlay||!analyticsExpandedChartOpen)return;
  cancelAnalyticsChartGesture();analyticsExpandedChartOpen=false;analyticsExpandedChartSource=null;overlay.hidden=true;content?.replaceChildren();legend?.replaceChildren();document.getElementById("analyticsChartExpandSummary")?.replaceChildren();hideAnalyticsChartTooltip();if(!analyticsMetricPickerOpen)analyticsUnlockModal();
- if(!options?.fromHistory)popAnalyticsOverlayHistory();
  const focus=analyticsOverlayReturnFocus;analyticsOverlayReturnFocus=null;if(focus?.isConnected)requestAnimationFrame(()=>focus.focus());
 }
 function handleAnalyticsChartExpandBackdrop(event){if(event.target===event.currentTarget)closeExpandedAnalyticsChart()}
@@ -14868,36 +14745,10 @@ function bindAnalyticsInteractionLifecycle(){
  window.addEventListener("resize",hideAnalyticsChartTooltip,{passive:true});
  document.addEventListener("pointerdown",event=>{if(!event.target.closest?.(".tracking-chart,.analytics-chart-expand-overlay,.analytics-chart-tooltip"))hideAnalyticsChartTooltip()},true);
 }
-// Back gestures for sheets on top of Analytics.
-// Full-screen charts and the metric sheet add a history entry, so the browser or
-// Android back button (and a right swipe from the left edge) closes them.
+// A right swipe from the left edge closes the sheets on top of Analytics.
+// Nothing in the app adds browser history: an iPhone keeps a picture of every entry and slides it in on
+// an edge swipe on any screen, so an entry for a closed sheet brought that sheet back over Quick Log.
 
-let analyticsOverlayHistoryDepth=0,analyticsOverlayIgnoredPops=0;
-let analyticsOverlayPendingBack=null;
-function pushAnalyticsOverlayHistory(){
- try{if("scrollRestoration" in history)history.scrollRestoration="manual";
-  // Reopened before the previous close stepped back: reuse that entry instead of stacking another.
-  if(analyticsOverlayPendingBack&&history.state?.macrotrackAnalyticsOverlay){analyticsOverlayPendingBack.cancelled=true;analyticsOverlayPendingBack=null;analyticsOverlayIgnoredPops=Math.max(0,analyticsOverlayIgnoredPops-1);analyticsOverlayHistoryDepth++;return}
-  history.pushState({...(history.state||{}),macrotrackAnalyticsOverlay:true},"");analyticsOverlayHistoryDepth++}catch{/* Safari limits how often the history may change: the view opens, only the back gesture is missing */}
-}
-// Closing with Done or the backdrop removes the overlay's entry with history.back(). That runs after
-// the closed screen has painted, so the entry left ahead of the current page (what an iOS right-edge
-// swipe returns to) holds a snapshot of the closed screen, not the full-screen chart.
-function popAnalyticsOverlayHistory(){
- if(!(analyticsOverlayHistoryDepth>0&&history.state?.macrotrackAnalyticsOverlay))return;
- analyticsOverlayHistoryDepth--;analyticsOverlayIgnoredPops++;
- const pending={cancelled:false};analyticsOverlayPendingBack=pending;
- const back=()=>{if(pending.cancelled)return;if(analyticsOverlayPendingBack===pending)analyticsOverlayPendingBack=null;try{history.back()}catch{analyticsOverlayIgnoredPops--}};
- if(typeof requestAnimationFrame==="function")requestAnimationFrame(()=>requestAnimationFrame(back));else back();
-}
-// A forward navigation (iOS right-edge swipe) onto an overlay entry whose overlay is already closed
-// is undone at once. Otherwise the page would sit one step ahead and the next back swipe would do
-// nothing visible, so reaching Home took two swipes.
-function analyticsOverlayEntryIsStale(state){return !!state?.macrotrackAnalyticsOverlay&&analyticsOverlayHistoryDepth<=0&&!analyticsExpandedChartOpen&&!analyticsMetricPickerOpen}
-window.addEventListener("popstate",event=>{
- if(analyticsOverlayIgnoredPops>0){analyticsOverlayIgnoredPops--;return}
- if(analyticsOverlayEntryIsStale(event.state??history.state)){analyticsOverlayIgnoredPops++;try{history.back()}catch{analyticsOverlayIgnoredPops--}return}
- if(analyticsOverlayHistoryDepth<=0)return;analyticsOverlayHistoryDepth--;if(analyticsExpandedChartOpen)closeExpandedAnalyticsChart({fromHistory:true});else if(analyticsMetricPickerOpen)closeAnalyticsMetricPicker({fromHistory:true})});
 (function installAnalyticsOverlayEdgeSwipe(){
  for(const id of ["analyticsChartExpandOverlay","analyticsMetricPickerSheet"]){
   const overlay=document.getElementById(id);if(!overlay)continue;let edge=null;
@@ -17931,7 +17782,7 @@ function renderIdeas(key){
   // An AI fill looks for suggestions by itself: no button for it then, unless none are left.
   ask=canAskGroceryIdeas(key)&&!groceryFilling(key)&&!(any&&groceryPicks(key).length),folded=any&&groceryNote("ideasFolded")===true;
  root.classList.toggle("hidden",!any&&!busy&&!ask);if(!any&&!busy&&!ask){root.innerHTML="";return}
- const plates=groceryEaters(groceryList(key)).length,openIdea=groceryNote("openIdea",key),mark=`<span class="quick-log-recent-plus" aria-hidden="true">${PLUS}</span>`;
+ const plates=groceryEaters(groceryList(key)).length,openIdea=groceryNote("openIdea",key),mark=`<span class="grocery-plus" aria-hidden="true">${PLUS}</span>`;
  const drop=name=>`<button type="button" class="grocery-off" data-grocery="dropIdea" data-value="${name}" aria-label="Never suggest ${name}">×</button>`,note=text=>text?`<span class="grocery-note">${escapeHTML(text)}</span>`:"";
  // Only the + adds here. A tap on the name never does.
  const part=(idea,item)=>{const on=has(item.name),name=escapeHTML(item.name);return `<div class="grocery-pick${on?" is-on":""}"><button type="button" class="grocery-idea-add" data-grocery="ideaPart" data-value="${escapeHTML(idea.name)}|${name}" aria-pressed="${on}" aria-label="Add ${name}"><span class="grocery-pick-mark" aria-hidden="true">${on?"✓":"+"}</span></button><span class="grocery-text"><span class="grocery-name">${name}</span></span><span class="grocery-count">${[groceryNeedText(item,plates),groceryLastGot(key,item)].filter(Boolean).join(" · ")}</span></div>`};
@@ -18908,7 +18759,7 @@ const HOME_PROFILE_SWIPE_EDGE_GUARD=28,HOME_PROFILE_SWIPE_DISTANCE=72;
 let homeProfileSwipePointer=null;
 function homeProfileSwipeCanStart(target){
  if(!target||typeof target.closest!=="function"||!target.closest("#homeScreen"))return false;
- return !target.closest("button,a,input,select,textarea,label,[role='button'],[contenteditable='true'],.food-swipe-item,.food-row,.food-diary-preview-scroll,.meal-preview-scroll,.tracking-view-tabs,.tracking-chart,.date-picker-trigger,#homeTopHeader,#homeWeekView,#homeWeekStrip,.search-input-wrap,[data-horizontal-scroll='true']");
+ return !target.closest("button,a,input,select,textarea,label,[role='button'],[contenteditable='true'],.food-swipe-item,.food-row,.food-diary-preview-scroll,.tracking-view-tabs,.tracking-chart,.date-picker-trigger,#homeTopHeader,#homeWeekView,#homeWeekStrip,.search-input-wrap,[data-horizontal-scroll='true']");
 }
 function homeProfileSwipeQualifies(startX,startY,endX,endY,viewportWidth){
  const dx=Number(endX)-Number(startX),dy=Number(endY)-Number(startY),width=Number(viewportWidth)||0;
@@ -19016,7 +18867,8 @@ document.addEventListener("lostpointercapture",event=>{
  const lostAt=performance.now();setTimeout(()=>{if(homeDateEdgeSwipePointer===state&&!((state.lastMoveAt||0)>lostAt))endHomeDateEdgeSwipe(state,state.lastX,state.lastY)},250);
 },{capture:true});
 // iOS treats a touch that starts at the screen edge as a back/forward navigation swipe whenever the
-// page has history (Analytics overlays add entries), which showed a browser-style page sliding in.
+// page has history, which shows a browser-style page sliding in. The app adds none (see
+// analytics/overlay-swipe.js), but a page opened in Safari can have some.
 // Claim edge touches on Home before iOS does; vertical movement still scrolls the page by hand.
 let homeEdgeTouch=null;
 document.addEventListener("touchstart",event=>{
@@ -19043,9 +18895,9 @@ document.addEventListener("touchcancel",()=>{homeEdgeTouch=null;const state=home
 
 let homeActionMenuOpen=false;
 // The floating + button opens Quick Log, one bottom sheet that gathers every
-// logging route (search, recent, saved foods, meals, scan, manual entry and the
+// logging route (search, recents, meals, scan, manual entry and the
 // other trackers). homeActionMenuOpen keeps its name: it is true while the sheet is open.
-let quickLogReturnFocus=null,quickLogCloseTimer=0,quickLogLibraryTab="saved",quickLogDrag=null;
+let quickLogReturnFocus=null,quickLogCloseTimer=0,quickLogDrag=null;
 function quickLogReducedMotion(){return !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches}
 function quickLogContextLabel(){
  const day=selectedDate===today()?"today":new Date(selectedDate+"T12:00:00").toLocaleDateString(undefined,{weekday:"long",month:"short",day:"numeric"});
@@ -19072,14 +18924,15 @@ function openQuickLog(opener){
  if(!homeActionMenuOpen)quickLogReturnFocus=opener instanceof HTMLElement?opener:(document.activeElement instanceof HTMLElement&&document.activeElement!==document.body?document.activeElement:null);
  homeActionMenuOpen=true;
  const context=document.getElementById("quickLogContext");if(context)context.textContent=quickLogContextLabel();
- if(heldUnstarredRenderPending){setHeldUnstarredRenderPending(false);renderMyFoodViews();}
+ if(freshOpen){quickLogReturn=null;setQuickLogTab("recents",{keepScroll:true});renderQuickLogMeals();}
  renderQuickLogRecent();refreshActivityCheckinChip();
  panel.classList.toggle("is-searching",!!document.getElementById("foodSearchInput")?.value.trim());
  panel.classList.remove("is-dragging");panel.style.removeProperty("--quick-log-drag");
  overlay.hidden=false;overlay.removeAttribute("aria-hidden");
- // A fresh open starts at the top (set once visible: hidden elements ignore scrollTop). Returning
- // from a search result restores its own position after this.
+ // A fresh open starts at the top (set once visible: hidden elements ignore scrollTop). Coming
+ // back from a food or meal restores its own position after this.
  if(freshOpen){const body=document.getElementById("quickLogBody");if(body)body.scrollTop=0}
+ growQuickLogList();
  void overlay.offsetWidth;overlay.classList.add("is-open");
  document.documentElement.classList.add("quick-log-open");
  syncQuickLogFabState();updateQuickLogViewportInset();
@@ -19089,7 +18942,7 @@ function closeQuickLog(options={}){
  const overlay=document.getElementById("quickLogSheet"),panel=document.getElementById("quickLogPanel");if(!overlay||!panel)return;
  const wasOpen=homeActionMenuOpen;
  if(!wasOpen&&overlay.hidden)return;
- homeActionMenuOpen=false;quickLogDrag=null;releaseHeldUnstarredFoods({render:false});
+ homeActionMenuOpen=false;quickLogDrag=null;
  if(document.getElementById("foodSearchInput")?.value&&!quickLogKeepSearchOnClose)clearFoodSearch("main",{focus:false});
  quickLogKeepSearchOnClose=false;
  overlay.classList.remove("is-open");overlay.setAttribute("aria-hidden","true");
@@ -19101,37 +18954,35 @@ function closeQuickLog(options={}){
  const target=quickLogReturnFocus;quickLogReturnFocus=null;
  if(wasOpen&&options.restoreFocus!==false&&target?.isConnected)target.focus({preventScroll:true});
 }
-// Using a Quick Log search result keeps the search: closing the food editor without logging
-// (× or Cancel) brings Quick Log back with the same results and scroll position. Logging clears it.
-let quickLogKeepSearchOnClose=false,foodModalReturnsToQuickLog=null;
-function setFoodModalReturnsToQuickLog(value){return foodModalReturnsToQuickLog=value}
-function openFromQuickLogSearch(open){
- const input=document.getElementById("foodSearchInput"),keep=homeActionMenuOpen&&!!input?.value.trim();
- const scroll=keep?{body:document.getElementById("quickLogBody")?.scrollTop||0,results:document.getElementById("foodSearchResultsScroll")?.scrollTop||0}:null;
- quickLogKeepSearchOnClose=keep;
- try{open()}finally{quickLogKeepSearchOnClose=false}
- foodModalReturnsToQuickLog=keep&&!document.getElementById("foodModal")?.classList.contains("hidden")?scroll:null;
+// Closing a food or meal opened from Quick Log without logging it brings Quick Log back as it was:
+// the same search, tab and scroll position. Logging it ends on Home.
+let quickLogKeepSearchOnClose=false,quickLogReturn=null;
+const QUICK_LOG_OPENS="#foodModal:not(.hidden),#mealLogSheet:not(.hidden),#mealEditorScreen:not(.hidden)";
+function openFromQuickLog(open){
+ const from=homeActionMenuOpen?{query:!!document.getElementById("foodSearchInput")?.value.trim(),tab:quickLogTab,limits:{...quickLogLimits},body:document.getElementById("quickLogBody")?.scrollTop||0,results:document.getElementById("foodSearchResultsScroll")?.scrollTop||0}:null;
+ quickLogKeepSearchOnClose=Boolean(from?.query);
+ try{open();if(homeActionMenuOpen&&document.querySelector(QUICK_LOG_OPENS))closeQuickLog({restoreFocus:false,immediate:true})}finally{quickLogKeepSearchOnClose=false}
+ quickLogReturn=homeActionMenuOpen?null:from;
 }
-function returnToQuickLogSearch(){
- const scroll=foodModalReturnsToQuickLog;foodModalReturnsToQuickLog=null;
- if(!scroll||!document.getElementById("foodSearchInput")?.value.trim()||document.getElementById("homeScreen")?.classList.contains("hidden"))return;
- openQuickLog(document.getElementById("homeActionFabButton"));
- const body=document.getElementById("quickLogBody"),results=document.getElementById("foodSearchResultsScroll");
- if(body)body.scrollTop=scroll.body;if(results)results.scrollTop=scroll.results;
+function forgetQuickLogReturn(){
+ const from=quickLogReturn;quickLogReturn=null;
+ if(from?.query)clearFoodSearch("main",{focus:false});
+}
+// Runs once the closing is done. A form that opens another one ("Edit meal") leaves the return to that one.
+function returnToQuickLog(){
+ if(quickLogReturn)setTimeout(()=>{
+  const from=quickLogReturn;if(!from||homeActionMenuOpen||document.querySelector(".modal:not(.hidden),.detail-screen:not(.hidden)"))return;
+  quickLogReturn=null;
+  if(from.query&&!document.getElementById("foodSearchInput")?.value.trim()||document.getElementById("homeScreen")?.classList.contains("hidden"))return;
+  openQuickLog(document.getElementById("homeActionFabButton"));
+  Object.assign(quickLogLimits,from.limits);renderQuickLogRecent({keepLimit:true});renderQuickLogMeals({keepLimit:true});setQuickLogTab(from.tab,{keepScroll:true});
+  const body=document.getElementById("quickLogBody"),results=document.getElementById("foodSearchResultsScroll");
+  if(body)body.scrollTop=from.body;if(results)results.scrollTop=from.results;
+ },0);
 }
 function setHomeActionMenuOpen(open){if(open)openQuickLog(document.getElementById("homeActionFabButton"));else closeQuickLog()}
 function toggleHomeActionMenu(){setHomeActionMenuOpen(!homeActionMenuOpen)}
 function closeHomeActionMenu(options){if(homeActionMenuOpen)closeQuickLog(options)}
-function setQuickLogLibraryTab(tab,focus=false){
- const nextTab=tab==="meals"?"meals":"saved";
- if(nextTab!==quickLogLibraryTab)releaseHeldUnstarredFoods();
- quickLogLibraryTab=nextTab;
- for(const [key,tabId,panelId] of [["saved","quickLogSavedTab","quickLogSavedPanel"],["meals","quickLogMealsTab","quickLogMealsPanel"]]){
-  const button=document.getElementById(tabId),panel=document.getElementById(panelId),active=key===quickLogLibraryTab;
-  if(button){button.setAttribute("aria-selected",String(active));button.tabIndex=active?0:-1;if(active&&focus)button.focus({preventScroll:true})}
-  if(panel){const wasHidden=panel.hidden;panel.hidden=!active;if(active&&wasHidden&&!quickLogReducedMotion()){panel.classList.remove("quick-log-panel-enter");void panel.offsetWidth;panel.classList.add("quick-log-panel-enter")}}
- }
-}
 function runHomeAction(action){
  closeHomeActionMenu({restoreFocus:false,immediate:true});
  switch(action){
@@ -19159,12 +19010,45 @@ function myFoodShownPortion(food){
  const scaled={...food};for(const key of ["calories","protein","carbs","fat"])scaled[key]=(Number(food?.[key])||0)*(last?factor:1);
  return {label:last?(last.label||`${fmt(last.amount)} ${last.unit==="serving"?(last.amount===1?"serving":"servings"):last.unit}`):(food?.serving||"1 serving"),nutrition:scaled,logged:Boolean(last)};
 }
-// Quick Log "Recents": foods and meals, the last logged or saved first. Tapping one opens it
-// at the amount last logged, so nothing is logged without review.
-let quickLogRecentItems=[],quickLogRecentLimit=12,quickLogRecentHasMore=false;
+// "Your foods" is one list that grows while it is scrolled, never a list to scroll inside another.
+// Recents holds foods and meals, the last logged or saved first; Meals holds every saved meal.
+// Tapping one opens it at the amount last logged, so nothing is logged without review.
+const QUICK_LOG_STEP=6;
+let quickLogTab="recents",quickLogRecentItems=[],quickLogMealItems=[];
+const quickLogLimits={recents:QUICK_LOG_STEP,meals:QUICK_LOG_STEP};
+const quickLogItems=()=>quickLogTab==="meals"?quickLogMealItems:quickLogRecentItems;
+function updateQuickLogMore(){const more=document.getElementById("quickLogMore");if(more)more.hidden=quickLogItems().length<=quickLogLimits[quickLogTab]}
+// Near the end of the list the next rows are added, below the ones already there.
+function growQuickLogList(){
+ const body=document.getElementById("quickLogBody"),list=document.getElementById(quickLogTab==="meals"?"mealPreviewList":"quickLogRecentList");if(!body||!list)return;
+ while(quickLogItems().length>quickLogLimits[quickLogTab]&&list.getClientRects().length&&body.scrollTop+body.clientHeight>=body.scrollHeight-60){
+  const from=quickLogLimits[quickLogTab];quickLogLimits[quickLogTab]=from+QUICK_LOG_STEP;
+  list.insertAdjacentHTML("beforeend",quickLogTab==="meals"?mealRowsMarkup(from):recentRowsMarkup(from));updateQuickLogMore();
+ }
+}
+document.getElementById("quickLogBody")?.addEventListener("scroll",growQuickLogList,{passive:true});
+// With the tabs stuck to the top, a new list starts at its first row.
+function showQuickLogListTop(always=false,behavior="auto"){
+ const body=document.getElementById("quickLogBody"),section=document.getElementById("quickLogRecentSection");if(!body||!section)return;
+ const top=body.scrollTop+section.getBoundingClientRect().top-body.getBoundingClientRect().top;
+ if(!always&&body.scrollTop<=top)return;
+ if(behavior==="smooth")body.scrollTo({top,behavior});else scrollElementWithinContainer(section,body,"start");
+}
+function setQuickLogTab(tab,options={}){
+ const meal=tab==="meals",changed=meal!==(quickLogTab==="meals");quickLogTab=meal?"meals":"recents";
+ for(const [tabId,panelId,active] of [["quickLogRecentTab","quickLogRecentPanel",!meal],["quickLogMealsTab","quickLogMealsPanel",meal]]){
+  const button=document.getElementById(tabId),panel=document.getElementById(panelId);
+  if(button){button.setAttribute("aria-selected",String(active));button.tabIndex=active?0:-1;if(active&&options.focus)button.focus({preventScroll:true})}
+  if(panel)panel.hidden=!active;
+ }
+ document.getElementById("quickLogMealLinks").hidden=!meal;showQuickLogWho();updateQuickLogMore();
+ if(options.keepScroll)return;
+ if(changed)showQuickLogListTop();growQuickLogList();
+}
+function showQuickLogWho(){document.getElementById("quickLogRecentWho").classList.toggle("hidden",quickLogTab==="meals"||!((sharedWorkspaceState?.profiles.length||0)>1))}
 // Whose recents: with two profiles, those of the one on screen until "Both" is chosen.
 const recentsOfOne=()=>(sharedWorkspaceState?.profiles.length||0)>1&&!quickLogRecentsOfBoth()?activeSharedProfile():null;
-function setQuickLogRecentsOfBoth(both){saveQuickLogRecentsOfBoth(both);renderQuickLogRecent();const list=document.getElementById("quickLogRecentList");if(list)list.scrollLeft=0}
+function setQuickLogRecentsOfBoth(both){saveQuickLogRecentsOfBoth(both);renderQuickLogRecent();showQuickLogListTop();growQuickLogList()}
 // My foods is one list for both. A food is this person's when they logged it, or saved it on their own phone.
 const savedBy=(row,person)=>Boolean(row.by)&&row.by===String(person.id).slice(-8);
 function recentFoodTimes(person){
@@ -19188,38 +19072,40 @@ function recentMealItems(person){
    detail:inGrams?`${fmt(amount)} g`:`${fmtMealAmount(amount)} ${Math.abs(amount-1)<.005?"serving":"servings"}`};
  });
 }
-function quickLogRecentCandidates(limit=12){
+function quickLogRecentCandidates(){
  const person=recentsOfOne(),timeOf=recentFoodTimes(person);
  let items=myFoods.map(food=>{const shown=myFoodShownPortion(food);return {food,name:food.name,brand:food.brand,time:timeOf(food),logged:shown.logged,nutrition:shown.nutrition,detail:shown.logged?shown.label:(food.serving||"1 serving")}});
  items.push(...recentMealItems(person));if(person)items=items.filter(item=>item.time>0);items.sort((a,b)=>b.time-a.time);
- const shown=items.slice(0,limit);shown.hasMore=items.length>limit;
- return shown;
+ return items;
+}
+function recentRowsMarkup(from=0){
+ return quickLogRecentItems.slice(from,quickLogLimits.recents).map((item,i)=>{
+  const index=from+i,name=escapeHTML(String(item.name||"").trim()),brand=escapeHTML(String(item.brand||"").trim()),detail=escapeHTML(item.detail||""),kcal=fmtWhole(item.nutrition.calories),what=`${item.meal?"meal ":""}${name}`;
+  return `<div class="quick-log-recent-card${item.meal?" is-meal":""}"><button type="button" class="quick-log-recent-open" onclick="openQuickLogRecent(${index})" aria-label="Open ${what}${brand?`, ${brand}`:""}: ${item.logged?"last ":""}${detail?`${detail}, `:""}${kcal} kcal"><span class="quick-log-recent-name">${name}</span><span class="quick-log-recent-meta"><strong>${kcal}</strong> kcal${detail?` · ${detail}`:""}${brand?` · <span class="quick-log-recent-brand">${brand}</span>`:""}</span>${foodMacroBarMarkup(item.nutrition)}</button><button type="button" class="ql-log-button" onclick="openQuickLogRecent(${index})" aria-label="Log ${what}">Log</button></div>`;
+ }).join("");
 }
 function renderQuickLogRecent(options={}){
- const section=document.getElementById("quickLogRecentSection"),list=document.getElementById("quickLogRecentList");if(!section||!list)return;
- if(!options.keepLimit)quickLogRecentLimit=12;
- const scroll=list.scrollLeft;quickLogRecentItems=quickLogRecentCandidates(quickLogRecentLimit);quickLogRecentHasMore=!!quickLogRecentItems.hasMore;
- const two=(sharedWorkspaceState?.profiles.length||0)>1,both=quickLogRecentsOfBoth(),name=two&&activeSharedProfile()?.name||"Mine";
- section.classList.toggle("hidden",!quickLogRecentItems.length&&!(two&&!both&&myFoods.length+meals.length));
- document.getElementById("quickLogRecentWho").classList.toggle("hidden",!two);
+ const list=document.getElementById("quickLogRecentList");if(!list)return;
+ if(!options.keepLimit)quickLogLimits.recents=QUICK_LOG_STEP;
+ quickLogRecentItems=quickLogRecentCandidates();
+ const both=quickLogRecentsOfBoth(),one=recentsOfOne(),name=activeSharedProfile()?.name||"Mine";
  for(const [id,on] of [["quickLogRecentMine",!both],["quickLogRecentBoth",both]])document.getElementById(id).setAttribute("aria-checked",String(on));
- document.getElementById("quickLogRecentMine").textContent=name;
- if(!quickLogRecentItems.length){list.innerHTML=`<p class="quick-log-recent-none">Nothing logged by ${escapeHTML(name)} yet</p>`;return}
- list.innerHTML=quickLogRecentItems.map((item,index)=>{
-  const name=String(item.name||"").trim(),brand=String(item.brand||"").trim();
-  return `<div class="quick-log-recent-item"><button type="button" class="quick-log-recent-card${item.meal?" is-meal":""}" onclick="openQuickLogRecent(${index})" aria-label="Log ${item.meal?"meal ":""}${escapeHTML(name)}${brand?`, ${escapeHTML(brand)}`:""}: review amount, ${item.logged?"last ":""}${fmtWhole(item.nutrition.calories)} kcal"><span class="quick-log-recent-top"><span class="quick-log-recent-title"><span class="quick-log-recent-name">${escapeHTML(name)}</span>${brand?`<span class="quick-log-recent-brand">${escapeHTML(brand)}</span>`:""}</span><span class="quick-log-recent-icons" aria-hidden="true"><span class="quick-log-recent-plus"><svg viewBox="0 0 12 12"><path d="M6 2v8M2 6h8"/></svg></span></span></span><span class="quick-log-recent-kcal"><strong>${fmtWhole(item.nutrition.calories)}</strong> kcal${item.detail?` · ${escapeHTML(item.detail)}`:""}</span>${foodMacroBarMarkup(item.nutrition)}</button></div>`;
- }).join("")+(quickLogRecentHasMore?'<div class="quick-log-recent-more" aria-hidden="true"><span>Keep scrolling for more</span></div>':"");
- if(options.keepLimit)list.scrollLeft=scroll;
+ document.getElementById("quickLogRecentMine").textContent=name;showQuickLogWho();updateQuickLogMore();
+ list.innerHTML=quickLogRecentItems.length?recentRowsMarkup():`<p class="quick-log-recent-none">${one&&myFoods.length+meals.length?`Nothing logged by ${escapeHTML(name)} yet`:"Foods you log or save appear here."}</p>`;
 }
-// Scrolling to the end of Recents loads the next 12.
-document.getElementById("quickLogRecentList")?.addEventListener("scroll",event=>{
- const list=event.currentTarget;if(!quickLogRecentHasMore||list.scrollLeft+list.clientWidth<list.scrollWidth-60)return;
- quickLogRecentLimit+=12;renderQuickLogRecent({keepLimit:true});
-},{passive:true});
+const mealRowsMarkup=(from=0)=>quickLogMealItems.slice(from,quickLogLimits.meals).map(mealCardMarkup).join("");
+function renderQuickLogMeals(options={}){
+ const list=document.getElementById("mealPreviewList");if(!list)return;
+ if(!options.keepLimit)quickLogLimits.meals=QUICK_LOG_STEP;
+ quickLogMealItems=[...meals].sort((a,b)=>mealTime(b)-mealTime(a));updateQuickLogMore();
+ list.innerHTML=quickLogMealItems.length?mealRowsMarkup():'<p class="quick-log-recent-none">No meals created yet.</p>';
+}
 function openQuickLogRecent(index){
  const item=quickLogRecentItems[index];if(!item)return;
- if(item.meal)openMealLogSheet(item.meal.id,item.last);else openMyFood(item.food.id);
+ if(item.meal)openFromQuickLog(()=>openMealLogSheet(item.meal.id,item.last));else openMyFood(item.food.id);
 }
+// A meal card's Log and Edit, and "New" without an id.
+function openQuickLogMeal(id=null,edit=id==null){openFromQuickLog(()=>edit?openMealEditor(id):openMealLogSheet(id))}
 function openQuickLogSearch(opener){
  openQuickLog(opener);
  const input=document.getElementById("foodSearchInput");
@@ -19227,10 +19113,8 @@ function openQuickLogSearch(opener){
  if(input){try{input.focus({preventScroll:true})}catch{input.focus()}}
 }
 function showQuickLogMeals(){
- setQuickLogLibraryTab("meals");
- const section=document.getElementById("quickLogLibrary");
- section?.scrollIntoView({behavior:quickLogReducedMotion()?"auto":"smooth",block:"start"});
- document.getElementById("quickLogMealsTab")?.focus({preventScroll:true});
+ setQuickLogTab("meals",{keepScroll:true,focus:true});
+ showQuickLogListTop(true,quickLogReducedMotion()?"auto":"smooth");growQuickLogList();
 }
 (function installHomeDiaryRows(){
  const list=document.getElementById("foodList");if(!list)return;
@@ -19254,7 +19138,7 @@ function showQuickLogMeals(){
  });
  document.getElementById("quickLogSheet")?.querySelector('[role="tablist"]')?.addEventListener("keydown",event=>{
   if(!["ArrowLeft","ArrowRight","Home","End"].includes(event.key))return;
-  event.preventDefault();setQuickLogLibraryTab(event.key==="Home"?"saved":event.key==="End"?"meals":quickLogLibraryTab==="saved"?"meals":"saved",true);
+  event.preventDefault();setQuickLogTab(event.key==="Home"?"recents":event.key==="End"?"meals":quickLogTab==="recents"?"meals":"recents",{focus:true});
  });
  // Drag the grabber or header down to dismiss, as with native sheets.
  const dragStart=event=>{
@@ -22108,7 +21992,7 @@ function macroTrackPullRefreshScrollY(){
   return Math.max(0,...values);
 }
 const MACROTRACK_PULL_REFRESH_BLOCKED_SELECTOR='input,select,textarea,[role="dialog"],[contenteditable="true"],.home-action-dock,.home-action-menu,.home-month-calendar,.modal,.detail-screen,.detail-body,.settings-modal-body,.settings-page-body,.food-modal-body,.info-tip,.info-tip-popover';
-const MACROTRACK_PULL_REFRESH_NESTED_SCROLL_SELECTOR='.food-diary-preview-scroll,.meal-preview-scroll,.main-food-search-results-scroll,.saved-food-home-scroll,#mealIngredientPickerResults';
+const MACROTRACK_PULL_REFRESH_NESTED_SCROLL_SELECTOR='.food-diary-preview-scroll,.main-food-search-results-scroll,#mealIngredientPickerResults';
 function macroTrackPullRefreshTargetBlocked(target){
   const element=target?.nodeType===1?target:target?.parentElement;
   if(!element||!element.closest?.("#homeScreen"))return true;
