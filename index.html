@@ -103,7 +103,7 @@
       async function save(records,reason){
         const storage={};for(const [key,value] of records)storage[key]=typeof value==="string"?value:JSON.stringify(value);
         const createdAt=new Date().toISOString(),id=`${createdAt}-${Math.random().toString(36).slice(2,8)}`;
-        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.83",createdAt,storage}));
+        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.84",createdAt,storage}));
         const bytes=typeof CompressionStream==="function"?await through(text,new CompressionStream("gzip")):text;
         const about={id,reason,createdAt,size:bytes.length,fingerprint:await fingerprint(bytes),checked:false,days:0,lastDay:""};
         await run("readwrite",(info,data)=>{info.put(about,id);data.put(bytes,id)});
@@ -178,7 +178,7 @@
     async function upgradeRecords({records,note,write,reread}){
       const {upgrading,...settled}=note;let stopped=false;
       const putBack=async copy=>{
-        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.83"};
+        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.84"};
         const back=new Map(old);for(const key of now.keys())if(!old.has(key))back.set(key,undefined);
         await write(back,failed);
         return {records:old,note:failed,problem:"failed"};
@@ -191,7 +191,7 @@
       }
       if(Number(records.get(RECORDS_VERSION_KEY)||1)>=RECORDS_VERSION)return {records,note:settled,problem:""};
       // The same app version would only fail in the same way again.
-      if(settled.failed==="2.18.83")return {records,note:settled,problem:"failed"};
+      if(settled.failed==="2.18.84")return {records,note:settled,problem:"failed"};
       const steps=async()=>{
         const copy=await safetyCopies.save(records,"update");
         const earlier=(await safetyCopies.list()).filter(item=>item.reason==="update"&&item.id!==copy&&!item.used);
@@ -217,7 +217,7 @@
         const space=error?.name==="QuotaExceededError";
         if(stored?.get(RECORDS_VERSION_KEY)===String(RECORDS_VERSION)&&sameRecordsUpgraded(records,stored))return {records:stored,note:{...settled},problem:""};
         if(space)return {records,note:settled,problem:"space",error};
-        const failed={...settled,failed:"2.18.83"};
+        const failed={...settled,failed:"2.18.84"};
         await write(new Map(),failed).catch(()=>{/* tried again at the next launch */});
         return {records,note:failed,problem:"failed",error};
       }finally{clearTimeout(limit)}
@@ -861,6 +861,15 @@
     .quick-log-section{margin-top:22px}
     .quick-log-section-title{margin:0 0 10px;font-size:19px;font-weight:800;letter-spacing:-.005em;line-height:1.2}
     .quick-log-sheet.is-searching :is(.quick-log-recent,.quick-log-add,.quick-log-library,.quick-log-track){display:none}
+    .quick-log-recent-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
+    .quick-log-recent-head .quick-log-section-title{margin:0}
+    /* Low enough not to push the cards down; the buttons can be hit a little above and below it. */
+    .quick-log-recent-head .quick-log-recent-who{flex:0 1 auto;min-width:0;margin:-6px 0 -2px;padding:3px;border-radius:11px}
+    .quick-log-recent-head .quick-log-recent-who.hidden{display:none}
+    .quick-log-recent-who .quick-log-segment-button{position:relative;min-width:60px;max-width:110px;min-height:30px;padding:0 12px;border-radius:8px;font-size:13px;white-space:nowrap}
+    .quick-log-recent-who .quick-log-segment-button::after{content:"";position:absolute;inset:-7px 0}
+    #quickLogRecentMine{overflow:clip;overflow-clip-margin:8px;text-overflow:ellipsis}
+    .quick-log-recent-none{grid-row:1/span 2;grid-column:1/span 2;margin:0;padding:10px 0;font-size:14px;color:var(--mt-muted)}
     .quick-log-recent-grid{display:grid;grid-template-rows:repeat(2,1fr);grid-auto-flow:column;grid-auto-columns:clamp(138px,40vw,172px);gap:10px;margin:0 -20px;padding:0 20px 4px;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;scrollbar-width:none;touch-action:pan-x pan-y;contain:paint}
     .quick-log-recent-grid::-webkit-scrollbar{display:none}
     .quick-log-recent-grid>.quick-log-recent-item{position:relative;display:flex;min-width:0;min-height:0}
@@ -3189,7 +3198,6 @@ body[data-color-mode="light"] .settings-save-bar{box-shadow:0 10px 30px #1720331
     .groceries-body,#groceryItems,.grocery-group,.grocery-rail,#groceryItems .food-swipe-item{background:inherit}
     #groceryItems .food-swipe-item{margin:0;border-radius:0}
     .grocery-section{margin:0;padding:16px 0 2px;font-size:13px;font-weight:700;color:var(--mt-muted)}
-    .grocery-section+.food-swipe-item>.grocery-row,#groceryItems>.grocery-section:first-child{border-top-color:transparent}
     .grocery-section:first-child{padding-top:8px}
     .grocery-main{display:flex;align-items:center;flex:1;gap:14px;min-width:0;min-height:56px;padding:8px 0;text-align:left}
     .grocery-ring{display:grid;place-items:center;flex:0 0 auto;box-sizing:border-box;width:26px;height:26px;border:2px solid var(--grocery-ring);border-radius:50%;color:#fff;transition:background-color .16s ease,border-color .16s ease}
@@ -3219,11 +3227,15 @@ body[data-color-mode="light"] .settings-save-bar{box-shadow:0 10px 30px #1720331
     .grocery-fill:disabled{opacity:.6}
     .grocery-clear{height:50px;padding:0 18px;border:1px solid var(--mt-line);border-radius:14px;font-size:16px;font-weight:700;color:var(--mt-muted)}
     .grocery-ideas{margin-top:14px}
+    .grocery-more-ideas{width:100%;height:50px;margin-top:10px;border-radius:14px;font-size:16px;font-weight:700}
+    .grocery-ideas>.grocery-more-ideas:first-child{margin-top:-6px}
     .grocery-ideas-title{display:flex;align-items:center;gap:10px;width:100%;height:48px;font-size:19px;font-weight:800;text-align:left}
     .grocery-ideas-title span{flex:1}
     .grocery-idea>.grocery-row{min-height:60px}
     .grocery-idea-add{display:flex;align-items:center;flex:0 0 44px;height:56px;margin-right:-4px}
     .grocery-idea .grocery-group-name{padding:8px 0}
+    .grocery-idea>.grocery-row>.grocery-text{padding:8px 0}
+    .grocery-idea-parts .grocery-idea-add{height:50px}
     .grocery-idea-parts{margin-bottom:12px}
     .grocery-idea-parts>.grocery-note{margin:0 0 4px}
     .grocery-steps{margin:0;padding:2px 0 8px 20px;list-style:decimal;font-size:15px;line-height:1.45}
@@ -3235,6 +3247,8 @@ body[data-color-mode="light"] .settings-save-bar{box-shadow:0 10px 30px #1720331
     /* The field and the main buttons stay at the bottom */
     #groceriesScreen .grocery-footer{display:flex;flex-direction:column;flex:0 0 auto;gap:10px;margin-bottom:calc(-1*env(safe-area-inset-bottom,0px));padding:12px 16px calc(14px + env(safe-area-inset-bottom,0px));border-width:1px 0 0;border-radius:0}
     /* The screen keeps covering the page behind it, also where the keyboard slides in; only its content makes room. */
+    #groceriesScreen{transition:padding-bottom .26s cubic-bezier(.2,.7,.3,1)}
+    #groceriesScreen .grocery-footer{transition:margin-bottom .26s cubic-bezier(.2,.7,.3,1),padding-bottom .26s cubic-bezier(.2,.7,.3,1)}
     #groceriesScreen.is-typing{padding-top:calc(env(safe-area-inset-top,0px) + var(--grocery-top,0px));padding-bottom:var(--grocery-keyboard,0px)}
     #groceriesScreen.is-typing .grocery-footer{margin-bottom:0;padding-bottom:12px}
     .grocery-add,.grocery-footer-row,.grocery-rename{display:flex;gap:8px;margin:0}
@@ -3300,7 +3314,7 @@ body[data-color-mode="light"] .settings-save-bar{box-shadow:0 10px 30px #1720331
     .grocery-stepper button{width:46px;height:44px;font-size:22px;font-weight:600;color:var(--mt-accent-text)}
     .grocery-delete{height:50px;border:1px solid #ef444466;border-radius:14px;font-size:16px;font-weight:700;color:#f87171}
     body[data-color-mode="light"] .grocery-delete{color:#b91c1c}
-    @media(prefers-reduced-motion:reduce){.grocery-ring,.grocery-chevron{transition:none!important}.grocery-dots i{animation:none!important;opacity:.7}}
+    @media(prefers-reduced-motion:reduce){#groceriesScreen,#groceriesScreen .grocery-footer,.grocery-ring,.grocery-chevron{transition:none!important}.grocery-dots i{animation:none!important;opacity:.7}}
     /* Scanning a label: the sheet while it is read, and the review at the top of the food form. */
     body{--mt-check:#fbbf24;--mt-check-soft:#fbbf241f}
     body[data-color-mode="light"]{--mt-check:#b45309;--mt-check-soft:#f59e0b1f}
@@ -3729,7 +3743,7 @@ img,video{max-width:100%;height:auto}
         <div id="foodSearchOnline"></div>
       </div>
       <section id="quickLogRecentSection" class="quick-log-section quick-log-recent hidden" aria-labelledby="quickLogRecentTitle">
-        <h3 id="quickLogRecentTitle" class="quick-log-section-title">Recents</h3>
+        <div class="quick-log-recent-head"><h3 id="quickLogRecentTitle" class="quick-log-section-title">Recents</h3><div id="quickLogRecentWho" class="quick-log-segment quick-log-recent-who hidden" role="radiogroup" aria-label="Whose recents"><button type="button" id="quickLogRecentMine" class="quick-log-segment-button" role="radio" onclick="setQuickLogRecentsOfBoth(false)">Mine</button><button type="button" id="quickLogRecentBoth" class="quick-log-segment-button" role="radio" onclick="setQuickLogRecentsOfBoth(true)">Both</button></div></div>
         <div id="quickLogRecentList" class="quick-log-recent-grid" role="group" aria-label="Recent foods, scroll sideways for more" data-horizontal-scroll="true"></div>
       </section>
       <section class="quick-log-section quick-log-add" aria-labelledby="quickLogAddTitle">
@@ -5390,7 +5404,7 @@ img,video{max-width:100%;height:auto}
 
 <script type="text/macrotrack" id="macroTrackApp">
 // The app version. tools/build.py fills it in from app/version.json.
-const APP_VERSION="2.18.83";
+const APP_VERSION="2.18.84";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -16364,7 +16378,7 @@ function saveGroceries(){
 // own name.
 
 // In the order most shops have them.
-const GROCERY_SECTIONS=[["produce","Fruit and vegetables"],["bakery","Bread"],["meat","Meat and fish"],["dairy","Dairy and eggs"],["pantry","Pantry"],["drinks","Drinks"],["snacks","Snacks and sweets"],["frozen","Frozen"],["home","Household"],["other","Other"]];
+const GROCERY_SECTIONS=["produce","bakery","meat","dairy","pantry","drinks","snacks","frozen","home","other"];
 // "Name as on a list=other names,for the same thing". Only what nobody would call two different things.
 const BASICS={
  produce:`Apples=appel,appels,pomme;Apricots=abrikoos,abrikozen,abricot;Asparagus=asperge,asperges;Avocados=avocado,avocat;Bananas=banaan,bananen,banane;Beets=beetroot,rode biet,rode bieten,betterave;Bell peppers=sweet pepper,capsicum,poivron;Blackberries=braam,bramen;Blueberries=blauwe bes,blauwe bessen,bosbessen,myrtille;Broccoli=brocoli;Brussels sprouts=sprouts,spruitjes,spruiten;Cabbage=kool,chou;Carrots=wortel,wortels,wortelen,carotte;Cauliflower=bloemkool,chou fleur;Celery=selder,selderij,celeri;Cherries=kers,kersen,cerise;Cherry tomatoes=kerstomaat,kerstomaten,kerstomaatjes,grape tomatoes,tomate cerise;Chives=bieslook,ciboulette;Cilantro=coriander,koriander,coriandre;Coleslaw mix=koolsla mix;Corn on the cob=maiskolf,maiskolven;Cranberries=veenbessen;Cucumber=komkommer,komkommers,concombre;Dates=dadel,dadels,datte;Eggplant=aubergine,aubergines;Endives=belgian endive,chicory,witloof,witlof,chicon;Fennel=venkel,fenouil;Figs=vijg,vijgen,figue;Garlic=knoflook,look,ail;Ginger=gember,gingembre;Grapefruit=pompelmoes,pamplemousse;Grapes=druif,druiven,raisin blanc;Green beans=string beans,groene boon,groene bonen,boontjes,prinsessenboontjes,haricot vert,haricots verts;Green onions=scallions,spring onion,lente ui,lente uitje,lente uitjes,pijpajuin;Kale=boerenkool;Kiwi=kiwis,kiwi fruit;Leeks=prei,poireau;Lemons=citroen,citroenen,citron;Lettuce=sla,kropsla,laitue;Iceberg lettuce=iceberg,ijsbergsla;Romaine lettuce=romaine;Limes=limoen,limoenen,citron vert;Mandarins=mandarijn,mandarijnen,clementine,clementines,tangerine,mandarine;Mango=mangos,mangoes,mangue;Melon=meloen;Cantaloupe=;Mint leaves=mint,munt,menthe;Mushrooms=champignon,champignons,paddenstoel,paddenstoelen;Nectarines=nectarine;Onions=ui,uien,ajuin,ajuinen,oignon,yellow onion,white onion;Oranges=sinaasappel,sinaasappels,sinaasappelen,appelsien,appelsienen;Parsley=peterselie,persil;Peaches=perzik,perziken,peche;Pears=peer,peren,poire;Pineapple=ananas;Plums=pruim,pruimen;Potatoes=aardappel,aardappels,aardappelen,patat,patatten,pomme de terre,pommes de terre;Pumpkin=pompoen,potiron;Radishes=radijs,radijzen,radis;Raspberries=framboos,frambozen,framboise;Red onions=rode ui,rode uien,oignon rouge;Rosemary=rozemarijn;Salad mix=mixed salad,mixed greens,bagged salad,slamix,gemengde sla,salad;Shallots=sjalot,sjalotten,echalote;Spinach=spinazie,epinard,baby spinach;Butternut squash=butternut;Strawberries=aardbei,aardbeien,fraise;Sweet potatoes=yam,zoete aardappel,zoete aardappelen,patate douce;Tomatoes=tomaat,tomaten,tomate;Watermelon=watermeloen,pasteque;Zucchini=courgette,courgettes;Fruit=fruits;Vegetables=veggies,veggie,groente,groenten,legumes;Berries=bessen;Basil=basilicum,basilic;Thyme=tijm,thym;Arugula=rocket,rucola,roquette;Pomegranate=granaatappel,grenade;Bean sprouts=sojascheuten;Bok choy=paksoi`,
@@ -16639,11 +16653,10 @@ function groceryItem(key,name){
  const food=groceryFoodKey(name);return groceryItems(key).find(item=>groceryFoodKey(item.name)===food)||null;
 }
 // In the order of the shop. Within a part of it, what they have most often comes first, then as things were added.
-function groceryItemSections(key,items){
+function inShopOrder(key,items){
  const often=new Map(groceryHistory(groceryList(key)).foods.map(food=>[food.key,food.often])),rank=item=>often.get(groceryFoodKey(item.name))||0;
- const parts=new Map(GROCERY_SECTIONS.map(([id,name])=>[id,{id,name,items:[]}]));
- for(const item of items)parts.get(grocerySectionOf(item.name)).items.push(item);
- return [...parts.values()].filter(part=>part.items.length).map(part=>({...part,items:part.items.sort((a,b)=>rank(b)-rank(a))}));
+ const part=item=>GROCERY_SECTIONS.indexOf(grocerySectionOf(item.name));
+ return items.map(item=>({item,part:part(item),rank:rank(item)})).sort((a,b)=>a.part-b.part||b.rank-a.rank).map(row=>row.item);
 }
 const grocerySectionOf=name=>grocerySection(groceryFoodKey(name),groceryFoodInfo(name)?.kind);
 // Adds to a list. rows: {name, needs?, ai?, amount?, unit?, note?}. Something that is already there is joined, never
@@ -16719,7 +16732,7 @@ function takeOffGroceryMeal(key,meal){
  }
  return changeGroceries(put,drop);
 }
-function clearGroceries(key){return changeGroceries([],[...groceryItems(key).map(item=>item.id),`ideas|${key}`])}
+function clearGroceries(key){return changeGroceries([],groceryItems(key).map(item=>item.id))}
 // Newest first. Each phone has ten places of its own, so that two shops finished offline both stay.
 function groceryTrips(key,count=LAST_TRIPS){return groceryRows("trip").filter(row=>row.list===key).sort((a,b)=>b.n-a.n||(b.at||0)-(a.at||0)).slice(0,count)}
 // Ticked items leave the list and are remembered as the last shop. Answers and "not this time" were for this shop.
@@ -17304,7 +17317,8 @@ function groceryFillRows(plan,answer){
  if(effects.sweet&&!treats){const treat=history.foods.find(food=>food.kind==="treat"&&!blocked(food.key));if(treat)add(treat.name,null,true)}
  // An ingredient that was typed by hand stays that; one that is ticked already is in the cart.
  const items=groceryItems(key),ready=[...rows].filter(([food])=>!items.some(item=>item.done&&groceryFoodKey(item.name)===food)).map(([,row])=>row);
- return ready;
+ // Sorted here, once: on the list every row keeps its place, and what is added later goes below.
+ return [...ready.filter(row=>row.needs),...inShopOrder(key,ready.filter(row=>!row.needs))];
 }
 const eatersText=(list,people)=>`${list.days===1?"1 day":list.days+" days"}${people.length===1&&people[0].id===list.who?" · "+people[0].name:""}`;
 // Puts an answer on the list. Earlier picks that aren't ticked make way; what was typed or ticked stays.
@@ -17360,24 +17374,26 @@ async function prepareGroceryFill(key){
 let filling=null; // {key, stop}
 // For one list, or any when none is named.
 const groceryFilling=key=>key?filling?.key===key:Boolean(filling);
-function stopGroceryFill(){filling?.stop()}
+// Ends it here and now, also when the fill itself is stuck.
+function stopGroceryFill(){const now=filling;filling=null;now?.stop()}
 // Fills the list with the AI's answer, or by counting when there is none within half a minute.
 async function fillGroceries(key,changed){
  if(filling)return;
  const ready=preparedGroceryFill(groceryFillPlan(key));
  if(ready){applyGroceryFill(key,ready,true);changed();return}
  const startedAt=Date.now(),connected=groceryAIReady(),left=()=>Math.max(1000,FILL_LIMIT_MS-(Date.now()-startedAt));
- let stopped=false,answer=null;
- const stop=new Promise(resolve=>{filling={key,stop(){stopped=true;resolve(null)}}}),within=promise=>{let timer;return Promise.race([promise,stop,new Promise(resolve=>{timer=setTimeout(resolve,left(),null)})]).finally(()=>clearTimeout(timer))};
- changed();
+ let stopped=false,answer=null,mine=null;
+ const stop=new Promise(resolve=>{filling=mine={key,stop(){stopped=true;resolve(null)}}}),within=promise=>{let timer;return Promise.race([promise,stop,new Promise(resolve=>{timer=setTimeout(resolve,left(),null)})]).finally(()=>clearTimeout(timer))};
  try{
+  // Inside, so that an error while drawing can't leave the list "filling" for good.
+  changed();
   if(connected&&worthAsking(groceryFillPlan(key))){
    // Names that are being tidied make a better list; they get the first part of the time.
    if(groceryNamesBusy()||groceryNamesWanted())await Promise.race([within(learnGroceryNames()),new Promise(resolve=>setTimeout(resolve,NAMES_WAIT_MS))]);
    if(!stopped)answer=await within(requestGroceryFill(groceryFillPlan(key),left()));
   }
  }catch(error){recordDiagnostic("grocery_fill_failed",{message:error?.message||String(error),status:error?.status||0})}
- finally{filling=null}
+ finally{if(filling===mine)filling=null}
  if(stopped||!groceryList(key)){changed();return}
  const added=applyGroceryFill(key,answer||countedGroceryFill(groceryFillPlan(key)),Boolean(answer));
  changed();
@@ -17435,9 +17451,13 @@ function readGroceryIdeas(plan,answer){
  for(const food of answer.foods)if(![food.name,food.name.replace(PLAIN," ")].some(name=>eaten.has(groceryFoodKey(name)))&&fresh(food.name))ideas.push({name:groceryName(food.name),why:named(food.why)});
  return ideas;
 }
-// What a list shows now: suggestions that aren't on it yet. A spare one takes the place of one that was used.
+const neededFor=(key,meal)=>groceryItems(key).some(item=>item.needs?.some(need=>need.meal===meal));
+// What a list shows now: suggestions that aren't on it yet. A spare one takes the place of one that was used, and one
+// that is taken off the list again comes back. A dinner added as a whole (`added`) counts as on it while anything for
+// it is there, one added in parts until all of it is.
 function shownGroceryIdeas(key){
- const has=name=>{const item=groceryItem(key,name);return Boolean(item&&!item.done)},open=(groceryById(`ideas|${key}`)?.ideas||[]).filter(idea=>idea.items?ideaBuys(idea).some(item=>!has(item.name)):!has(idea.name));
+ const has=name=>{const item=groceryItem(key,name);return Boolean(item&&!item.done)},on=name=>Boolean(groceryItem(key,name));
+ const open=(groceryById(`ideas|${key}`)?.ideas||[]).filter(idea=>!idea.items?!on(idea.name):idea.added?!neededFor(key,idea.name):ideaBuys(idea).some(item=>!on(item.name)));
  return {has,dinners:open.filter(idea=>idea.items).slice(0,DINNERS_SHOWN),foods:open.filter(idea=>!idea.items).slice(0,FOODS_SHOWN)};
 }
 
@@ -17454,8 +17474,8 @@ async function findGroceryIdeas(key,changed,more=false){
  asking=key;changed();
  try{
   const {result}=await askGroceryAI("ideas",groceryIdeasText(plan),IDEAS_LIMIT_MS),ideas=groceryList(key)?readGroceryIdeas(groceryFillPlan(key),result):[];
-  // A dinner that is partly on the list stays, so that the rest of it can still be added.
-  const {has}=shownGroceryIdeas(key),begun=(groceryById(`ideas|${key}`)?.ideas||[]).filter(idea=>idea.items&&ideaBuys(idea).some(item=>groceryItem(key,item.name)?.needs?.some(need=>need.meal===idea.name)&&has(item.name)));
+  // What is on the list, or partly, stays: the rest can still be added, and it comes back when it is taken off.
+  const begun=(groceryById(`ideas|${key}`)?.ideas||[]).filter(idea=>idea.items?neededFor(key,idea.name):groceryItem(key,idea.name));
   if(ideas.length)changeGroceries([{id:`ideas|${key}`,type:"ideas",list:key,about,ideas:[...begun,...ideas]},{id:"tips",type:"tips",seen:[...seenIdeas(),...ideas.map(idea=>idea.name)].slice(-SEEN_KEPT)}]);
   else if(more)showToast("Nothing new this time. Try again.");
  }catch(error){
@@ -17526,11 +17546,11 @@ const PANELS={
   const row=(need,options=true)=>{const {food}=need,rule=rules.get(food.key)?.rule,tail=rule==="always"?"Always":rule==="less"?"Less often":groceryHabit(need);return groceryPickRow(food.name,has(food.name),options?{tail:tail?`<span class="grocery-count">${tail}</span>`:"",after:`<button type="button" class="grocery-options" data-grocery="foodOptions" data-value="${escapeHTML(food.name)}" aria-label="Options for ${escapeHTML(food.name)}">⋯</button>`}:{})};
   // What they most likely need in these days comes first: by how often they eat and buy it, and what is still at home.
   const ranked=foods=>groceryNeedsFor(foods.filter(food=>!hidden(food)),list.days).slice(0,BROWSE_MAX);
+  // Probably needed, then often, then now and then: an order only, without headings.
   const inGroups=needs=>{
-   const groups=[["You probably need",[]],["Often",[]],["Now and then",[]]];
-   for(const need of needs)groups[!need.home&&(need.chance>=LIKELY||rules.get(need.food.key)?.rule==="always")?0:need.food.often>=1/7?1:2][1].push(need);
-   const shown=groups.filter(([,rows])=>rows.length);
-   return shown.map(([name,rows])=>(shown.length>1?`<h3 class="grocery-section">${name}</h3>`:"")+rows.map(need=>row(need)).join("")).join("");
+   const groups=[[],[],[]];
+   for(const need of needs)groups[!need.home&&(need.chance>=LIKELY||rules.get(need.food.key)?.rule==="always")?0:need.food.often>=1/7?1:2].push(need);
+   return groups.flat().map(need=>row(need)).join("");
   };
   let rows="";
   if(source==="usuals"){
@@ -17773,10 +17793,11 @@ function renderGroceries({open=isOpen()}={}){
  keepingFocus(document.getElementById("groceriesScreen"),()=>{
   const items=groceryItems(key),ticked=items.some(item=>item.done);
   document.getElementById("groceryTabs").innerHTML=groceryLists().map(list=>`<button type="button" class="quick-log-segment-button" role="tab" data-grocery="tab" data-value="${escapeHTML(groceryListKey(list))}" aria-selected="${groceryListKey(list)===key}">${escapeHTML(list.name)}</button>`).join("");
-  renderBar(key,items);renderItems(key,items);renderIdeas(key);
+  renderBar(key,items);renderItems(key,items);
   document.getElementById("groceryListActions").innerHTML=`<button type="button" class="grocery-fill" data-grocery="openFill"${groceryFilling()?" disabled":""}><span aria-hidden="true">✧</span> ${groceryFilling(key)?"Filling…":groceryPicks(key).length?"Redo AI fill":"AI fill"}</button>${items.length?'<button type="button" class="grocery-clear" data-grocery="clear">Clear list</button>':""}`;
   const done=document.getElementById("groceryDoneButton");done.className=ticked?"primary":"secondary is-dim";done.setAttribute("aria-disabled",String(!ticked));
   syncGroceryAddButton();
+  renderIdeas(key);
  });
  renderGrocerySheet();
 }
@@ -17815,36 +17836,39 @@ function itemRow(item){
  return `<div class="food-swipe-item" data-food-swipe data-food-kind="grocery" data-food-id="${id}"><button type="button" class="food-swipe-delete" data-food-swipe-delete tabindex="-1" aria-label="Take off ${name}">${SWIPE_TRASH}</button><div class="food-swipe-front grocery-row${item.done?" is-done":""}"><button type="button" class="grocery-main" data-swipe-row data-grocery="tick" data-value="${id}" aria-pressed="${Boolean(item.done)}">${ring(item.done?"all":"none",item.done?GROCERY_TICK:"")}<span class="grocery-text"><span class="grocery-name">${name}</span>${note||(item.ai&&!item.needs)?`<span class="grocery-note">${item.ai&&!item.needs?SPARK+" ":""}${escapeHTML(note||"Added by AI")}</span>`:""}</span>${other?`<span class="grocery-who" data-theme="${other.theme==="pink"?"pink":"blue"}">${escapeHTML(other.name||"")}</span>`:""}</button><button type="button" class="grocery-edit" data-grocery="editItem" data-value="${id}" aria-label="Edit ${name}">${PENCIL}</button></div></div>`;
 }
 // An ingredient shows once, under the first meal that needs it.
-const mealOf=item=>item.needs?.[0]?.meal||"",HEADINGS_FROM=6;
+const mealOf=item=>item.needs?.[0]?.meal||"";
 function renderItems(key,items){
  const folds=groceryNote("folds",key)||[],meals=[...new Set(items.map(mealOf).filter(Boolean))];
  const groups=meals.map(meal=>{
   const mine=items.filter(item=>mealOf(item)===meal),got=mine.filter(item=>item.done).length,all=got===mine.length,open=!folds.includes(meal),name=escapeHTML(meal);
   return `<div class="grocery-group${all?" is-done":""}"><div class="grocery-row"><button type="button" class="grocery-group-tick" role="checkbox" data-grocery="tickMeal" data-value="${name}" aria-checked="${all?"true":got?"mixed":"false"}" aria-label="Tick off all of ${name}">${ring(all?"all":got?"some":"none",all?GROCERY_TICK:got?PART:"")}</button><button type="button" class="grocery-group-name" data-grocery="foldMeal" data-value="${name}" aria-expanded="${open}"><span class="grocery-meal">${name}</span><span class="grocery-count">${mine.every(item=>item.ai)?SPARK+" ":""}${got} of ${mine.length}</span>${GROCERY_CHEVRON}</button><button type="button" class="grocery-off" data-grocery="takeOffMeal" data-value="${name}" aria-label="Take off ${name}">×</button></div>${open?`<div class="grocery-rail">${mine.map(itemRow).join("")}</div>`:""}</div>`;
  });
- // In the order of the shop. A short list needs no headings to be clear.
- const loose=items.filter(item=>!mealOf(item)),parts=groceryItemSections(key,loose),named=parts.length>1&&loose.length>=HEADINGS_FROM;
- document.getElementById("groceryItems").innerHTML=groups.join("")+parts.map(part=>(named?`<h3 class="grocery-section">${part.name}</h3>`:"")+part.items.map(itemRow).join("")).join("")||'<p class="grocery-empty">Nothing on this list yet</p>';
+ // In the order they were added: nothing moves when something is added. A fill adds in the order of the shop.
+ document.getElementById("groceryItems").innerHTML=groups.join("")+items.filter(item=>!mealOf(item)).map(itemRow).join("")||'<p class="grocery-empty">Nothing on this list yet</p>';
 }
 // How to make a dinner that the AI suggested: under the suggestion, and in Meals once it is added. Not in the list itself.
-const groceryRecipeSteps=steps=>`<h4 class="grocery-section">How to make it</h4><ol class="grocery-steps">${steps.map(step=>`<li>${escapeHTML(step)}</li>`).join("")}</ol>`;
+// Suggestions from the first version of Groceries have no steps.
+const groceryRecipeSteps=steps=>!steps?.length?"":`<h4 class="grocery-section">How to make it</h4><ol class="grocery-steps">${steps.map(step=>`<li>${escapeHTML(step)}</li>`).join("")}</ol>`;
 function renderIdeas(key){
- const root=document.getElementById("groceryIdeas"),{has,dinners,foods}=shownGroceryIdeas(key),busy=groceryIdeasBusy(key),any=dinners.length+foods.length>0,ask=canAskGroceryIdeas(key),folded=any&&groceryNote("ideasFolded")===true;
+ const root=document.getElementById("groceryIdeas"),{has,dinners,foods}=shownGroceryIdeas(key),busy=groceryIdeasBusy(key),any=dinners.length+foods.length>0,
+  // An AI fill looks for suggestions by itself: no button for it then, unless none are left.
+  ask=canAskGroceryIdeas(key)&&!groceryFilling(key)&&!(any&&groceryPicks(key).length),folded=any&&groceryNote("ideasFolded")===true;
  root.classList.toggle("hidden",!any&&!busy&&!ask);if(!any&&!busy&&!ask){root.innerHTML="";return}
  const plates=groceryEaters(groceryList(key)).length,openIdea=groceryNote("openIdea",key),mark=`<span class="quick-log-recent-plus" aria-hidden="true">${PLUS}</span>`;
  const drop=name=>`<button type="button" class="grocery-off" data-grocery="dropIdea" data-value="${name}" aria-label="Never suggest ${name}">×</button>`,note=text=>text?`<span class="grocery-note">${escapeHTML(text)}</span>`:"";
- const part=(idea,item)=>groceryPickRow(item.name,has(item.name),{action:"ideaPart",value:idea.name+"|"+item.name,tail:`<span class="grocery-count">${[groceryNeedText(item,plates),groceryLastGot(key,item)].filter(Boolean).join(" · ")}</span>`});
+ // Only the + adds here. A tap on the name never does.
+ const part=(idea,item)=>{const on=has(item.name),name=escapeHTML(item.name);return `<div class="grocery-pick${on?" is-on":""}"><button type="button" class="grocery-idea-add" data-grocery="ideaPart" data-value="${escapeHTML(idea.name)}|${name}" aria-pressed="${on}" aria-label="Add ${name}"><span class="grocery-pick-mark" aria-hidden="true">${on?"✓":"+"}</span></button><span class="grocery-text"><span class="grocery-name">${name}</span></span><span class="grocery-count">${[groceryNeedText(item,plates),groceryLastGot(key,item)].filter(Boolean).join(" · ")}</span></div>`};
  const dinner=idea=>{
   const name=escapeHTML(idea.name),open=openIdea===idea.name,buys=ideaBuys(idea),extras=idea.items.filter(item=>item.extra),on=buys.filter(item=>has(item.name)).length;
   return `<div class="grocery-idea"><div class="grocery-row"><button type="button" class="grocery-idea-add" data-grocery="addIdea" data-value="${name}" aria-label="Add ${name}">${mark}</button><button type="button" class="grocery-group-name" data-grocery="openIdea" data-value="${name}" aria-expanded="${open}"><span class="grocery-text"><span class="grocery-meal">${name}</span>${note(idea.why)}${note(on?`${on} of ${buys.length} on your list`:groceryPlateText(idea))}</span>${GROCERY_CHEVRON}</button>${drop(name)}</div>${open?`<div class="grocery-rail grocery-idea-parts">${on?note(groceryPlateText(idea)):""}${buys.map(item=>part(idea,item)).join("")}${extras.length?`<h4 class="grocery-section">You may have these</h4>${extras.map(item=>part(idea,item)).join("")}`:""}${groceryRecipeSteps(idea.steps)}</div>`:""}</div>`;
  };
- const food=idea=>{const name=escapeHTML(idea.name);return `<div class="grocery-idea"><div class="grocery-row"><button type="button" class="grocery-main" data-grocery="addIdea" data-value="${name}" aria-label="Add ${name}">${mark}<span class="grocery-text"><span class="grocery-name">${name}</span>${note(idea.why||"New for you")}</span></button>${drop(name)}</div></div>`};
- const more=busy?'<p class="grocery-hint" role="status">Looking for new dinners<span class="grocery-dots" aria-hidden="true"><i></i><i></i><i></i></span></p>':ask?`<button type="button" class="grocery-more" data-grocery="moreIdeas">${any?"Other suggestions":"✧ Suggest new dinners"}</button>`:"";
+ const food=idea=>{const name=escapeHTML(idea.name);return `<div class="grocery-idea"><div class="grocery-row"><button type="button" class="grocery-idea-add" data-grocery="addIdea" data-value="${name}" aria-label="Add ${name}">${mark}</button><span class="grocery-text"><span class="grocery-name">${name}</span>${note(idea.why||"New for you")}</span>${drop(name)}</div></div>`};
+ const more=busy?'<p class="grocery-hint" role="status">Looking for new dinners<span class="grocery-dots" aria-hidden="true"><i></i><i></i><i></i></span></p>':ask?`<button type="button" class="secondary grocery-more-ideas" data-grocery="moreIdeas"><span aria-hidden="true">✧</span> ${any?"Other suggestions":"Suggest new dinners"}</button>`:"";
  root.innerHTML=(any?`<button type="button" class="grocery-ideas-title" data-grocery="foldIdeas" aria-expanded="${!folded}"><span>AI suggestions</span>${GROCERY_CHEVRON}</button>`:"")+(folded?"":dinners.map(dinner).join("")+foods.map(food).join("")+more);
 }
 // One kind of row wherever something can be added: + adds it, ✓ and crossed out means it is on the list.
-function groceryPickRow(name,on,{action="pick",value=name,tail="",after=""}={}){
- return `<div class="grocery-pick${on?" is-on":""}"><button type="button" class="grocery-pick-main" data-grocery="${action}" data-value="${escapeHTML(value)}" aria-pressed="${on}"><span class="grocery-pick-mark" aria-hidden="true">${on?"✓":"+"}</span><span class="grocery-text"><span class="grocery-name">${escapeHTML(name)}</span></span>${tail}</button>${after}</div>`;
+function groceryPickRow(name,on,{tail="",after=""}={}){
+ return `<div class="grocery-pick${on?" is-on":""}"><button type="button" class="grocery-pick-main" data-grocery="pick" data-value="${escapeHTML(name)}" aria-pressed="${on}"><span class="grocery-pick-mark" aria-hidden="true">${on?"✓":"+"}</span><span class="grocery-text"><span class="grocery-name">${escapeHTML(name)}</span></span>${tail}</button>${after}</div>`;
 }
 
 // ---- What the buttons do ----
@@ -17853,6 +17877,8 @@ function groceryUndoToast(text,undo,more=null){
 }
 const ideaMeal=(idea,key,parts=ideaBuys(idea))=>parts.map(item=>({name:item.name,needs:[{meal:idea.name,...groceryNeed(item,groceryEaters(groceryList(key)).length)}]}));
 const findIdea=(key,name)=>groceryById(`ideas|${key}`)?.ideas.find(idea=>idea.name===name);
+// Marks whether a dinner was added as a whole.
+const markedIdea=(key,name,added)=>{const row=groceryById(`ideas|${key}`);return {...row,ideas:row.ideas.map(idea=>idea.name===name?{...idea,added}:idea)}};
 const withoutIdea=(key,name)=>{const row=groceryById(`ideas|${key}`);return {...row,ideas:row.ideas.filter(idea=>idea.name!==name)}};
 // The note above the list is about the last fill or clear: using the list ends it.
 const endBar=key=>setGroceryBar(key,null);
@@ -17862,7 +17888,7 @@ const GROCERY_ACTIONS={
  openMeals(){openGrocerySheet("meals")},
  openBrowse(){openGrocerySheet("browse")},
  openFill(){openGrocerySheet("fill")},
- stopFill(){stopGroceryFill()},
+ stopFill(){stopGroceryFill();renderGroceries()},
  undoBar(key){undoGroceryBar(key);renderGroceries()},
  tick(key,value){const item=groceryById(value);if(!item)return;endBar(key);tickGroceries([item],!item.done);renderGroceries()},
  editItem(key,value){if(groceryById(value))openGrocerySheet("item",{item:value})},
@@ -17891,14 +17917,14 @@ const GROCERY_ACTIONS={
  moreIdeas(key){findGroceryIdeas(key,renderGroceriesWhenFree,true)},
  addIdea(key,name){
   const idea=findIdea(key,name);if(!idea)return;
-  const {undo}=addGroceries(key,idea.items?ideaMeal(idea,key):[{name}],{alsoPut:[withoutIdea(key,name),...(idea.items?[ideaMealRow(idea)]:[])]});
-  renderGroceries();groceryUndoToast(idea.items?`${name} added. The recipe is in Meals.`:"Added "+name,undo);
+  const {undo}=addGroceries(key,idea.items?ideaMeal(idea,key):[{name}],{alsoPut:idea.items?[markedIdea(key,name,true),ideaMealRow(idea)]:[]});
+  renderGroceries();groceryUndoToast(idea.steps?.length?`${name} added. The recipe is in Meals.`:"Added "+name,undo);
  },
  ideaPart(key,value){
   const [name,part]=value.split("|"),idea=findIdea(key,name),item=idea?.items.find(row=>row.name===part);if(!item)return;
   const on=groceryItem(key,part),recipe=ideaMealRow(idea);
   // With its last ingredient off again, the dinner isn't one of their meals either.
-  if(on&&!on.done)changeGroceries([],[on.id,...(groceryItems(key).some(row=>row.id!==on.id&&row.needs?.some(need=>need.meal===name))?[]:[recipe.id])]);else addGroceries(key,ideaMeal(idea,key,[item]),{alsoPut:[recipe]});
+  if(on&&!on.done)changeGroceries([],[on.id,...(groceryItems(key).some(row=>row.id!==on.id&&row.needs?.some(need=>need.meal===name))?[]:[recipe.id])]);else addGroceries(key,ideaMeal(idea,key,[item]),{alsoPut:[markedIdea(key,name,false),recipe]});
   renderGroceries();
  },
  dropIdea(key,name){
@@ -17927,11 +17953,15 @@ function syncGroceryAddButton(){document.getElementById("groceryAddButton")?.cla
 function addTypedGroceries(){
  const input=document.getElementById("groceryInput"),key=openGroceryListKey(),typed=input.value.split(/[;\n]|,(?!\d)|(?<!\d),/).map(readTypedGrocery).filter(Boolean),names=typed.map(row=>row.name);if(!names.length||!key)return;
  if(groceryBar(key)?.kind==="cleared")endBar(key);
- const {added,undo}=addGroceries(key,typed),corrected=typed.filter(row=>row.typed);
+ const known=typed.map(row=>({row,item:groceryItem(key,row.name)})).filter(({row,item})=>item&&!item.done&&(!row.amount||(row.amount===item.amount&&(row.unit||"")===(item.unit||"")))).map(({item})=>item.name),there=[...new Set(known)];
+ const {undo}=addGroceries(key,typed),corrected=typed.filter(row=>row.typed);
  input.value="";renderGroceries();
+ const already=!there.length?"":there.length===1?`${there[0]} is already on the list`:`Already on the list: ${there.join(", ")}`;
  // A correction can be a wrong guess: one tap puts back what was typed.
- if(corrected.length)showToast(corrected.length===1?`“${corrected[0].typed}” added as ${corrected[0].name}`:`Spelling corrected: ${corrected.map(row=>row.name).join(", ")}`,{about:"groceries",actionLabel:corrected.length===1?"Keep mine":"Keep as typed",onAction(){undoGroceryChange(undo);addGroceries(key,typed.map(row=>row.typed?{...row,name:row.typed}:row));renderGroceries()}});
- if(!added){if(!corrected.length)showToast("Already on the list",{about:"groceries"});return}
+ if(corrected.length){
+  const fixed=corrected.filter(row=>!there.includes(row.name)),said=!fixed.length?"":fixed.length===1?`“${fixed[0].typed}” added as ${fixed[0].name}`:`Spelling corrected: ${fixed.map(row=>row.name).join(", ")}`;
+  showToast([said,already].filter(Boolean).join(". "),{about:"groceries",actionLabel:corrected.length===1?"Keep mine":"Keep as typed",onAction(){undoGroceryChange(undo);addGroceries(key,typed.map(row=>row.typed?{...row,name:row.typed}:row));renderGroceries()}});
+ }else if(already)showToast(already,{about:"groceries"});
  const last=[...document.querySelectorAll('#groceryItems [data-grocery="tick"]')].find(row=>row.dataset.value===groceryItem(key,names.at(-1))?.id),body=document.getElementById("groceriesBody");
  if(last){const box=last.getBoundingClientRect(),view=body.getBoundingClientRect();if(box.bottom>view.bottom||box.top<view.top)scrollElementWithinContainer(last,body)}
 }
@@ -17941,12 +17971,12 @@ document.getElementById("groceryInput")?.addEventListener("paste",event=>{
  event.preventDefault();const input=event.currentTarget;input.setRangeText(text.split(/\r?\n/).map(line=>line.trim()).filter(Boolean).join(", "),input.selectionStart,input.selectionEnd,"end");syncGroceryAddButton();
 });
 async function copyGroceries(){
- const key=openGroceryListKey(),left=groceryItems(key).filter(item=>!item.done),names=[...left.filter(mealOf),...groceryItemSections(key,left.filter(item=>!mealOf(item))).flatMap(part=>part.items)].map(item=>[item.name,item.amount&&(!item.needs||item.byHand)?`(${groceryAmountText(item.amount,item.unit)})`:""].filter(Boolean).join(" "));
+ const key=openGroceryListKey(),left=groceryItems(key).filter(item=>!item.done),names=[...left.filter(mealOf),...left.filter(item=>!mealOf(item))].map(item=>[item.name,item.amount&&(!item.needs||item.byHand)?`(${groceryAmountText(item.amount,item.unit)})`:""].filter(Boolean).join(" "));
  if(!names.length){showToast("Nothing left to get.");return}
  try{await navigator.clipboard.writeText(names.join("\n"));showToast("Copied "+countText(names.length,"item"))}catch{/* not allowed by the browser */showToast("Couldn’t copy the list.")}
 }
 // While the on-screen keyboard is up, the screen takes exactly the part that is left above it: the header and the list
-// stay in view and only the box with the field and the buttons moves up. iPhone pushes the whole page up to show the field; `top` follows that.
+// stay in view and only the box with the field and the buttons glides up (groceries.css). Should iPhone push the page up after all, `top` follows that.
 function fitGroceriesAboveKeyboard(){
  const view=window.visualViewport,whole=Math.max(window.innerHeight,document.documentElement.clientHeight),plain=isOpen()&&view&&Math.abs((Number(view.scale)||1)-1)<.01;
  const typing=Boolean(plain&&whole-view.height>80),top=typing?Math.max(0,Math.round(view.offsetTop)):0,lift=plain?Math.max(0,Math.round(whole-view.height-view.offsetTop)):0;
@@ -17955,6 +17985,11 @@ function fitGroceriesAboveKeyboard(){
   root.style.setProperty("--grocery-keyboard",lift+"px");root.style.setProperty("--grocery-top",top+"px");root.classList.toggle("is-typing",typing);
  }
 }
+// iPhone pushes the whole page up to show a field that the keyboard would cover, and back down afterwards: everything
+// jumps. It leaves the page alone when the field is transparent at the moment it gets the focus.
+document.getElementById("groceryInput")?.addEventListener("focus",event=>{
+ const field=event.currentTarget;field.style.opacity="0";setTimeout(()=>field.style.removeProperty("opacity"),30);
+});
 for(const type of ["resize","scroll"])window.visualViewport?.addEventListener(type,fitGroceriesAboveKeyboard,{passive:true});
 // Home settings kept on this phone.
 const HOME_PROFILE_SWIPE_KEY="macrotrack_home_profile_swipe_enabled_v1";
@@ -17966,6 +18001,10 @@ const DAY_STATUS_PLACEMENT_KEY="macrotrack_day_status_placement_v1",DAY_STATUS_C
 function dayStatusPlacement(){return deviceStore.getItem(DAY_STATUS_PLACEMENT_KEY)==="diary"?"diary":"pill"}
 function dayStatusCalendarColorsEnabled(){return deviceStore.getItem(DAY_STATUS_CALENDAR_COLORS_KEY)!=="false"}
 const HOME_DATE_EDGE_SWIPE_KEY="macrotrack_home_date_edge_swipe_enabled_v1";
+// Quick Log's Recents: only what the profile on screen used, or both profiles.
+const QUICK_LOG_RECENTS_KEY="macrotrack_device_quick_log_recents_v1";
+function quickLogRecentsOfBoth(){return deviceStore.getItem(QUICK_LOG_RECENTS_KEY)==="both"}
+function saveQuickLogRecentsOfBoth(both){deviceStore.setItem(QUICK_LOG_RECENTS_KEY,both?"both":"mine")}
 const QUICK_ADD_ICON_KEY="macrotrack_device_quick_add_icon_v1";
 function quickAddIconPlain(){return deviceStore.getItem(QUICK_ADD_ICON_KEY)==="plain"}
 function applyQuickAddIconSetting(){document.body?.classList.toggle("quick-add-icon-plain",quickAddIconPlain())}
@@ -18975,9 +19014,20 @@ function myFoodShownPortion(food){
 // Quick Log "Recents": foods and meals, the last logged or saved first. Tapping one opens it
 // at the amount last logged, so nothing is logged without review.
 let quickLogRecentItems=[],quickLogRecentLimit=12,quickLogRecentHasMore=false;
-function recentMealItems(){
+// Whose recents: with two profiles, those of the one on screen until "Both" is chosen.
+const recentsOfOne=()=>(sharedWorkspaceState?.profiles.length||0)>1&&!quickLogRecentsOfBoth()?activeSharedProfile():null;
+function setQuickLogRecentsOfBoth(both){saveQuickLogRecentsOfBoth(both);renderQuickLogRecent();const list=document.getElementById("quickLogRecentList");if(list)list.scrollLeft=0}
+// My foods is one list for both. A food is this person's when they logged it, or saved it on their own phone.
+const savedBy=(row,person)=>Boolean(row.by)&&row.by===String(person.id).slice(-8);
+function recentFoodTimes(person){
+ if(!person)return myFoodRecency;
+ const logged=new Map();
+ for(const entry of foods){const key=myFoodIdentity(entry),time=myFoodStamp(entry.timestamp||entry.updatedAt);if(time>(logged.get(key)||0))logged.set(key,time)}
+ return food=>Math.max(logged.get(myFoodIdentity(food))||0,savedBy(food,person)?myFoodStamp(food.updatedAt)||myFoodStamp(food.createdAt):0);
+}
+function recentMealItems(person){
  const lastLog=new Map();
- for(const entry of foods){
+ for(const entry of person?foods:groceryDiaries().flatMap(diary=>diary.foods)){
   if(!isLoggedMeal(entry)||entry.mealId==null)continue;
   const id=String(entry.mealId),time=myFoodStamp(entry.timestamp),known=lastLog.get(id);
   if(!known||time>=known.time)lastLog.set(id,{time,entry});
@@ -18986,13 +19036,14 @@ function recentMealItems(){
   const logged=lastLog.get(String(meal.id)),entry=logged?.entry,inGrams=entry?.portionUnit==="gram"&&mealServingWeightGrams(meal)>0;
   const unit=inGrams?"gram":"serving",amount=mealLogAmountValue(inGrams?entry.portionAmount:entry?.multiplier,unit)||1,servings=mealLogServings(meal,amount,unit),per=mealPerServingTotals(meal);
   const nutrition=Object.fromEntries(["calories","protein","carbs","fat"].map(key=>[key,(Number(per[key])||0)*servings]));
-  return {meal,name:meal.name,brand:meal.description,time:Math.max(logged?.time||0,mealTime(meal)),logged:Boolean(logged),last:{amount,unit},nutrition,
+  return {meal,name:meal.name,brand:meal.description,time:Math.max(logged?.time||0,!person||savedBy(meal,person)?mealTime(meal):0),logged:Boolean(logged),last:{amount,unit},nutrition,
    detail:inGrams?`${fmt(amount)} g`:`${fmtMealAmount(amount)} ${Math.abs(amount-1)<.005?"serving":"servings"}`};
  });
 }
 function quickLogRecentCandidates(limit=12){
- const items=myFoods.map(food=>{const shown=myFoodShownPortion(food);return {food,name:food.name,brand:food.brand,time:myFoodRecency(food),logged:shown.logged,nutrition:shown.nutrition,detail:shown.logged?shown.label:(food.serving||"1 serving")}});
- items.push(...recentMealItems());items.sort((a,b)=>b.time-a.time);
+ const person=recentsOfOne(),timeOf=recentFoodTimes(person);
+ let items=myFoods.map(food=>{const shown=myFoodShownPortion(food);return {food,name:food.name,brand:food.brand,time:timeOf(food),logged:shown.logged,nutrition:shown.nutrition,detail:shown.logged?shown.label:(food.serving||"1 serving")}});
+ items.push(...recentMealItems(person));if(person)items=items.filter(item=>item.time>0);items.sort((a,b)=>b.time-a.time);
  const shown=items.slice(0,limit);shown.hasMore=items.length>limit;
  return shown;
 }
@@ -19000,7 +19051,12 @@ function renderQuickLogRecent(options={}){
  const section=document.getElementById("quickLogRecentSection"),list=document.getElementById("quickLogRecentList");if(!section||!list)return;
  if(!options.keepLimit)quickLogRecentLimit=12;
  const scroll=list.scrollLeft;quickLogRecentItems=quickLogRecentCandidates(quickLogRecentLimit);quickLogRecentHasMore=!!quickLogRecentItems.hasMore;
- section.classList.toggle("hidden",!quickLogRecentItems.length);
+ const two=(sharedWorkspaceState?.profiles.length||0)>1,both=quickLogRecentsOfBoth(),name=two&&activeSharedProfile()?.name||"Mine";
+ section.classList.toggle("hidden",!quickLogRecentItems.length&&!(two&&!both&&myFoods.length+meals.length));
+ document.getElementById("quickLogRecentWho").classList.toggle("hidden",!two);
+ for(const [id,on] of [["quickLogRecentMine",!both],["quickLogRecentBoth",both]])document.getElementById(id).setAttribute("aria-checked",String(on));
+ document.getElementById("quickLogRecentMine").textContent=name;
+ if(!quickLogRecentItems.length){list.innerHTML=`<p class="quick-log-recent-none">Nothing logged by ${escapeHTML(name)} yet</p>`;return}
  list.innerHTML=quickLogRecentItems.map((item,index)=>{
   const name=String(item.name||"").trim(),brand=String(item.brand||"").trim();
   return `<div class="quick-log-recent-item"><button type="button" class="quick-log-recent-card${item.meal?" is-meal":""}" onclick="openQuickLogRecent(${index})" aria-label="Log ${item.meal?"meal ":""}${escapeHTML(name)}${brand?`, ${escapeHTML(brand)}`:""}: review amount, ${item.logged?"last ":""}${fmtWhole(item.nutrition.calories)} kcal"><span class="quick-log-recent-top"><span class="quick-log-recent-title"><span class="quick-log-recent-name">${escapeHTML(name)}</span>${brand?`<span class="quick-log-recent-brand">${escapeHTML(brand)}</span>`:""}</span><span class="quick-log-recent-icons" aria-hidden="true"><span class="quick-log-recent-plus"><svg viewBox="0 0 12 12"><path d="M6 2v8M2 6h8"/></svg></span></span></span><span class="quick-log-recent-kcal"><strong>${fmtWhole(item.nutrition.calories)}</strong> kcal${item.detail?` · ${escapeHTML(item.detail)}`:""}</span>${foodMacroBarMarkup(item.nutrition)}</button></div>`;
