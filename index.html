@@ -103,7 +103,7 @@
       async function save(records,reason){
         const storage={};for(const [key,value] of records)storage[key]=typeof value==="string"?value:JSON.stringify(value);
         const createdAt=new Date().toISOString(),id=`${createdAt}-${Math.random().toString(36).slice(2,8)}`;
-        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.89",createdAt,storage}));
+        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.90",createdAt,storage}));
         const bytes=typeof CompressionStream==="function"?await through(text,new CompressionStream("gzip")):text;
         const about={id,reason,createdAt,size:bytes.length,fingerprint:await fingerprint(bytes),checked:false,days:0,lastDay:""};
         await run("readwrite",(info,data)=>{info.put(about,id);data.put(bytes,id)});
@@ -178,7 +178,7 @@
     async function upgradeRecords({records,note,write,reread}){
       const {upgrading,...settled}=note;let stopped=false;
       const putBack=async copy=>{
-        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.89"};
+        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.90"};
         const back=new Map(old);for(const key of now.keys())if(!old.has(key))back.set(key,undefined);
         await write(back,failed);
         return {records:old,note:failed,problem:"failed"};
@@ -191,7 +191,7 @@
       }
       if(Number(records.get(RECORDS_VERSION_KEY)||1)>=RECORDS_VERSION)return {records,note:settled,problem:""};
       // The same app version would only fail in the same way again.
-      if(settled.failed==="2.18.89")return {records,note:settled,problem:"failed"};
+      if(settled.failed==="2.18.90")return {records,note:settled,problem:"failed"};
       const steps=async()=>{
         const copy=await safetyCopies.save(records,"update");
         const earlier=(await safetyCopies.list()).filter(item=>item.reason==="update"&&item.id!==copy&&!item.used);
@@ -217,7 +217,7 @@
         const space=error?.name==="QuotaExceededError";
         if(stored?.get(RECORDS_VERSION_KEY)===String(RECORDS_VERSION)&&sameRecordsUpgraded(records,stored))return {records:stored,note:{...settled},problem:""};
         if(space)return {records,note:settled,problem:"space",error};
-        const failed={...settled,failed:"2.18.89"};
+        const failed={...settled,failed:"2.18.90"};
         await write(new Map(),failed).catch(()=>{/* tried again at the next launch */});
         return {records,note:failed,problem:"failed",error};
       }finally{clearTimeout(limit)}
@@ -671,21 +671,21 @@
     body[data-color-mode="light"][data-profile-theme="pink"]{--mt-inset:#fdf1f6;--mt-line:#f3d7e4;--mt-accent:#db2777;--mt-accent-soft:#db27771c;--mt-accent-text:#be185d;--mt-muted:#855670}
     .home-icon{display:grid;place-items:center;flex:0 0 auto;width:24px;height:24px;color:var(--mt-accent-text)}
     .home-icon svg{width:22px;height:22px;display:block;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-    .home-today-card{margin:4px 0 22px;padding:22px 20px 8px;border-radius:22px;transition:transform .16s ease}
+    .home-today-card{margin:4px 0 22px;padding:22px 20px 18px;border-radius:22px;transition:transform .16s ease}
     .home-today-card:active{transform:scale(.993)}
     .home-today-top{display:flex;align-items:center;justify-content:space-between;gap:16px}
     .home-today-figures{min-width:0}
     .home-today-value{margin:0;font-size:48px;font-weight:800;line-height:1;letter-spacing:-.025em;font-variant-numeric:tabular-nums}
     .home-today-value.is-updated{animation:analyticsValueChange .3s ease-out}
     .home-today-sub{margin:10px 0 0;font-size:15px;line-height:1.3;color:var(--mt-muted);font-variant-numeric:tabular-nums}
-    #calorieRemaining.is-over{color:var(--mt-muted);font-weight:500}
+    .home-today-sub .is-over{color:var(--mt-muted);font-weight:500}
     .home-macro-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:20px;padding-top:18px;border-top:1px solid var(--mt-line)}
     .home-macro{min-width:0}
     .home-macro-label{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
     .home-macro-value{margin:5px 0 9px;font-size:21px;font-weight:750;line-height:1.1;font-variant-numeric:tabular-nums;white-space:nowrap}
     .home-macro-goal{font-weight:600;color:var(--mt-muted);font-size:16px}
     .home-macro .macro-bar{height:5px}
-    .home-today-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:4px}
+    .home-today-foot{margin-top:14px}
     .home-today-more{font-size:14px;font-weight:600;color:var(--mt-muted)}
     .home-today-more span{display:inline-block;margin-left:2px;transition:transform .16s ease}
     .home-today-card:active .home-today-more span{transform:translateX(3px)}
@@ -720,39 +720,12 @@
     .home-nutrient-amount{overflow:hidden;color:var(--mt-muted);text-overflow:ellipsis}
     .home-nutrient .macro-bar{height:3px}
     .home-nutrient-fill{height:100%;border-radius:inherit;background:var(--nutrient-color)}
-    .home-nutrient-edit{display:flex;align-items:center;gap:5px;min-height:44px;margin-right:-8px;padding:2px 8px 0;border-radius:12px;font-size:13px;font-weight:500;color:var(--mt-muted);white-space:nowrap;touch-action:manipulation}
-    .home-nutrient-edit svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
-    .home-today-card:has(.home-nutrient-edit:active){transform:none}
-    .home-nutrient-edit:focus-visible,.nutrient-option:focus-visible,.nutrient-bars-done:focus-visible{outline:3px solid var(--mt-accent-text);outline-offset:2px}
+    /* "Color the bars" off: one quiet colour per profile. Carbs, fat and protein keep theirs. */
+    body.plain-bars .home-nutrient-fill{background:#7f93b2}
+    body.plain-bars[data-profile-theme="pink"] .home-nutrient-fill{background:#b98ba3}
     /* The same orange and pink as the bars are too light for small letters on white. */
     body[data-color-mode="light"] .home-macro .macro-text-carbs{color:#b86e00!important}
     body[data-color-mode="light"] .home-macro .macro-text-fat{color:#d42a7c!important}
-    #nutrientBarsModal{padding:max(16px,env(safe-area-inset-top,0px)) 0 0;background:#04070dc7}
-    #nutrientBarsModal .nutrient-bars-sheet{max-width:576px;padding:14px 16px calc(22px + env(safe-area-inset-bottom,0px));border-width:1px 0 0;border-radius:24px 24px 0 0;outline:none}
-    body[data-color-mode="light"] #nutrientBarsModal{background:#1e293b8c}
-    /* The summary card stays above the backdrop as a live preview. The swipe layer's transform would keep it below. */
-    body:has(#nutrientBarsModal:not(.hidden)) #homeSwipeContent{transform:none}
-    body:has(#nutrientBarsModal:not(.hidden)) #homeTodayCard{position:relative;z-index:57;pointer-events:none}
-    .nutrient-bars-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
-    .nutrient-bars-head h2{font-size:19px;font-weight:800;line-height:1.25}
-    .nutrient-bars-head p{margin-top:2px;overflow:hidden;font-size:13px;color:var(--mt-muted);white-space:nowrap;text-overflow:ellipsis}
-    .nutrient-bars-done{flex:0 0 auto;height:44px;padding:0 20px;border-radius:999px;background:#2563eb;color:#fff;font-size:15px;font-weight:700;touch-action:manipulation}
-    body[data-profile-theme="pink"] .nutrient-bars-done{background:#be185d}
-    body[data-color-mode="light"] .nutrient-bars-done{background:#1a73d9}
-    body[data-color-mode="light"][data-profile-theme="pink"] .nutrient-bars-done{background:#db2777}
-    .nutrient-bars-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-    .nutrient-option{display:flex;align-items:center;justify-content:space-between;min-width:0;height:50px;padding:0 14px;border:1px solid color-mix(in srgb,var(--mt-line) 85%,var(--mt-muted));border-radius:14px;background:transparent;color:inherit;text-align:left;touch-action:manipulation}
-    .nutrient-option[aria-pressed="true"]{border-color:#3b82f6;background:#1d3a6e}
-    body[data-profile-theme="pink"] .nutrient-option[aria-pressed="true"]{border-color:#e985b2;background:#6b2a4a}
-    body[data-color-mode="light"] .nutrient-option[aria-pressed="true"]{border-color:#1a73d9;background:#e1eeff}
-    body[data-color-mode="light"][data-profile-theme="pink"] .nutrient-option[aria-pressed="true"]{border-color:#db2777;background:#fde4ef}
-    .nutrient-option[aria-disabled="true"]{opacity:.45}
-    .nutrient-option-text{display:flex;flex-direction:column;min-width:0}
-    .nutrient-option-label{display:flex;align-items:center;gap:7px;font-size:15px;font-weight:650;line-height:19px}
-    .nutrient-option-goal{font-size:12px;line-height:15px;color:var(--mt-muted)}
-    .nutrient-dot{flex:0 0 9px;width:9px;height:9px;border-radius:50%;background:var(--nutrient-color)}
-    .nutrient-option svg{flex:0 0 20px;width:20px;height:20px;fill:none;stroke:var(--mt-accent-text);stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;opacity:0}
-    .nutrient-option[aria-pressed="true"] svg{opacity:1}
     .home-section{margin-bottom:28px}
     .home-section-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
     .home-section-title{margin:0 0 10px;font-size:21px;font-weight:800;letter-spacing:-.01em;line-height:1.2}
@@ -3196,6 +3169,26 @@ body[data-color-mode="light"] .settings-save-bar{box-shadow:0 10px 30px #1720331
 .settings-flash{animation:settingsFlash 1.5s ease-out}
 @keyframes settingsFlash{0%,35%{box-shadow:0 0 0 2px var(--mt-accent),0 0 0 6px var(--mt-accent-soft)}100%{box-shadow:0 0 0 2px transparent,0 0 0 6px transparent}}
 #settingsModal :is(input,select,textarea):not([type="checkbox"]):not([type="radio"]){font-size:max(16px,1em)}
+/* Extra bars: the Home card stays in view above the choices and shows each change. */
+.bars-preview{flex:none;padding:4px 16px 12px;border-bottom:1px solid var(--set-line);touch-action:none}
+.bars-preview .home-today-card{margin:0;padding-bottom:20px;pointer-events:none}
+#settingsPageBars .settings-page-scope{margin-bottom:10px}
+.bars-switch{margin-bottom:12px}
+.nutrient-bars-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.nutrient-option{display:flex;align-items:center;justify-content:space-between;min-width:0;height:50px;padding:0 14px;border:1px solid var(--set-line);border-radius:14px;background:var(--set-cell);color:inherit;text-align:left;touch-action:manipulation}
+.nutrient-option[aria-pressed="true"]{border-color:#3b82f6;background:#1d3a6e}
+body[data-profile-theme="pink"] .nutrient-option[aria-pressed="true"]{border-color:#e985b2;background:#6b2a4a}
+body[data-color-mode="light"] .nutrient-option[aria-pressed="true"]{border-color:#1a73d9;background:#e1eeff}
+body[data-color-mode="light"][data-profile-theme="pink"] .nutrient-option[aria-pressed="true"]{border-color:#db2777;background:#fde4ef}
+.nutrient-option[aria-disabled="true"]{opacity:.45}
+.nutrient-option-text{display:flex;flex-direction:column;min-width:0}
+.nutrient-option-label{display:flex;align-items:center;gap:7px;font-size:15px;font-weight:650;line-height:19px}
+.nutrient-option-goal{font-size:12px;line-height:15px;color:var(--mt-muted)}
+.nutrient-dot{flex:0 0 9px;width:9px;height:9px;border-radius:50%;background:var(--nutrient-color)}
+.nutrient-option svg{flex:0 0 20px;width:20px;height:20px;fill:none;stroke:var(--mt-accent-text);stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;opacity:0}
+.nutrient-option[aria-pressed="true"] svg{opacity:1}
+.nutrient-option:focus-visible{outline:3px solid var(--mt-accent-text);outline-offset:2px}
+body.plain-bars .nutrient-dot{display:none}
 @media(prefers-reduced-motion:reduce){#settingsModal,#settingsModal .settings-sheet,#settingsModal.is-closing .settings-sheet,.settings-flash{animation:none!important}.settings-save-bar,.settings-switch,.settings-switch::before,.settings-chip{transition:none!important}}
     /* Groceries */
     body{--grocery-meal:#c9dcfb;--grocery-ring:#53647f;--grocery-done:#7f8ea6}
@@ -3695,7 +3688,7 @@ img,video{max-width:100%;height:auto}
       <div class="home-macro home-macro-protein" data-macro="protein"><div class="home-macro-label macro-text-protein">Protein</div><div class="home-macro-value"><span id="proteinTotal">0</span><span class="home-macro-goal" id="proteinGoalLabel"> / 0g</span></div><div class="macro-bar"><div id="proteinBar" class="macro-fill bg-emerald-400" style="width:0%"></div></div></div>
     </div>
     <div id="homeNutrientBars" class="home-nutrient-bars hidden" role="group" aria-label="Extra nutrients"></div>
-    <div class="home-today-foot"><div class="home-today-more" aria-hidden="true">View full nutrition details <span>›</span></div><button type="button" id="homeNutrientBarsButton" class="home-nutrient-edit" aria-haspopup="dialog" onclick="openNutrientBars(event)" onkeydown="event.stopPropagation()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg><span id="homeNutrientBarsLabel">Add bars</span></button></div>
+    <div class="home-today-foot"><div class="home-today-more" aria-hidden="true">View full nutrition details <span>›</span></div></div>
   </section>
 
   <section id="homeWaitingLabels" class="waiting-labels hidden" aria-label="Scanned labels" aria-live="polite"></section>
@@ -3816,12 +3809,6 @@ img,video{max-width:100%;height:auto}
 </div>
 
 
-<div id="nutrientBarsModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="nutrientBarsTitle" aria-describedby="nutrientBarsNote" onclick="if(event.target===this)closeNutrientBars()">
-  <div id="nutrientBarsPanel" class="modal-content nutrient-bars-sheet" tabindex="-1">
-    <div class="nutrient-bars-head"><div class="min-w-0"><h2 id="nutrientBarsTitle">Extra bars</h2><p id="nutrientBarsNote" aria-live="polite"></p></div><button type="button" class="nutrient-bars-done" onclick="closeNutrientBars()">Done</button></div>
-    <div id="nutrientBarsOptions" class="nutrient-bars-options"></div>
-  </div>
-</div>
 <div id="foodDiaryScreen" class="detail-screen hidden" aria-label="Expanded food diary">
   <div class="detail-header">
     <button type="button" onclick="closeFoodDiaryScreen()" data-detail-back class="secondary rounded-full w-12 h-12 text-2xl" aria-label="Back to dashboard">‹</button>
@@ -4827,6 +4814,7 @@ img,video{max-width:100%;height:auto}
             <h3 class="settings-group-title">This profile</h3>
             <div class="settings-group">
               <button type="button" class="settings-row settings-nav-row" data-settings-open="goals"><span class="settings-icon" style="--tile:#22c55e"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r=".6"/></svg></span><span class="settings-row-title">Nutrition goals</span><span class="settings-row-value" data-settings-summary="goals"></span><span class="settings-chevron" aria-hidden="true"></span></button>
+              <button type="button" class="settings-row settings-nav-row" data-settings-open="bars"><span class="settings-icon" style="--tile:#8466cf"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h11M4 17h7"/></svg></span><span class="settings-row-title">Extra bars</span><span class="settings-row-value" data-settings-summary="bars"></span><span class="settings-chevron" aria-hidden="true"></span></button>
               <button type="button" class="settings-row settings-nav-row" data-settings-open="energy"><span class="settings-icon" style="--tile:#f97316"><svg viewBox="0 0 24 24"><path d="M12 3c1 3.5 5 5.5 5 10a5 5 0 0 1-10 0c0-2.2 1.2-3.6 2.3-4.6.3 1.6 1.1 2.6 2.2 3.1C11 9 11.2 5.6 12 3z"/></svg></span><span class="settings-row-title">Energy model</span><span class="settings-row-value" data-settings-summary="energy"></span><span class="settings-chevron" aria-hidden="true"></span></button>
               <button type="button" class="settings-row settings-nav-row" data-settings-open="tracking"><span class="settings-icon" style="--tile:#14b8a6"><svg viewBox="0 0 24 24"><path d="M3 12h4l2.5-6 5 12 2.5-6h4"/></svg></span><span class="settings-row-title">Activity &amp; check-in</span><span class="settings-row-value" data-settings-summary="tracking"></span><span class="settings-chevron" aria-hidden="true"></span></button>
             </div>
@@ -4931,6 +4919,18 @@ img,video{max-width:100%;height:auto}
             <button type="button" class="secondary other-goals-reset" onclick="promptOtherNutrientGoalReset()">↺ Reset to defaults</button>
             </div>
           </details>
+        </div>
+      </section>
+
+      <!-- Extra bars: saved at once, so nothing here takes part in the Save bar -->
+      <section id="settingsPageBars" class="settings-page" data-settings-page="bars" data-settings-title="Extra bars" data-settings-ignore hidden>
+        <div class="bars-preview" role="img" aria-label="Preview of the Home card"><div id="nutrientBarsPreview" inert></div></div>
+        <div class="settings-page-body">
+          <p id="nutrientBarsNote" class="settings-page-scope" aria-live="polite"></p>
+          <div class="settings-group bars-switch">
+            <label class="settings-row" for="nutrientBarsColor"><span class="settings-row-text"><span class="settings-row-title">Color the bars</span></span><input id="nutrientBarsColor" type="checkbox" class="settings-switch" role="switch" onchange="setNutrientBarsColored(this.checked)"></label>
+          </div>
+          <div id="nutrientBarsOptions" class="nutrient-bars-options" role="group" aria-label="Extra bars on Home"></div>
         </div>
       </section>
 
@@ -5435,7 +5435,7 @@ img,video{max-width:100%;height:auto}
 
 <script type="text/macrotrack" id="macroTrackApp">
 // The app version. tools/build.py fills it in from app/version.json.
-const APP_VERSION="2.18.89";
+const APP_VERSION="2.18.90";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -13574,6 +13574,7 @@ function refreshSettingsSummaries(){
  const set=(key,text)=>modal.querySelectorAll(`[data-settings-summary="${key}"]`).forEach(node=>{if(node.textContent!==text)node.textContent=text});
  const el=id=>document.getElementById(id),checked=id=>el(id)?.checked===true;
  const calories=Number(el("goalCalories")?.value);set("goals",calories>0?`${fmtWhole(calories)} kcal`:"");
+ set("bars",nutrientBarsSummary());
  const known=["energyModelAgeYears","energyModelHeightCm","energyModelSexParameterization"].filter(id=>String(el(id)?.value||"").trim()).length;
  set("energy",known===3?"Set":known?"Partly set":"Not set");
  set("tracking",checked("activityTrackingSetting")?"On":"Off");
@@ -13737,7 +13738,7 @@ function openSettings(options={}){
   :"";
  const settingsModal=document.getElementById("settingsModal");settingsModal.classList.remove("hidden","is-closing");
  if(!keepPage)resetSettingsNavigation();
- refreshSettingsSummaries();
+ refreshSettingsSummaries();renderNutrientBarsPage();
  renderSharedSettings();
  settingsGoalsAtOpen=JSON.stringify({...readGoalFields(),updatedAt:null});settingsInputsAtOpen=JSON.stringify({...readEnergyModelInputFields(),updatedAt:null});
  settingsInitialSnapshot=getSettingsFormSnapshot();updateSettingsSaveBar();
@@ -18476,7 +18477,8 @@ function finishHomeCalendarCollapseDrag(state,cancelled=false){
 })();
 // Extra nutrient bars in the Home summary: small, chosen per profile, none at first.
 
-// Belongs to a profile and syncs with it: {keys: [...]} in the order they were picked.
+// Belongs to a profile and syncs with it: {keys: [...], color}. The keys are in the order they were
+// picked; the bars have colours unless color is false.
 const NUTRIENT_BARS_KEY="macrotrack_nutrient_bars_v1";
 const MAX_BARS=6,PER_ROW=3;
 // The colours are in home.css, by data-nutrient.
@@ -18488,6 +18490,8 @@ function nutrientBars(){
  const saved=readSetting(NUTRIENT_BARS_KEY)?.keys;
  return Array.isArray(saved)?[...new Set(saved)].filter(key=>NUTRIENTS.some(([known])=>known===key)).slice(0,MAX_BARS):[];
 }
+const nutrientBarsColored=()=>readSetting(NUTRIENT_BARS_KEY)?.color!==false;
+function nutrientBarsSummary(){const count=nutrientBars().length;return count?`${count} on`:"Off"}
 function barHTML(key,wide,total,entries){
  const [,label,unit]=NUTRIENTS.find(([known])=>known===key),goal=Number(getOtherNutrientGoal(key))||0,value=Number(total)||0;
  // Foods that don't list the nutrient make the sum a lower bound. That is only read out here.
@@ -18503,47 +18507,43 @@ function renderNutrientBars(){
  // Three to a row; one or two left over share the last row's width.
  root.innerHTML=keys.map((key,index)=>barHTML(key,index>=full,totals[key],entries)).join("");
  root.classList.toggle("hidden",!keys.length);
- document.getElementById("homeNutrientBarsLabel").textContent=keys.length?"Edit bars":"Add bars";
- if(sheetOpen())renderOptions(keys);
+ document.body.classList.toggle("plain-bars",!nutrientBarsColored());
 }
 
-// ---- Choosing them: the card stays visible above the sheet and shows each change ----
-let barsOpener=null,barsScrollBefore=0;
-const sheetOpen=()=>!document.getElementById("nutrientBarsModal")?.classList.contains("hidden");
+// ---- Settings > Extra bars: a copy of the Home card above the choices shows each change ----
+function renderPreview(){
+ const card=document.getElementById("homeTodayCard").cloneNode(true);
+ card.querySelector(".home-today-foot").remove();card.querySelector(".is-updated")?.classList.remove("is-updated");
+ for(const node of [card,...card.querySelectorAll("*")])for(const name of ["id","onclick","onkeydown","role","tabindex"])node.removeAttribute(name);
+ card.classList.remove("cursor-pointer");
+ document.getElementById("nutrientBarsPreview").replaceChildren(card);
+}
 function renderOptions(keys){
  const root=document.getElementById("nutrientBarsOptions"),focused=root.contains(document.activeElement)?document.activeElement.dataset.nutrient:"";
- const name=activeSharedProfile()?.name;
- document.getElementById("nutrientBarsNote").textContent=(name?`Only for ${name} · `:"")+(keys.length?`${keys.length} of ${MAX_BARS} picked`:name?`pick up to ${MAX_BARS}`:`Pick up to ${MAX_BARS}`);
  root.innerHTML=NUTRIENTS.map(([key,label,unit])=>{
   const on=keys.includes(key),goal=Number(getOtherNutrientGoal(key))||0,full=!on&&keys.length>=MAX_BARS;
   return `<button type="button" class="nutrient-option" data-nutrient="${key}" aria-pressed="${on}"${full?' aria-disabled="true"':""} onclick="toggleNutrientBar('${key}')"><span class="nutrient-option-text"><span class="nutrient-option-label"><span class="nutrient-dot" aria-hidden="true"></span>${escapeHTML(label)}</span><span class="nutrient-option-goal">${goal?`Goal ${fmtWhole(goal)}${unit}`:"No goal"}</span></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></button>`;
  }).join("");
  if(focused)root.querySelector(`[data-nutrient="${focused}"]`)?.focus({preventScroll:true});
 }
-// Scrolls Home just far enough that the whole card is above the sheet.
-function keepCardInView(){
- const card=document.getElementById("homeTodayCard"),panel=document.getElementById("nutrientBarsPanel");
- const hidden=card.getBoundingClientRect().bottom+window.scrollY+10-(window.innerHeight-panel.offsetHeight);
- window.scrollTo(0,Math.max(0,hidden));
+// After the Home card itself is drawn: when Settings opens, and on every change while it is open.
+function renderNutrientBarsPage(){
+ if(document.getElementById("settingsModal").classList.contains("hidden"))return;
+ const keys=nutrientBars();
+ document.getElementById("nutrientBarsNote").textContent=`Saved for ${activeSharedProfile()?.name||"this profile"} · `+(keys.length?`${keys.length} of ${MAX_BARS} picked`:`pick up to ${MAX_BARS}`);
+ document.getElementById("nutrientBarsColor").checked=nutrientBarsColored();
+ renderPreview();renderOptions(keys);refreshSettingsSummaries();
 }
-function openNutrientBars(event){
- event?.stopPropagation();if(sheetOpen())return;
- barsOpener=document.activeElement instanceof HTMLElement?document.activeElement:null;barsScrollBefore=window.scrollY;
- document.getElementById("nutrientBarsModal").classList.remove("hidden");
- renderOptions(nutrientBars());keepCardInView();
- document.getElementById("nutrientBarsPanel").focus({preventScroll:true});
+// Changes one part of the setting and keeps the rest.
+function changeNutrientBars(change){
+ saveSetting(NUTRIENT_BARS_KEY,{...readSetting(NUTRIENT_BARS_KEY),...change});persist();
+ renderNutrientBars();renderNutrientBarsPage();
 }
-function closeNutrientBars(){
- if(!sheetOpen())return;
- document.getElementById("nutrientBarsModal").classList.add("hidden");window.scrollTo(0,barsScrollBefore);
- if(barsOpener?.isConnected)barsOpener.focus({preventScroll:true});barsOpener=null;
-}
+function setNutrientBarsColored(color){changeNutrientBars({color})}
 function toggleNutrientBar(key){
  const keys=nutrientBars(),on=keys.includes(key);if(!on&&keys.length>=MAX_BARS)return;
- saveSetting(NUTRIENT_BARS_KEY,{keys:on?keys.filter(item=>item!==key):[...keys,key]});persist();
- renderNutrientBars();keepCardInView();
+ changeNutrientBars({keys:on?keys.filter(item=>item!==key):[...keys,key]});
 }
-document.addEventListener("keydown",event=>{if(event.key==="Escape"&&sheetOpen()){event.preventDefault();event.stopPropagation();closeNutrientBars()}},true);
 // The calorie ring, macros and the Home summary.
 
 function progress(v,g){return Math.min(100,g>0?v/g*100:0)}
@@ -18654,8 +18654,8 @@ function markNewDiaryRows(entries){
   list?.querySelectorAll(".food-swipe-item[data-food-id]").forEach(row=>{if(!previous.ids.has(row.dataset.foodId))row.classList.add("is-new-entry")});
  }
 }
-function renderHomeDateDashboard(options={}){renderDate(options);renderHomeDashboardSummary();renderFoods();refreshActivityCheckinChip()}
-function render(){renderDate();renderHomeDashboardSummary();renderWaitingLabels();renderFoods();renderMyFoodViews();renderFoodSearch();renderMeals();renderGroceries();updateAnalyticsProfileUI();applyActivityTrackingSetting();refreshActivityCheckinChip()}
+function renderHomeDateDashboard(options={}){renderDate(options);renderHomeDashboardSummary();renderFoods();refreshActivityCheckinChip();renderNutrientBarsPage()}
+function render(){renderDate();renderHomeDashboardSummary();renderWaitingLabels();renderFoods();renderMyFoodViews();renderFoodSearch();renderMeals();renderGroceries();updateAnalyticsProfileUI();applyActivityTrackingSetting();refreshActivityCheckinChip();renderNutrientBarsPage()}
 // Swiping between days.
 
 const SWIPE_SNAP_BACK_MS=150,SWIPE_ENTER_MS=135;
