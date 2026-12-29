@@ -103,7 +103,7 @@
       async function save(records,reason){
         const storage={};for(const [key,value] of records)storage[key]=typeof value==="string"?value:JSON.stringify(value);
         const createdAt=new Date().toISOString(),id=`${createdAt}-${Math.random().toString(36).slice(2,8)}`;
-        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.87",createdAt,storage}));
+        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.88",createdAt,storage}));
         const bytes=typeof CompressionStream==="function"?await through(text,new CompressionStream("gzip")):text;
         const about={id,reason,createdAt,size:bytes.length,fingerprint:await fingerprint(bytes),checked:false,days:0,lastDay:""};
         await run("readwrite",(info,data)=>{info.put(about,id);data.put(bytes,id)});
@@ -178,7 +178,7 @@
     async function upgradeRecords({records,note,write,reread}){
       const {upgrading,...settled}=note;let stopped=false;
       const putBack=async copy=>{
-        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.87"};
+        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.88"};
         const back=new Map(old);for(const key of now.keys())if(!old.has(key))back.set(key,undefined);
         await write(back,failed);
         return {records:old,note:failed,problem:"failed"};
@@ -191,7 +191,7 @@
       }
       if(Number(records.get(RECORDS_VERSION_KEY)||1)>=RECORDS_VERSION)return {records,note:settled,problem:""};
       // The same app version would only fail in the same way again.
-      if(settled.failed==="2.18.87")return {records,note:settled,problem:"failed"};
+      if(settled.failed==="2.18.88")return {records,note:settled,problem:"failed"};
       const steps=async()=>{
         const copy=await safetyCopies.save(records,"update");
         const earlier=(await safetyCopies.list()).filter(item=>item.reason==="update"&&item.id!==copy&&!item.used);
@@ -217,7 +217,7 @@
         const space=error?.name==="QuotaExceededError";
         if(stored?.get(RECORDS_VERSION_KEY)===String(RECORDS_VERSION)&&sameRecordsUpgraded(records,stored))return {records:stored,note:{...settled},problem:""};
         if(space)return {records,note:settled,problem:"space",error};
-        const failed={...settled,failed:"2.18.87"};
+        const failed={...settled,failed:"2.18.88"};
         await write(new Map(),failed).catch(()=>{/* tried again at the next launch */});
         return {records,note:failed,problem:"failed",error};
       }finally{clearTimeout(limit)}
@@ -2647,7 +2647,6 @@ body[data-color-mode="light"] .is-logged #homeCheckinSummary{color:#15803d}
     body[data-color-mode="light"] .logging-quality-chip-hard{color:#b91c1c}
     @media(prefers-reduced-motion:reduce){.logging-quality-summary-chevron{transition:none!important}.logging-quality-disclosure[open]>.logging-quality-panel{animation:none!important}}
 /* 2.18.15 quick estimates, the estimate mark and nutrient coverage. */
-.mfp-nutrient-progress.partial{opacity:.45}
 .date-range-form{display:grid;gap:12px;margin-bottom:12px}
 .date-range-list{display:grid;gap:8px}
 .date-range-item{border-radius:14px;background:var(--mt-inset)}
@@ -5441,7 +5440,7 @@ img,video{max-width:100%;height:auto}
 
 <script type="text/macrotrack" id="macroTrackApp">
 // The app version. tools/build.py fills it in from app/version.json.
-const APP_VERSION="2.18.87";
+const APP_VERSION="2.18.88";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -10167,20 +10166,21 @@ function dailyNutrientTotals(){
 }
 function detailPercent(value,goal){return goal>0?Math.min(100,value/goal*100):0}
 function detailRow(label,value,goal,coverage=null){
- // Partial: some of the day's food did not report this nutrient, so the sum is a lower bound.
+ // Partial: some of the day's food did not report this nutrient, so the sum is a lower bound. The note under
+ // the table says so; the row itself looks like any other.
  const partial=coverage!=null&&coverage<NUTRIENT_COVERAGE_FULL,unreported=partial&&coverage<=0&&!(Number(value)>0);
  const goalText=goal==null?"—":fmtWhole(goal);
- const remaining=partial?"—":goal==null?"0":fmtWhole(Math.max(0,Number(goal)-Number(value||0)));
+ const remaining=unreported?"—":goal==null?"0":fmtWhole(Math.max(0,Number(goal)-Number(value||0)));
  const tracked=Number(goal)>0;
  const width=tracked?detailPercent(Number(value)||0,Number(goal)):0;
  return `<div class="mfp-nutrient-row">
   <div class="mfp-nutrient-values">
    <div class="mfp-nutrient-label">${label}</div>
-   <div class="mfp-nutrient-number"${partial?` aria-label="${unreported?"not reported":`at least ${fmtWhole(value)}, ${Math.round(coverage*100)}% of calories reported`}"`:""}>${unreported?"—":`${partial?"≥":""}${fmtWhole(value)}`}</div>
+   <div class="mfp-nutrient-number"${partial?` aria-label="${unreported?"not reported":`at least ${fmtWhole(value)}, ${Math.round(coverage*100)}% of calories reported`}"`:""}>${unreported?"—":fmtWhole(value)}</div>
    <div class="mfp-nutrient-number">${goalText}</div>
    <div class="mfp-nutrient-number">${remaining}</div>
   </div>
-  <div class="mfp-nutrient-progress${tracked?"":" untracked"}${partial?" partial":""}" aria-hidden="true"><span style="width:${width}%"></span></div>
+  <div class="mfp-nutrient-progress${tracked?"":" untracked"}" aria-hidden="true"><span style="width:${width}%"></span></div>
  </div>`;
 }
 function renderNutritionDetails(){
@@ -10213,7 +10213,7 @@ function renderNutritionDetails(){
  ];
  const dayEntries=dailyFoods(),coverageFor=key=>NUTRIENT_COVERAGE_KEYS.includes(key)?nutrientCoverage(dayEntries,key):null;
  const anyPartial=rows.some(([,key])=>{const c=coverageFor(key);return c!=null&&c<NUTRIENT_COVERAGE_FULL});
- content.innerHTML=`<div class="mfp-nutrient-table">${header}${rows.map(([label,key,goal])=>detailRow(label,t[key],goal,coverageFor(key))).join("")}</div>${anyPartial?'<p class="mfp-nutrient-note">≥ means some foods didn’t list that nutrient, so the real total is higher; — means none did. Calories and macros are unaffected.</p>':""}`;
+ content.innerHTML=`<div class="mfp-nutrient-table">${header}${rows.map(([label,key,goal])=>detailRow(label,t[key],goal,coverageFor(key))).join("")}</div>${anyPartial?'<p class="mfp-nutrient-note">Some foods didn’t list every nutrient, so real totals can be higher. — means none did. Calories and macros are unaffected.</p>':""}`;
 }
 // The weigh-ins of the active profile, and kg/lb conversion.
 
@@ -16680,6 +16680,10 @@ function clearGroceries(key){
 }
 // Newest first. Each phone has ten places of its own, so that two shops finished offline both stay.
 function groceryTrips(key,count=LAST_TRIPS){return groceryRows("trip").filter(row=>row.list===key).sort((a,b)=>b.n-a.n||(b.at||0)-(a.at||0)).slice(0,count)}
+// Shops from before this moment were only tries of the feature: the user had not been shopping with it yet. They would
+// count as habits and as food at home. The other phone may still bring some along, so this isn't done just once.
+const FIRST_REAL_SHOP=Date.parse("2026-12-29T04:03:00Z");
+function dropTriedShops(){changeGroceries([],groceryRows("trip").filter(trip=>(trip.at||0)<FIRST_REAL_SHOP).map(trip=>trip.id))}
 // Ticked items leave the list and are remembered as the last shop. Answers and "not this time" were for this shop.
 function finishGroceryShop(key){
  const items=groceryItems(key),got=items.filter(item=>item.done),list=groceryList(key),n=(groceryTrips(key)[0]?.n||0)+1,names=rows=>rows.map(item=>item.name);
@@ -17759,7 +17763,7 @@ function showGroceryList(key){
 const isOpen=()=>!document.getElementById("groceriesScreen")?.classList.contains("hidden");
 // Names and answers arrive while the screen is used: show what changed when they do.
 function prepare(){const key=openGroceryListKey();if(key&&isOpen())prepareGroceryFill(key).then(()=>{if(isOpen())renderGroceriesWhenFree()})}
-function openGroceries(){endGroceryBars();releaseDroppedIdeas();setSharedSyncLive(true);renderGroceries({open:true});document.getElementById("groceriesScreen").classList.remove("hidden");document.getElementById("groceriesBody").scrollTop=0;prepare()}
+function openGroceries(){endGroceryBars();releaseDroppedIdeas();dropTriedShops();setSharedSyncLive(true);renderGroceries({open:true});document.getElementById("groceriesScreen").classList.remove("hidden");document.getElementById("groceriesBody").scrollTop=0;prepare()}
 function closeGroceries(){
  if(document.activeElement instanceof HTMLElement)document.activeElement.blur();
  closeGrocerySheet();document.getElementById("groceriesScreen").classList.add("hidden");
@@ -18491,8 +18495,7 @@ function nutrientBars(){
 }
 function barHTML(key,wide,total,entries){
  const [,label,unit]=NUTRIENTS.find(([known])=>known===key),goal=Number(getOtherNutrientGoal(key))||0,value=Number(total)||0;
- // Foods that don't list the nutrient make the sum a lower bound. The nutrition details show that with a ≥; here it is
- // only read out.
+ // Foods that don't list the nutrient make the sum a lower bound. That is only read out here.
  const coverage=nutrientCoverage(entries,key),partial=coverage!=null&&coverage<NUTRIENT_COVERAGE_FULL,missing=partial&&coverage<=0&&!(value>0);
  const shown=missing?"—":fmtWhole(value),spoken=missing?"not reported":(partial?"at least ":"")+fmtWhole(value);
  // Five digits beside a goal in thousands only fit a third of the card without the spaces.
