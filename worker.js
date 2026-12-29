@@ -27,7 +27,7 @@
 const ALLOWED_ORIGIN = "https://cucumbe.github.io";
 const MODEL = "gemini-3.5-flash-lite"; // The grocery list's backup model.
 const FOOD_SEARCH_MODEL = "@cf/google/gemma-4-26b-a4b-it";
-const MACROTRACK_VERSION = "2.18.81";
+const MACROTRACK_VERSION = "2.18.82";
 const MAX_IMAGE_BASE64_CHARS = 2_100_000;
 const MAX_TOTAL_IMAGE_BASE64_CHARS = 4_400_000;
 const MAX_EXTRACT_REQUEST_BYTES = 4_700_000;
@@ -1305,8 +1305,10 @@ export function getFoodSearchQueryHints(query, restaurantIntent = Boolean(detect
 
 const FOOD_SEARCH_PROVIDER_TIMEOUT_MS = 6500;
 const FOOD_SEARCH_DB_CACHE_SECONDS = 6 * 60 * 60;
-const FOOD_SEARCH_DB_CACHE_VERSION = "v4";
+const FOOD_SEARCH_DB_CACHE_VERSION = "v5";
 const FOOD_SEARCH_MIN_SCORE = 0.55;
+// Below this share of the searched words (see foodRelevance) a record is another food: lotus root for "speculoos lotus".
+const FOOD_SEARCH_WEAK_MATCH = 0.6;
 
 // [display name, ...aliases]. Aliases are matched as whole normalized token
 // sequences. Chains whose name is also an ordinary food word are marked with
@@ -1448,8 +1450,9 @@ function isGenericUsdaCandidate(candidate) {
 export function detectQueryBrand(parsed, candidates = []) {
   const queryTokens = parsed?.tokens || [];
   if (!queryTokens.length) return "";
-  const genericWords = new Set(candidates.filter(isGenericUsdaCandidate)
-    .flatMap(candidate => foodSearchKey(candidate.food_name).split(" ")));
+  // A word in many plain-food names is a food word. One in a few can still be a brand: USDA also measured a Clif bar.
+  const genericNames = candidates.filter(isGenericUsdaCandidate).map(candidate => foodSearchKey(candidate.food_name).split(" "));
+  const isFoodWord = token => genericNames.filter(words => words.some(word => foodTokenEquals(word, token))).length > genericNames.length * 0.15;
   const support = new Map();
   for (const candidate of candidates) {
     if (isGenericUsdaCandidate(candidate)) continue;
@@ -1457,7 +1460,7 @@ export function detectQueryBrand(parsed, candidates = []) {
       const tokens = brandTokens(brand);
       if (!tokens.length || tokens.join("").length < 3) continue;
       if (tokenSequenceIndex(queryTokens, tokens) < 0) continue;
-      if (tokens.every(token => [...genericWords].some(word => foodTokenEquals(word, token)))) continue;
+      if (tokens.every(isFoodWord)) continue;
       const label = tokens.join(" ");
       const entry = support.get(label) || { label, display: brand, count: 0, length: tokens.length };
       entry.count += 1;
@@ -1516,7 +1519,8 @@ const FOOD_QUALIFIER_WORDS = new Set(["meatless", "nonalcoholic", "alcohol", "ve
   "leaf", "skin", "flour", "puffed", "vinegar", "vinaigrette", "broth", "creamer", "filling", "candied", "baby", "infant", "toddler",
   "fermented", "mix", "holes", "stuffing", "sauce", "gravy", "dressing", "flavored", "flavoured", "salad", "soup", "seasoning",
   "extract", "oil", "juice", "powder", "dried", "chips", "pie", "cake", "bar", "cookie", "bread", "cereal", "yogurt", "pudding",
-  "dessert", "sandwich", "smoothie", "shake", "drink", "spread", "dip", "salsa", "spritzer", "cooler", "cocktail", "entree"]);
+  "dessert", "sandwich", "smoothie", "shake", "drink", "spread", "dip", "salsa", "spritzer", "cooler", "cocktail", "entree",
+  "nuggets", "patty", "patties", "croquettes", "jerky", "noodle"]);
 // Species and plant-milk words: "Bacon, turkey" or "Milk, almond" is not the
 // plain food when the query does not ask for them.
 const FOOD_VARIANT_WORDS = new Set(["turkey", "chicken", "beef", "pork", "lamb", "veal", "soy", "soya", "almond", "oat", "coconut",
@@ -1560,6 +1564,7 @@ export function foodRelevance(query, name, brand = "") {
 }
 
 const ALCOHOLIC_DRINK = /\b(beer|ale|lager|stout|pilsner|ipa|wine|cider|vodka|whiskey|whisky|bourbon|rum|gin|tequila|liquor|liqueur|cocktail|margarita|mojito|sake|champagne|prosecco|spritzer|sangria|mead|alcoholic|hard seltzer)\b/i;
+const NON_ALCOHOLIC = /\b(?:non[- ]?alcoholic|alcohol[- ]?(?:free|vrij)|alcoolvrij|sans alcool|0[.,]0)\b/i;
 
 /** How far a record strays from the plain food searched for. */
 export function foodSpecificityPenalty(parsed, candidate, { branded = false, restaurant = "", reasons = [] } = {}) {
@@ -1667,7 +1672,8 @@ export function rankFoodCandidates(parsed, candidates = [], { brand = detectQuer
     const core = candidateCoreNutrients(candidate);
     if (core < 4) { score -= 0.5; reasons.push("missing_core_nutrients"); }
     // Alcohol supplies 7 kcal/g that no macro carries.
-    const alcoholic = ALCOHOLIC_DRINK.test(`${candidate.food_name || ""} ${parsed?.text || ""}`) && !/\b(?:non ?alcoholic|alcohol free|0\.0)\b/i.test(candidate.food_name || "");
+    const alcoholic = (candidate._alcoholic || ALCOHOLIC_DRINK.test(`${candidate.food_name || ""} ${parsed?.text || ""}`)) && !NON_ALCOHOLIC.test(candidate.food_name || "");
+    if (NON_ALCOHOLIC.test(candidate.food_name || "") && !NON_ALCOHOLIC.test(parsed?.original || "")) { score -= 0.45; reasons.push("qualifier:alcohol-free"); }
     const gap = alcoholic && Number(candidate.calories_kcal) >= 4 * (candidate.protein_g || 0) + 4 * (candidate.carbohydrates_g || 0) + 9 * (candidate.total_fat_g || 0) ? null : foodCalorieMacroGap(candidate);
     if (gap !== null && gap > 0.3) { score -= 0.4; reasons.push("calories_disagree_with_macros"); }
     else if (gap !== null && gap > 0.18) { score -= 0.12; reasons.push("calories_loosely_match_macros"); }
@@ -1760,7 +1766,7 @@ export async function searchUsdaFoods(parsed, env, { branded = false, marketCode
 /** Open Food Facts search-a-licious (fast, relevance-ranked), with the legacy
  * search endpoint as a fallback when it is unavailable. */
 export async function searchOpenFoodFacts(parsed, { marketCode = "" } = {}) {
-  const fields = "code,product_name,product_name_en,brands,brands_tags,categories,categories_tags,quantity,serving_size,serving_quantity,nutriments,completeness,unique_scans_n,last_modified_t,countries_tags";
+  const fields = "code,lang,product_name,product_name_en,product_name_nl,brands,brands_tags,categories,categories_tags,quantity,serving_size,serving_quantity,nutriments,completeness,unique_scans_n,last_modified_t,countries_tags";
   const headers = { "Accept": "application/json", "User-Agent": `MacroTrack/${MACROTRACK_VERSION} (+https://cucumbe.github.io/macrotrack/)` };
   const terms = normalizeOpenFoodFactsSearchTerms(parsed.text);
   if (!terms) return { provider: "open_food_facts", configured: true, status: 200, results: [], durationMs: 0, rejected: 0 };
@@ -1771,6 +1777,16 @@ export async function searchOpenFoodFacts(parsed, { marketCode = "" } = {}) {
     found = await fetchProviderJson(`https://world.openfoodfacts.org/cgi/search.pl?${new URLSearchParams({ search_terms: terms, search_simple: "1", action: "process", json: "1", page_size: "20", sort_by: "popularity_key", fields })}`, { headers });
     products = Array.isArray(found.payload?.products) ? found.payload.products : [];
     endpoint = "legacy";
+  } else if (products.length < 5 && terms.includes(" ")) {
+    // It looks for all words, and "skyr natuur" is often filed as "Skyr nature" or just "Skyr": then any of them will
+    // do, and the ranking picks. Its words for "or" and "not" are capitals.
+    const words = [...new Set(terms.toLowerCase().split(/[\s-]+/))].filter(word => word.length > 2 && !FOOD_QUERY_STOPWORDS.has(word));
+    if (words.length > 1) {
+      const wider = await fetchProviderJson(`https://search.openfoodfacts.org/search?${new URLSearchParams({ q: words.join(" OR "), page_size: "40", fields })}`, { headers });
+      const known = new Set(products.map(product => product?.code));
+      if (wider.ok && Array.isArray(wider.payload?.hits)) products = [...products, ...wider.payload.hits.filter(product => !known.has(product?.code))];
+      found.durationMs += wider.durationMs;
+    }
   }
   const results = [];
   let rejected = 0;
@@ -1876,7 +1892,7 @@ export async function searchFoodDatabases(parsed, env, { marketCode = "US", mode
   if (mode !== "usda") tasks.push(searchOpenFoodFacts(parsed, { marketCode }));
   const providers = (await Promise.allSettled(tasks)).map(outcome => outcome.status === "fulfilled" ? outcome.value
     : { provider: "unknown", configured: true, status: 0, error: String(outcome.reason?.message || outcome.reason || "failed").slice(0, 200), results: [] });
-  const pool = providers.flatMap(provider => provider.results || []);
+  const pool = providers.flatMap(provider => provider.results || []).filter(possibleFoodValues);
   const brand = detectQueryBrand(parsed, pool);
   let restaurant = parsed.restaurant;
   rankFoodCandidates(parsed, pool, { brand, restaurant, marketCode });
@@ -1884,10 +1900,19 @@ export async function searchFoodDatabases(parsed, env, { marketCode = "US", mode
     restaurant = inferRestaurantFromCandidates(pool);
     if (restaurant) rankFoodCandidates(parsed, pool, { brand, restaurant, marketCode });
   }
-  const candidates = dedupeFoodCandidates(pool).filter(candidate => candidate._rankScore >= FOOD_SEARCH_MIN_SCORE && candidateCoreNutrients(candidate) === 4);
+  let candidates = dedupeFoodCandidates(pool).filter(candidate => candidate._rankScore >= FOOD_SEARCH_MIN_SCORE && candidateCoreNutrients(candidate) === 4);
+  const strong = candidates.filter(candidate => (candidate._matchScore ?? 0) >= FOOD_SEARCH_WEAK_MATCH);
+  let translated = null;
+  if (strong.length) candidates = strong;
+  else if (mode === "auto" && !restaurant) {
+    translated = await searchTranslatedFood(parsed, env, marketCode);
+    if (translated?.candidates.length) candidates = translated.candidates;
+  }
   const summary = providers.map(provider => ({ provider: provider.provider, index: provider.index || provider.endpoint || "", configured: provider.configured,
     status: provider.status, error: provider.error || "", durationMs: provider.durationMs || 0, rawCount: provider.rawCount || 0,
     mapped: (provider.results || []).length, rejected: provider.rejected || 0 }));
+  if (translated) summary.push({ provider: "translation", index: translated.english, configured: true, status: translated.status, error: translated.error, durationMs: translated.durationMs,
+    rawCount: 0, mapped: translated.candidates.length, rejected: 0 });
   const top = candidates.slice(0, 12);
   const portions = mode === "off" ? null : await attachUsdaPortions(top, env, parsed.text, { request });
   if (portions?.requested) summary.push({ provider: "usda", index: "portions", configured: true, status: portions.status, error: portions.error || "",
@@ -1900,6 +1925,45 @@ export async function searchFoodDatabases(parsed, env, { marketCode = "US", mode
     } catch { /* Caching is best effort. */ }
   }
   return outcome;
+}
+
+/** False for values no food can have: more energy than pure fat, or more nutrients than weight. */
+function possibleFoodValues(candidate) {
+  const factor = String(candidate?.nutrition_basis || "").startsWith("per_100") ? 1 : 100 / (Number(candidate?.serving_weight_g) || Infinity);
+  const [kcal, ...macros] = ["calories_kcal", "protein_g", "carbohydrates_g", "total_fat_g"].map(field => (Number(candidate?.[field]) || 0) * factor);
+  return kcal <= 905 && macros.reduce((sum, value) => sum + value, 0) <= 105;
+}
+
+const FOOD_TRANSLATION_PROMPT = `You turn a food search typed in Dutch, French, German or English, perhaps misspelled, into the words of the USDA food database.
+Answer with JSON only: {"english":"..."}
+english: the plain food in English, 1 to 5 words, the food first, with the preparation only when the search gives it: "rundergehakt" is "ground beef", "aardappelen gekookt" is "potatoes boiled", "volkoren brood" is "whole wheat bread".
+Use "" when the search is a brand, a brand's own product, a restaurant's dish, or not a food. Never add details the search does not have, and no nutrition values.`;
+/** When the databases don't know the words of a search, the model translates them. The numbers still come from USDA. */
+async function searchTranslatedFood(parsed, env, marketCode) {
+  if (typeof env?.AI?.run !== "function") return null;
+  const started = Date.now(), done = (values = {}) => ({ english: "", candidates: [], status: 200, error: "", ...values, durationMs: Date.now() - started });
+  let timer = 0;
+  try {
+    const payload = await Promise.race([
+      env.AI.run(FOOD_SEARCH_MODEL, {
+        messages: [{ role: "system", content: FOOD_TRANSLATION_PROMPT }, { role: "user", content: parsed.original }],
+        chat_template_kwargs: { enable_thinking: false, clear_thinking: true }, max_completion_tokens: 60, temperature: 0
+      }),
+      new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("timeout")), 5000); })
+    ]);
+    const english = foodSearchKey(String(parseFoodSearchJson(extractWorkersAIOutputText(payload))?.english || "")).slice(0, 60);
+    if (!english || english === parsed.key) return done();
+    const wanted = parseFoodSearchQuery(english), found = await searchUsdaFoods(wanted, env, { marketCode });
+    const ranked = rankFoodCandidates(wanted, (found.results || []).filter(possibleFoodValues), { brand: "", restaurant: "", marketCode });
+    const candidates = dedupeFoodCandidates(ranked).filter(candidate => candidate._rankScore >= FOOD_SEARCH_MIN_SCORE && candidate._matchScore >= FOOD_SEARCH_WEAK_MATCH && candidateCoreNutrients(candidate) === 4)
+      .map(candidate => ({ ...candidate, match_reason: `Searched as “${english}”`, confidence: candidate.confidence === "high" ? "medium" : candidate.confidence,
+        confidence_review: { why: `Your words were translated to “${english}”.`, check: "Check that this is the food you meant." } }));
+    return done({ english, candidates, status: found.status });
+  } catch (error) {
+    return done({ status: 0, error: String(error?.message || error || "failed").slice(0, 120) });
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /** The search path for an automatic query, given the database outcome. */
@@ -1916,7 +1980,7 @@ export function chooseFoodSearchRoute(parsed, outcome, { webAvailable = false } 
       candidateCoreNutrients(candidate) === 4 && candidate._rankScore >= Math.max(FOOD_SEARCH_MIN_SCORE, (best?._rankScore ?? 0) - 0.3));
     return strong ? "database" : "restaurant_web";
   }
-  if (best && best._rankScore >= FOOD_SEARCH_MIN_SCORE) return "database";
+  if (best && best._rankScore >= FOOD_SEARCH_MIN_SCORE && (best._matchScore ?? 1) >= FOOD_SEARCH_WEAK_MATCH) return "database";
   return webAvailable ? "web_no_database_match" : "database";
 }
 
@@ -2397,12 +2461,18 @@ function mapOpenFoodFactsServingOptions(product, sourceUrl) {
     source: "Open Food Facts", source_url: sourceUrl, source_ids: ["D2"], default_selected: true }];
 }
 
+// Some records hold web codes: "Côte d&#039;Or".
+const plainProductText = value => String(value || "").replace(/&#0*39;|&apos;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
 export function mapOpenFoodFactsCandidate(product, query = "", marketCode = "", diagnostic = null) {
   const reject = (reason, extra = {}) => { if (diagnostic && typeof diagnostic === "object") Object.assign(diagnostic, { accepted: false, rejectionReason: reason, ...extra }); return null; };
   if (!product || typeof product !== "object") return reject("invalid_provider_record");
-  const name = String(product.product_name || product.product_name_en || "").trim();
-  if (!name) return reject("missing_product_name");
-  const brand = String(product.brands || "").trim();
+  // English, else Dutch, else its own language is shown. The database repeats the own name where it has no English one.
+  const own = plainProductText(product.product_name || product.product_name_en), english = plainProductText(product.product_name_en), dutch = plainProductText(product.product_name_nl);
+  const shownName = (english && (product.lang === "en" || english !== own) ? english : "") || dutch || own;
+  if (!own) return reject("missing_product_name");
+  // It is compared in the language that was searched in.
+  const name = [shownName, own, dutch, english].filter(Boolean).reduce((best, text) => foodRelevance(query, text, product.brands) > foodRelevance(query, best, product.brands) ? text : best);
+  const brand = plainProductText(product.brands);
   const category = [product.categories || "", ...(Array.isArray(product.categories_tags) ? product.categories_tags : [])].join(" ");
   // For explicit product-form searches, category tags are useful identity evidence
   // (OFF often names the jar simply "Nutella" but classifies it as a chocolate
@@ -2439,14 +2509,15 @@ export function mapOpenFoodFactsCandidate(product, query = "", marketCode = "", 
   const countryMatch = Boolean(marketTag && countries.some(tag => String(tag).toLowerCase() === `en:${marketTag}` || String(tag).toLowerCase() === marketTag));
   const sourceUrl = code ? `https://world.openfoodfacts.org/product/${encodeURIComponent(code)}` : "https://world.openfoodfacts.org/";
   const candidate = {
-    food_name: name, brand, nutrition_basis: "per_100g", serving_description: "100 g", serving_weight_g: 100,
+    food_name: name, _shownName: shownName, brand, nutrition_basis: "per_100g", serving_description: "100 g", serving_weight_g: 100,
     package_weight_g: null, package_piece_count: null, ...candidates,
     confidence: "medium", confidence_note: "Open Food Facts is community-contributed product data; check the package label when available.",
     source_summary: `Open Food Facts product record${countryMatch ? ` · ${marketCode} market` : ""}`,
     source_ids: ["D2"], source: "Open Food Facts", source_label: "Open Food Facts · community product data",
     source_url: sourceUrl, source_serving_options: mapOpenFoodFactsServingOptions(product, sourceUrl), completeness, unique_scans: Number(product.unique_scans_n) || 0,
     updated_at: product.last_modified_t ? new Date(Number(product.last_modified_t) * 1000).toISOString() : "",
-    _matchScore: score + (countryMatch ? 0.15 : 0), _identityMatch: identityMatch, _provider: "off", _countryMatch: countryMatch
+    _matchScore: score + (countryMatch ? 0.15 : 0), _identityMatch: identityMatch, _provider: "off", _countryMatch: countryMatch,
+    _alcoholic: /\ben:(?:beers|wines|alcoholic-beverages|spirits|ciders)\b/.test(category)
   };
   candidate.confidence = providerConfidence(candidate, score + (countryMatch ? 0.15 : 0), "off");
   if (diagnostic && typeof diagnostic === "object") Object.assign(diagnostic, {
@@ -3082,19 +3153,37 @@ meals: the dinners to cook on this trip, with names from MEALS word for word.
 - The app adds the ingredients of these meals to the list itself, so never repeat them in items.
 
 items: everything else for the days and people given: breakfasts, drinks, snacks and basics they usually have.
-- Usually 4 to 8 items for 3 days, 8 to 14 for a week. Prefer foods eaten often and lately. Leave out foods eaten once or twice long ago and long-lasting things such as oil, ketchup and mayonnaise, unless ALWAYS, ANSWERS or NOTE ask for them. No candy, cookies, chocolate or soda, also none from TREATS, unless ANSWERS or NOTE ask for something sweet or snacks.
+- The number of days decides what kind of shop it is, not only how long the list is. 1 or 2 days is a quick stop: tonight's ingredients and what they have every day, 1 to 5 items, nothing that lasts for weeks. 3 or 4 days: also breakfasts, snacks and fruit, 4 to 8 items. 5 days or more is the big shop, 8 to 14 items: breakfasts for every day, fruit and vegetables, and basics that will run out. Then choose fresh fish, berries and salad for the first days, and things that keep or freeze for the days after.
+- FOODS starts with what they will most likely need in these days. "still at home" was bought lately: leave it out. "one lasts 26 days" means they probably have some left: only for a big shop. "bought in 4 of the last 5 shops" is what they buy regularly, also when it is "not logged", such as coffee or toilet paper.
+- Prefer foods eaten often and lately. Leave out foods eaten once or twice long ago and long-lasting things such as oil, ketchup and mayonnaise, unless ALWAYS, ANSWERS or NOTE ask for them. No candy, cookies, chocolate or soda, also none from TREATS, unless ANSWERS or NOTE ask for something sweet or snacks.
 - name: from FOODS word for word when it is there. amount and unit: how many to buy. "buy" in FOODS is already worked out for these days and people, so copy it unless ANSWERS or NOTE change it. For other foods use everyday units: 2 packs, 1 loaf. unit is "" for things counted by the piece.
 - Leave out what is ON THE LIST, in NEVER or in SKIP. Include all of ALWAYS.
 
 ANSWERS and NOTE come from the shopper, in any language. They win over habits, and NOTE wins over everything. Follow them exactly, also when that means other foods, more people, a food that is still at home, no meat (then no meal or item with meat, chicken or fish: leave that ingredient out with without, or choose something else) or no cooking (then meals is [] and items are things that need no cooking).
 LAST SHOPS show what they bought and what they took off your earlier lists. Learn from it.
-In a country without its own history, use names for things sold there in any supermarket, close to what they eat. No foreign brands. Meals can stay the same.
+In a country without its own history, use names for things sold there in any supermarket, close to what they eat. No foreign brands. Meals can stay the same.`;
+const GROCERY_IDEAS_PROMPT = `You suggest new dinners and foods to a household for its next grocery shop, like a friend who cooks well, knows what they like and never says the same thing twice.
 
-ideas: 5 things to try that fit what they like and help with their goals.
-- First 3 new simple dinners, all different from each other and from MEALS, built mostly on foods they already eat, each with a vegetable. name: 1 to 4 words, like a dish on a menu. 3 to 5 items with grams for one serving. kcal and protein: a careful estimate for one serving.
-- Then 2 single foods that are not in FOODS or your items, with items [], kcal 0 and protein 0.
-- why: 3 to 8 plain words, a different reason for each idea, about their own foods, goals or habits. Not a sales line.
-- Nothing from NEVER.`;
+dinners: exactly 4, the best one first.
+- Real dishes that people know by name, order in a restaurant and look up recipes for. Never a list of ingredients as a name ("Steak, mash and broccoli"), and never one of DINNERS THEY MAKE with a vegetable added or one part swapped.
+- Read their taste from everything they eat. EATEN OUT OR READY-MADE says most: which kitchens and flavors they enjoy. One or two of the dinners are an easy home version of something they buy ready or eat out.
+- The four are clearly different: another main protein, another base (rice, pasta, noodles, potatoes, bread, none) and another kitchen each time. At most one is pasta. One may be a small step to something new.
+- As easy as what they cook now: at most 30 minutes, one or two pans, at most 8 ingredients to buy, nothing special. Use shortcuts home cooks use: a ready sauce, paste or marinade, canned beans, frozen or pre-cut vegetables.
+- Only what an ordinary supermarket in that country sells (Belgium: Aldi, Lidl, Colruyt; the US: Food Lion, Harris Teeter, Target), in everyday words, without brands.
+- Vegetables belong in the dish by themselves, not added for health. Fit the goals: 30 g protein or more, and about a third of the day's calories, counting the oil, cheese and sauce.
+- Use foods ON THE LIST or OFTEN EATEN where the dish really has them, so that little is left over.
+- items: everything in it, for one serving, in grams as it is bought (raw meat, dry pasta and rice). extra is true for what most kitchens have or what lasts for many meals: oil, butter, salt, spices, soy sauce, honey, vinegar, garlic. Use a name from their foods word for word when it is the same thing.
+- kcal and protein of each item: for exactly those grams, as bought. Dry pasta and rice have about 360 kcal per 100 g, oil 900, hard cheese 390. The app adds them up.
+- minutes: from start to plate.
+- steps: 3 to 6 short sentences that someone can follow without another recipe, with heat, times and when to add what, for every item. No amounts.
+- why: 3 to 9 plain words with the one reason this is for them: a dish they eat out, a food they like, something on the list it uses up, or how little work it is. Four different kinds of reasons, not one sentence four times. Not about health, not a sales line.
+
+foods: exactly 3 single things to buy that are new for them and that they would really use.
+- Each goes with something they already eat or fills a gap they have (a quicker lunch, a snack with protein, something for the freezer). Say which in why, 3 to 9 words.
+- Three different parts of the shop. One specific product each, not a whole kind of food, and not what every list has already (no bananas, apples, yogurt, eggs, tomatoes, rice, chicken or cheese).
+
+Nothing from SUGGESTED BEFORE, NEVER or DINNERS THEY MAKE, also not under another name or with another meat ("Shrimp Pad Thai" after "Chicken Pad Thai"). ADDED BEFORE are earlier suggestions they liked: other dishes in that direction are welcome. NOTE comes from the shopper and wins over everything else; no meat also means no fish.
+Call the people only Blue and Pink, or "you".`;
 const groceryObject = properties => ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
 const groceryList = items => ({ type: "array", items });
 const GROCERY_TEXT = { type: "string" }, GROCERY_NUMBER = { type: "number" };
@@ -3129,10 +3218,29 @@ const GROCERY_TASKS = {
     models: [GROCERY_BEST_MODEL, { model: MODEL, effort: "low" }, { model: "gemini-4-hydrogen", effort: "low" }],
     schema: groceryObject({
       meals: groceryList(groceryObject({ name: GROCERY_TEXT, servings: GROCERY_NUMBER, without: groceryList(GROCERY_TEXT) })),
-      items: groceryList(groceryObject({ name: GROCERY_TEXT, amount: GROCERY_NUMBER, unit: GROCERY_TEXT })),
-      ideas: groceryList(groceryObject({ name: GROCERY_TEXT, why: GROCERY_TEXT, kcal: GROCERY_NUMBER, protein: GROCERY_NUMBER, items: groceryList(groceryObject({ name: GROCERY_TEXT, grams: GROCERY_NUMBER })) }))
+      items: groceryList(groceryObject({ name: GROCERY_TEXT, amount: GROCERY_NUMBER, unit: GROCERY_TEXT }))
     }),
     read: readGroceryFill
+  },
+  ideas: {
+    prompt: GROCERY_IDEAS_PROMPT,
+    maxCharacters: 9000,
+    maxTokens: 6000,
+    // The other tasks copy and count. This one has to come up with something else every time.
+    temperature: 1,
+    backupAfterMs: 14000,
+    waitForBestMs: 26000,
+    limitMs: 45000,
+    models: [GROCERY_BEST_MODEL, { model: "gemini-3.8-flash", effort: "low" }, { model: MODEL, effort: "low" }, { model: "gemini-4-hydrogen", effort: "low" }],
+    schema: groceryObject({
+      dinners: groceryList(groceryObject({
+        name: GROCERY_TEXT, why: GROCERY_TEXT, minutes: GROCERY_NUMBER,
+        items: groceryList(groceryObject({ name: GROCERY_TEXT, grams: GROCERY_NUMBER, kcal: GROCERY_NUMBER, protein: GROCERY_NUMBER, extra: { type: "boolean" } })),
+        steps: groceryList(GROCERY_TEXT)
+      })),
+      foods: groceryList(groceryObject({ name: GROCERY_TEXT, why: GROCERY_TEXT }))
+    }),
+    read: readGroceryIdeas
   }
 };
 const groceryText = (value, max) => typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, max) : "";
@@ -3162,14 +3270,26 @@ function readGroceryFill(data) {
   })).filter(meal => meal.name);
   const items = groceryRows(data?.items, 40).map(item => ({ name: groceryText(item.name, 60), amount: groceryAmount(item.amount, 999), unit: groceryText(item.unit, 16).toLowerCase() })).filter(item => item.name);
   if (!meals.length && !items.length) throw new Error("NO_ITEMS");
-  const ideas = groceryRows(data?.ideas, 8).map(idea => ({
-    name: groceryText(idea.name, 60),
-    why: groceryText(idea.why, 90),
-    kcal: Math.round(groceryAmount(idea.kcal, 3000)),
-    protein: Math.round(groceryAmount(idea.protein, 300)),
-    items: groceryRows(idea.items, 8).map(item => ({ name: groceryText(item.name, 60), grams: Math.round(groceryAmount(item.grams, 5000)) })).filter(item => item.name)
-  })).filter(idea => idea.name);
-  return { meals, items, ideas };
+  // The app of before the ideas had a task of their own reads them here.
+  return { meals, items, ideas: [] };
+}
+function readGroceryIdeas(data) {
+  const dinners = groceryRows(data?.dinners, 6).map(dinner => {
+    const items = groceryRows(dinner.items, 14).map(item => ({ name: groceryText(item.name, 60), grams: Math.round(groceryAmount(item.grams, 2000)), kcal: groceryAmount(item.kcal, 3000), protein: groceryAmount(item.protein, 300), extra: item.extra === true })).filter(item => item.name && item.grams);
+    const total = key => Math.round(items.reduce((sum, item) => sum + item[key], 0));
+    return {
+      name: groceryText(dinner.name, 60),
+      why: groceryText(dinner.why, 90),
+      minutes: Math.round(groceryAmount(dinner.minutes, 240)),
+      // Added up from the ingredients: asked for the whole plate, the models guess about 15% too low.
+      kcal: total("kcal"),
+      protein: total("protein"),
+      items: items.map(({ name, grams, extra }) => ({ name, grams, extra })),
+      steps: (Array.isArray(dinner.steps) ? dinner.steps : []).map(step => groceryText(step, 240)).filter(Boolean).slice(0, 7)
+    };
+  }).filter(dinner => dinner.name && dinner.steps.length && dinner.items.filter(item => !item.extra).length > 1);
+  if (!dinners.length) throw new Error("NO_DINNERS");
+  return { dinners, foods: groceryRows(data?.foods, 5).map(food => ({ name: groceryText(food.name, 60), why: groceryText(food.why, 90) })).filter(food => food.name) };
 }
 async function askGroceryModel({ model, effort }, task, text, env, signal) {
   const response = await fetch(GROCERY_ENDPOINT, {
@@ -3179,7 +3299,7 @@ async function askGroceryModel({ model, effort }, task, text, env, signal) {
     body: JSON.stringify({
       model,
       reasoning_effort: effort,
-      temperature: 0.2,
+      temperature: task.temperature ?? 0.2,
       max_tokens: task.maxTokens,
       messages: [{ role: "system", content: task.prompt }, { role: "user", content: text }],
       response_format: { type: "json_schema", json_schema: { name: "groceries", strict: true, schema: task.schema } }
@@ -3261,7 +3381,7 @@ Copy what is printed. Never calculate, convert, round, translate units, estimate
 columns: one entry for each amount the nutrition table gives values for, such as per 100 g, per 100 ml, per serving or portion, per package, or as prepared. Take each value from the column it is printed under and check the row and the column again before answering. header is the column heading as printed. basis is 100g, 100ml, serving, package or other. amount is the amount that column is for, with its unit, such as "100 g", "30 g", "240 mL" or "2/3 cup (55 g)". prepared is true only for values that include something added at home, such as milk. A column with only percentages is not a column.
 Energy: put the kcal number in energy_kcal and the kJ number in energy_kj. salt is the salt row (zout, sel, Salz, salt) and sodium the sodium row; never copy one to the other. Salt is often the last value, after protein. added_sugars is the "includes X g added sugars" line. Vitamins and minerals: the amount in calcium, iron, vitamin_a, vitamin_c and potassium, and the percentage in calcium_percent, iron_percent, vitamin_a_percent and vitamin_c_percent.
 serving_size is the printed serving or portion size in full, such as "2 Tbsp (32 g)", "1 cup (240mL)" or "30 g". servings_per_package is as printed. net_content is the printed content of the whole package, such as "454 g", "1.5 L" or "6 x 33 cl". piece_count is the number of pieces in the package, only when printed.
-name is the product and its variety as printed on the package, without the brand, in one language. brand is the printed brand. Leave them "" when the package name is not visible; never use a heading of the table.
+names lists the product's name in every language it is printed in on the package, one entry per language, each copied word for word in the spelling of the package. The text is what someone would write in a food diary: the product and its variety in 1 to 5 words, without the brand. Leave out legal descriptions, ingredients, how it is made or cut, weights, slogans and claims, so "Lunch sausage" and not "Lunch sausage - cooked pork meat product", and "Banana dairy drink" and not "Dairy drink with banana flavour and sweeteners, enriched with magnesium". language is the language of those printed words: en, nl or other. Most packages have one or two names, and many have no English one. brand is the printed brand. The name may also be printed above the ingredients or next to the table. Leave names and brand empty when the photos do not show them; never guess them, and never use a heading of the table.
 panel is complete when a nutrition table is visible with energy, fat, carbohydrate and protein readable, partial when part of it is missing or unreadable, and none when there is no nutrition table. An ingredient list is not a nutrition table. A screenshot or written list of nutrition values counts as a table; when it gives a range, copy the range.`;
 // Label row -> field of the app, and the unit the app keeps it in.
 const LABEL_VALUES = {
@@ -3279,12 +3399,14 @@ const LABEL_SCHEMA = (() => {
   const rows = ["energy_kcal", "energy_kj", ...Object.keys(LABEL_VALUES), ...Object.keys(LABEL_VITAMINS).flatMap(name => [name, `${name}_percent`])];
   return object({
     panel: { type: "string", enum: ["complete", "partial", "none"] },
-    name: text, brand: text, serving_size: text, servings_per_package: text, net_content: text, piece_count: text,
+    serving_size: text, servings_per_package: text, net_content: text, piece_count: text,
     columns: { type: "array", items: object({
       header: text, basis: { type: "string", enum: ["100g", "100ml", "serving", "package", "other"] }, amount: text, prepared: { type: "boolean" },
       ...Object.fromEntries(rows.map(name => [name, text]))
     }) },
-    unreadable: { type: "array", items: text }
+    unreadable: { type: "array", items: text },
+    // Asked last: with the names before the table, both models sometimes slipped a row in it.
+    names: { type: "array", items: object({ text, language: { type: "string", enum: ["en", "nl", "other"] } }) }, brand: text
   });
 })();
 const labelRound = value => Math.round(value * 1000) / 1000;
@@ -3322,6 +3444,25 @@ export function labelAmount(value) {
   return { grams: grams || (ml ? 0 : read([["oz\\.?|ounces?", 28.3495], ["lbs?\\.?|pounds?", 453.592]])), ml };
 }
 
+// A name for a diary: a package in capitals or in three languages still gives a short one.
+const LABEL_JOINING_WORDS = /[\s,;:&+(-]+(?:with|and|of|in|from|for|met|en|van|uit|voor|avec|et|de|du|des|à|au|aux|mit|und|aus|von|the|la|le|les)?$/i;
+export function labelName(value) {
+  let name = labelText(value, 200);
+  name = name.split(/\s+[|/\u2022\u00b7]\s+/).find(part => part.length > 2) || name;
+  if (name.length > 24) name = name.split(/\s+[\u2013-]\s+/).find(part => part.length > 2) || name;
+  if (name.length > 40) name = name.split(/,\s|\s\(/)[0];
+  if (name.length > 60) name = name.slice(0, 61).replace(/\s+\S*$/, "");
+  while (name.length > 40 && LABEL_JOINING_WORDS.test(name) && name !== name.replace(LABEL_JOINING_WORDS, "")) name = name.replace(LABEL_JOINING_WORDS, "");
+  // "KAAS NATUUR" is one style of printing; short capitals such as "BBQ" or "KFC" may be the name itself.
+  if (name === name.toUpperCase() && /\p{L}{4}/u.test(name)) name = name.charAt(0) + name.slice(1).toLowerCase();
+  return name.replace(/[\s.,;:-]+$/, "");
+}
+// The names on the package, in the order the app's owners want them: English, Dutch, then any other language.
+export function labelFoodName(names, brand) {
+  const place = { en: 0, nl: 1 }, rows = (Array.isArray(names) ? names : []).map(row => ({ name: labelName(row?.text), order: place[row?.language] ?? 2 })).filter(row => row.name).sort((a, b) => a.order - b.order);
+  // A name that only repeats the brand comes last: "Nutella" when there is nothing better.
+  return (rows.find(row => row.name.toLowerCase() !== labelName(brand).toLowerCase()) || rows[0])?.name || "";
+}
 function labelText(value, max) { return String(value ?? "").replace(/\s+/g, " ").trim().slice(0, max); }
 
 // One printed column with the app's field names, or null when it has no values.
@@ -3369,7 +3510,7 @@ export function readLabelSheet(sheet) {
   const order = { "100g": 0, "100ml": 0, serving: 1, package: 2 }, filled = column => LABEL_CORE.filter(field => field in column.values).length;
   columns.sort((a, b) => a.prepared - b.prepared || filled(b) - filled(a) || order[a.basis] - order[b.basis]);
   const label = {
-    name: labelText(sheet.name, 120), brand: labelText(sheet.brand, 80), columns,
+    names: Array.isArray(sheet.names) ? sheet.names : [], name: labelFoodName(sheet.names, sheet.brand), brand: labelName(sheet.brand), columns,
     servingText: labelText(sheet.serving_size, 80), serving: labelAmount(sheet.serving_size), pack: labelAmount(sheet.net_content),
     pieces: Number(labelText(sheet.piece_count, 20).match(/\d+/)?.[0]) || 0
   };
@@ -3422,7 +3563,10 @@ export function mergeLabelReadings(first, second) {
   const weight = label => ({ complete: 0, partial: 40, none: 100 })[label.status] + Object.keys(label.doubts).length;
   const [best, other] = weight(second) < weight(first) ? [second, first] : [first, second];
   const result = { ...best, readings: 2, doubts: { ...best.doubts } };
-  for (const key of ["name", "brand", "servingText"]) if (!result[key]) result[key] = other[key];
+  for (const key of ["brand", "servingText"]) if (!result[key]) result[key] = other[key];
+  // One reading may have seen the English or Dutch name that the other did not.
+  result.names = [...(best.names || []), ...(other.names || [])];
+  result.name = labelFoodName(result.names, result.brand);
   for (const key of ["serving", "pack"]) if (!result[key].grams && !result[key].ml) result[key] = other[key];
   if (!result.pieces) result.pieces = other.pieces;
   const [main] = best.columns;
@@ -3463,9 +3607,19 @@ async function askAboutPhotos({ model, effort }, images, prompt, schema, env, si
       response_format: { type: "json_schema", json_schema: { name: "answer", strict: true, schema } }
     })
   });
-  if (!response.ok) throw new Error(`HTTP_${response.status}`);
+  if (!response.ok) {
+    // Google names the limit that was reached, such as "GenerateRequestsPerDayPerProjectPerModel-FreeTier".
+    const daily = response.status === 429 && /PerDay/i.test(await response.text().catch(() => ""));
+    throw new Error(`HTTP_${response.status}${daily ? "_DAY" : ""}`);
+  }
   const data = await response.json();
   return parseFoodSearchJson(data?.choices?.[0]?.message?.content);
+}
+// When every model was refused because of a limit: "minute", or "day" when waiting a little does not help.
+function labelLimit(failed) {
+  const reasons = failed.map(line => line.split(": ")[1]);
+  if (reasons.some(reason => !/^HTTP_4/.test(reason))) return "";
+  return reasons.includes("HTTP_429") ? "minute" : reasons.includes("HTTP_429_DAY") ? "day" : "";
 }
 
 // How far each photo has to turn, in clockwise quarters, or null when nobody answered in time. A sheet shows one photo
@@ -3533,7 +3687,7 @@ function readLabelPhotos(images, env, signal) {
         if (finished) return;
         answered = true;
         running--;
-        const reason = /^(?:HTTP_\d+|NO_LABEL)$/.test(error?.message || "") ? error.message : asked.signal.aborted ? "slow" : "unreadable";
+        const reason = /^(?:HTTP_\d+(?:_DAY)?|NO_LABEL)$/.test(error?.message || "") ? error.message : asked.signal.aborted ? "slow" : "unreadable";
         // A model that refuses, or whose allowance is used up, will do so again in a few seconds.
         if (/^HTTP_4/.test(reason)) refused.add(choice.model);
         if (!/^HTTP_4(?!29)/.test(reason)) busy = true;
@@ -4007,6 +4161,7 @@ export default {
         const sourceId = `D${index + 1}`;
         return {
           ...item,
+          food_name: item._shownName || item.food_name,
           source_ids: [sourceId],
           ...(Array.isArray(item?.source_serving_options) ? {
             source_serving_options: item.source_serving_options.map(option => ({ ...option, source_ids: [sourceId] }))
@@ -5820,8 +5975,9 @@ export default {
       return json({ ok: true, label, models, failed, durationMs: Date.now() - started, extraction: olderLabelAnswer(label) });
     } catch (error) {
       const failed = Array.isArray(error?.failed) ? error.failed : [];
-      const message = error?.busy ? "The label reader is too busy right now. Try again in a minute." : "The label reader is not available. Check the Gemini key and its limits.";
-      return json({ ok: false, error: message, busy: error?.busy === true, failed, durationMs: Date.now() - started }, 502);
+      const limit = labelLimit(failed);
+      const message = limit === "day" ? "Today's label scans are used up." : error?.busy ? "The label reader is too busy right now. Try again in a minute." : "The label reader is not available. Check the Gemini key and its limits.";
+      return json({ ok: false, error: message, busy: error?.busy === true, ...(limit ? { limit } : {}), failed, durationMs: Date.now() - started }, 502);
     }
   }
 };
