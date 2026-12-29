@@ -103,7 +103,7 @@
       async function save(records,reason){
         const storage={};for(const [key,value] of records)storage[key]=typeof value==="string"?value:JSON.stringify(value);
         const createdAt=new Date().toISOString(),id=`${createdAt}-${Math.random().toString(36).slice(2,8)}`;
-        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.90",createdAt,storage}));
+        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.91",createdAt,storage}));
         const bytes=typeof CompressionStream==="function"?await through(text,new CompressionStream("gzip")):text;
         const about={id,reason,createdAt,size:bytes.length,fingerprint:await fingerprint(bytes),checked:false,days:0,lastDay:""};
         await run("readwrite",(info,data)=>{info.put(about,id);data.put(bytes,id)});
@@ -178,7 +178,7 @@
     async function upgradeRecords({records,note,write,reread}){
       const {upgrading,...settled}=note;let stopped=false;
       const putBack=async copy=>{
-        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.90"};
+        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.91"};
         const back=new Map(old);for(const key of now.keys())if(!old.has(key))back.set(key,undefined);
         await write(back,failed);
         return {records:old,note:failed,problem:"failed"};
@@ -191,7 +191,7 @@
       }
       if(Number(records.get(RECORDS_VERSION_KEY)||1)>=RECORDS_VERSION)return {records,note:settled,problem:""};
       // The same app version would only fail in the same way again.
-      if(settled.failed==="2.18.90")return {records,note:settled,problem:"failed"};
+      if(settled.failed==="2.18.91")return {records,note:settled,problem:"failed"};
       const steps=async()=>{
         const copy=await safetyCopies.save(records,"update");
         const earlier=(await safetyCopies.list()).filter(item=>item.reason==="update"&&item.id!==copy&&!item.used);
@@ -217,7 +217,7 @@
         const space=error?.name==="QuotaExceededError";
         if(stored?.get(RECORDS_VERSION_KEY)===String(RECORDS_VERSION)&&sameRecordsUpgraded(records,stored))return {records:stored,note:{...settled},problem:""};
         if(space)return {records,note:settled,problem:"space",error};
-        const failed={...settled,failed:"2.18.90"};
+        const failed={...settled,failed:"2.18.91"};
         await write(new Map(),failed).catch(()=>{/* tried again at the next launch */});
         return {records,note:failed,problem:"failed",error};
       }finally{clearTimeout(limit)}
@@ -3272,6 +3272,9 @@ body.plain-bars .nutrient-dot{display:none}
     /* The field and the main buttons stay at the bottom */
     #groceriesScreen .grocery-footer{display:flex;flex-direction:column;flex:0 0 auto;gap:10px;margin-bottom:calc(-1*env(safe-area-inset-bottom,0px));padding:12px 16px calc(14px + env(safe-area-inset-bottom,0px));border-width:1px 0 0;border-radius:0}
     /* The screen keeps covering the page behind it, also where the keyboard slides in; only its content makes room. */
+    /* When iPhone pushes the page up, the screen ends at the keyboard, which is see-through: carry its color on below, and hide Home. */
+    #groceriesScreen::after{content:"";position:absolute;top:100%;left:0;right:0;height:100vh;background:inherit;pointer-events:none}
+    body:has(#groceriesScreen.is-typing) :is(#homeScreen,#homeActionDock){visibility:hidden}
     #groceriesScreen{transition:padding-bottom .26s cubic-bezier(.2,.7,.3,1)}
     #groceriesScreen .grocery-footer{transition:margin-bottom .26s cubic-bezier(.2,.7,.3,1),padding-bottom .26s cubic-bezier(.2,.7,.3,1)}
     #groceriesScreen.is-typing{padding-top:calc(env(safe-area-inset-top,0px) + var(--grocery-top,0px));padding-bottom:var(--grocery-keyboard,0px)}
@@ -5405,6 +5408,16 @@ img,video{max-width:100%;height:auto}
   </div>
 </div>
 
+<div id="groceryClearConfirm" class="modal settings-confirm-modal hidden" role="dialog" aria-modal="true" aria-labelledby="groceryClearTitle" aria-describedby="groceryClearMessage">
+  <div class="modal-content settings-confirm-content">
+    <h2 id="groceryClearTitle" class="text-lg font-bold">Clear the list?</h2>
+    <p id="groceryClearMessage" class="text-sm muted mt-2"></p>
+    <div class="settings-confirm-actions">
+      <button type="button" class="secondary" data-grocery="keepList">Cancel</button>
+      <button type="button" class="primary" data-grocery="clearNow">Clear list</button>
+    </div>
+  </div>
+</div>
 <div id="analyticsMetricPickerSheet" class="analytics-sheet-overlay" hidden onclick="handleAnalyticsMetricSheetBackdrop(event)" role="presentation">
   <section class="analytics-sheet" role="dialog" aria-modal="true" aria-labelledby="analyticsMetricPickerTitle" tabindex="-1">
     <div class="analytics-sheet-header"><div><h2 id="analyticsMetricPickerTitle" class="font-semibold">Choose metrics</h2><p class="text-xs muted mt-1">Show or hide lines on the trend chart. Changes update immediately.</p></div><button id="analyticsMetricPickerClose" type="button" class="secondary rounded-full px-3 py-2 text-sm" onclick="closeAnalyticsMetricPicker()">Close</button></div>
@@ -5435,7 +5448,7 @@ img,video{max-width:100%;height:auto}
 
 <script type="text/macrotrack" id="macroTrackApp">
 // The app version. tools/build.py fills it in from app/version.json.
-const APP_VERSION="2.18.90";
+const APP_VERSION="2.18.91";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -17760,7 +17773,9 @@ const isOpen=()=>!document.getElementById("groceriesScreen")?.classList.contains
 // Names and answers arrive while the screen is used: show what changed when they do.
 function prepare(){const key=openGroceryListKey();if(key&&isOpen())prepareGroceryFill(key).then(()=>{if(isOpen())renderGroceriesWhenFree()})}
 function openGroceries(){endGroceryBars();releaseDroppedIdeas();dropTriedShops();setSharedSyncLive(true);renderGroceries({open:true});document.getElementById("groceriesScreen").classList.remove("hidden");document.getElementById("groceriesBody").scrollTop=0;prepare()}
+function closeClearConfirm(){document.getElementById("groceryClearConfirm").classList.add("hidden")}
 function closeGroceries(){
+ closeClearConfirm();
  if(document.activeElement instanceof HTMLElement)document.activeElement.blur();
  closeGrocerySheet();document.getElementById("groceriesScreen").classList.add("hidden");
  // Undo is for a slip of the finger; what was left behind is done.
@@ -17890,7 +17905,15 @@ const GROCERY_ACTIONS={
   const byAI=groceryItems(key).some(item=>item.needs?.some(need=>need.meal===meal&&need.ai)),undo=takeOffGroceryMeal(key,meal);
   renderGroceries();groceryUndoToast("Took off "+meal,undo,byAI?["Why?",()=>openGrocerySheet("why",{name:meal})]:null);
  },
- clear(key){const undo=clearGroceries(key);setGroceryBar(key,{kind:"cleared",undo});renderGroceries();document.getElementById("groceriesBody").scrollTop=0},
+ clear(key){
+  const count=groceryItems(key).length;if(!count)return;
+  if(document.activeElement instanceof HTMLElement)document.activeElement.blur();
+  document.getElementById("groceryClearTitle").textContent=`Clear the ${groceryList(key).name} list?`;
+  document.getElementById("groceryClearMessage").textContent=`This takes ${count===1?"the 1 item":`all ${count} items`} off the list.`;
+  document.getElementById("groceryClearConfirm").classList.remove("hidden");
+ },
+ keepList(){closeClearConfirm()},
+ clearNow(key){closeClearConfirm();const undo=clearGroceries(key);setGroceryBar(key,{kind:"cleared",undo});renderGroceries();document.getElementById("groceriesBody").scrollTop=0},
  finish(key){
   if(!groceryItems(key).some(item=>item.done)){showToast("Tick what you got first.");return}
   endBar(key);const {left,undo}=finishGroceryShop(key);renderGroceries();groceryUndoToast(left?`${left} left for next time`:"All done",undo);
@@ -17927,7 +17950,8 @@ function runGroceryAction(event){
  keepGrocerySheetNote();
  GROCERY_ACTIONS[button.dataset.grocery]?.(openGroceryListKey(),button.dataset.value||"");
 }
-for(const id of ["groceriesScreen","grocerySheet"])document.getElementById(id)?.addEventListener("click",runGroceryAction);
+for(const id of ["groceriesScreen","grocerySheet","groceryClearConfirm"])document.getElementById(id)?.addEventListener("click",runGroceryAction);
+document.getElementById("groceryClearConfirm")?.addEventListener("click",event=>{if(event.target===event.currentTarget)closeClearConfirm()});
 document.getElementById("grocerySheet")?.addEventListener("mousedown",event=>{if(document.activeElement?.id==="groceryMealSearch"&&event.target.closest("#groceryMealRows"))event.preventDefault()});
 
 // ---- Typing ----
