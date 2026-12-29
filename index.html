@@ -103,7 +103,7 @@
       async function save(records,reason){
         const storage={};for(const [key,value] of records)storage[key]=typeof value==="string"?value:JSON.stringify(value);
         const createdAt=new Date().toISOString(),id=`${createdAt}-${Math.random().toString(36).slice(2,8)}`;
-        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.84",createdAt,storage}));
+        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.85",createdAt,storage}));
         const bytes=typeof CompressionStream==="function"?await through(text,new CompressionStream("gzip")):text;
         const about={id,reason,createdAt,size:bytes.length,fingerprint:await fingerprint(bytes),checked:false,days:0,lastDay:""};
         await run("readwrite",(info,data)=>{info.put(about,id);data.put(bytes,id)});
@@ -178,7 +178,7 @@
     async function upgradeRecords({records,note,write,reread}){
       const {upgrading,...settled}=note;let stopped=false;
       const putBack=async copy=>{
-        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.84"};
+        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.85"};
         const back=new Map(old);for(const key of now.keys())if(!old.has(key))back.set(key,undefined);
         await write(back,failed);
         return {records:old,note:failed,problem:"failed"};
@@ -191,7 +191,7 @@
       }
       if(Number(records.get(RECORDS_VERSION_KEY)||1)>=RECORDS_VERSION)return {records,note:settled,problem:""};
       // The same app version would only fail in the same way again.
-      if(settled.failed==="2.18.84")return {records,note:settled,problem:"failed"};
+      if(settled.failed==="2.18.85")return {records,note:settled,problem:"failed"};
       const steps=async()=>{
         const copy=await safetyCopies.save(records,"update");
         const earlier=(await safetyCopies.list()).filter(item=>item.reason==="update"&&item.id!==copy&&!item.used);
@@ -217,7 +217,7 @@
         const space=error?.name==="QuotaExceededError";
         if(stored?.get(RECORDS_VERSION_KEY)===String(RECORDS_VERSION)&&sameRecordsUpgraded(records,stored))return {records:stored,note:{...settled},problem:""};
         if(space)return {records,note:settled,problem:"space",error};
-        const failed={...settled,failed:"2.18.84"};
+        const failed={...settled,failed:"2.18.85"};
         await write(new Map(),failed).catch(()=>{/* tried again at the next launch */});
         return {records,note:failed,problem:"failed",error};
       }finally{clearTimeout(limit)}
@@ -676,7 +676,7 @@
     body[data-color-mode="light"][data-profile-theme="pink"]{--mt-inset:#fdf1f6;--mt-line:#f3d7e4;--mt-accent:#db2777;--mt-accent-soft:#db27771c;--mt-accent-text:#be185d;--mt-muted:#855670}
     .home-icon{display:grid;place-items:center;flex:0 0 auto;width:24px;height:24px;color:var(--mt-accent-text)}
     .home-icon svg{width:22px;height:22px;display:block;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-    .home-today-card{margin:4px 0 28px;padding:22px 20px 18px;border-radius:22px;transition:transform .16s ease}
+    .home-today-card{margin:4px 0 22px;padding:22px 20px 8px;border-radius:22px;transition:transform .16s ease}
     .home-today-card:active{transform:scale(.993)}
     .home-today-top{display:flex;align-items:center;justify-content:space-between;gap:16px}
     .home-today-figures{min-width:0}
@@ -690,10 +690,74 @@
     .home-macro-value{margin:5px 0 9px;font-size:21px;font-weight:750;line-height:1.1;font-variant-numeric:tabular-nums;white-space:nowrap}
     .home-macro-goal{font-weight:600;color:var(--mt-muted);font-size:16px}
     .home-macro .macro-bar{height:5px}
-    .home-today-more{margin-top:16px;font-size:14px;font-weight:600;color:var(--mt-muted)}
+    .home-today-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:4px}
+    .home-today-more{font-size:14px;font-weight:600;color:var(--mt-muted)}
     .home-today-more span{display:inline-block;margin-left:2px;transition:transform .16s ease}
     .home-today-card:active .home-today-more span{transform:translateX(3px)}
     .calorie-ring-exceeded{max-width:80px;font-size:14px!important;line-height:1.08;font-weight:800;text-wrap:balance}
+    /* Extra nutrient bars: thinner and softer than the macros above them. One colour per nutrient, the same on both profiles. */
+    [data-nutrient="fiber"]{--nutrient-color:#9dbb5c}
+    [data-nutrient="sodium"]{--nutrient-color:#6fb1e6}
+    [data-nutrient="potassium"]{--nutrient-color:#a58be0}
+    [data-nutrient="sugar"]{--nutrient-color:#d389cf}
+    [data-nutrient="satFat"]{--nutrient-color:#b99b78}
+    [data-nutrient="cholesterol"]{--nutrient-color:#cf6d6d}
+    [data-nutrient="calcium"]{--nutrient-color:#c3d0e2}
+    [data-nutrient="iron"]{--nutrient-color:#7c8ae6}
+    [data-nutrient="vitaminC"]{--nutrient-color:#eb9a57}
+    [data-nutrient="vitaminA"]{--nutrient-color:#56bcb4}
+    body[data-color-mode="light"] [data-nutrient="fiber"]{--nutrient-color:#7a9a35}
+    body[data-color-mode="light"] [data-nutrient="sodium"]{--nutrient-color:#3f8fd0}
+    body[data-color-mode="light"] [data-nutrient="potassium"]{--nutrient-color:#8466cf}
+    body[data-color-mode="light"] [data-nutrient="sugar"]{--nutrient-color:#b95fb5}
+    body[data-color-mode="light"] [data-nutrient="satFat"]{--nutrient-color:#a07d52}
+    body[data-color-mode="light"] [data-nutrient="cholesterol"]{--nutrient-color:#c24f4f}
+    body[data-color-mode="light"] [data-nutrient="calcium"]{--nutrient-color:#8496b0}
+    body[data-color-mode="light"] [data-nutrient="iron"]{--nutrient-color:#5563cc}
+    body[data-color-mode="light"] [data-nutrient="vitaminC"]{--nutrient-color:#dc7d2e}
+    body[data-color-mode="light"] [data-nutrient="vitaminA"]{--nutrient-color:#2c9a91}
+    .home-nutrient-bars{display:flex;flex-wrap:wrap;gap:12px 14px;margin-top:16px}
+    .home-nutrient-bars.hidden{display:none}
+    .home-nutrient{flex:1 1 28%;min-width:0}
+    .home-nutrient-text{display:flex;flex-direction:column;gap:1px 8px;margin-bottom:5px;font-size:12px;line-height:15px;white-space:nowrap;font-variant-numeric:tabular-nums}
+    .home-nutrient.is-wide .home-nutrient-text{flex-direction:row;justify-content:space-between}
+    .home-nutrient-label{font-weight:600;color:color-mix(in srgb,currentColor 75%,var(--mt-muted))}
+    .home-nutrient-amount{overflow:hidden;color:var(--mt-muted);text-overflow:ellipsis}
+    .home-nutrient .macro-bar{height:3px}
+    .home-nutrient-fill{height:100%;border-radius:inherit;background:var(--nutrient-color)}
+    .home-nutrient-edit{display:flex;align-items:center;gap:6px;min-height:44px;margin-right:-8px;padding:0 8px;border-radius:12px;font-size:14px;font-weight:600;color:var(--mt-accent-text);white-space:nowrap;touch-action:manipulation}
+    .home-nutrient-edit svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+    .home-today-card:has(.home-nutrient-edit:active){transform:none}
+    .home-nutrient-edit:focus-visible,.nutrient-option:focus-visible,.nutrient-bars-done:focus-visible{outline:3px solid var(--mt-accent-text);outline-offset:2px}
+    /* The same orange and pink as the bars are too light for small letters on white. */
+    body[data-color-mode="light"] .home-macro .macro-text-carbs{color:#b86e00!important}
+    body[data-color-mode="light"] .home-macro .macro-text-fat{color:#d42a7c!important}
+    #nutrientBarsModal{padding:max(16px,env(safe-area-inset-top,0px)) 0 0;background:#04070dc7}
+    #nutrientBarsModal .nutrient-bars-sheet{max-width:576px;padding:14px 16px calc(22px + env(safe-area-inset-bottom,0px));border-width:1px 0 0;border-radius:24px 24px 0 0;outline:none}
+    body[data-color-mode="light"] #nutrientBarsModal{background:#1e293b8c}
+    /* The summary card stays above the backdrop as a live preview. The swipe layer's transform would keep it below. */
+    body:has(#nutrientBarsModal:not(.hidden)) #homeSwipeContent{transform:none}
+    body:has(#nutrientBarsModal:not(.hidden)) #homeTodayCard{position:relative;z-index:57;pointer-events:none}
+    .nutrient-bars-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
+    .nutrient-bars-head h2{font-size:19px;font-weight:800;line-height:1.25}
+    .nutrient-bars-head p{margin-top:2px;overflow:hidden;font-size:13px;color:var(--mt-muted);white-space:nowrap;text-overflow:ellipsis}
+    .nutrient-bars-done{flex:0 0 auto;height:44px;padding:0 20px;border-radius:999px;background:#2563eb;color:#fff;font-size:15px;font-weight:700;touch-action:manipulation}
+    body[data-profile-theme="pink"] .nutrient-bars-done{background:#be185d}
+    body[data-color-mode="light"] .nutrient-bars-done{background:#1a73d9}
+    body[data-color-mode="light"][data-profile-theme="pink"] .nutrient-bars-done{background:#db2777}
+    .nutrient-bars-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+    .nutrient-option{display:flex;align-items:center;justify-content:space-between;min-width:0;height:50px;padding:0 14px;border:1px solid color-mix(in srgb,var(--mt-line) 85%,var(--mt-muted));border-radius:14px;background:transparent;color:inherit;text-align:left;touch-action:manipulation}
+    .nutrient-option[aria-pressed="true"]{border-color:#3b82f6;background:#1d3a6e}
+    body[data-profile-theme="pink"] .nutrient-option[aria-pressed="true"]{border-color:#e985b2;background:#6b2a4a}
+    body[data-color-mode="light"] .nutrient-option[aria-pressed="true"]{border-color:#1a73d9;background:#e1eeff}
+    body[data-color-mode="light"][data-profile-theme="pink"] .nutrient-option[aria-pressed="true"]{border-color:#db2777;background:#fde4ef}
+    .nutrient-option[aria-disabled="true"]{opacity:.45}
+    .nutrient-option-text{display:flex;flex-direction:column;min-width:0}
+    .nutrient-option-label{display:flex;align-items:center;gap:7px;font-size:15px;font-weight:650;line-height:19px}
+    .nutrient-option-goal{font-size:12px;line-height:15px;color:var(--mt-muted)}
+    .nutrient-dot{flex:0 0 9px;width:9px;height:9px;border-radius:50%;background:var(--nutrient-color)}
+    .nutrient-option svg{flex:0 0 20px;width:20px;height:20px;fill:none;stroke:var(--mt-accent-text);stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;opacity:0}
+    .nutrient-option[aria-pressed="true"] svg{opacity:1}
     .home-section{margin-bottom:28px}
     .home-section-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
     .home-section-title{margin:0 0 10px;font-size:21px;font-weight:800;letter-spacing:-.01em;line-height:1.2}
@@ -799,8 +863,8 @@
     .home-shortcut-sub{font-size:13px;font-weight:500;color:var(--mt-muted)}
     .home-library-card{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding:0;border-radius:20px;overflow:hidden}
     .home-library-link{display:flex;align-items:center;gap:10px;min-width:0;min-height:60px;padding:12px 16px;border-top:1px solid var(--mt-line);text-align:left;color:inherit;touch-action:manipulation;transition:background-color .14s ease}
-    .home-library-link:nth-child(-n+2){border-top:0}
-    .home-library-link:nth-child(even){border-left:1px solid var(--mt-line)}
+    .home-library-link:first-child{grid-column:1/-1;border-top:0}
+    .home-library-link:nth-child(odd):not(:first-child){border-left:1px solid var(--mt-line)}
     .home-library-link:active{background:var(--mt-inset)}
     .home-library-title{flex:1 1 auto;min-width:0;overflow:hidden;font-size:15px;font-weight:650;white-space:nowrap;text-overflow:ellipsis}
     .home-library-meta{flex:0 0 auto;font-size:13px;font-weight:600;color:var(--mt-muted);font-variant-numeric:tabular-nums}
@@ -970,26 +1034,26 @@
     .quick-log-track-row+.quick-log-track-row{margin-top:8px}
     .quick-log-chip-text{display:flex;flex-direction:column;align-items:flex-start;min-width:0;line-height:1.25}
     .quick-log-chip-text>span{max-width:100%}
-/* Home daily check-in button: centred label, a round status mark on the right (green check once
-   anything is logged for the date). Placement and visibility are device settings. */
-.home-checkin-button{position:relative;display:flex;align-items:center;justify-content:center;width:100%;min-height:58px;margin:0;padding:9px 20px;border-radius:20px;color:inherit;text-align:center;touch-action:manipulation;transition:transform .14s ease}
-.home-checkin-button:active{transform:scale(.98)}
-.home-checkin-button:focus-visible{outline:3px solid var(--mt-accent);outline-offset:2px}
-#homeShortcuts .home-checkin-button[data-placement="above"]{margin-bottom:10px}
-#homeShortcuts .home-checkin-button[data-placement="below"]{margin-top:10px}
-.home-checkin-text{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0;max-width:100%}
-.home-checkin-label{font-size:16px;font-weight:750;line-height:1.2}
-.home-checkin-summary{max-width:100%;overflow:hidden;font-size:12.5px;font-weight:500;color:var(--mt-muted);white-space:nowrap;text-overflow:ellipsis}
-/* The label stays centred over the summary; the status mark hangs just after it. */
-.home-checkin-title{position:relative;display:inline-block;line-height:1.2}
-.home-checkin-status{position:absolute;left:calc(100% + 7px);top:50%;margin-top:calc(-.36em - .5px);display:grid;place-items:center;width:.72em;height:.72em;box-sizing:border-box;font-size:16px;border:1.5px solid var(--mt-muted);border-radius:50%;opacity:.6;transition:background .2s ease,border-color .2s ease,opacity .2s ease}
-.home-checkin-status svg{width:.56em;height:.56em;fill:none;stroke:#22c55e;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;opacity:0;transform:scale(.6);transition:opacity .2s ease,transform .2s ease}
-.home-checkin-button.is-logged .home-checkin-status{background:#22c55e33;border-color:#22c55eb3;opacity:1}
-.home-checkin-button.is-logged .home-checkin-status svg{opacity:1;transform:none}
-body[data-color-mode="light"] .home-checkin-button.is-logged .home-checkin-status{background:#22c55e26;border-color:#16a34a99}
-body[data-color-mode="light"] .home-checkin-status svg{stroke:#16a34a}
-.home-checkin-section .home-checkin-button{min-height:64px}
-@media(prefers-reduced-motion:reduce){.home-checkin-button,.home-checkin-status,.home-checkin-status svg{transition:none!important}}
+/* Daily check-in and Groceries share a row under the Home tiles; alone, either takes the whole width. The check-in's
+   circle turns into a green tick once steps and sleep are logged. Placement and visibility are device settings. */
+.home-shortcut-row{display:flex;gap:10px}
+.home-shortcut-row[data-placement="above"]{margin-bottom:10px}
+.home-shortcut-row:not([data-placement="above"]){margin-top:10px}
+.home-shortcut-wide{display:flex;flex:1 1 0;align-items:center;gap:12px;width:100%;min-width:0;min-height:64px;padding:9px 14px;border-radius:20px;color:inherit;text-align:left;touch-action:manipulation;transition:transform .14s ease}
+.home-shortcut-wide:active{transform:scale(.98)}
+.home-shortcut-wide:focus-visible{outline:3px solid var(--mt-accent);outline-offset:2px}
+.home-shortcut-wide .home-icon{width:26px;height:26px;color:inherit}
+.home-shortcut-wide .home-icon svg{width:26px;height:26px}
+.home-shortcut-wide-text{display:flex;flex-direction:column;gap:2px;min-width:0}
+.home-checkin-status{display:grid;place-items:center;flex:0 0 26px;width:26px;height:26px;box-sizing:border-box;border:2px solid var(--mt-muted);border-radius:50%;transition:background .2s ease,border-color .2s ease}
+.home-checkin-status svg{width:18px;height:18px;fill:none;stroke:#052e16;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;opacity:0;transform:scale(.6);transition:opacity .2s ease,transform .2s ease}
+.is-logged .home-checkin-status{background:#22c55e;border-color:#22c55e}
+.is-logged .home-checkin-status svg{opacity:1;transform:none}
+.is-logged #homeCheckinSummary{color:#4ade80}
+body[data-color-mode="light"] .is-logged .home-checkin-status{background:#16a34a;border-color:#16a34a}
+body[data-color-mode="light"] .home-checkin-status svg{stroke:#fff}
+body[data-color-mode="light"] .is-logged #homeCheckinSummary{color:#15803d}
+@media(prefers-reduced-motion:reduce){.home-shortcut-wide,.home-checkin-status,.home-checkin-status svg{transition:none!important}}
 .activity-checkin-content:focus{outline:none}
 .activity-checkin-footer{grid-template-columns:minmax(0,1fr)}
 .activity-checkin-footer.has-clear{grid-template-columns:minmax(0,1fr) minmax(0,2fr)}
@@ -3659,7 +3723,8 @@ img,video{max-width:100%;height:auto}
       <div class="home-macro home-macro-fat" data-macro="fat"><div class="home-macro-label macro-text-fat">Fat</div><div class="home-macro-value"><span id="fatTotal">0</span><span class="home-macro-goal" id="fatGoalLabel"> / 0g</span></div><div class="macro-bar"><div id="fatBar" class="macro-fill bg-pink-400" style="width:0%"></div></div></div>
       <div class="home-macro home-macro-protein" data-macro="protein"><div class="home-macro-label macro-text-protein">Protein</div><div class="home-macro-value"><span id="proteinTotal">0</span><span class="home-macro-goal" id="proteinGoalLabel"> / 0g</span></div><div class="macro-bar"><div id="proteinBar" class="macro-fill bg-emerald-400" style="width:0%"></div></div></div>
     </div>
-    <div class="home-today-more" aria-hidden="true">View full nutrition details <span>›</span></div>
+    <div id="homeNutrientBars" class="home-nutrient-bars hidden" role="group" aria-label="Extra nutrients"></div>
+    <div class="home-today-foot"><div class="home-today-more" aria-hidden="true">View full nutrition details <span>›</span></div><button type="button" id="homeNutrientBarsButton" class="home-nutrient-edit" aria-haspopup="dialog" onclick="openNutrientBars(event)" onkeydown="event.stopPropagation()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg><span id="homeNutrientBarsLabel">Add bars</span></button></div>
   </section>
 
   <section id="homeWaitingLabels" class="waiting-labels hidden" aria-label="Scanned labels" aria-live="polite"></section>
@@ -3667,13 +3732,16 @@ img,video{max-width:100%;height:auto}
   <section id="homeCheckinSection" class="home-section home-checkin-section hidden" aria-label="Daily check-in"></section>
 
   <section id="homeShortcuts" class="home-section" aria-labelledby="homeTrackingTitle">
-    <h2 id="homeTrackingTitle" class="home-section-title">Other tracking</h2>
-    <button id="homeCheckinButton" type="button" class="home-checkin-button panel activity-feature hidden" onclick="openActivityCheckin()" aria-describedby="homeCheckinSummary"><span class="home-checkin-text"><span class="home-checkin-title"><span class="home-checkin-label">Daily check-in</span><span id="homeCheckinStatus" class="home-checkin-status" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M4.4 8.3 6.9 10.8l4.7-5.2"/></svg></span></span><span id="homeCheckinSummary" class="home-checkin-summary">Steps, sleep, hunger and energy</span></span></button>
+    <h2 id="homeTrackingTitle" class="home-section-title">Shortcuts</h2>
     <div id="homeWeightCycleShortcuts" class="home-shortcut-grid" data-shortcut-count="4">
       <button id="homeLogWeightButton" type="button" onclick="openWeightScreen()" class="home-shortcut panel" aria-label="Log weight"><span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="4.5" width="16" height="16" rx="2.5"/><path d="M8.5 10a3.5 3.5 0 0 1 7 0M12 10l1.5-1.5"/></svg></span><span class="home-shortcut-label">Weight</span><span class="home-shortcut-sub">Log</span></button>
       <button id="homeLogWorkoutButton" type="button" onclick="runHomeAction('logWorkout')" class="home-shortcut panel" aria-label="Log workout"><span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6.5 7v10M3.5 9v6M17.5 7v10M20.5 9v6M6.5 12h11"/></svg></span><span class="home-shortcut-label">Workout</span><span class="home-shortcut-sub">Log</span></button>
       <button id="homeLogCycleButton" type="button" onclick="openCycleScreen()" class="home-shortcut panel" aria-label="Log cycle"><span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="16" rx="2.5"/><path d="M8 3v4M16 3v4M3.5 9.5h17M8 13h.01M12 13h.01M16 13h.01M8 17h.01M12 17h.01"/></svg></span><span class="home-shortcut-label">Cycle</span><span class="home-shortcut-sub">Log</span></button>
       <button id="homeAnalyticsButton" type="button" onclick="openAnalyticsScreen()" class="home-shortcut panel" aria-label="Analytics"><span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 20h16M7 16.5v-5M12 16.5V7M17 16.5v-7.5"/></svg></span><span class="home-shortcut-label">Analytics</span><span class="home-shortcut-sub">Trends</span></button>
+    </div>
+    <div id="homeShortcutRow" class="home-shortcut-row">
+      <button id="homeCheckinButton" type="button" class="home-shortcut-wide panel activity-feature hidden" onclick="openActivityCheckin()"><span class="home-checkin-status" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M4.4 8.3 6.9 10.8l4.7-5.2"/></svg></span><span class="home-shortcut-wide-text"><span class="home-shortcut-label">Daily check-in</span><span id="homeCheckinSummary" class="home-shortcut-sub">Not logged yet</span></span></button>
+      <button id="homeGroceriesButton" type="button" class="home-shortcut-wide panel" onclick="openGroceries()" aria-label="Open groceries" aria-describedby="homeGroceriesSummary"><span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3.5 10h17l-1.6 8.6a1.7 1.7 0 0 1-1.7 1.4H6.8a1.7 1.7 0 0 1-1.7-1.4L3.5 10ZM8 10l3-6M16 10l-3-6M9.5 13.5v3M14.5 13.5v3"/></svg></span><span class="home-shortcut-wide-text"><span class="home-shortcut-label">Groceries</span><span class="home-shortcut-sub" id="homeGroceriesCount">Nothing yet</span></span><span id="homeGroceriesSummary" class="visually-hidden">Your shopping lists</span></button>
     </div>
   </section>
 
@@ -3700,7 +3768,6 @@ img,video{max-width:100%;height:auto}
       <button id="homeQuickAddButton" type="button" class="home-library-link" onclick="runHomeAction('quickAdd')" aria-label="Quick add a food manually"><span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 8v8M8 12h8"/></svg></span><span class="home-library-title">Quick add</span></button>
       <button id="homeMyFoodsButton" type="button" class="home-library-link" onclick="openMyFoodsScreen()" aria-label="Open My foods"><span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 4h12a1 1 0 0 1 1 1v15l-7-4-7 4V5a1 1 0 0 1 1-1Z"/></svg></span><span class="home-library-title">My foods</span><span class="home-library-meta" id="myFoodsCount">0</span></button>
       <button id="homeMealsButton" type="button" class="home-library-link" onclick="openMealsScreen()" aria-label="Open meals library"><span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 3v8M5 3v5a2 2 0 0 0 4 0V3M7 11v10M16.5 21V3c-2 1.2-3 3.6-3 7v4h3"/></svg></span><span class="home-library-title">My meals</span><span class="home-library-meta" id="mealCount">0</span></button>
-      <button id="homeGroceriesButton" type="button" class="home-library-link" onclick="openGroceries()" aria-label="Open groceries" aria-describedby="homeGroceriesSummary"><span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3.5 10h17l-1.6 8.6a1.7 1.7 0 0 1-1.7 1.4H6.8a1.7 1.7 0 0 1-1.7-1.4L3.5 10ZM8 10l3-6M16 10l-3-6M9.5 13.5v3M14.5 13.5v3"/></svg></span><span class="home-library-title">Groceries</span><span class="home-library-meta" id="homeGroceriesCount"></span><span id="homeGroceriesSummary" class="visually-hidden">Your shopping lists</span></button>
     </div>
   </section>
   <div id="appVersionFooter" class="text-center muted pb-6" style="font-size:10px;line-height:1.2" aria-live="polite"></div>
@@ -3792,6 +3859,12 @@ img,video{max-width:100%;height:auto}
 </div>
 
 
+<div id="nutrientBarsModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="nutrientBarsTitle" aria-describedby="nutrientBarsNote" onclick="if(event.target===this)closeNutrientBars()">
+  <div id="nutrientBarsPanel" class="modal-content nutrient-bars-sheet" tabindex="-1">
+    <div class="nutrient-bars-head"><div class="min-w-0"><h2 id="nutrientBarsTitle">Extra bars</h2><p id="nutrientBarsNote" aria-live="polite"></p></div><button type="button" class="nutrient-bars-done" onclick="closeNutrientBars()">Done</button></div>
+    <div id="nutrientBarsOptions" class="nutrient-bars-options"></div>
+  </div>
+</div>
 <div id="foodDiaryScreen" class="detail-screen hidden" aria-label="Expanded food diary">
   <div class="detail-header">
     <button type="button" onclick="closeFoodDiaryScreen()" data-detail-back class="secondary rounded-full w-12 h-12 text-2xl" aria-label="Back to dashboard">‹</button>
@@ -4971,8 +5044,8 @@ img,video{max-width:100%;height:auto}
             <label class="settings-row" for="homeCheckinShow"><span class="settings-row-text"><span class="settings-row-title">Check-in button on Home</span></span><input id="homeCheckinShow" type="checkbox" class="settings-switch" role="switch" onchange="syncHomeCheckinSettingControls()"></label>
             <label class="settings-row settings-select-row" for="homeCheckinPlacement"><span class="settings-row-text"><span class="settings-row-title">Place it</span></span>
               <select id="homeCheckinPlacement" class="settings-select">
-                <option value="below">Below tracking</option>
-                <option value="above">Above tracking</option>
+                <option value="below">Below the tiles</option>
+                <option value="above">Above the tiles</option>
                 <option value="section">Own card</option>
               </select></label>
           </div>
@@ -5404,7 +5477,7 @@ img,video{max-width:100%;height:auto}
 
 <script type="text/macrotrack" id="macroTrackApp">
 // The app version. tools/build.py fills it in from app/version.json.
-const APP_VERSION="2.18.84";
+const APP_VERSION="2.18.85";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -11861,6 +11934,8 @@ function activityCheckinSummary(row){
  return parts.length?parts.join(" · "):"Not logged";
 }
 function activityCheckinLogged(row){return !!row&&(Number.isFinite(row.steps)||Number.isFinite(row.sleepHours)||!!row.sleepFeel||!!row.hunger||!!row.energy)}
+// Steps and sleep are what a check-in needs; the three questions are optional.
+function activityCheckinComplete(row){return Number.isFinite(row?.steps)&&Number.isFinite(row?.sleepHours)}
 function refreshActivityCheckinChip(){
  const row=dailyActivityForDate(selectedDate),summary=activityCheckinSummary(row);
  const node=document.getElementById("quickLogActivitySummary");if(node)node.textContent=summary;
@@ -11877,20 +11952,23 @@ function homeCheckinSetting(){
 }
 function saveHomeCheckinSetting(value){saveSetting(HOME_CHECKIN_KEY,{show:!!value.show,placement:HOME_CHECKIN_PLACEMENTS.includes(value.placement)?value.placement:"below"})}
 function syncHomeCheckinSettingControls(){const show=document.getElementById("homeCheckinShow"),place=document.getElementById("homeCheckinPlacement");if(place)place.disabled=show?.checked===false}
-function renderHomeCheckinButton(row=dailyActivityForDate(selectedDate),summary=activityCheckinSummary(row)){
- const button=document.getElementById("homeCheckinButton"),section=document.getElementById("homeCheckinSection"),shortcuts=document.getElementById("homeShortcuts"),grid=document.getElementById("homeWeightCycleShortcuts");
- if(!button||!section||!shortcuts||!grid)return;
+function renderHomeCheckinButton(day=dailyActivityForDate(selectedDate),summary=activityCheckinSummary(day)){
+ const button=document.getElementById("homeCheckinButton"),section=document.getElementById("homeCheckinSection"),shortcuts=document.getElementById("homeShortcuts"),grid=document.getElementById("homeWeightCycleShortcuts"),row=document.getElementById("homeShortcutRow");
+ if(!button||!section||!shortcuts||!grid||!row)return;
  const setting=homeCheckinSetting(),visible=setting.show&&activityTrackingEnabled();
  button.classList.toggle("hidden",!visible);
  const inSection=visible&&setting.placement==="section";section.classList.toggle("hidden",!inSection);
+ // The check-in shares a row with Groceries, above or below the tiles, unless it has its own card.
  if(inSection){if(button.parentElement!==section)section.appendChild(button)}
- else if(setting.placement==="above"){if(button.nextElementSibling!==grid)shortcuts.insertBefore(button,grid)}
- else if(grid.nextElementSibling!==button)grid.after(button);
- button.dataset.placement=setting.placement;
- const logged=activityCheckinLogged(row);button.classList.toggle("is-logged",logged);
- const summaryNode=document.getElementById("homeCheckinSummary");if(summaryNode)summaryNode.textContent=logged?summary:"Steps, sleep, hunger and energy";
+ else if(button.parentElement!==row)row.prepend(button);
+ const above=setting.placement==="above";
+ if(above){if(row.nextElementSibling!==grid)shortcuts.insertBefore(row,grid)}
+ else if(grid.nextElementSibling!==row)grid.after(row);
+ row.dataset.placement=above?"above":"below";
+ const logged=activityCheckinLogged(day),complete=activityCheckinComplete(day),status=complete?"Logged":logged?"Partly logged":"Not logged yet";
+ button.classList.toggle("is-logged",complete);document.getElementById("homeCheckinSummary").textContent=status;
  const dateLabel=selectedDate===today()?"today":formatShortDate(selectedDate);
- button.setAttribute("aria-label",`Daily check-in for ${dateLabel}, ${logged?"logged":"not logged yet"}`);
+ button.setAttribute("aria-label",`Daily check-in for ${dateLabel}, ${status.toLowerCase()}${logged?": "+summary:""}`);
 }
 
 // Check-in sheet: steps and last night's sleep for the selected date.
@@ -17812,9 +17890,8 @@ for(const type of ["pointerup","pointercancel"])document.addEventListener(type,(
 function renderHomeRow(key){
  const summary=document.getElementById("homeGroceriesSummary"),count=document.getElementById("homeGroceriesCount"),menu=document.getElementById("quickLogGroceriesSummary");if(!summary||!count||!menu)return;
  const items=groceryItems(key),left=items.filter(item=>!item.done).length,list=groceryList(key);
- count.textContent=left||"";
  summary.textContent=list?`${list.name} · ${left?left+" to get":items.length?"all ticked":"nothing on it yet"}`:"Your shopping lists";
- menu.textContent=left?`${left} to get`:items.length?"All ticked":"Nothing yet";
+ count.textContent=menu.textContent=left?`${left} to get`:items.length?"All ticked":"Nothing yet";
 }
 // Redraws a part of the page; the button that was used keeps the focus.
 function keepingFocus(root,draw){
@@ -18491,6 +18568,76 @@ function finishHomeCalendarCollapseDrag(state,cancelled=false){
   if(!state.committed)finishHomeCalendarCollapseDrag(state,true);
  },{passive:true});
 })();
+// Extra nutrient bars in the Home summary: small, chosen per profile, none at first.
+
+// Belongs to a profile and syncs with it: {keys: [...]} in the order they were picked.
+const NUTRIENT_BARS_KEY="macrotrack_nutrient_bars_v1";
+const MAX_BARS=6,PER_ROW=3;
+// The colours are in home.css, by data-nutrient.
+const NUTRIENTS=[
+ ["fiber","Fiber"," g"],["sodium","Sodium"," mg"],["potassium","Potassium"," mg"],["sugar","Sugar"," g"],["satFat","Saturated fat"," g"],
+ ["cholesterol","Cholesterol"," mg"],["calcium","Calcium","%"],["iron","Iron","%"],["vitaminC","Vitamin C","%"],["vitaminA","Vitamin A","%"]
+];
+function nutrientBars(){
+ const saved=readSetting(NUTRIENT_BARS_KEY)?.keys;
+ return Array.isArray(saved)?[...new Set(saved)].filter(key=>NUTRIENTS.some(([known])=>known===key)).slice(0,MAX_BARS):[];
+}
+function barHTML(key,wide,total,entries){
+ const [,label,unit]=NUTRIENTS.find(([known])=>known===key),goal=Number(getOtherNutrientGoal(key))||0,value=Number(total)||0;
+ // As in the nutrition details: foods that don't list the nutrient make the sum a lower bound.
+ const coverage=nutrientCoverage(entries,key),partial=coverage!=null&&coverage<NUTRIENT_COVERAGE_FULL,missing=partial&&coverage<=0&&!(value>0);
+ const shown=missing?"—":(partial?"≥":"")+fmtWhole(value),spoken=missing?"not reported":(partial?"at least ":"")+fmtWhole(value);
+ // Five digits beside a goal in thousands only fit a third of the card without the spaces.
+ const amount=shown+(goal?" / "+fmtWhole(goal):"")+unit,long=!wide&&amount.length>17;
+ return `<div class="home-nutrient${wide?" is-wide":""}" data-nutrient="${key}"><div class="home-nutrient-text"><span class="home-nutrient-label">${label}</span><span class="home-nutrient-amount"><span aria-hidden="true">${long?amount.replace(" / ","/"):amount}</span><span class="visually-hidden">${spoken}${goal?" of "+fmtWhole(goal):""}${unit}</span></span></div><div class="macro-bar" aria-hidden="true"><div class="home-nutrient-fill" style="width:${goal?Math.min(100,value/goal*100):0}%"></div></div></div>`;
+}
+function renderNutrientBars(){
+ const root=document.getElementById("homeNutrientBars");if(!root)return;
+ const keys=nutrientBars(),full=Math.floor(keys.length/PER_ROW)*PER_ROW,totals=keys.length?dailyNutrientTotals():{},entries=dailyFoods();
+ // Three to a row; one or two left over share the last row's width.
+ root.innerHTML=keys.map((key,index)=>barHTML(key,index>=full,totals[key],entries)).join("");
+ root.classList.toggle("hidden",!keys.length);
+ document.getElementById("homeNutrientBarsLabel").textContent=keys.length?"Edit bars":"Add bars";
+ if(sheetOpen())renderOptions(keys);
+}
+
+// ---- Choosing them: the card stays visible above the sheet and shows each change ----
+let barsOpener=null,barsScrollBefore=0;
+const sheetOpen=()=>!document.getElementById("nutrientBarsModal")?.classList.contains("hidden");
+function renderOptions(keys){
+ const root=document.getElementById("nutrientBarsOptions"),focused=root.contains(document.activeElement)?document.activeElement.dataset.nutrient:"";
+ const name=activeSharedProfile()?.name;
+ document.getElementById("nutrientBarsNote").textContent=(name?`Only for ${name} · `:"")+(keys.length?`${keys.length} of ${MAX_BARS} picked`:name?`pick up to ${MAX_BARS}`:`Pick up to ${MAX_BARS}`);
+ root.innerHTML=NUTRIENTS.map(([key,label,unit])=>{
+  const on=keys.includes(key),goal=Number(getOtherNutrientGoal(key))||0,full=!on&&keys.length>=MAX_BARS;
+  return `<button type="button" class="nutrient-option" data-nutrient="${key}" aria-pressed="${on}"${full?' aria-disabled="true"':""} onclick="toggleNutrientBar('${key}')"><span class="nutrient-option-text"><span class="nutrient-option-label"><span class="nutrient-dot" aria-hidden="true"></span>${escapeHTML(label)}</span><span class="nutrient-option-goal">${goal?`Goal ${fmtWhole(goal)}${unit}`:"No goal"}</span></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></button>`;
+ }).join("");
+ if(focused)root.querySelector(`[data-nutrient="${focused}"]`)?.focus({preventScroll:true});
+}
+// Scrolls Home just far enough that the whole card is above the sheet.
+function keepCardInView(){
+ const card=document.getElementById("homeTodayCard"),panel=document.getElementById("nutrientBarsPanel");
+ const hidden=card.getBoundingClientRect().bottom+window.scrollY+10-(window.innerHeight-panel.offsetHeight);
+ window.scrollTo(0,Math.max(0,hidden));
+}
+function openNutrientBars(event){
+ event?.stopPropagation();if(sheetOpen())return;
+ barsOpener=document.activeElement instanceof HTMLElement?document.activeElement:null;barsScrollBefore=window.scrollY;
+ document.getElementById("nutrientBarsModal").classList.remove("hidden");
+ renderOptions(nutrientBars());keepCardInView();
+ document.getElementById("nutrientBarsPanel").focus({preventScroll:true});
+}
+function closeNutrientBars(){
+ if(!sheetOpen())return;
+ document.getElementById("nutrientBarsModal").classList.add("hidden");window.scrollTo(0,barsScrollBefore);
+ if(barsOpener?.isConnected)barsOpener.focus({preventScroll:true});barsOpener=null;
+}
+function toggleNutrientBar(key){
+ const keys=nutrientBars(),on=keys.includes(key);if(!on&&keys.length>=MAX_BARS)return;
+ saveSetting(NUTRIENT_BARS_KEY,{keys:on?keys.filter(item=>item!==key):[...keys,key]});persist();
+ renderNutrientBars();keepCardInView();
+}
+document.addEventListener("keydown",event=>{if(event.key==="Escape"&&sheetOpen()){event.preventDefault();event.stopPropagation();closeNutrientBars()}},true);
 // The calorie ring, macros and the Home summary.
 
 function progress(v,g){return Math.min(100,g>0?v/g*100:0)}
@@ -18582,6 +18729,7 @@ function renderHomeDashboardSummary(){
  const cp=progress(t.calories,goals.calories),percentNode=document.getElementById("caloriePercent"),caption=document.getElementById("caloriePercentCaption");// Over goal shows the real share ("125%" of goal); the ring fill stays capped at 100%.
  percentNode.textContent=(overGoal&&goals.calories>0?Math.round(t.calories/goals.calories*100):Math.round(cp))+"%";percentNode.classList.remove("calorie-ring-exceeded");if(caption)caption.classList.remove("hidden");renderCalorieMacroProgress(t,cp);animateHomeTodayValue(t.calories);
  [["carbs",t.carbs,"carbsTotal","carbsBar","carbsGoalLabel"],["fat",t.fat,"fatTotal","fatBar","fatGoalLabel"],["protein",t.protein,"proteinTotal","proteinBar","proteinGoalLabel"]].forEach(([k,v,tid,bid,gid])=>{document.getElementById(tid).textContent=fmtDashboard(v);setProgress(bid,v,goals[k]);document.getElementById(gid).textContent=" / "+fmtDashboard(goals[k])+"g"});
+ renderNutrientBars();
 }
 let homeTodayAnimatedState={date:"",calories:null};
 function animateHomeTodayValue(calories){
@@ -19485,7 +19633,7 @@ const SHARED_PROFILE_KEYS = [
  STORAGE_KEY, GOAL_KEY, WEIGHT_KEY, CYCLE_KEY, WORKOUT_TYPES_KEY, WORKOUT_ENTRIES_KEY, LOGGING_QUALITY_KEY, ENERGY_MODEL_INPUTS_KEY, LIFE_CONTEXT_KEY, DAILY_ACTIVITY_KEY, DAILY_RATINGS_KEY,
  "macrotrack_weight_unit_v1", "macrotrack_cycle_estimate_refreshed_at_v1",
  "macrotrack_gemini_enabled_v1", "macrotrack_gemini_worker_url_v1",
- ANALYTICS_FILTERS_KEY
+ ANALYTICS_FILTERS_KEY, NUTRIENT_BARS_KEY
  ];
 // The profile keys that hold a list of records with ids. They merge record by record; every other key is one
 // value, and the newest value wins.
@@ -20793,7 +20941,7 @@ function spaceAfterJoining(remote,joined){
   // For a profile's first installation, import local goals and preferences.
   // When pairing a second installation, the existing cloud profile remains
   // authoritative so stale/default local settings cannot overwrite it.
-  if(!joined.isAdditionalDevice)for(const key of [GOAL_KEY,"macrotrack_weight_unit_v1","macrotrack_cycle_estimate_refreshed_at_v1"])if(preJoinStorage[key]){migrated[key]=preJoinStorage[key];times[key]=now}
+  if(!joined.isAdditionalDevice)for(const key of [GOAL_KEY,NUTRIENT_BARS_KEY,"macrotrack_weight_unit_v1","macrotrack_cycle_estimate_refreshed_at_v1"])if(preJoinStorage[key]){migrated[key]=preJoinStorage[key];times[key]=now}
   migrateJoiningProfileEnergyModelInputs(migrated,times,preJoinStorage,joined.isAdditionalDevice,now);
   Object.assign(profile,{storage:migrated,storageUpdatedAt:times,updatedAt:now});
   // The joining partner's diary, goals, weight, workout and cycle history stay in
