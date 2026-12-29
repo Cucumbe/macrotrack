@@ -27,7 +27,7 @@
 const ALLOWED_ORIGIN = "https://cucumbe.github.io";
 const MODEL = "gemini-3.5-flash-lite"; // Reads web pages, and is the grocery list's backup model.
 const FOOD_TRANSLATION_MODEL = "@cf/google/gemma-4-26b-a4b-it";
-const MACROTRACK_VERSION = "2.18.83";
+const MACROTRACK_VERSION = "2.18.92";
 const MAX_IMAGE_BASE64_CHARS = 2_100_000;
 const MAX_TOTAL_IMAGE_BASE64_CHARS = 4_400_000;
 const MAX_EXTRACT_REQUEST_BYTES = 4_700_000;
@@ -1892,20 +1892,22 @@ meals: home-cooked main dishes this household really made, seen in DAYS as ingre
 - name: a short everyday dish name with 1 to 4 words: "Tomato pasta", "Meatballs, rice and beans", "Fish and chips".
 - Think of what is on the plate: the main part, the side, the vegetables and the sauce that were logged together. One day can hold two dishes: keep them apart, and never put two of pasta, rice, potatoes and bread in one dish.
 - items: at most 6 names from foods or KNOWN NAMES, with grams for one serving, from the usual amounts. extra is true only for things that last for many meals at home: oil, ketchup, mayonnaise, mustard, spices. Pesto, cheese and cream are not extra.`;
-const GROCERY_FILL_PROMPT = `You fill a grocery list for a household from what they log in a food diary. It must look like the list they would have written themselves: short, practical, their usual foods. They can take anything off, so aim to be right, not complete.
+const GROCERY_FILL_PROMPT = `You fill a grocery list for a household from what they log in a food diary. It must look like the list they would have written themselves: practical, their usual foods, and as long as what they will really eat in these days asks for. There is no number of items to aim for: a list may be 3 items or 30.
 
 meals: the dinners to cook on this trip, with names from MEALS word for word.
-- About one cooked meal for every 2 days: 1 for 1 or 2 days, 2 for 3 or 4 days, 3 or 4 for a week. Different meals, the ones they repeat first. Not one that was eaten only once long ago when there are better ones.
-- servings: usually the number of people eating. More only when ANSWERS or NOTE bring guests or leftovers.
+- MEALS says how many they usually cook in this many days. Cover that many, no more and no fewer: different meals, first the ones marked DUE (they have it every so many days, and the next time falls in these days), then the ones they repeat most, or a favorite for more than one day with servings for each time. Not one they had yesterday or the day before when there are others, and look at what LAST SHOPS were for, to vary. "not lately" is one they made longer ago: use it when there are too few others. Not one that was eaten only once long ago when there are better ones.
+- servings: the number of people eating, times the days it is cooked for. More only when ANSWERS or NOTE bring guests or leftovers.
 - without: its ingredients to leave out because ANSWERS or NOTE say so (still at home, no meat). Usually [].
 - The app adds the ingredients of these meals to the list itself, so never repeat them in items.
 
 items: everything else for the days and people given: breakfasts, drinks, snacks and basics they usually have.
-- The number of days decides what kind of shop it is, not only how long the list is. 1 or 2 days is a quick stop: tonight's ingredients and what they have every day, 1 to 5 items, nothing that lasts for weeks. 3 or 4 days: also breakfasts, snacks and fruit, 4 to 8 items. 5 days or more is the big shop, 8 to 14 items: breakfasts for every day, fruit and vegetables, and basics that will run out. Then choose fresh fish, berries and salad for the first days, and things that keep or freeze for the days after.
-- FOODS starts with what they will most likely need in these days. "still at home" was bought lately: leave it out. "one lasts 26 days" means they probably have some left: only for a big shop. "bought in 4 of the last 5 shops" is what they buy regularly, also when it is "not logged", such as coffee or toilet paper.
+- Go through all of FOODS. Take everything marked NEEDED, except what only belongs to a meal you didn't choose. For the rest, "expected 2x in these days" says how often they will have it: take it only when they will probably eat it in these days and have to buy it. "next due in 5 days" is for a later trip: leave it out.
+- Never add something to make the list longer, and never leave something needed out to keep it short. For more than 4 days, choose fresh fish, berries and salad for the first days, and things that keep or freeze for the days after.
+- FOODS starts with what they will most likely need in these days. "still at home" was bought lately: leave it out. "used up" means that they are probably out of it: they need it again. "one lasts 26 days" means they probably have some left: only when it will run out in these days. "bought in 4 of the last 5 shops" is what they buy regularly, also when it is "not logged", such as coffee or toilet paper.
 - Prefer foods eaten often and lately. Leave out foods eaten once or twice long ago and long-lasting things such as oil, ketchup and mayonnaise, unless ALWAYS, ANSWERS or NOTE ask for them. No candy, cookies, chocolate or soda, also none from TREATS, unless ANSWERS or NOTE ask for something sweet or snacks.
 - name: from FOODS word for word when it is there. amount and unit: how many to buy. "buy" in FOODS is already worked out for these days and people, so copy it unless ANSWERS or NOTE change it. For other foods use everyday units: 2 packs, 1 loaf. unit is "" for things counted by the piece.
 - Leave out what is ON THE LIST, in NEVER or in SKIP. Include all of ALWAYS.
+- A long list is no reason to choose less. Plan the whole shop as if the list were empty, then leave out only the foods that are ON THE LIST. The amounts of the other foods stay the same.
 
 ANSWERS and NOTE come from the shopper, in any language. They win over habits, and NOTE wins over everything. Follow them exactly, also when that means other foods, more people, a food that is still at home, no meat (then no meal or item with meat, chicken or fish: leave that ingredient out with without, or choose something else) or no cooking (then meals is [] and items are things that need no cooking).
 LAST SHOPS show what they bought and what they took off your earlier lists. Learn from it.
