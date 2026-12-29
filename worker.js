@@ -27,7 +27,7 @@
 const ALLOWED_ORIGIN = "https://cucumbe.github.io";
 const MODEL = "gemini-3.5-flash-lite"; // Reads web pages, and is the grocery list's backup model.
 const FOOD_TRANSLATION_MODEL = "@cf/google/gemma-4-26b-a4b-it";
-const MACROTRACK_VERSION = "2.18.94";
+const MACROTRACK_VERSION = "2.18.97";
 const MAX_IMAGE_BASE64_CHARS = 2_100_000;
 const MAX_TOTAL_IMAGE_BASE64_CHARS = 4_400_000;
 const MAX_EXTRACT_REQUEST_BYTES = 4_700_000;
@@ -1574,7 +1574,15 @@ export function mapFdcFoodCandidate(food, query = "", marketCode = "US", diagnos
     const row = rows.find(item => new RegExp(name, "i").test(String(item.nutrientName || item.nutrient?.name || "")));
     return providerNumber(row?.value ?? row?.amount);
   };
-  const nutrientRaw = (id, name) => byId.get(id) ?? byName(name);
+  // Some records give no plain "Energy" in kcal: then the Atwater values, and else the kilojoules, converted.
+  const energyKcal = () => {
+    const known = byId.get(1008) ?? byId.get(2048) ?? byId.get(2047);
+    if (known !== undefined && known !== null) return known;
+    const energy = rows.filter(row => /energy/i.test(String(row.nutrientName || row.nutrient?.name || ""))), inKj = row => Number(row.nutrientId || row.nutrient?.id || 0) === 1062 || /\bkj\b/i.test(`${row.unitName || row.nutrient?.unitName || ""} ${row.nutrientName || row.nutrient?.name || ""}`);
+    const valueOf = row => providerNumber(row?.value ?? row?.amount), kcal = valueOf(energy.find(row => !inKj(row))), kj = valueOf(energy.find(inKj));
+    return kcal ?? (kj === null ? null : Math.round(kj / 4.184 * 10) / 10);
+  };
+  const nutrientRaw = (id, name) => id === 1008 ? energyKcal() : byId.get(id) ?? byName(name);
   const dataType = String(food.dataType || "");
   const branded = dataType.toLowerCase() === "branded";
   const servingSize = providerNumber(food.servingSize);
@@ -2506,14 +2514,22 @@ export function labelValue(value, unit) {
   if (!text || (/%/.test(text) && !/\d\s*(?:m|mc|µ|μ)?g\b/i.test(text))) return null;
   if (!/\d/.test(text)) return /^(?:traces?|tr\.?|sporen|spuren|nil|zero)\b/i.test(text) ? { value: 0, step: 0.5 } : null;
   const below = /<|≤|\bless than\b|\bminder dan\b|\bmoins de\b|\bweniger als\b/i.test(text);
-  const printed = text.match(/(kcal|kj|mg|mcg|µg|μg|ug|g)\b/i)?.[1]?.toLowerCase().replace(/^(?:µg|μg|ug)$/, "mcg") || unit;
+  if (/\d\s*(?:m|mc|µ|μ)?g\b/i.test(text)) text = text.replace(/\d+(?:[.,]\d+)?\s*%/g, " "); // "13% 120 mg"
+  // "1533 kJ / 366 kcal": the number in the unit that was asked for, or the other one converted.
+  if (unit === "kcal" || unit === "kj") {
+    const energies = [...text.matchAll(/(\d[\d.,\s]*)(kcal|kj)\b/gi)], own = energies.find(match => match[2].toLowerCase() === unit) || energies[0];
+    if (own) text = own[0];
+  }
+  // A letter before it means that it ends a word: "50 per serving" is not in grams.
+  const printed = text.match(/(?<![a-z])(kcal|kj|mg|mcg|µg|μg|ug|g)\b/i)?.[1]?.toLowerCase().replace(/^(?:µg|μg|ug)$/, "mcg") || unit;
   // Thousands: "1.533 kJ", "1 533 kJ" and "1,200 mg", but never for grams ("0,125 g").
   if (printed !== "g") text = text.replace(/(?<![\d.,])([1-9]\d{0,2})[.\s](\d{3})(?![\d.,])/g, "$1$2");
   const amount = normalizeNutritionEstimate(printedAmountText(text, printed === "g"));
   if (amount === "") return null;
-  const scale = { g: 1e6, mg: 1e3, mcg: 1 }, factor = scale[printed] && scale[unit] ? scale[printed] / scale[unit] : 1;
+  const scale = unit === "kcal" || unit === "kj" ? { kcal: 4.184, kj: 1 } : { g: 1e6, mg: 1e3, mcg: 1 }, factor = scale[printed] && scale[unit] ? scale[printed] / scale[unit] : 1;
   const decimals = text.match(/\d[.,](\d+)/)?.[1].length || 0;
-  return { value: labelRound(Number(amount) * factor * (below ? 0.5 : 1)), step: (below ? Number(amount) : 10 ** -decimals) * factor };
+  const converted = Number(amount) * factor * (below ? 0.5 : 1);
+  return { value: unit === "kcal" && factor !== 1 ? Math.round(converted) : labelRound(converted), step: (below ? Number(amount) : 10 ** -decimals) * factor };
 }
 
 // The grams and millilitres in a printed amount: "1 cup (240 mL)", "2 oz (56g)", "33 cl", "1,5 L", "8 fl oz". Of
@@ -2602,6 +2618,8 @@ export function readLabelSheet(sheet) {
     servingText: labelText(sheet.serving_size, 80), serving: labelAmount(sheet.serving_size), pack: labelAmount(sheet.net_content),
     pieces: Number(labelText(sheet.piece_count, 20).match(/\d+/)?.[0]) || 0
   };
+  // "6 x 125 g": the package counts as one of the six, so they are not its pieces as well.
+  if (Number(String(sheet.net_content ?? "").match(/(\d+)\s*[x×]\s*\d/i)?.[1]) === label.pieces) label.pieces = 0;
   label.status = !columns.length || sheet.panel === "none" ? "none" : filled(columns[0]) < LABEL_CORE.length ? "partial" : "complete";
   if (label.status === "none") label.columns = [];
   const doubts = labelDoubts(label), [main] = label.columns;
@@ -2658,7 +2676,8 @@ export function mergeLabelReadings(first, second) {
   for (const key of ["serving", "pack"]) if (!result[key].grams && !result[key].ml) result[key] = other[key];
   if (!result.pieces) result.pieces = other.pieces;
   const [main] = best.columns;
-  if (!main || !other.columns.length) return result;
+  if (!main) return result;
+  if (!other.columns.length) return { ...result, readings: 1 }; // the other one saw no table, so nothing was compared
   const twin = other.columns.find(column => column.basis === main.basis && column.prepared === main.prepared && Math.abs(column.grams - main.grams) < 0.01 && Math.abs(column.ml - main.ml) < 0.01);
   if (!twin) { for (const field of LABEL_CORE) if (field in main.values) result.doubts[field] ||= "readings_differ"; return result; }
   const column = { ...main, values: { ...main.values }, steps: { ...main.steps } };
@@ -2667,7 +2686,8 @@ export function mergeLabelReadings(first, second) {
   for (const field of new Set([...Object.keys(main.values), ...Object.keys(twin.values)])) {
     const mine = main.values[field], theirs = twin.values[field];
     if (mine === undefined) { taken(field); if (!LABEL_VITAMIN_FIELDS.has(field)) result.doubts[field] ||= "read_once"; continue; }
-    if (theirs === undefined || Math.abs(mine - theirs) <= Math.max(0.001, mine * 0.001)) continue;
+    if (theirs === undefined) { if (!LABEL_VITAMIN_FIELDS.has(field)) result.doubts[field] ||= "read_once"; continue; }
+    if (Math.abs(mine - theirs) <= Math.max(0.001, mine * 0.001)) continue;
     // Which of the two fits the rest of its own reading? Two that both fit, or neither, need the person's eyes.
     const mineFits = !(field in best.doubts), theirsFits = !(field in other.doubts);
     if (theirsFits && !mineFits) { taken(field); delete result.doubts[field]; }
@@ -3538,8 +3558,9 @@ export default {
           env.USAGE_DB.prepare(`UPDATE mt_passkey_recovery_challenges SET ticket_used_at = ? WHERE ticket_hash = ? AND completed_at IS NULL AND ticket_used_at IS NULL AND ticket_expires_at > ?`).bind(now, ticketHash, now),
           env.USAGE_DB.prepare(guard),
           env.USAGE_DB.prepare(`UPDATE mt_shared_devices SET revoked_at = ? WHERE workspace_id = ? AND profile_id = ? AND device_id = ? AND role = ? AND revoked_at IS NULL AND EXISTS (SELECT 1 FROM mt_passkey_recovery_challenges WHERE ticket_hash = ? AND ticket_used_at = ?)`).bind(now, credential.workspace_id, credential.profile_id, credential.device_id, credential.role, ticketHash, now),
-          env.USAGE_DB.prepare(guard),
-          env.USAGE_DB.prepare(`INSERT INTO mt_shared_devices (token_hash, workspace_id, device_id, profile_id, role, created_at) SELECT ?, ?, ?, ?, ?, ? WHERE changes() = 1 AND NOT EXISTS (SELECT 1 FROM mt_shared_devices WHERE workspace_id = ? AND device_id = ? AND revoked_at IS NULL)`).bind(newTokenHash, credential.workspace_id, newDeviceId, credential.profile_id, credential.role, now, credential.workspace_id, newDeviceId),
+          // One installation can hold more than one active access (from joining twice): all of them end.
+          env.USAGE_DB.prepare(guard.replace("changes() = 1", "changes() >= 1")),
+          env.USAGE_DB.prepare(`INSERT INTO mt_shared_devices (token_hash, workspace_id, device_id, profile_id, role, created_at) SELECT ?, ?, ?, ?, ?, ? WHERE changes() >= 1 AND NOT EXISTS (SELECT 1 FROM mt_shared_devices WHERE workspace_id = ? AND device_id = ? AND revoked_at IS NULL)`).bind(newTokenHash, credential.workspace_id, newDeviceId, credential.profile_id, credential.role, now, credential.workspace_id, newDeviceId),
           env.USAGE_DB.prepare(guard),
           env.USAGE_DB.prepare(`UPDATE mt_passkey_recovery_credentials SET device_id = ?, updated_at = ? WHERE credential_id = ? AND device_id = ? AND revoked_at IS NULL AND EXISTS (SELECT 1 FROM mt_shared_devices WHERE token_hash = ? AND workspace_id = ? AND device_id = ? AND revoked_at IS NULL)`).bind(newDeviceId, now, credential.credential_id, credential.device_id, newTokenHash, credential.workspace_id, newDeviceId),
           env.USAGE_DB.prepare(guard),
@@ -3666,24 +3687,26 @@ export default {
           if (!invite) return json({ ok: false, error: "This invitation has expired or has already been used. Ask for a fresh invitation." }, 410);
           const exists = await env.USAGE_DB.prepare("SELECT workspace_id FROM mt_shared_spaces WHERE workspace_id = ?").bind(invite.workspace_id).first();
           if (!exists) return json({ ok: false, error: "The shared space no longer exists." }, 404);
-          const activeCount = await env.USAGE_DB.prepare(`SELECT COUNT(*) AS n FROM mt_shared_devices WHERE workspace_id = ? AND revoked_at IS NULL`).bind(invite.workspace_id).first();
           const profileCount = await env.USAGE_DB.prepare(`SELECT COUNT(*) AS n FROM mt_shared_devices WHERE workspace_id = ? AND profile_id = ? AND revoked_at IS NULL`).bind(invite.workspace_id, invite.profile_id).first();
-          if (Number(activeCount?.n || 0) >= MAX_SHARED_DEVICES_PER_WORKSPACE) throw new Error(`This shared space already has ${MAX_SHARED_DEVICES_PER_WORKSPACE} active devices. Revoke an installation before joining.`);
-          if (Number(profileCount?.n || 0) >= MAX_SHARED_DEVICES_PER_PROFILE) throw new Error(`This profile already has ${MAX_SHARED_DEVICES_PER_PROFILE} active devices. Revoke an installation before joining.`);
+          // An installation that joins again takes the place of its own earlier access, which it may have left offline.
+          const others = await env.USAGE_DB.prepare(`SELECT COUNT(*) AS n, COALESCE(SUM(profile_id = ?), 0) AS own FROM mt_shared_devices WHERE workspace_id = ? AND device_id <> ? AND revoked_at IS NULL`).bind(invite.profile_id, invite.workspace_id, deviceId).first();
+          if (Number(others?.n || 0) >= MAX_SHARED_DEVICES_PER_WORKSPACE) throw new Error(`This shared space already has ${MAX_SHARED_DEVICES_PER_WORKSPACE} active devices. Revoke an installation before joining.`);
+          if (Number(others?.own || 0) >= MAX_SHARED_DEVICES_PER_PROFILE) throw new Error(`This profile already has ${MAX_SHARED_DEVICES_PER_PROFILE} active devices. Revoke an installation before joining.`);
+          // The owner's profile stays the owner's, also when its last installation has left.
           const existingProfileDevice = await env.USAGE_DB.prepare(`
             SELECT role FROM mt_shared_devices
-            WHERE workspace_id = ? AND profile_id = ? AND revoked_at IS NULL
-            ORDER BY created_at ASC LIMIT 1
+            WHERE workspace_id = ? AND profile_id = ?
+            ORDER BY (role = 'owner') DESC LIMIT 1
           `).bind(invite.workspace_id, invite.profile_id).first();
           const inheritedRole = existingProfileDevice?.role === "owner" ? "owner" : "member";
           let wrappedKey;
           try { wrappedKey = JSON.parse(invite.wrapped_key); } catch { throw new Error("The invitation key package is damaged."); }
           const deviceToken = randomHex(32);
           const tokenHash = await sha256Hex(deviceToken);
-          await env.USAGE_DB.prepare(`
-            INSERT INTO mt_shared_devices (token_hash, workspace_id, device_id, profile_id, role, created_at)
-            VALUES (?, ?, ?, ?, ?, ?)
-          `).bind(tokenHash, invite.workspace_id, deviceId, invite.profile_id, inheritedRole, now).run();
+          await env.USAGE_DB.batch([
+            env.USAGE_DB.prepare(`UPDATE mt_shared_devices SET revoked_at = ? WHERE workspace_id = ? AND device_id = ? AND revoked_at IS NULL`).bind(now, invite.workspace_id, deviceId),
+            env.USAGE_DB.prepare(`INSERT INTO mt_shared_devices (token_hash, workspace_id, device_id, profile_id, role, created_at) VALUES (?, ?, ?, ?, ?, ?)`).bind(tokenHash, invite.workspace_id, deviceId, invite.profile_id, inheritedRole, now)
+          ]);
           return json({ ok: true, workspaceId: invite.workspace_id, profileId: invite.profile_id, profileName: invite.profile_name, deviceId, deviceToken, wrappedKey, role: inheritedRole, isAdditionalDevice: Number(profileCount?.n || 0) > 0 });
         } catch (error) {
           // Do not burn the one-time invitation if joining failed before a device was created.
@@ -3731,15 +3754,15 @@ export default {
         if (target.role === "owner") {
           const ownerCount = await env.USAGE_DB.prepare(`
             SELECT COUNT(*) AS n FROM mt_shared_devices
-            WHERE workspace_id = ? AND role = 'owner' AND revoked_at IS NULL
-          `).bind(device.workspace_id).first();
-          if (Number(ownerCount?.n || 0) <= 1) return json({ ok: false, error: "The last owner installation cannot be revoked. Pair another owner installation first." }, 409);
+            WHERE workspace_id = ? AND role = 'owner' AND device_id <> ? AND revoked_at IS NULL
+          `).bind(device.workspace_id, targetDeviceId).first();
+          if (Number(ownerCount?.n || 0) < 1) return json({ ok: false, error: "The last owner installation cannot be revoked. Pair another owner installation first." }, 409);
         }
         const now = new Date().toISOString();
         const revoked = await env.USAGE_DB.prepare(`
           UPDATE mt_shared_devices SET revoked_at = ?
-          WHERE token_hash = ? AND revoked_at IS NULL
-        `).bind(now, target.token_hash).run();
+          WHERE workspace_id = ? AND profile_id = ? AND device_id = ? AND token_hash <> ? AND revoked_at IS NULL
+        `).bind(now, device.workspace_id, target.profile_id, targetDeviceId, device.token_hash).run();
         await env.USAGE_DB.prepare(`UPDATE mt_passkey_recovery_credentials SET revoked_at = ?, updated_at = ? WHERE workspace_id = ? AND profile_id = ? AND device_id = ? AND revoked_at IS NULL`).bind(now, now, device.workspace_id, target.profile_id, targetDeviceId).run().catch(() => {});
         return json({ ok: true, revoked: Number(revoked?.meta?.changes || 0) });
       }
