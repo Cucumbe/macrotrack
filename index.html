@@ -103,7 +103,7 @@
       async function save(records,reason){
         const storage={};for(const [key,value] of records)storage[key]=typeof value==="string"?value:JSON.stringify(value);
         const createdAt=new Date().toISOString(),id=`${createdAt}-${Math.random().toString(36).slice(2,8)}`;
-        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.82",createdAt,storage}));
+        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.83",createdAt,storage}));
         const bytes=typeof CompressionStream==="function"?await through(text,new CompressionStream("gzip")):text;
         const about={id,reason,createdAt,size:bytes.length,fingerprint:await fingerprint(bytes),checked:false,days:0,lastDay:""};
         await run("readwrite",(info,data)=>{info.put(about,id);data.put(bytes,id)});
@@ -178,7 +178,7 @@
     async function upgradeRecords({records,note,write,reread}){
       const {upgrading,...settled}=note;let stopped=false;
       const putBack=async copy=>{
-        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.82"};
+        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.83"};
         const back=new Map(old);for(const key of now.keys())if(!old.has(key))back.set(key,undefined);
         await write(back,failed);
         return {records:old,note:failed,problem:"failed"};
@@ -191,7 +191,7 @@
       }
       if(Number(records.get(RECORDS_VERSION_KEY)||1)>=RECORDS_VERSION)return {records,note:settled,problem:""};
       // The same app version would only fail in the same way again.
-      if(settled.failed==="2.18.82")return {records,note:settled,problem:"failed"};
+      if(settled.failed==="2.18.83")return {records,note:settled,problem:"failed"};
       const steps=async()=>{
         const copy=await safetyCopies.save(records,"update");
         const earlier=(await safetyCopies.list()).filter(item=>item.reason==="update"&&item.id!==copy&&!item.used);
@@ -217,7 +217,7 @@
         const space=error?.name==="QuotaExceededError";
         if(stored?.get(RECORDS_VERSION_KEY)===String(RECORDS_VERSION)&&sameRecordsUpgraded(records,stored))return {records:stored,note:{...settled},problem:""};
         if(space)return {records,note:settled,problem:"space",error};
-        const failed={...settled,failed:"2.18.82"};
+        const failed={...settled,failed:"2.18.83"};
         await write(new Map(),failed).catch(()=>{/* tried again at the next launch */});
         return {records,note:failed,problem:"failed",error};
       }finally{clearTimeout(limit)}
@@ -858,7 +858,6 @@
     .quick-log-search-wrap .search-field{min-height:52px;padding-left:46px;border-color:transparent;border-radius:16px;background:var(--mt-inset);font-size:17px}
     .quick-log-search-button{display:none;flex:0 0 auto;align-items:center;gap:4px;padding:0 16px;border-radius:16px;font-weight:700}
     .quick-log-sheet.is-searching .quick-log-search-button{display:inline-flex}
-    .quick-log-search-meta{display:flex;justify-content:flex-end;margin-top:6px;font-size:12px;color:var(--mt-muted)}
     .quick-log-section{margin-top:22px}
     .quick-log-section-title{margin:0 0 10px;font-size:19px;font-weight:800;letter-spacing:-.005em;line-height:1.2}
     .quick-log-sheet.is-searching :is(.quick-log-recent,.quick-log-add,.quick-log-library,.quick-log-track){display:none}
@@ -1931,6 +1930,8 @@ body[data-color-mode="light"] .home-checkin-status svg{stroke:#16a34a}
     .gemini-food-main{flex:1;min-width:0}
     .gemini-food-sub{font-size:11px;color:#94a3b8;margin-top:3px}
     .gemini-food-macros{font-size:11px;color:#aab8ca;margin-top:6px}
+    .gemini-food-doubt{font-size:11px;line-height:1.35;color:#fbbf24;margin-top:6px}
+    body[data-color-mode="light"] .gemini-food-doubt{color:#92400e}
     .food-portion-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
     .food-web-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
     .food-web-actions button{min-height:44px}
@@ -1940,35 +1941,7 @@ body[data-color-mode="light"] .home-checkin-status svg{stroke:#16a34a}
     body[data-color-mode="light"] .food-portion-chip[aria-pressed="true"]{border-color:var(--mt-accent,#1a73d9);color:var(--mt-accent-text,#2563eb)}
     .gemini-food-action{flex:0 0 auto;align-self:center;padding:8px 11px;font-size:12px;border-radius:10px}
     .gemini-food-actions{display:flex;flex-direction:column;align-items:stretch;justify-content:center;gap:6px;flex:0 0 auto;min-width:76px}
-    .gemini-customize-trigger{background:#22344c;color:#cbd5e1;border:1px solid #40536c}
-    .gemini-customizer{flex:1 0 100%;width:100%;min-width:0;margin-top:3px;padding-top:10px;border-top:1px solid #34445c}
-    .gemini-custom-description{font-size:10px;line-height:1.45;color:#94a3b8;margin:5px 0 8px}
-    .gemini-custom-group{padding:8px 0;border-top:1px solid #34445c}
-    .gemini-custom-group-title{font-size:11px;font-weight:700;margin-bottom:6px;color:#cbd5e1}
-    .gemini-custom-group-title span{font-weight:400;color:#94a3b8}
-    .gemini-custom-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
-    .gemini-custom-option{display:flex;align-items:flex-start;gap:7px;min-width:0;padding:7px;border:1px solid #34445c;border-radius:9px;background:#111b2b;font-size:10px;line-height:1.3}
-    .gemini-custom-option input{flex:0 0 auto;margin:1px 0 0;accent-color:#3b82f6}
-    .gemini-custom-option-copy{display:flex;flex-direction:column;gap:3px;min-width:0}
-    .gemini-custom-option-copy small{color:#94a3b8;font-size:9px}
-    .gemini-custom-total{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;margin-top:8px;padding:8px 9px;border-radius:9px;background:#111b2b;font-size:10px}
-    .gemini-custom-total strong{font-size:10px;text-align:right}
-    .gemini-custom-use{padding:8px 12px;font-size:11px;border-radius:9px}
-    .gemini-custom-use:disabled{opacity:.45;cursor:not-allowed}
-    .gemini-nutrient-source-details{margin-top:7px;font-size:10px;color:#94a3b8}
-    .gemini-nutrient-source-details summary{cursor:pointer;color:#94a3b8}
-    .gemini-nutrient-source-details>div{display:grid;gap:3px;margin-top:5px}
-    .gemini-nutrient-source-details>div span{color:#64748b;font-weight:650}
-    @media(max-width:370px){.gemini-custom-options{grid-template-columns:1fr}.gemini-food-actions{min-width:68px}}
-    body[data-profile-theme="pink"] .gemini-custom-option{background:#211722;border-color:#5a3b52}
-    body[data-profile-theme="pink"] .gemini-customizer,body[data-profile-theme="pink"] .gemini-custom-group{border-color:#5a3b52}
-    body[data-profile-theme="pink"] .gemini-customize-trigger{background:#3b2534;color:#fce7f3;border-color:#70445f}
-    body[data-color-mode="light"] .gemini-customizer,body[data-color-mode="light"] .gemini-custom-group{border-color:#d8e0ec}
-    body[data-color-mode="light"] .gemini-custom-option,body[data-color-mode="light"] .gemini-custom-total{background:#f8fafc;border-color:#d8e0ec;color:#334155}
-    body[data-color-mode="light"] .gemini-custom-group-title{color:#334155}
-    body[data-color-mode="light"] .gemini-custom-description,body[data-color-mode="light"] .gemini-custom-option-copy small{color:#64748b}
-    body[data-color-mode="light"] .gemini-customize-trigger{background:#eff6ff;color:#1e40af;border-color:#bfdbfe}
-    body[data-color-mode="light"][data-profile-theme="pink"] .gemini-custom-option,body[data-color-mode="light"][data-profile-theme="pink"] .gemini-custom-total{background:#fff8fc;border-color:#f0d8e3}
+    @media(max-width:370px){.gemini-food-actions{min-width:68px}}
     /* One Sources section under the results, folded until tapped (2.18.26). */
     .food-result-sources{margin:2px 0 8px}
     .food-result-sources>summary{display:inline-flex;align-items:center;gap:5px;min-height:36px;list-style:none;font-size:12px;font-weight:650;color:var(--mt-muted,#94a3b8);cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
@@ -2949,24 +2922,6 @@ body[data-color-mode="light"]:where([data-profile-theme="pink"]) .analytics-tab-
 :where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .gemini-food-result,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .gemini-food-result{border:1px solid #563a4a;background:#311b28}
 :where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .gemini-food-sub,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .gemini-food-sub{color:#b399a8}
 :where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .gemini-food-macros,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .gemini-food-macros{color:#c5afbc}
-:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .gemini-customize-trigger,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .gemini-customize-trigger{background:#462839;color:#deced7;border:1px solid #654759}
-:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .gemini-customizer,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .gemini-customizer{border-top:1px solid #563a4a}
-:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .gemini-custom-description,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .gemini-custom-description{color:#b399a8}
-:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .gemini-custom-group,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .gemini-custom-group{border-top:1px solid #563a4a}
-:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .gemini-custom-group-title,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .gemini-custom-group-title{color:#deced7}
-:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .gemini-custom-group-title span,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .gemini-custom-group-title span{color:#b399a8}
-:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .gemini-custom-option,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .gemini-custom-option{border:1px solid #563a4a;background:#271520}
-:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .gemini-custom-option input,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .gemini-custom-option input{accent-color:#ec4599}
-:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .gemini-custom-option-copy small,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .gemini-custom-option-copy small{color:#b399a8}
-:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .gemini-custom-total,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .gemini-custom-total{background:#271520}
-:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .gemini-nutrient-source-details,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .gemini-nutrient-source-details{color:#b399a8}
-:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .gemini-nutrient-source-details summary,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .gemini-nutrient-source-details summary{color:#b399a8}
-:where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .gemini-nutrient-source-details>div span,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .gemini-nutrient-source-details>div span{color:#86697a}
-body[data-color-mode="light"]:where([data-profile-theme="pink"]) .gemini-customizer,body[data-color-mode="light"]:where([data-profile-theme="pink"]) .gemini-custom-group{border-color:#e9dbe3}
-body[data-color-mode="light"]:where([data-profile-theme="pink"]) .gemini-custom-option,body[data-color-mode="light"]:where([data-profile-theme="pink"]) .gemini-custom-total{background:#fbf9fa;border-color:#e9dbe3;color:#503846}
-body[data-color-mode="light"]:where([data-profile-theme="pink"]) .gemini-custom-group-title{color:#503846}
-body[data-color-mode="light"]:where([data-profile-theme="pink"]) .gemini-custom-description,body[data-color-mode="light"]:where([data-profile-theme="pink"]) .gemini-custom-option-copy small{color:#86697a}
-body[data-color-mode="light"]:where([data-profile-theme="pink"]) .gemini-customize-trigger{background:#fdf1f7;color:#af1e67;border-color:#f9c4de}
 :where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .gemini-food-meta,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .gemini-food-meta{color:#b399a8}
 :where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .gemini-confidence,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .gemini-confidence{background:#503846;color:#eee4ea}
 :where(body[data-profile-theme="pink"]:not([data-color-mode="light"])) .gemini-grounding-footer,:where(body[data-color-mode="light"][data-profile-theme="pink"]) .gemini-grounding-footer{border:1px solid #563a4a;background:#271520}
@@ -3767,14 +3722,6 @@ img,video{max-width:100%;height:auto}
           </div>
           <button id="onlineSearchButton" type="button" onclick="searchGeminiFoods('main')" class="primary quick-log-search-button"><span aria-hidden="true">✧</span> Search</button>
         </div>
-        <div class="quick-log-search-meta">
-          <span class="flex items-center gap-1">My foods and online foods
-            <details class="info-tip">
-            <summary aria-label="AI food search information" title="Information">i</summary>
-            <div class="info-tip-popover">Enter a food or product, then press Enter or Search. Generic ingredients use a direct USDA FoodData Central lookup; Search wider is optional when no suitable match is found. The search market follows this device's current internet location. Review the sources and values before logging.</div>
-          </details>
-          </span>
-        </div>
         <p id="foodSearchStatus" class="text-xs muted mt-2 hidden"></p>
       </section>
       <div id="foodSearchResultsScroll" class="main-food-search-results-scroll" role="region" aria-label="Food search results" tabindex="0">
@@ -3953,7 +3900,7 @@ img,video{max-width:100%;height:auto}
 
 <div id="mealIngredientPicker" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="mealIngredientPickerTitle">
   <div class="modal-content meal-ingredient-picker-content">
-    <div class="meal-ingredient-picker-header flex items-center justify-between gap-3"><div class="flex items-center gap-2"><h2 id="mealIngredientPickerTitle" class="text-lg font-bold">Add ingredients</h2><details class="info-tip info-tip-centered"><summary aria-label="Ingredient search information" title="Information">i</summary><div class="info-tip-popover">My foods appear as you type. Press Enter or Search to research an ingredient with Cloudflare AI using this device’s food market.</div></details></div><button type="button" onclick="closeMealIngredientPicker()" class="muted text-2xl px-2" aria-label="Close">×</button></div>
+    <div class="meal-ingredient-picker-header flex items-center justify-between gap-3"><div class="flex items-center gap-2"><h2 id="mealIngredientPickerTitle" class="text-lg font-bold">Add ingredients</h2><details class="info-tip info-tip-centered"><summary aria-label="Ingredient search information" title="Information">i</summary><div class="info-tip-popover">My foods appear as you type. Press Enter or Search to look an ingredient up in the USDA and Open Food Facts databases.</div></details></div><button type="button" onclick="closeMealIngredientPicker()" class="muted text-2xl px-2" aria-label="Close">×</button></div>
     <div class="flex gap-2 mt-3 meal-ingredient-picker-search-row">
       <div class="search-input-wrap">
         <input id="mealIngredientSearch" class="field meal-ingredient-picker-search" type="search" autocomplete="off" placeholder="Filter your foods, or search online" oninput="renderMealIngredientPicker();clearStaleMealGeminiResults()" onkeydown="if(event.key==='Enter'){event.preventDefault();searchGeminiFoods('meal')}">
@@ -4566,7 +4513,7 @@ img,video{max-width:100%;height:auto}
         <label for="foodLibrarySearch" class="compact-label">Find a food</label>
         <details class="info-tip">
           <summary aria-label="AI food search information" title="Information">i</summary>
-          <div class="info-tip-popover">Search My foods instantly. Tap a food to log or edit it; tap ☆ to star it; swipe left to remove it. Press Enter or Search to research a new food with Cloudflare AI using this device's current internet location. Review sources and values before logging.</div>
+          <div class="info-tip-popover">Search My foods instantly. Tap a food to log or edit it; tap ☆ to star it; swipe left to remove it. Press Enter or Search to look a new food up in the USDA and Open Food Facts databases. Check the values before logging.</div>
         </details>
       </div>
       <div class="flex gap-2">
@@ -5162,7 +5109,7 @@ img,video{max-width:100%;height:auto}
           <div id="settingsSectionFood" class="settings-group-title-row"><h3 class="settings-group-title">AI services</h3>
             <details class="info-tip info-tip-right">
               <summary aria-label="AI label reader information" title="Information">i</summary>
-              <div class="info-tip-popover">Food search can use USDA FoodData Central for generic foods, Open Food Facts for packaged products, or Tavily with Cloudflare Workers AI Gemma 4 for restaurant and web research. Automatic chooses a suitable source and uses web research only when a reliable database match is unavailable. You can choose a provider below or compare all sources. Label photos are read by two Google Gemini models, which are compared. They need a connection. The market follows this device's current internet location by default. Searches run only when you press Enter or Search.</div>
+              <div class="info-tip-popover">Food search uses the USDA database for plain foods and Open Food Facts for packaged products. AI web lookup is for the rest, such as restaurant items: a web search finds about ten websites, Google Gemini copies their numbers, and the restaurant's own site or the numbers most websites agree on are shown. Label photos are read by two Google Gemini models, which are compared. All of it needs a connection. The market follows this device's current internet location by default. Searches run only when you press Enter or Search.</div>
             </details>
           </div>
           <div class="settings-group">
@@ -5176,7 +5123,6 @@ img,video{max-width:100%;height:auto}
                 <option value="usda">USDA only</option>
                 <option value="off">Open Food Facts only</option>
                 <option value="web">AI web search only</option>
-                <option value="compare">Compare all · slower</option>
               </select></label>
             <label class="settings-row settings-select-row" for="geminiFoodSearchMarket"><span class="settings-row-text"><span class="settings-row-title">Market</span></span>
               <select id="geminiFoodSearchMarket" class="settings-select">
@@ -5211,7 +5157,7 @@ img,video{max-width:100%;height:auto}
                 <option value="AE">United Arab Emirates</option>
               </select></label>
           </div>
-          <div class="settings-group-note" style="display:flex;align-items:center;gap:6px"><span>Automatic picks the best source for each food and follows the network country.</span><details class="info-tip info-tip-right"><summary aria-label="About search sources" title="Information">i</summary><div class="info-tip-popover">Automatic routes generic foods to USDA, packaged products to Open Food Facts, and restaurant items to Gemma web research. Weak database matches fall back to Gemma. The fast USDA path requires the optional USDA_FDC_API_KEY Worker secret; without it, generic foods use Gemma. Compare all runs both databases alongside web research and is slower. Open Food Facts is community-contributed; check the package label.</div></details></div>
+          <div class="settings-group-note" style="display:flex;align-items:center;gap:6px"><span>Automatic picks the best source for each food and follows the network country.</span><details class="info-tip info-tip-right"><summary aria-label="About search sources" title="Information">i</summary><div class="info-tip-popover">Automatic searches USDA and Open Food Facts together and puts the best match first. The web is searched only when you tap AI web lookup under the results, because those searches are limited per month. Open Food Facts is filled in by volunteers; check the package label.</div></details></div>
           <h3 class="settings-group-title">Connection</h3>
           <details id="geminiConnectionDetails" class="other-goals-disclosure settings-disclosure">
             <summary><span>Worker URL &amp; setup code</span><span class="text-xs muted font-normal">Advanced</span></summary>
@@ -5444,7 +5390,7 @@ img,video{max-width:100%;height:auto}
 
 <script type="text/macrotrack" id="macroTrackApp">
 // The app version. tools/build.py fills it in from app/version.json.
-const APP_VERSION="2.18.82";
+const APP_VERSION="2.18.83";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -5819,18 +5765,18 @@ function recordFoodSearchDiagnostic(event,details={}){
  const textFields={
   requestId:[/^[a-zA-Z0-9._:-]{8,80}$/,80],context:[/^(main|library|meal)$/,12],stage:[/^[a-z_]{1,40}$/,40],
   errorCode:[/^[a-z0-9_]{1,60}$/,60],marketCode:[/^[A-Z]{2}$/,2],marketSource:[/^(device_override|network_location)$/,24],
-  providerRequestId:[/^[a-zA-Z0-9._:-]{1,100}$/,100],model:[/^(?:@cf\/google\/gemma-4-26b-a4b-it|none)$/,64],workerVersion:[/^\d{1,3}\.\d{1,3}\.\d{1,3}$/,16],
-  providerMode:[/^(auto|usda|off|web|compare)$/,12],providerPath:[/^[a-z0-9_]{1,64}$/,64],
+  providerRequestId:[/^[a-zA-Z0-9._:-]{1,100}$/,100],model:[/^(?:gemini-[a-z0-9.-]{1,50}|none)$/,64],workerVersion:[/^\d{1,3}\.\d{1,3}\.\d{1,3}$/,16],
+  providerMode:[/^(auto|usda|off|web)$/,12],providerPath:[/^[a-z0-9_]{1,64}$/,64],
   usdaPortionLookupStatus:[/^(?:skipped|cached|empty|not_found|timeout|invalid_json|error|[1-5]\d{2})$/,16]
  };
  for(const [key,[pattern,max]] of Object.entries(textFields)){
   const value=String(details[key]??"").trim().slice(0,max);
   if(value&&pattern.test(value))entry[key]=value;
  }
- for(const key of ["durationMs","serverMs","tavilyMs","workersAiMs","usdaMs","usdaSearchMs","usdaPortionLookupMs","usdaPortionCandidateCount","usdaPortionOptionCount","openFoodFactsMs","usdaStatus","openFoodFactsStatus","modelPasses","modelInputTokens","modelOutputTokens","modelCachedTokens","sourceNutrientCorrections","sourceNutrientConflicts","sourceNutrientUnverified","httpStatus","tavilyInitialStatus","tavilyStatus","workersAiStatus","sourceCount","resultCount"]){
+ for(const key of ["durationMs","serverMs","tavilyMs","modelMs","usdaMs","usdaSearchMs","usdaPortionLookupMs","usdaPortionCandidateCount","usdaPortionOptionCount","openFoodFactsMs","usdaStatus","openFoodFactsStatus","httpStatus","tavilyStatus","sourceCount","resultCount"]){
   const value=Number(details[key]);if(Number.isFinite(value)&&value>=0)entry[key]=Math.min(value,key.toLowerCase().includes("ms")?600000:1000000);
  }
- for(const key of ["fallbackUsed","online","modelTruncated"]){if(typeof details[key]==="boolean")entry[key]=details[key]}
+ if(typeof details.online==="boolean")entry.online=details.online;
  foodSearchDiagnosticEvents.push(entry);
  foodSearchDiagnosticEvents=foodSearchDiagnosticEvents.slice(-FOOD_SEARCH_DIAG_LIMIT);
  try{deviceStore.setItem(FOOD_SEARCH_DIAG_KEY,JSON.stringify(foodSearchDiagnosticEvents))}catch{/* a search log that can't be saved is only missing from the support file */}
@@ -8138,7 +8084,8 @@ function compareNames(one,two){
  // Two different brands settle it for most pairs, and that is quickly seen.
  if(one.brand.length&&two.brand.length&&!compareWords(one.brand,two.brand))return "";
  // "Kinder Bueno" by Kinder is "Bueno" by Kinder, and "Nutella Ferrero" without a brand is "Nutella" by Ferrero.
- const brands=new Set([...one.brand,...two.brand]),bare=words=>{const rest=words.filter(word=>!brands.has(word));return rest.length?rest:words};
+ const branded=one.brand.length||two.brand.length,brands=branded&&new Set([...one.brand,...two.brand]);
+ const bare=words=>{if(!branded)return words;const rest=words.filter(word=>!brands.has(word));return rest.length?rest:words};
  const brandOf=(food,other)=>food.brand.length||food.name.length<=other.brand.length||!other.brand.every(word=>food.name.includes(word))?food.brand:other.brand;
  const name=compareWords(bare(one.name),bare(two.name));if(!name)return "";
  const [first,second]=[brandOf(one,two),brandOf(two,one)];
@@ -8148,11 +8095,13 @@ function compareNames(one,two){
 }
 // Whether the numbers can be the same product. A label rounds each serving, which weighs more for a small one.
 function sameValues(one,two){
- const weighed=one.size>0&&two.size>0,[a,b]=[one,two].map(food=>weighed?100/food.size:1);
- return COMPARED.every((key,at)=>{
+ // Every pair of foods passes here, so it makes no lists of its own.
+ const weighed=one.size>0&&two.size>0,a=weighed?100/one.size:1,b=weighed?100/two.size:1;
+ for(let at=0;at<COMPARED.length;at++){
   const x=one.values[at]*a,y=two.values[at]*b;
-  return Math.abs(x-y)<=(a+b)*(key==="calories"?2.5:.5)+Math.max(x,y)*.04;
- });
+  if(!(Math.abs(x-y)<=(a+b)*(COMPARED[at]==="calories"?2.5:.5)+Math.max(x,y)*.04))return false;
+ }
+ return true;
 }
 // The food in My foods that `base` may be: {food, kind}. "same" can join quietly; "values" (the same name, other
 // numbers) and "alike" need the person's answer. `except` is the food being edited, which only bumps into its own new name.
@@ -9093,42 +9042,9 @@ function geminiFoodNumber(value){
  if(value===null||value===undefined||value==="")return "";
  const n=Number(value);return Number.isFinite(n)&&n>=0&&n<=100000000?n:"";
 }
-function normalizeGeminiCustomization(raw){
- if(!raw||typeof raw!=="object"||!Array.isArray(raw.groups))return null;
- const mode=raw.mode==="replace"?"replace":"add";
- const groups=[];
- for(const sourceGroup of raw.groups.slice(0,5)){
-  const id=String(sourceGroup?.id||"").trim().replace(/[^a-z0-9_-]/gi,"").slice(0,24),label=String(sourceGroup?.label||"").trim().slice(0,48);
-  if(!id||!label||!Array.isArray(sourceGroup?.options))continue;
-  const selection=sourceGroup.selection==="multiple"?"multiple":"single";
-  const options=sourceGroup.options.slice(0,8).map(option=>{
-   const optionId=String(option?.id||"").trim().replace(/[^a-z0-9_-]/gi,"").slice(0,32),name=String(option?.name||"").trim().slice(0,64),portion=String(option?.portion||"").trim().slice(0,48);
-   if(!optionId||!name||!portion)return null;
-   const nutrients={};
-   for(const field of ["calories_kcal","protein_g","carbohydrates_g","total_fat_g","saturated_fat_g","cholesterol_mg","sodium_mg","dietary_fiber_g","total_sugars_g","trans_fat_g"]){
-    const value=option?.nutrients?.[field];const n=value===null||value===undefined||value===""?null:Number(value);
-    nutrients[field]=Number.isFinite(n)&&n>=0&&n<=100000000?n:null;
-   }
-   if(["calories_kcal","protein_g","carbohydrates_g","total_fat_g"].some(field=>nutrients[field]===null))return null;
-   const nutrientSources={};for(const [field,ids] of Object.entries(option?.nutrient_sources||{}))nutrientSources[field]=Array.isArray(ids)?ids.map(String).filter(id=>/^S[1-3]$/.test(id)||/^D[1-9]$/.test(id)).slice(0,3):[];
-   return {id:optionId,name,portion,nutrients,nutrient_sources:nutrientSources,default_selected:mode==="replace"&&Boolean(option?.default_selected),source_ids:Array.isArray(option?.source_ids)?option.source_ids.map(String).filter(id=>/^S[1-3]$/.test(id)||/^D[1-9]$/.test(id)).slice(0,3):[]};
-  }).filter(Boolean);
-  if(options.length<2)continue;
-  const required=mode==="replace"&&Boolean(sourceGroup.required);
-  const defaultOptionId=mode==="replace"?String(sourceGroup?.default_option_id||"").trim():"";
-  const defaultOptionIds=mode==="replace"&&Array.isArray(sourceGroup?.default_option_ids)?sourceGroup.default_option_ids.map(String).filter(id=>options.some(option=>option.id===id)).slice(0,8):options.filter(option=>option.default_selected).map(option=>option.id);
-  const selectedSingle=options.some(option=>option.id===defaultOptionId)?defaultOptionId:(options.find(option=>option.default_selected)?.id||"");
-  if(selection==="single"&&required&&!selectedSingle)continue;
-  groups.push({id,label,selection,required,default_option_id:selectedSingle,default_option_ids:defaultOptionIds,options});
- }
- if(!groups.length||(mode==="replace"&&groups.filter(group=>group.required).length<2))return null;
- return {mode,title:String(raw.title||"Customize ingredients").trim().slice(0,48)||"Customize ingredients",description:String(raw.description||"Nutrition totals update from the selected components.").trim().slice(0,180),sourceDate:String(raw.source_date||"").trim().slice(0,32),sourceMarket:String(raw.source_market||"").trim().slice(0,32),nameTemplate:String(raw.name_template||"").trim().slice(0,100),groups};
-}
 function normalizeGeminiFoodResult(item,market,citations=[],submittedQuery=""){
  if(!item||typeof item!=="object")return null;
- const baseName=String(item.food_name||"").trim().slice(0,120);if(!baseName)return null;
- const variantLabel=String(item.variant_label||"").trim().replace(/\s+/g," ").slice(0,48);
- const name=variantLabel&&!baseName.toLowerCase().includes(variantLabel.toLowerCase())?`${baseName} (${variantLabel})`.slice(0,140):baseName.slice(0,140);
+ const name=String(item.food_name||"").trim().slice(0,140);if(!name)return null;
  const basis=String(item.nutrition_basis||"").toLowerCase();
  let serving=String(item.serving_description||"").trim().slice(0,100);
  let servingGrams=geminiFoodNumber(item.serving_weight_g);
@@ -9151,8 +9067,8 @@ function normalizeGeminiFoodResult(item,market,citations=[],submittedQuery=""){
   fiber:geminiFoodNumber(item.dietary_fiber_g),sugar:geminiFoodNumber(item.total_sugars_g),addedSugar:geminiFoodNumber(item.added_sugars_g),potassium:geminiFoodNumber(item.potassium_mg),
   polyFat:geminiFoodNumber(item.polyunsaturated_fat_g),monoFat:geminiFoodNumber(item.monounsaturated_fat_g),transFat:geminiFoodNumber(item.trans_fat_g),
   vitaminA:geminiFoodNumber(item.vitamin_a_percent_dv),vitaminC:geminiFoodNumber(item.vitamin_c_percent_dv),calcium:geminiFoodNumber(item.calcium_percent_dv),iron:geminiFoodNumber(item.iron_percent_dv),
-  source:String(item.source||"AI web research").trim().slice(0,80),sourceLabel:String(item.source_label||`Cloudflare AI · ${market||"web lookup"}`).trim().slice(0,120),
-  _geminiConfidence:confidence,_geminiConfidenceNote:String(item.confidence_note||"").trim().slice(0,240),_geminiConfidenceReview:item.confidence_review&&typeof item.confidence_review==="object"?{why:String(item.confidence_review.why||"").trim().slice(0,140),check:String(item.confidence_review.check||"").trim().slice(0,140)}:null,
+  source:String(item.source||"AI web research").trim().slice(0,80),sourceLabel:String(item.source_label||market||"Web lookup").trim().slice(0,120),
+  _geminiConfidence:confidence,_geminiConfidenceNote:String(item.confidence_note||"").trim().slice(0,240),_geminiConfidenceReview:item.confidence_review&&typeof item.confidence_review==="object"?{why:String(item.confidence_review.why||"").trim().slice(0,140),check:String(item.confidence_review.check||"").trim().slice(0,140),note:String(item.confidence_review.note||"").trim().slice(0,140)}:null,
   _geminiSourceSummary:String(item.source_summary||"").trim().slice(0,240),_geminiMatchNote:String(item.match_reason||"").trim().slice(0,180),_geminiBasis:basis
  };
  const citationById=new Map((Array.isArray(citations)?citations:[]).map(citation=>[String(citation?.id||""),{title:String(citation?.title||"Nutrition source").trim().slice(0,140),url:String(citation?.url||"")} ]));
@@ -9183,21 +9099,6 @@ function normalizeGeminiFoodResult(item,market,citations=[],submittedQuery=""){
  }
  const normalizedServingOptions=normalizeSourceServingOptions(citedServingOptions);
  if(normalizedServingOptions.length)food.sourceServingOptions=normalizedServingOptions;
- const nutrientSources={};
- for(const [field,ids] of Object.entries(item.nutrient_sources||{})){
-  if(!Array.isArray(ids))continue;
-  const matches=[...new Set(ids.map(String))].map(id=>citationById.get(id)).filter(Boolean);
-  if(matches.length)nutrientSources[field]=matches.slice(0,3);
- }
- if(Object.keys(nutrientSources).length)food._geminiNutrientSources=nutrientSources;
- const customization=normalizeGeminiCustomization(item.customization);
- if(customization){
-  food._geminiCustomization=customization;food._geminiCustomizing=false;food._geminiCustomizationSelected={};
-  for(const group of customization.groups){
-   if(group.selection==="single")food._geminiCustomizationSelected[group.id]=group.default_option_id||"";
-   else food._geminiCustomizationSelected[group.id]=group.default_option_ids.slice();
-  }
- }
  return food;
 }
 function renderGeminiSources(root,meta,scope){
@@ -9218,55 +9119,6 @@ function renderGeminiSources(root,meta,scope){
  }
  if(links.childElementCount)wrap.appendChild(links);
  if(wrap.childNodes.length)(root.querySelector(".food-result-sources-body")||root).appendChild(wrap);
-}
-function geminiCustomizationSelection(food,group){
- const value=food?._geminiCustomizationSelected?.[group.id];
- return group.selection==="multiple"?(Array.isArray(value)?value:[]):String(value||"");
-}
-function calculateGeminiCustomization(food){
- const config=food?._geminiCustomization;if(!config)return null;
- const selected=[];let requiredMissing=false;
- for(const group of config.groups){
-  const selection=geminiCustomizationSelection(food,group);
-  const ids=group.selection==="multiple"?selection:[selection].filter(Boolean);
-  if(group.required&&!ids.length)requiredMissing=true;
-  for(const id of ids){const option=group.options.find(row=>row.id===id);if(option)selected.push({group,option})}
- }
- const fields={calories_kcal:"calories",protein_g:"protein",carbohydrates_g:"carbs",total_fat_g:"fat",saturated_fat_g:"satFat",cholesterol_mg:"cholesterol",sodium_mg:"sodium",dietary_fiber_g:"fiber",total_sugars_g:"sugar",trans_fat_g:"transFat"};
- const totals={};
- for(const [sourceField,targetField] of Object.entries(fields)){
-  const values=selected.map(row=>row.option.nutrients[sourceField]);
-  const base=config.mode==="add"?food[targetField]:0;
-  const baseKnown=base!==null&&base!==undefined&&base!==""&&Number.isFinite(Number(base));
-  totals[targetField]=requiredMissing||(config.mode==="add"&&!baseKnown)||values.some(value=>value===null||value===undefined||value==="")?"":(config.mode==="add"?Number(base):0)+values.reduce((sum,value)=>sum+Number(value||0),0);
- }
- return {totals,selected,requiredMissing};
-}
-function renderGeminiCustomizationPanel(food,index,scope){
- const config=food._geminiCustomization,calculation=calculateGeminiCustomization(food);if(!config||!calculation)return "";
- const groups=config.groups.map(group=>{
-  const selected=geminiCustomizationSelection(food,group);
-  const options=group.options.map(option=>{
-   const checked=group.selection==="multiple"?selected.includes(option.id):selected===option.id;
-   const type=group.selection==="multiple"?"checkbox":"radio";
-   const kcal=option.nutrients.calories_kcal;
-   const meta=`${option.portion}${kcal!==null?` · ${fmtWhole(kcal)} kcal`:""}`;
-   const name=group.selection==="single"?`name="gemini-${index}-${escapeHTML(group.id)}"`:"";
-   return `<label class="gemini-custom-option"><input type="${type}" ${name} value="${escapeHTML(option.id)}" ${checked?"checked":""} onchange="updateGeminiFoodCustomization(${index},'${scope}','${escapeHTML(group.id)}','${escapeHTML(option.id)}',this.checked)"><span class="gemini-custom-option-copy"><span>${escapeHTML(option.name)}</span><small>${escapeHTML(meta)}</small></span></label>`;
-  }).join("");
-  return `<section class="gemini-custom-group"><div class="gemini-custom-group-title">${escapeHTML(group.label)}${group.required?"":" <span>(optional)</span>"}</div><div class="gemini-custom-options">${options}</div></section>`;
- }).join("");
- const t=calculation.totals,macro=v=>v===""?"—":`${fmtWhole(v)}g`,kcal=t.calories===""?"—":fmtWhole(t.calories);
- const sourceDate=config.sourceDate?`Source data: ${config.sourceDate}${config.sourceMarket?` · ${config.sourceMarket}`:""}. `:"";
- return `<div class="gemini-customizer"><div class="flex items-center justify-between gap-2"><div class="font-semibold text-sm">${escapeHTML(config.title)}</div><button type="button" class="text-xs muted" onclick="toggleGeminiFoodCustomization(${index},'${scope}')" aria-label="Close ingredient customizer">Close</button></div><p class="gemini-custom-description">${escapeHTML(config.description)} ${escapeHTML(sourceDate)}Actual portions may vary.</p>${groups}<div class="gemini-custom-total"><span>Current build</span><strong>${kcal} kcal · C ${macro(t.carbs)} · F ${macro(t.fat)} · P ${macro(t.protein)}</strong></div><div class="flex justify-end mt-2"><button type="button" class="primary gemini-custom-use" onclick="useCustomizedGeminiFood(${index},'${scope}')" ${calculation.requiredMissing?"disabled":""}>Use this build</button></div></div>`;
-}
-function geminiNutrientSourceMarkup(food){
- const sourceMap=food?._geminiNutrientSources||{};
- const labels={calories_kcal:"Calories",protein_g:"Protein",carbohydrates_g:"Carbohydrates",total_fat_g:"Total fat",saturated_fat_g:"Saturated fat",sodium_mg:"Sodium",dietary_fiber_g:"Fiber",total_sugars_g:"Sugars"};
- const rows=Object.entries(labels).flatMap(([field,label])=>(sourceMap[field]||[]).map(source=>({label,source})));
- if(!rows.length)return "";
- const unique=[...new Map(rows.map(row=>[`${row.label}|${row.source.title}|${row.source.url}`,row])).values()];
- return `<div class="gemini-nutrient-source-details">${unique.map(row=>`<div><span>${escapeHTML(row.label)}:</span> ${escapeHTML(row.source.title)}</div>`).join("")}</div>`;
 }
 function foodSearchResultPortions(food){
  // Sizes offered on a result card: the source's own measured sizes (not the
@@ -9324,17 +9176,14 @@ function geminiFoodCardMarkup(food,index,scope){
  const macros=macroInlineMarkup(food,{unit:"",format:macroValue});
  const brand=food.brand?`<span class="food-brand-inline">· ${escapeHTML(food.brand)}</span>`:"";
  const action=scope==="meal"?`selectMealGeminiIngredient(${index})`:`selectFoodSearchResult('${scope==="library"?"browse-online":"online"}',${index})`;
- const customize=food._geminiCustomization?`<button type="button" class="secondary gemini-food-action gemini-customize-trigger" onclick="toggleGeminiFoodCustomization(${index},'${scope}')">${food._geminiCustomizing?"Hide options":"Customize"}</button>`:"";
- const panel=food._geminiCustomizing?renderGeminiCustomizationPanel(food,index,scope):"";
  if(scope==="meal"){
   const scaled={...food};["protein","carbs","fat"].forEach(key=>{scaled[key]=(Number(food[key])||0)*recommended.multiplier});
   const addBrand=food.brand?`<span class="food-brand-inline">· ${escapeHTML(food.brand)}</span>`:"";
-  return `<article class="ql-food-card meal-gemini-food-result"><div class="ql-food-main"><div class="food-title-line"><span class="ql-food-name">${escapeHTML(food.name||"Food")}</span>${addBrand}</div><div class="ql-food-meta"><strong>${calories}</strong> kcal · ${escapeHTML(basis)} · ${macros}</div>${foodMacroBarMarkup(scaled)}${foodSearchPortionChipsMarkup(food,index,scope,recommended)}</div><div class="ql-food-actions gemini-food-actions"><button type="button" class="ql-log-button" onclick="${action}" aria-label="Add ${escapeHTML(food.name||"food")}">Add</button>${customize}</div>${panel}</article>`;
+  return `<article class="ql-food-card meal-gemini-food-result"><div class="ql-food-main"><div class="food-title-line"><span class="ql-food-name">${escapeHTML(food.name||"Food")}</span>${addBrand}</div><div class="ql-food-meta"><strong>${calories}</strong> kcal · ${escapeHTML(basis)} · ${macros}</div>${foodMacroBarMarkup(scaled)}${foodSearchPortionChipsMarkup(food,index,scope,recommended)}</div><div class="ql-food-actions gemini-food-actions"><button type="button" class="ql-log-button" onclick="${action}" aria-label="Add ${escapeHTML(food.name||"food")}">Add</button></div></article>`;
  }
- return `<article class="gemini-food-result"><div class="gemini-food-main"><div class="font-semibold text-sm break-words">${escapeHTML(food.name||"Food")}${brand}</div><div class="gemini-food-sub">${escapeHTML(basis)} · ${calories} kcal</div><div class="gemini-food-macros">${macros}</div>${foodSearchPortionChipsMarkup(food,index,scope,recommended)}</div><div class="gemini-food-actions">${myFoodStarButtonMarkup(myFoodByIdentity(food)||{name:food.name},`data-search-star="${index}" data-search-scope="${scope}"`)}<button type="button" class="primary gemini-food-action" onclick="${action}">Log</button>${customize}</div>${panel}</article>`;
+ return `<article class="gemini-food-result"><div class="gemini-food-main"><div class="font-semibold text-sm break-words">${escapeHTML(food.name||"Food")}${brand}</div><div class="gemini-food-sub">${escapeHTML(basis)} · ${calories} kcal</div><div class="gemini-food-macros">${macros}</div>${food._geminiConfidenceReview?.note?`<div class="gemini-food-doubt">${escapeHTML(food._geminiConfidenceReview.note)}</div>`:""}${foodSearchPortionChipsMarkup(food,index,scope,recommended)}</div><div class="gemini-food-actions">${myFoodStarButtonMarkup(myFoodByIdentity(food)||{name:food.name},`data-search-star="${index}" data-search-scope="${scope}"`)}<button type="button" class="primary gemini-food-action" onclick="${action}">Log</button></div></article>`;
 }
-// Badge info bubble: the Worker's reason and what to check; results from an older Worker
-// or the web lookup fall back to a short tier explanation.
+// Badge info bubble: the Worker's reason and what to check, or a short explanation when an older Worker sends none.
 function foodConfidenceInfoMarkup(food){
  const tier=food?._geminiConfidence||"low",review=food?._geminiConfidenceReview;
  const fallback=tier==="high"?{why:"Complete nutrition data for the food you searched.",check:"Pick the right size."}:tier==="medium"?{why:"A looser name match or fewer nutrients.",check:"Check the name and the values."}:{why:"A weak match or sparse data.",check:"Check every value before logging."};
@@ -9352,7 +9201,7 @@ function geminiResultSourcesMarkup(results){
  const rows=results.map(food=>{
   const confidence=food._geminiConfidence||"low",label=confidence==="high"?"High confidence":confidence==="medium"?"Review match":"Approximate match";
   const source=food._geminiSourceSummary||food.sourceLabel||food.source||"Online result";
-  return `<li class="food-result-sources-item"><div class="food-result-sources-name">${escapeHTML(food.name||"Food")}</div><div class="gemini-food-meta"><span>${escapeHTML(source)}</span><button type="button" class="gemini-confidence is-${["high","medium"].includes(confidence)?confidence:"low"}" aria-expanded="false" onclick="toggleFoodConfidenceInfo(this)">${label} <span aria-hidden="true">ⓘ</span></button></div><div class="food-confidence-info" hidden>${foodConfidenceInfoMarkup(food)}</div>${food._geminiMatchNote?`<div class="gemini-food-meta">Matched your search: ${escapeHTML(food._geminiMatchNote)}</div>`:""}${food._geminiConfidenceNote?`<div class="gemini-food-meta">${escapeHTML(food._geminiConfidenceNote)}</div>`:""}${geminiNutrientSourceMarkup(food)}</li>`;
+  return `<li class="food-result-sources-item"><div class="food-result-sources-name">${escapeHTML(food.name||"Food")}</div><div class="gemini-food-meta"><span>${escapeHTML(source)}</span><button type="button" class="gemini-confidence is-${["high","medium"].includes(confidence)?confidence:"low"}" aria-expanded="false" onclick="toggleFoodConfidenceInfo(this)">${label} <span aria-hidden="true">ⓘ</span></button></div><div class="food-confidence-info" hidden>${foodConfidenceInfoMarkup(food)}</div>${food._geminiMatchNote?`<div class="gemini-food-meta">Matched your search: ${escapeHTML(food._geminiMatchNote)}</div>`:""}${food._geminiConfidenceNote?`<div class="gemini-food-meta">${escapeHTML(food._geminiConfidenceNote)}</div>`:""}</li>`;
  }).join("");
  return `<details class="food-result-sources"><summary>Sources</summary><div class="food-result-sources-body"><ol>${rows}</ol></div></details>`;
 }
@@ -9364,11 +9213,11 @@ function renderGeminiFoodResults(targetId,context,results,meta,noMatchText=""){
  const widerEligible=context==="main"&&meta?.providerMode==="auto"&&meta?.providerPath==="automatic_usda";
  // 2.18.25: automatic search never waits on web research. Two optional
  // lookups follow the results: Google in the browser (instant; values are
- // typed in by hand) and the AI lookup (15-40 s; fills the values in).
+ // typed in by hand) and the AI lookup (some seconds; fills the values in).
  const webNote=meta?.webSuggested==="restaurant"
   ?`<div class="text-xs muted mb-1">${escapeHTML(meta.restaurant||"Restaurant")} item: these database results may not match the current menu.</div>`:"";
  const searchWider=!widerEligible?""
-  :`<div class="mt-2">${webNote}<div class="food-web-actions"><button type="button" id="foodSearchGoogleButton" class="secondary text-sm" onclick="openFoodSearchGoogle()">Search Google</button><button type="button" id="foodSearchWiderButton" class="secondary text-sm" onclick="searchGeminiFoods('main','',{providerMode:'web',wider:true})">AI web lookup</button></div><div class="text-xs muted mt-1">${results.length?"Not it? ":""}Google opens in your browser. AI web lookup fills in the nutrition but takes 15–40 s (Tavily and Cloudflare AI free tiers).</div></div>`;
+  :`<div class="mt-2">${webNote}<div class="food-web-actions"><button type="button" id="foodSearchGoogleButton" class="secondary text-sm" onclick="openFoodSearchGoogle()">Search Google</button><button type="button" id="foodSearchWiderButton" class="secondary text-sm" onclick="searchGeminiFoods('main','',{providerMode:'web',wider:true})">AI web lookup</button></div><div class="text-xs muted mt-1">${results.length?"Not it? ":""}AI web lookup compares about ten websites in a few seconds.</div></div>`;
  root.innerHTML=`<div class="flex items-center justify-between gap-2 mb-2"><div class="text-xs font-bold muted uppercase tracking-wide">${heading}</div>${market?`<span class="text-xs muted">${escapeHTML(market)}</span>`:""}</div>${results.map((food,index)=>geminiFoodCardMarkup(food,index,context)).join("")}${geminiResultSourcesMarkup(results)}${emptyState}${searchWider}`;
  renderGeminiSources(root,meta,context);
 }
@@ -9384,42 +9233,6 @@ function geminiResultsForScope(scope){
  return {matches:onlineFoodSearchMatches,meta:onlineFoodSearchMeta,target:"foodSearchOnline",context:"main"};
 }
 function rerenderGeminiScope(scope){const state=geminiResultsForScope(scope);renderGeminiFoodResults(state.target,state.context,state.matches,state.meta);}
-function toggleGeminiFoodCustomization(index,scope){
- const state=geminiResultsForScope(scope),food=state.matches[index];if(!food?._geminiCustomization)return;
- food._geminiCustomizing=!food._geminiCustomizing;rerenderGeminiScope(scope);
-}
-function updateGeminiFoodCustomization(index,scope,groupId,optionId,checked){
- const state=geminiResultsForScope(scope),food=state.matches[index],group=food?._geminiCustomization?.groups?.find(row=>row.id===groupId);if(!food||!group)return;
- const selected=food._geminiCustomizationSelected||(food._geminiCustomizationSelected={});
- if(group.selection==="multiple"){
-  const values=Array.isArray(selected[groupId])?selected[groupId].slice():[];
-  selected[groupId]=checked?[...new Set([...values,optionId])]:values.filter(id=>id!==optionId);
- }else if(checked)selected[groupId]=optionId;
- rerenderGeminiScope(scope);
-}
-function useCustomizedGeminiFood(index,scope){
- const state=geminiResultsForScope(scope),food=state.matches[index];if(!food?._geminiCustomization)return;
- const calculation=calculateGeminiCustomization(food);if(!calculation||calculation.requiredMissing){showToast("Choose an option in each required ingredient group.");return;}
- const data={...food,...calculation.totals};
- const selectedNames=calculation.selected.map(row=>row.option.name);
- const config=food._geminiCustomization;
- if(config.nameTemplate){
-  const protein=calculation.selected.find(row=>row.group.id==="protein")?.option.name||"";
-  const tortilla=calculation.selected.find(row=>row.group.id==="tortilla")?.option.id||"";
-  data.name=config.nameTemplate.replace("{protein}",protein)+(tortilla==="no-tortilla"?" Bowl":"");
- }else data.name=`${String(food.name||"Food").replace(/\s*\(customized\)$/i,"")} (customized)`;
- data.serving=String(food.serving||"1 serving").replace(/standard build|standard portions/ig,"customized");
- data.servingGrams=0;data.piecesPerServing=0;
- data._geminiSourceSummary=`Selected components: ${selectedNames.join(", ")}. ${food._geminiSourceSummary||""}`.trim().slice(0,240);
- data._geminiConfidenceNote=`Customized from the cited component portions. Actual restaurant portions may vary. ${food._geminiConfidenceNote||""}`.trim().slice(0,240);
- for(const key of Object.keys(data))if(key.startsWith("_gemini"))delete data[key];
- if(scope==="meal"){
-  closeMealIngredientPicker();openMealIngredientFood(data,null);document.getElementById("foodModalTitle").textContent="Review customized ingredient";
- }else{
-  if(scope==="library")closeFoodBrowse();openFoodModal(false,data);document.getElementById("foodModalTitle").textContent="Review customized food";
- }
-}
-
 function clearStaleMealGeminiResults(){
  const input=document.getElementById("mealIngredientSearch"),q=String(input?.value||"").trim();
  if(mealGeminiFoodSearchMeta.query&&foodSearchNorm(mealGeminiFoodSearchMeta.query)!==foodSearchNorm(q)){
@@ -9471,7 +9284,7 @@ function readPendingFoodSearch(){
  const value=readSetting(FOOD_SEARCH_PENDING_KEY);if(!value)return null;
  const context=["main","library"].includes(value.context)?value.context:"";
  const query=String(value.query||"").trim(),startedAt=Number(value.startedAt)||0,requestId=String(value.requestId||"");
- const providerMode=["auto","usda","off","web","compare"].includes(String(value.providerMode||""))?String(value.providerMode):"";
+ const providerMode=value.providerMode?foodSearchMode(value.providerMode):"";
  if(!context||query.length<2||query.length>160||!startedAt||!requestId)return null;
  return {context,query,startedAt,requestId,providerMode};
 }
@@ -9494,6 +9307,14 @@ function setFoodSearchButtonState(context,state){
   button.innerHTML=button.dataset.idleHtml;button.removeAttribute("aria-label");button.removeAttribute("title");delete button.dataset.searchState;
  }
 }
+// A web lookup that is cancelled, fails or finds nothing puts the results it started from back.
+function showEarlierFoodResults(active){
+ if(!active?.earlier)return false;
+ const {matches,meta}=active.earlier;
+ setOnlineFoodResults(matches,{meta,query:active.query,context:active.context});
+ renderGeminiFoodResults(geminiSearchTargets(active.context).root,active.context,matches,meta);
+ return true;
+}
 function cancelFoodSearch(context="",options={}){
  const active=onlineSearchActive;if(!active||context&&active.context!==context)return false;
  onlineSearchRequestToken++;
@@ -9502,7 +9323,7 @@ function cancelFoodSearch(context="",options={}){
  if(!options.preservePending)clearPendingFoodSearch(active.requestId);
  controller?.abort();
  const target=geminiSearchTargets(active.context),root=document.getElementById(target.root);
- if(root)root.innerHTML="";
+ if(root&&!showEarlierFoodResults(active))root.innerHTML="";
  if(!options.silent)setFoodSearchStatus(options.status||"Search cancelled.",target.status);
  setFoodSearchButtonState(active.context,"idle");
  lastOnlineSearchAt=Date.now()-2500;
@@ -9563,8 +9384,7 @@ function resumePendingFoodSearch(){
 }
 async function searchGeminiFoods(context="main",retryOfRequestId="",searchOptions={}){
  const target=geminiSearchTargets(context),input=document.getElementById(target.input),button=document.getElementById(target.button),root=document.getElementById(target.root),status=document.getElementById(target.status);
- const savedProviderMode=loadGeminiSettings().providerMode||"auto";
- const requestProviderMode=["auto","usda","off","web","compare"].includes(searchOptions?.providerMode)?searchOptions.providerMode:savedProviderMode;
+ const requestProviderMode=searchOptions?.providerMode?foodSearchMode(searchOptions.providerMode):loadGeminiSettings().providerMode;
  if(!input||!button||!root)return;
  const updateStatus=message=>{if(status){status.textContent=message;status.classList.remove("hidden")}};
  if(onlineSearchBusy){
@@ -9581,7 +9401,8 @@ async function searchGeminiFoods(context="main",retryOfRequestId="",searchOption
  const controller=typeof AbortController==="function"?new AbortController():null;
  const searchDiagnosticId=createFoodSearchDiagnosticId(),searchStartedAt=performance.now();
  const safeRetryOfRequestId=/^[a-zA-Z0-9._:-]{8,80}$/.test(String(retryOfRequestId||""))?String(retryOfRequestId):"";
- const active={context,query,queryKey,requestId:searchDiagnosticId,startedAt:now,startedPerf:searchStartedAt,providerMode:requestProviderMode};
+ const active={context,query,queryKey,requestId:searchDiagnosticId,startedAt:now,startedPerf:searchStartedAt,providerMode:requestProviderMode,
+  earlier:searchOptions?.wider&&context==="main"&&onlineFoodSearchMatches.length&&foodSearchNorm(onlineFoodSearchMeta.query)===queryKey?{matches:onlineFoodSearchMatches,meta:onlineFoodSearchMeta}:null};
  onlineSearchAbortController=controller;onlineSearchActive=active;foodSearchBackgroundedAt=0;
  onlineSearchBusy=true;lastOnlineSearchAt=now;displayedOnlineContext=context;
  if(context==="meal"){
@@ -9591,8 +9412,9 @@ async function searchGeminiFoods(context="main",retryOfRequestId="",searchOption
   savePendingFoodSearch(active);
  }
  setFoodSearchButtonState(context,"searching");
- updateStatus("Searching food sources…");
- root.innerHTML='<div class="flex items-center gap-2 text-sm muted py-3"><div class="spinner"></div>Searching food data…</div>';
+ const onTheWeb=requestProviderMode==="web";
+ updateStatus(onTheWeb?"Searching the web…":"Searching food sources…");
+ root.innerHTML=`<div class="flex items-center gap-2 text-sm muted py-3"><div class="spinner"></div>${onTheWeb?"Comparing websites…":"Searching food data…"}</div>`;
  recordFoodSearchDiagnostic("started",{requestId:searchDiagnosticId,context,searchQuery:query,online:navigator.onLine});
  const searchConnection=navigator.connection||navigator.mozConnection||navigator.webkitConnection,searchWindow=typeof window!=="undefined"?window:{};
  recordFoodSearchTrace(searchDiagnosticId,{status:"started",startedAt:new Date(now).toISOString(),request:{query,context,providerMode:requestProviderMode,marketOverride:loadGeminiSettings().marketOverride||"",online:navigator.onLine,...(searchOptions?.wider?{explicitSearchWider:true}:{}),...(safeRetryOfRequestId?{retryOfRequestId:safeRetryOfRequestId}:{})},client:{userAgent:navigator.userAgent||"",language:navigator.language||"",timezone:Intl.DateTimeFormat().resolvedOptions().timeZone||"",visibilityState:document.visibilityState||"",viewport:{width:Number(searchWindow.innerWidth||0),height:Number(searchWindow.innerHeight||0),devicePixelRatio:Number(searchWindow.devicePixelRatio||1)},network:searchConnection?{effectiveType:String(searchConnection.effectiveType||""),rtt:Number(searchConnection.rtt||0),downlink:Number(searchConnection.downlink||0),saveData:Boolean(searchConnection.saveData)}:null}});
@@ -9630,7 +9452,7 @@ async function searchGeminiFoods(context="main",retryOfRequestId="",searchOption
   if(context==="meal"){
    setMealFoodResults(normalized,meta);
    renderGeminiFoodResults(target.root,"meal",normalized,meta,payload.noMatchReason||"No reliable match found. Try a more specific name or add the ingredient manually.");
-  }else{
+  }else if(normalized.length||!showEarlierFoodResults(active)){
    setOnlineFoodResults(normalized,{meta,query,context});
    renderGeminiFoodResults(target.root,context,normalized,meta,payload.noMatchReason||"No reliable match found. Try a more specific name or use the label scanner.");
    if(context==="main"){
@@ -9652,11 +9474,12 @@ async function searchGeminiFoods(context="main",retryOfRequestId="",searchOption
   if(requestToken===onlineSearchRequestToken){
    const retryableInterruption=!navigator.onLine||((document.hidden||foodSearchBackgroundedAt>0)&&(error?.name==="AbortError"||Number(error?.status||0)===0));
    if(retryableInterruption){
-    keepPendingForResume=true;root.innerHTML="";updateStatus("Search paused while MacroTrack was in the background. It will resume when you return.");
+    keepPendingForResume=true;if(!showEarlierFoodResults(active))root.innerHTML="";updateStatus("Search paused while MacroTrack was in the background. It will resume when you return.");
     recordFoodSearchTrace(searchDiagnosticId,{status:"interrupted",client:{online:navigator.onLine,documentHidden:Boolean(document.hidden),backgroundedAt:foodSearchBackgroundedAt||0,elapsedMs:Math.max(0,Math.round(performance.now()-searchStartedAt))}});
     recordFoodSearchDiagnostic("interrupted",{requestId:searchDiagnosticId,context,searchQuery:query,durationMs:Math.round(performance.now()-searchStartedAt),online:navigator.onLine,errorCode:"background_interruption"});
    }else{
-    root.innerHTML="";updateStatus(error?.message||"AI search failed. Check your connection and try again.");
+    if(!showEarlierFoodResults(active))root.innerHTML="";
+    updateStatus(error?.message||"AI search failed. Check your connection and try again.");
     const serverDiagnostics=error?.diagnostics&&typeof error.diagnostics==="object"?error.diagnostics:{};
     recordFoodSearchTrace(searchDiagnosticId,{status:"failed",finishedAt:new Date().toISOString(),request:{query,context},client:{httpStatus:Number(error?.status||0),provider:error?.provider||"",providerStatus:Number(error?.providerStatus||0),providerRequestId:error?.providerRequestId||"",cfRay:error?.cfRay||"",retryAfter:error?.retryAfter||"",responseContentType:error?.responseContentType||"",responseCharacters:Number(error?.responseCharacters||0),responsePreview:error?.responsePreview||"",errorMessage:String(error?.message||error||"unknown").slice(0,1200),elapsedMs:Math.max(0,Math.round(performance.now()-searchStartedAt))},server:{diagnostics:serverDiagnostics}});
     recordFoodSearchDiagnostic("failed",{
@@ -9740,13 +9563,15 @@ function loadGeminiSettings(){
  if(sharedDeviceToken){cfg.workerUrl=cfg.workerUrl||sharedWorkerBaseUrl();cfg.appToken=sharedDeviceToken;}
  return cfg;
 }
+// Where a search looks. Anything else, such as the "compare" of older versions, is automatic.
+function foodSearchMode(value){return ["auto","usda","off","web"].includes(value)?value:"auto"}
 function readGeminiSettings(){
  return {
   enabled:deviceStore.getItem("macrotrack_gemini_enabled_v1")==="true",
   workerUrl:(deviceStore.getItem("macrotrack_gemini_worker_url_v1")||deviceStore.getItem("macrotrack_shared_worker_url_v1")||"").trim().replace(/\/+$/,""),
   appToken:deviceStore.getItem("macrotrack_gemini_app_token_v1")||"",
   marketOverride:deviceStore.getItem("macrotrack_food_search_market_override_v1")||"auto",
-  providerMode:deviceStore.getItem(FOOD_SEARCH_PROVIDER_MODE_KEY)||"auto"
+  providerMode:foodSearchMode(deviceStore.getItem(FOOD_SEARCH_PROVIDER_MODE_KEY))
  };
 }
 function geminiReadyConfig(){
@@ -13932,7 +13757,7 @@ function openSettings(options={}){
  document.getElementById("geminiWorkerUrl").value=read("macrotrack_gemini_worker_url_v1")||read("macrotrack_shared_worker_url_v1");
  document.getElementById("geminiAppToken").value=read("macrotrack_gemini_app_token_v1");
  const marketSelect=document.getElementById("geminiFoodSearchMarket");if(marketSelect)marketSelect.value=read("macrotrack_food_search_market_override_v1")||"auto";
- const providerSelect=document.getElementById("foodSearchProviderMode");if(providerSelect){const mode=read(FOOD_SEARCH_PROVIDER_MODE_KEY)||"auto";providerSelect.value=["auto","usda","off","web","compare"].includes(mode)?mode:"auto";}
+ const providerSelect=document.getElementById("foodSearchProviderMode");if(providerSelect){providerSelect.value=foodSearchMode(read(FOOD_SEARCH_PROVIDER_MODE_KEY));}
  const geminiTest=currentGeminiConnectionTest(document.getElementById("geminiWorkerUrl").value);
  document.getElementById("geminiConnectionStatus").textContent=geminiTest
   ?`Previously verified · label reading ready · AI web search ${geminiTest.foodSearchConfigured?"configured":"needs setup"} · database fast path ${geminiTest.usdaFoodDataConfigured&&geminiTest.openFoodFactsSearchAvailable?"ready":"partially configured (USDA key optional)"}`
@@ -13999,7 +13824,7 @@ function saveSettings(){
   const marketOverride=document.getElementById("geminiFoodSearchMarket")?.value||"auto";
   deviceStore.setItem("macrotrack_food_search_market_override_v1",marketOverride);
   const providerMode=document.getElementById("foodSearchProviderMode")?.value||"auto";
-  deviceStore.setItem(FOOD_SEARCH_PROVIDER_MODE_KEY,["auto","usda","off","web","compare"].includes(providerMode)?providerMode:"auto");
+  deviceStore.setItem(FOOD_SEARCH_PROVIDER_MODE_KEY,foodSearchMode(providerMode));
   deviceStore.removeItem("macrotrack_online_search_cache_v3");
   deviceStore.removeItem("macrotrack_online_search_cache_v5");
  }catch(e){recordDiagnostic("settings_storage_error",{message:e.message})}
