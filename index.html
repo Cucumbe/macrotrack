@@ -103,7 +103,7 @@
       async function save(records,reason){
         const storage={};for(const [key,value] of records)storage[key]=typeof value==="string"?value:JSON.stringify(value);
         const createdAt=new Date().toISOString(),id=`${createdAt}-${Math.random().toString(36).slice(2,8)}`;
-        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.92",createdAt,storage}));
+        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.93",createdAt,storage}));
         const bytes=typeof CompressionStream==="function"?await through(text,new CompressionStream("gzip")):text;
         const about={id,reason,createdAt,size:bytes.length,fingerprint:await fingerprint(bytes),checked:false,days:0,lastDay:""};
         await run("readwrite",(info,data)=>{info.put(about,id);data.put(bytes,id)});
@@ -178,7 +178,7 @@
     async function upgradeRecords({records,note,write,reread}){
       const {upgrading,...settled}=note;let stopped=false;
       const putBack=async copy=>{
-        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.92"};
+        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.93"};
         const back=new Map(old);for(const key of now.keys())if(!old.has(key))back.set(key,undefined);
         await write(back,failed);
         return {records:old,note:failed,problem:"failed"};
@@ -191,7 +191,7 @@
       }
       if(Number(records.get(RECORDS_VERSION_KEY)||1)>=RECORDS_VERSION)return {records,note:settled,problem:""};
       // The same app version would only fail in the same way again.
-      if(settled.failed==="2.18.92")return {records,note:settled,problem:"failed"};
+      if(settled.failed==="2.18.93")return {records,note:settled,problem:"failed"};
       const steps=async()=>{
         const copy=await safetyCopies.save(records,"update");
         const earlier=(await safetyCopies.list()).filter(item=>item.reason==="update"&&item.id!==copy&&!item.used);
@@ -217,7 +217,7 @@
         const space=error?.name==="QuotaExceededError";
         if(stored?.get(RECORDS_VERSION_KEY)===String(RECORDS_VERSION)&&sameRecordsUpgraded(records,stored))return {records:stored,note:{...settled},problem:""};
         if(space)return {records,note:settled,problem:"space",error};
-        const failed={...settled,failed:"2.18.92"};
+        const failed={...settled,failed:"2.18.93"};
         await write(new Map(),failed).catch(()=>{/* tried again at the next launch */});
         return {records,note:failed,problem:"failed",error};
       }finally{clearTimeout(limit)}
@@ -831,8 +831,8 @@
     .home-shortcut-sub{font-size:13px;font-weight:500;color:var(--mt-muted)}
     .home-library-card{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding:0;border-radius:20px;overflow:hidden}
     .home-library-link{display:flex;align-items:center;gap:10px;min-width:0;min-height:60px;padding:12px 16px;border-top:1px solid var(--mt-line);text-align:left;color:inherit;touch-action:manipulation;transition:background-color .14s ease}
-    .home-library-link:first-child{grid-column:1/-1;border-top:0}
-    .home-library-link:nth-child(odd):not(:first-child){border-left:1px solid var(--mt-line)}
+    .home-library-link:nth-child(-n+2){border-top:0}
+    .home-library-link:nth-child(even){border-left:1px solid var(--mt-line)}
     .home-library-link:active{background:var(--mt-inset)}
     .home-library-title{flex:1 1 auto;min-width:0;overflow:hidden;font-size:15px;font-weight:650;white-space:nowrap;text-overflow:ellipsis}
     .home-library-meta{flex:0 0 auto;font-size:13px;font-weight:600;color:var(--mt-muted);font-variant-numeric:tabular-nums}
@@ -3736,6 +3736,7 @@ img,video{max-width:100%;height:auto}
       <button id="homeQuickAddButton" type="button" class="home-library-link" onclick="runHomeAction('quickAdd')" aria-label="Quick add a food manually"><span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 8v8M8 12h8"/></svg></span><span class="home-library-title">Quick add</span></button>
       <button id="homeMyFoodsButton" type="button" class="home-library-link" onclick="openMyFoodsScreen()" aria-label="Open My foods"><span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 4h12a1 1 0 0 1 1 1v15l-7-4-7 4V5a1 1 0 0 1 1-1Z"/></svg></span><span class="home-library-title">My foods</span><span class="home-library-meta" id="myFoodsCount">0</span></button>
       <button id="homeMealsButton" type="button" class="home-library-link" onclick="openMealsScreen()" aria-label="Open meals library"><span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 3v8M5 3v5a2 2 0 0 0 4 0V3M7 11v10M16.5 21V3c-2 1.2-3 3.6-3 7v4h3"/></svg></span><span class="home-library-title">My meals</span><span class="home-library-meta" id="mealCount">0</span></button>
+      <button id="homeLibraryGroceriesButton" type="button" class="home-library-link" onclick="openGroceries()" aria-label="Open groceries" aria-describedby="homeGroceriesSummary"><span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3.5 10h17l-1.6 8.6a1.7 1.7 0 0 1-1.7 1.4H6.8a1.7 1.7 0 0 1-1.7-1.4L3.5 10ZM8 10l3-6M16 10l-3-6M9.5 13.5v3M14.5 13.5v3"/></svg></span><span class="home-library-title">Groceries</span><span class="home-library-meta" id="homeLibraryGroceriesCount"></span></button>
     </div>
   </section>
   <div id="appVersionFooter" class="text-center muted pb-6" style="font-size:10px;line-height:1.2" aria-live="polite"></div>
@@ -5449,7 +5450,7 @@ img,video{max-width:100%;height:auto}
 
 <script type="text/macrotrack" id="macroTrackApp">
 // The app version. tools/build.py fills it in from app/version.json.
-const APP_VERSION="2.18.92";
+const APP_VERSION="2.18.93";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -17980,6 +17981,7 @@ function renderHomeRow(key){
  const items=groceryItems(key),left=items.filter(item=>!item.done).length,list=groceryList(key);
  summary.textContent=list?`${list.name} · ${left?left+" to get":items.length?"all ticked":"nothing on it yet"}`:"Your shopping lists";
  count.textContent=menu.textContent=left?`${left} to get`:items.length?"All ticked":"Nothing yet";
+ const library=document.getElementById("homeLibraryGroceriesCount");if(library)library.textContent=left||"";
 }
 // Redraws a part of the page; the button that was used keeps the focus.
 function keepingFocus(root,draw){
