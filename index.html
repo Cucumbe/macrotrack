@@ -103,7 +103,7 @@
       async function save(records,reason){
         const storage={};for(const [key,value] of records)storage[key]=typeof value==="string"?value:JSON.stringify(value);
         const createdAt=new Date().toISOString(),id=`${createdAt}-${Math.random().toString(36).slice(2,8)}`;
-        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.133",createdAt,storage}));
+        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.134",createdAt,storage}));
         const bytes=typeof CompressionStream==="function"?await through(text,new CompressionStream("gzip")):text;
         const about={id,reason,createdAt,size:bytes.length,fingerprint:await fingerprint(bytes),checked:false,days:0,lastDay:""};
         await run("readwrite",(info,data)=>{info.put(about,id);data.put(bytes,id)});
@@ -178,7 +178,7 @@
     async function upgradeRecords({records,note,write,reread}){
       const {upgrading,...settled}=note;let stopped=false;
       const putBack=async copy=>{
-        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.133"};
+        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.134"};
         const back=new Map(old);for(const key of now.keys())if(!old.has(key))back.set(key,undefined);
         await write(back,failed);
         return {records:old,note:failed,problem:"failed"};
@@ -191,7 +191,7 @@
       }
       if(Number(records.get(RECORDS_VERSION_KEY)||1)>=RECORDS_VERSION)return {records,note:settled,problem:""};
       // The same app version would only fail in the same way again.
-      if(settled.failed==="2.18.133")return {records,note:settled,problem:"failed"};
+      if(settled.failed==="2.18.134")return {records,note:settled,problem:"failed"};
       const steps=async()=>{
         const copy=await safetyCopies.save(records,"update");
         const earlier=(await safetyCopies.list()).filter(item=>item.reason==="update"&&item.id!==copy&&!item.used);
@@ -217,7 +217,7 @@
         const space=error?.name==="QuotaExceededError";
         if(stored?.get(RECORDS_VERSION_KEY)===String(RECORDS_VERSION)&&sameRecordsUpgraded(records,stored))return {records:stored,note:{...settled},problem:""};
         if(space)return {records,note:settled,problem:"space",error};
-        const failed={...settled,failed:"2.18.133"};
+        const failed={...settled,failed:"2.18.134"};
         await write(new Map(),failed).catch(()=>{/* tried again at the next launch */});
         return {records,note:failed,problem:"failed",error};
       }finally{clearTimeout(limit)}
@@ -5648,7 +5648,7 @@ img,video{max-width:100%;height:auto}
 
 <script type="text/macrotrack" id="macroTrackApp">
 // The app version. tools/build.py fills it in from app/version.json.
-const APP_VERSION="2.18.133";
+const APP_VERSION="2.18.134";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -16899,6 +16899,8 @@ function undoGroceryChange(undo){
  }
  return changeGroceries(put,drop);
 }
+// Whether undoing it would still take something back.
+const groceryChangeStands=undo=>(undo||[]).some(({id,after})=>rowContent(groceryById(id))===rowContent(after));
 function saveGroceries(){
  if(sharedWorkspaceState)captureSharedGroceriesToState(false);
  saveRecord(GROCERIES_KEY,groceries);
@@ -18991,7 +18993,9 @@ const isOpen=()=>!document.getElementById("groceriesScreen")?.classList.contains
 // Names and answers arrive while the screen is used: show what changed when they do.
 function prepare(){const key=openGroceryListKey();if(key&&isOpen())prepareGroceryFill(key).then(()=>{if(!isOpen())return;renderGroceriesWhenFree();if(!groceryFilling())findOwedGroceryIdeas(key,renderGroceriesWhenFree);sortGroceryNamesAgain().then(done=>{if(done)renderGroceriesWhenFree()})})}
 // over: from "View" in a message. It lies on top of the screen they are on, so that going back ends up there again.
-function viewGroceries(key){visitedList=key;openGroceries({over:true})}
+// back: what happens once they are there.
+let backFromView=null;
+function viewGroceries(key,back=null){visitedList=key;openGroceries({over:true});backFromView=back}
 function openGroceries({over=false}={}){document.documentElement.classList.toggle("groceries-over",over);endGroceryBars();releaseDroppedIdeas();dropTriedShops();linkGroceryLines();separateSkips();setSharedSyncLive(true);finishForgottenShops();renderGroceries({open:true});document.getElementById("groceriesScreen").classList.remove("hidden");document.getElementById("groceriesBody").scrollTop=0;prepare()}
 function closeClearConfirm(){document.getElementById("groceryClearConfirm").classList.add("hidden")}
 function closeGroceries(){
@@ -19002,6 +19006,7 @@ function closeGroceries(){
  endGroceryBars();hideToast("groceries");hideToast("groceryFill");setSharedSyncLive(false);
  fitGroceriesAboveKeyboard();
  if(visitedList){visitedList="";renderGroceries()}
+ const back=backFromView;backFromView=null;back?.();
 }
 
 // ---- Drawing ----
@@ -19268,6 +19273,12 @@ function foodsToBuy(items){
 const buyFoods=foods=>addGroceries(listKey(),foods.map(({name,brand,of,needs})=>({name,brand,of,...(needs.length?{needs}:{})}))).undo;
 // The second button of what is said about it: opens that list on top of the screen they are on.
 const VIEW_GROCERIES={moreLabel:"View",onMore(){viewGroceries(listKey())}};
+// Says what was put on the list, with View and Undo. Back from View it is said again, so that they can look first and then
+// undo it, unless there is nothing left to take back. undo: null when nothing was put on the list.
+function sayBought(text,undo,options){
+ const say=()=>showToast(text,{...options,moreLabel:VIEW_GROCERIES.moreLabel,onMore(){viewGroceries(listKey(),()=>{if(!undo||groceryChangeStands(undo))say()})},actionLabel:"Undo"});
+ say();
+}
 const LISTED_TEXT="Already on your grocery list";
 function boughtText(foods){
  const back=foods.filter(food=>food.ticked).length,added=foods.length-back;
@@ -20526,7 +20537,7 @@ function showQuickLogHint(){
 const dropLogHint=()=>{document.getElementById("quickLogHint").hidden=true};
 function buyWithUndo(foods){
  const undo=buyFoods(foods);renderGroceries();
- showToast(boughtText(foods),{about:"groceries",...VIEW_GROCERIES,actionLabel:"Undo",onAction(){undoGroceryChange(undo);renderGroceries()}});
+ sayBought(boughtText(foods),undo,{about:"groceries",onAction(){undoGroceryChange(undo);renderGroceries()}});
 }
 function cardSwiped(card){
  closeCardSwipe(card);dropLogHint();
@@ -21781,13 +21792,14 @@ function takeAway(row,text,{undo=null,view=false}={}){
  putAway(profile,date,names);
  visit.rows=visit.rows.filter(one=>one!==row);if(visit.hold===row)visit.hold=null;row.buy=null;
  renderEat();glide(was);
- showToast(text,{about:"eat",...(view?VIEW_GROCERIES:{}),actionLabel:"Undo",onAction(){
+ const options={about:"eat",actionLabel:"Undo",onAction(){
   bringBack(profile,date,names);if(undo){undoGroceryChange(undo);renderGroceries()}
   if(!eat)return;
   // Back where it was, ticked or not.
   if(eat===visit){closeCardSwipe(row.node);row.node.getAnimations().forEach(one=>one.cancel());eat.rows=eat.rows.filter(one=>one.name!==row.name);eat.rows.splice(at,0,row);if(!row.ticked)eat.hold=row}
   renderEat();
- }});
+ }};
+ if(view)sayBought(text,undo,options);else showToast(text,options);
 }
 const hiddenText=()=>eat.date===today()?"Hidden until tomorrow":`Hidden for ${eatingDay(eat.date)}`;
 function buyFor(row,foods){const undo=buyFoods(foods);renderGroceries();takeAway(row,boughtText(foods),{undo,view:true})}
