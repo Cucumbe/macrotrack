@@ -103,7 +103,7 @@
       async function save(records,reason){
         const storage={};for(const [key,value] of records)storage[key]=typeof value==="string"?value:JSON.stringify(value);
         const createdAt=new Date().toISOString(),id=`${createdAt}-${Math.random().toString(36).slice(2,8)}`;
-        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.125",createdAt,storage}));
+        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.126",createdAt,storage}));
         const bytes=typeof CompressionStream==="function"?await through(text,new CompressionStream("gzip")):text;
         const about={id,reason,createdAt,size:bytes.length,fingerprint:await fingerprint(bytes),checked:false,days:0,lastDay:""};
         await run("readwrite",(info,data)=>{info.put(about,id);data.put(bytes,id)});
@@ -178,7 +178,7 @@
     async function upgradeRecords({records,note,write,reread}){
       const {upgrading,...settled}=note;let stopped=false;
       const putBack=async copy=>{
-        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.125"};
+        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.126"};
         const back=new Map(old);for(const key of now.keys())if(!old.has(key))back.set(key,undefined);
         await write(back,failed);
         return {records:old,note:failed,problem:"failed"};
@@ -191,7 +191,7 @@
       }
       if(Number(records.get(RECORDS_VERSION_KEY)||1)>=RECORDS_VERSION)return {records,note:settled,problem:""};
       // The same app version would only fail in the same way again.
-      if(settled.failed==="2.18.125")return {records,note:settled,problem:"failed"};
+      if(settled.failed==="2.18.126")return {records,note:settled,problem:"failed"};
       const steps=async()=>{
         const copy=await safetyCopies.save(records,"update");
         const earlier=(await safetyCopies.list()).filter(item=>item.reason==="update"&&item.id!==copy&&!item.used);
@@ -217,7 +217,7 @@
         const space=error?.name==="QuotaExceededError";
         if(stored?.get(RECORDS_VERSION_KEY)===String(RECORDS_VERSION)&&sameRecordsUpgraded(records,stored))return {records:stored,note:{...settled},problem:""};
         if(space)return {records,note:settled,problem:"space",error};
-        const failed={...settled,failed:"2.18.125"};
+        const failed={...settled,failed:"2.18.126"};
         await write(new Map(),failed).catch(()=>{/* tried again at the next launch */});
         return {records,note:failed,problem:"failed",error};
       }finally{clearTimeout(limit)}
@@ -3418,10 +3418,12 @@ body.plain-bars .nutrient-dot{display:none}
     #eatList .amount-stepper .amount-value{position:relative;isolation:isolate;min-height:0;height:30px;align-items:center;line-height:30px;font-size:12px}
     #eatList .amount-stepper .amount-value::after{content:"";position:absolute;z-index:-1;inset:-7px 0}
     #eatList .amount-stepper .amount-value input{height:30px;line-height:30px;font-size:16px}
-    #eatList{overflow-anchor:none;flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:0 20px 20px}
-    #eatList .eat-row{position:relative;display:block;padding:0;transition:box-shadow .12s,background .12s}
-    #eatList .eat-row:has(.meal-picker-check:checked){box-shadow:inset 0 0 0 2px var(--mt-accent)}
-    #eatList .eat-row:not(.is-meal):has(.meal-picker-check:checked){background:var(--mt-accent-soft)}
+    #eatList{overflow-anchor:none;flex:1;min-height:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;padding:0 20px 20px}
+    #eatList .eat-row{position:relative;display:block;padding:0;translate:var(--eat-x,0px) 0;touch-action:pan-y;transition:box-shadow .12s,background .12s,translate .18s cubic-bezier(.2,.75,.25,1)}
+    #eatList .eat-row:is(.is-swiping,.is-swiped,.is-leaving){transform:none}
+    #eatList .eat-row.is-swiping{transition:none}
+    #eatList .eat-row:has(.eat-head .meal-picker-check:checked){box-shadow:inset 0 0 0 2px var(--mt-accent)}
+    #eatList .eat-row:not(.is-meal):has(.eat-head .meal-picker-check:checked){background:var(--mt-accent-soft)}
     #eatList .eat-row.off{opacity:.45}
     .eat-head{box-sizing:border-box;display:flex;align-items:center;gap:12px;height:96px;padding:0 14px;cursor:pointer;user-select:none;-webkit-user-select:none}
     .eat-head .meal-picker-check{pointer-events:none}
@@ -3457,6 +3459,26 @@ body.plain-bars .nutrient-dot{display:none}
     .eat-ask button{flex:none;min-width:44px;min-height:44px;padding:0 10px;border-radius:11px;color:var(--mt-accent);font-size:14px;font-weight:700}
     .eat-ask button:last-child{color:var(--mt-muted)}
     .eat-parts{padding:0 14px 8px}
+    #eatHint span{display:block;overflow:visible}
+    #eatHint button{color:var(--mt-accent)}
+    /* Beside the card, and moving with it: the round button of a swipe, as in the diary and Groceries. */
+    .eat-side{position:absolute;top:0;bottom:0;display:none;align-items:center;justify-content:center;width:var(--eat-shown,0px);color:#fff}
+    .eat-side--away{right:100%;--side:#64748b}
+    .eat-side--buy{left:100%;--side:#15803d}
+    .eat-row[data-swiped="away"] .eat-side--away,.eat-row[data-swiped="buy"] .eat-side--buy{display:flex}
+    .eat-side::before{content:"";position:absolute;left:50%;top:50%;width:var(--eat-shown,0px);height:min(42px,var(--eat-shown,0px));transform:translate(-50%,-50%);border-radius:99px;background:var(--side)}
+    .eat-row.is-swiped .eat-side::before{width:42px}
+    .eat-side svg{position:relative;width:min(21px,calc(var(--eat-shown,0px)*.5));height:min(21px,calc(var(--eat-shown,0px)*.5));fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+    .eat-buy{padding:0 14px 12px;color:var(--eat-ink);font-size:14px}
+    .eat-buy[hidden]{display:none}
+    .eat-buy p{margin:0;padding:8px 0 2px;border-top:1px solid var(--mt-line);font-weight:700}
+    .eat-buy label{display:flex;align-items:center;gap:12px;min-height:44px;cursor:pointer}
+    .eat-buy label span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .eat-buy small{flex:none;color:var(--mt-muted);font-size:12px}
+    .eat-buy div{display:flex;gap:8px;margin-top:6px}
+    .eat-buy div button{flex:1;min-height:44px;border-radius:12px;font-size:14px;font-weight:700}
+    .eat-buy div button:last-child{flex:2}
+    .eat-buy div button:disabled{opacity:.4}
     .eat-new .eat-head{animation:eat-in .25s}
     @keyframes eat-in{from{opacity:0}}
     .eat-foot{flex:none;padding:10px 20px max(12px,env(safe-area-inset-bottom));border-top:1px solid var(--mt-line)}
@@ -3948,6 +3970,7 @@ img,video{max-width:100%;height:auto}
     </div>
     <div class="eat-want" id="eatWantRow"><div id="eatWant" class="quick-log-segment" role="radiogroup" aria-label="Kind of food"><button type="button" class="quick-log-segment-button" role="radio" data-fill="">Calorie dense</button><button type="button" class="quick-log-segment-button" role="radio" data-fill="1">Filling</button><button type="button" class="quick-log-segment-button" role="radio" data-small="1" aria-label="Small, for when you can’t stomach much">Small</button></div><button type="button" class="eat-ready" id="eatReady" aria-pressed="false">No cooking</button></div>
     <div id="eatAsk" class="eat-ask" role="group" aria-label="Question" hidden><span></span><button type="button" data-answer="yes">Yes</button><button type="button" data-answer="no">No</button><button type="button" data-answer="skip">Skip</button></div>
+    <div id="eatHint" class="eat-ask" hidden><span>Don’t have it? Swipe left to add it to groceries.<br>Not today? Swipe right to hide it.</span><button type="button">Got it</button></div>
     <div id="eatList" role="group" aria-label="Ideas"></div>
     <div class="eat-foot"><button type="button" class="primary" id="eatAdd" disabled>Add to diary</button></div>
   </section>
@@ -5588,7 +5611,7 @@ img,video{max-width:100%;height:auto}
 
 <script type="text/macrotrack" id="macroTrackApp">
 // The app version. tools/build.py fills it in from app/version.json.
-const APP_VERSION="2.18.125";
+const APP_VERSION="2.18.126";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -20773,10 +20796,30 @@ function habit(day,idea){
 const COFFEE=/\b(?:coffee|koffie|cafe|espresso|cappuccino|latte|macchiato|energy drink)\b/i,coffeeName=item=>/\b(?:decaf\w*|cafeinevrij\w*|matcha)\b/i.test(item.entry?.name||"")?"":item.about.kind.key+" "+(item.entry?.name||"");
 const caffeine=day=>!day.planned&&day.minute>=Math.max(960,(day.habits?.usualEnd||1320)-480);
 const EFFORT=[0,.03,.12],LATE_EFFORT=[0,.12,.45];
+// Had it today already. Something small is easily eaten again; the bigger it is, the further down it goes, and from about
+// 400 kcal it comes below everything else that fits. Unless their diary says that they do have it twice a day.
+const AGAIN=.35,AGAIN_BIG=3,BIG_FROM=250,BIG_K=400,TWICE_MS=90*6e4;
+function twiceADay(about){
+ if(about.twice!==undefined)return about.twice;
+ const days=new Map();
+ for(const rows of about.units.values())for(const {entry} of rows)days.set(entry.date,[...(days.get(entry.date)||[]),Date.parse(entry.timestamp)||0]);
+ const again=[...days.values()].filter(times=>Math.max(...times)-Math.min(...times)>=TWICE_MS).length;
+ return about.twice=again>1?clamp(again/days.size/.3,0,1):0;
+}
+// A saved meal is had again too when its foods were logged loose.
+const hadToday=(day,about)=>day.today.has(about.kind.key)||Boolean(about.meal)&&(plate=>plate.length>0&&plate.every(kind=>day.today.has(kind.key)))((about.parts||[]).filter(kind=>kind.part!=="top"));
+const again=(day,item)=>hadToday(day,item.about)?AGAIN+(AGAIN_BIG-AGAIN)*clamp((item.per.k*item.shown-BIG_FROM)/(BIG_K-BIG_FROM),0,1)*(1-twiceADay(item.about)):0;
+const bigAgain=(day,idea)=>plateOf(idea).some(item=>again(day,item)>1);
+// Swiped away for the day: an idea is that when all of it is in there.
+const awayNames=idea=>{const items=idea.pair?idea.items.slice(0,-1):idea.items,plate=items.filter(item=>partOf(item)!=="top");return (plate.length?plate:items).map(item=>itemName(item).toLowerCase()).sort()};
+function isAway(day,idea){
+ if(!day.away?.length)return false;
+ const names=new Set(idea.items.map(item=>itemName(item).toLowerCase()));return day.away.some(one=>one.every(name=>names.has(name)));
+}
 // Had it today already, coffee at night, much work late.
 function unfit(day,idea){
  let minus=(day.late?LATE_EFFORT:EFFORT)[workOf(idea)]*(isEasy(idea)?.4:1);
- for(const item of plateOf(idea))if(day.today.has(item.about.kind.key))minus+=partOf(item)==="drink"?.5:.7;
+ for(const item of plateOf(idea))minus+=again(day,item);
  if(caffeine(day)&&idea.items.some(item=>COFFEE.test(coffeeName(item))))minus+=1.2;
  return minus;
 }
@@ -20828,7 +20871,7 @@ function pick(day,want,count,wide,shown){
  for(const idea of candidates(day,wide,want.meals)){
   // Without meals: only foods by themselves, no saved meals and nothing put together.
   if(!want.meals&&(idea.items.length>1||idea.items[0].about.meal))continue;
-  if(want.ready&&!isEasy(idea))continue;
+  if((want.ready&&!isEasy(idea))||isAway(day,idea))continue;
   const points=score(day,idea,state,want);if(points<=-5)continue;
   const lead=leadOf(idea);pool.push({idea,points,name:ideaName(idea),lead:leadKey(idea),snack:isSnack(idea),part:partOf(lead),work:lead.about.kind.work,drink:drinkOf(idea)});
  }
@@ -20868,7 +20911,7 @@ const drinksLean=({drunk,chewed})=>clamp((drunk-chewed/2)/200,-1,3);
 function smallIdeas(day,count,shown,{ready,meals:withMeals},wide){
  const {habits}=day,here=inThisCountry(habits,wide),lean=drinksLean(day),pool=[],names=new Set(shown.map(ideaName));
  const add=(items,part,most=SMALL_K*1.3)=>{
-  const idea={items,...ideaValues(items)};if(idea.k<40||idea.k>most||(ready&&!isEasy(idea)))return;
+  const idea={items,...ideaValues(items)};if(idea.k<40||idea.k>most||(ready&&!isEasy(idea))||isAway(day,idea))return;
   const name=ideaName(idea),familiar=Math.min(...items.map(({about})=>about.weight));
   const sweet=part==="treat"||(part==="snack"&&!PLAIN_SNACK.test(name)&&idea.p/idea.k<.08);
   const more=part==="drink"?-.25:REAL_FOOD.has(part)?.2:["cold","fruit"].includes(part)?.15:0;
@@ -20912,7 +20955,7 @@ function smallIdeas(day,count,shown,{ready,meals:withMeals},wide){
  }
  return deck;
 }
-// day: {habits, date, planned (a day still to come: the time says nothing), minute, goal, left, today (keys of what was eaten), justAte, late}. want: {fill, ready}.
+// day: {habits, date, planned (a day still to come: the time says nothing), minute, goal, left, today (keys of what was eaten), away (names of what was swiped away), justAte, late}. want: {fill, ready}.
 // shown: the ideas that stay in the list.
 function suggestEating(day,want,count,shown=[]){
  if(want.small){const small=smallIdeas(day,count,shown,want,false);return small.length>=Math.min(3,count)?small:smallIdeas(day,count,shown,want,true)}
@@ -20960,7 +21003,7 @@ function eatingRank(day,idea,want){
 function orderIdeas(day,ideas,want){
  const list=ideas.map(idea=>[idea,eatingRank(day,idea,want)]).sort((a,b)=>b[1]-a[1]).map(([idea])=>idea);
  if(list.length&&isSnack(list[0])&&(want.fill||day.left.k>=MEAL_ROOM)&&day.left.k>30){
-  const at=list.findIndex(idea=>!isSnack(idea)&&(want.fill||idea.k>=250));if(at>0)list.unshift(...list.splice(at,1));
+  const at=list.findIndex(idea=>!isSnack(idea)&&!bigAgain(day,idea)&&(want.fill||idea.k>=250));if(at>0)list.unshift(...list.splice(at,1));
  }
  return list;
 }
@@ -20977,12 +21020,105 @@ function foodToAsk({habits}){
  }
  return found.sort((a,b)=>b.weight-a.weight)[0]?.food||null;
 }
+// What was swiped away in "What can I eat?": per profile and day, on this phone only. The food records are not touched.
+
+const EAT_AWAY_KEY="macrotrack_device_eat_away_v1"; // {[profile]: {hinted, days: {[date]: [names of one idea, ...]}}}
+const same=(a,b)=>a.join("|")===b.join("|");
+const readAway=profile=>{const all=readSetting(EAT_AWAY_KEY)||{};return {all,mine:all[profile]||{}}};
+function change(profile,patch){const {all,mine}=readAway(profile);saveSetting(EAT_AWAY_KEY,{...all,[profile]:{...mine,...patch}})}
+// night: the evening before isn't over yet, so what was hidden then stays away.
+function awayOn(profile,date,night){
+ const days=readAway(profile).mine.days||{};return [...(days[date]||[]),...(night?days[addIsoDays(date,-1)]||[]:[])];
+}
+function putAway(profile,date,names){
+ const days=readAway(profile).mine.days||{},since=addIsoDays(today(),-1);
+ change(profile,{days:{...Object.fromEntries(Object.entries(days).filter(([day])=>day>=since)),[date]:[...(days[date]||[]).filter(one=>!same(one,names)),names]}});
+}
+function bringBack(profile,date,names){
+ const days=readAway(profile).mine.days||{};change(profile,{days:{...days,[date]:(days[date]||[]).filter(one=>!same(one,names))}});
+}
+// The tip about swiping is shown on one visit.
+function firstSwipeHint(profile){if(readAway(profile).mine.hinted)return false;change(profile,{hinted:true});return true}
+// What to buy for a suggestion that they don't have: the foods in it, and putting them on the list of the country the
+// phone is in.
+
+const listKey=()=>{const list=groceryLists().find(one=>one.country===phoneCountry());return list?groceryListKey(list):openGroceryListKey()};
+// [{name, needs, on, note}]. What is on the list, or probably at home, starts unticked. ticked: it is on the list as bought;
+// adding it again unticks it there.
+function foodsToBuy(items){
+ const key=listKey(),list=groceryList(key);if(!list)return [];
+ const history=groceryHistory(list),home=new Set(history.foods.filter(food=>food.atHome>0).map(food=>food.key)),out=new Map();
+ const add=(name,need)=>{
+  const food=groceryFoodKey(name);if(!food)return;
+  const old=out.get(food);if(old){if(need)old.needs.push(need);return}
+  const there=groceryItem(key,name),listed=Boolean(there&&!there.done),ticked=Boolean(there?.done),atHome=home.has(food)||LASTS_LONG.test(name);
+  out.set(food,{name,needs:need?[need]:[],listed,ticked,on:!listed&&!ticked&&!atHome,note:listed?"On your list":ticked?"Marked as bought":atHome?"Probably at home":""});
+ };
+ for(const {about,entry} of items){
+  if(!about.meal){add(groceryFoodFor(entry.name,entry.brand).name);continue}
+  const meal=history.meals.find(one=>one.key===groceryKey(about.meal.name)),servings=meal&&mealServings(meal,groceryEaters(list).length);
+  if(meal)for(const item of meal.items)add(item.name,{meal:meal.name,...groceryNeed(item,servings,meal.serves)});
+  else for(const food of about.meal.ingredients||[])if(food.name)add(groceryFoodFor(food.name,food.brand).name);
+ }
+ return [...out.values()];
+}
+// Returns what undoGroceryChange() needs.
+const buyFoods=foods=>addGroceries(listKey(),foods.map(({name,needs})=>({name,...(needs.length?{needs}:{})}))).undo;
+// Swiping a card of "What can I eat?", with the feel of the other swipes in the app (food/swipe-delete.js): a long swipe
+// does it, a short one stops at the round button. To the left is groceries, to the right is not today.
+const REST=76,CLOSE_MS=180;
+const SWIPE_SIDES=`<button type="button" class="eat-side eat-side--away" data-side="away" tabindex="-1" aria-label="Hide until tomorrow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.9 5.2A9.6 9.6 0 0 1 12 5c5.5 0 9 5 9.5 7a11 11 0 0 1-2.6 3.9M6.3 6.6C4 8.1 2.8 10.5 2.5 12c.5 2 4 7 9.5 7a9.6 9.6 0 0 0 4.9-1.4M9.9 9.9a3 3 0 0 0 4.2 4.2M3.5 3.5l17 17"/></svg></button><button type="button" class="eat-side eat-side--buy" data-side="buy" tabindex="-1" aria-label="Add to groceries"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 10h17l-1.6 8.6a1.7 1.7 0 0 1-1.7 1.4H6.8a1.7 1.7 0 0 1-1.7-1.4L3.5 10ZM8 10l3-6M16 10l-3-6M9.5 13.5v3M14.5 13.5v3"/></svg></button>`;
+const sideOf=x=>x>0?"away":"buy";
+function place(node,x){
+ node.style.setProperty("--eat-x",x+"px");node.style.setProperty("--eat-shown",Math.abs(x)+"px");
+ if(x)node.dataset.swiped=sideOf(x);
+}
+function closeEatSwipe(node){
+ if(!node)return;
+ node.classList.remove("is-swiping","is-swiped");place(node,0);
+ for(const button of node.querySelectorAll(".eat-side"))button.tabIndex=-1;
+ setTimeout(()=>{if(!node.classList.contains("is-swiping")&&!node.classList.contains("is-swiped"))delete node.dataset.swiped},CLOSE_MS);
+}
+// list.swiped(node, side) is what a swipe does once it is let go.
+function installEatSwipe(list){
+ let finger=null,quietUntil=0;
+ const closeOthers=node=>{for(const other of list.querySelectorAll(".is-swiped"))if(other!==node)closeEatSwipe(other)};
+ const settle=(node,x)=>{
+  node.classList.remove("is-swiping");if(Math.abs(x)<REST/2){closeEatSwipe(node);return}
+  node.classList.add("is-swiped");place(node,x>0?REST:-REST);node.querySelector(`[data-side="${sideOf(x)}"]`).tabIndex=0;
+ };
+ list.addEventListener("pointerdown",event=>{
+  const node=event.target.closest(".eat-row");closeOthers(node);finger=null;
+  if(!node||event.isPrimary===false||(event.pointerType==="mouse"&&event.button!==0)||event.target.closest("button,.amount-stepper,.eat-parts"))return;
+  finger={node,id:event.pointerId,x:event.clientX,y:event.clientY,base:node.classList.contains("is-swiped")?(node.dataset.swiped==="away"?REST:-REST):0,at:0,on:false};
+ });
+ document.addEventListener("pointermove",event=>{
+  if(!finger||event.pointerId!==finger.id)return;
+  const {node}=finger,dx=event.clientX-finger.x,dy=event.clientY-finger.y;
+  if(!finger.on){if(Math.abs(dx)<9||Math.abs(dx)<=Math.abs(dy)*1.18)return;finger.on=true;node.classList.remove("is-swiped");node.classList.add("is-swiping")}
+  if(event.cancelable)event.preventDefault();
+  const most=node.clientWidth-REST;finger.at=Math.max(-most,Math.min(most,finger.base+dx));place(node,finger.at);
+ },{passive:false});
+ const lift=event=>{
+  if(!finger||event.pointerId!==finger.id)return;
+  const {node,at,on}=finger;finger=null;if(!on)return;
+  quietUntil=Date.now()+120;
+  if(event.type==="pointerup"&&Math.abs(at)>=Math.max(126,Math.min(190,node.clientWidth*.42)))list.swiped(node,sideOf(at));else settle(node,at);
+ };
+ document.addEventListener("pointerup",lift);document.addEventListener("pointercancel",lift);
+ // The end of a swipe is no tap, and a tap on an open card only closes it.
+ list.addEventListener("click",event=>{
+  const side=event.target.closest(".eat-side"),node=event.target.closest(".eat-row");
+  if(side){event.preventDefault();event.stopPropagation();list.swiped(node,side.dataset.side);return}
+  if(Date.now()<quietUntil||node?.classList.contains("is-swiped")){if(Date.now()>=quietUntil)closeEatSwipe(node);quietUntil=0;event.preventDefault();event.stopPropagation()}
+ },true);
+}
 // "What can I eat?": the button in Home's summary card and the sheet it opens. The suggestions come from ideas.js.
 //
 // What is ticked stands on top, in the order of ticking; everything below follows what is left of the day. There a row
 // that is opened or changed, or was just tapped, keeps its place. Nothing is saved before "Add to diary".
 
-const EAT_WANT_KEY="macrotrack_eat_choices_v1",SHOWN=10,BELOW=6,JUST_ATE_MS=100*60*1000,SETTLE_MS=180,GLIDE_MS=260;
+const EAT_WANT_KEY="macrotrack_eat_choices_v1",SHOWN=10,BELOW=6,JUST_ATE_MS=100*60*1000,HAD_MS=6*36e5,BIG_PART_K=250,SETTLE_MS=180,LEAVE_MS=160,GLIDE_MS=260;
 const EAT_CHEVRON='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
 let eat=null,eatReturnFocus=null,eatCloseTimer=0,eatSettleTimer=0; // eat: {date, profile, want, rows, hold, day, ticks}
 const eatNode=id=>document.getElementById(id);
@@ -21009,7 +21145,7 @@ function renderEatButton(){
 function newRow(idea){
  return {id:idea.id,idea,ticked:0,open:false,edited:false,node:null,parts:idea.items.map(item=>item.about.meal?{item,amounts:openMealAmounts(item.about.meal,item.shown)}:{item,shown:item.shown})};
 }
-const rowKept=row=>row.ticked||row.open||row.edited||row===eat.hold;
+const rowKept=row=>row.ticked||row.open||row.buy||row.edited||row===eat.hold;
 const rowItems=row=>row.parts.filter(part=>part.amounts||part.shown>0).map(part=>part.amounts?part.item:{...part.item,shown:part.shown});
 function rowValues(row){
  if(row.values)return row.values;
@@ -21040,7 +21176,7 @@ function buildRow(row){
  const node=document.createElement("div"),meal=row.parts.length===1&&Boolean(row.parts[0].amounts);
  node.className="quick-log-recent-card eat-row eat-new"+(meal?" is-meal":"")+(isSingle(row)?" is-single":"");
  const mini=(key,color,name)=>`<span class="eat-mini${color}" data-value="${key}">${name}</span>`;
- node.innerHTML=`${isSingle(row)?'<div class="eat-quick"></div>':""}<label class="eat-head"><input type="checkbox" class="meal-picker-check"><span class="eat-text"><span class="quick-log-recent-name"></span><span class="eat-what"></span><span class="eat-four">${mini("k","",'<strong></strong> kcal')}${mini("p"," macro-text-protein",'Protein <strong></strong>g')}${mini("c"," macro-text-carbs",'Carbs <strong></strong>g')}${mini("fat"," macro-text-fat",'Fat <strong></strong>g')}</span><span class="eat-minis" aria-hidden="true">${eatBar("var(--mt-accent)")}${eatBar("var(--macro-protein-color)")}</span></span></label>${isSingle(row)?"":`<button type="button" class="amounts-toggle eat-more">${EAT_CHEVRON}</button>`}<div class="eat-parts" hidden></div>`;
+ node.innerHTML=`${isSingle(row)?'<div class="eat-quick"></div>':""}<label class="eat-head"><input type="checkbox" class="meal-picker-check"><span class="eat-text"><span class="quick-log-recent-name"></span><span class="eat-what"></span><span class="eat-four">${mini("k","",'<strong></strong> kcal')}${mini("p"," macro-text-protein",'Protein <strong></strong>g')}${mini("c"," macro-text-carbs",'Carbs <strong></strong>g')}${mini("fat"," macro-text-fat",'Fat <strong></strong>g')}</span><span class="eat-minis" aria-hidden="true">${eatBar("var(--mt-accent)")}${eatBar("var(--macro-protein-color)")}</span></span></label>${isSingle(row)?"":`<button type="button" class="amounts-toggle eat-more">${EAT_CHEVRON}</button>`}<div class="eat-parts" hidden></div><div class="eat-buy" hidden></div>${SWIPE_SIDES}`;
  node.eatRow=row;row.node=node;
 }
 const eatBar=color=>`<span class="eat-bar" style="--c:${color}"><i class="had"></i><i></i></span>`;
@@ -21063,6 +21199,7 @@ function paintRow(row,spare){
  node.classList.toggle("off",!row.ticked&&(spare||(rowKept(row)&&!row.open&&!eat.want.small&&left.p<1&&values.k>Math.max(0,left.k)+100)));
  const parts=find(".eat-parts");parts.hidden=!row.open;find(".eat-more")?.setAttribute("aria-expanded",String(row.open));
  if(row.open)showAmountRows(parts,rowAmountRows(row));
+ paintBuy(row);
  if(isSingle(row))showAmountRows(find(".eat-quick"),rowAmountRows(row).map(one=>({...one,name})));
 }
 
@@ -21073,7 +21210,13 @@ function readEatDay(){
  const habits=readEatingHabits(foods,date,me),eaten=eatenOn(date),had={...eaten},goal={k:Number(goals.calories)||0,p:Number(goals.protein)||0},had2=new Set(),planned=date>today();
  let justAte=0,drunk=0,chewed=0;
  for(const food of foods){
-  if(food?.date===date&&food.name)had2.add(food.source===LOGGED_MEAL_SOURCE?"meal|"+food.mealId:eatKind(food).key);
+  // Around midnight the dinner of an hour ago is on the day before: that counts as had already too.
+  const near=!planned&&food?.date!==date&&food?.date>=addIsoDays(date,-1)&&food.date<=today()&&Math.abs(now-diaryEntryTimestamp(food))<HAD_MS;
+  if((food?.date===date||near)&&food.name){
+   const meal=food.source===LOGGED_MEAL_SOURCE;had2.add(meal?"meal|"+food.mealId:eatKind(food).key);
+   // The pasta in a meal is that pasta; the milk in a smoothie is not a glass of milk.
+   if(meal)for(const part of food.recipe?.ingredients||[])if(part.name&&(Number(part.calories)||0)*(Number(part.multiplier)||0)*(Number(food.multiplier)||1)/mealRecipeServings(food.recipe)>=BIG_PART_K)had2.add(eatKind(part).key);
+  }
   if(food?.date===date){
    const inside=(food.source===LOGGED_MEAL_SOURCE?food.recipe?.ingredients||[]:[food]).filter(one=>one.name).map(one=>eatKind(one).part);
    if(isDrink(inside))drunk+=entryValues(food).k;else chewed+=entryValues(food).k;
@@ -21084,7 +21227,7 @@ function readEatDay(){
  for(const row of eat.rows)if(row.ticked){const values=rowValues(row);had.k+=values.k;had.p+=values.p;for(const item of rowItems(row)){had2.add(item.about.kind.key);const k=item.per.k*item.shown;if(itemIsDrink(item))drunk+=k;else chewed+=k}}
  // Yesterday is looked at from its end; a day that is planned as a whole, whatever the time is now.
  const minute=planned?720:date<today()?Math.max(1440,clock.minute):clock.minute;
- eat.day={habits,date,planned,minute,goal,eaten,had,left:{k:goal.k-had.k,p:goal.p-had.p},today:had2,justAte,drunk,chewed,late:minute>=Math.min(habits.usualEnd-60,1500)||minute>=1380};
+ eat.day={habits,date,planned,minute,goal,eaten,had,left:{k:goal.k-had.k,p:goal.p-had.p},today:had2,away:awayOn(eat.profile,date,date===today()&&clock.minute>=1440),justAte,drunk,chewed,late:minute>=Math.min(habits.usualEnd-60,1500)||minute>=1380};
 }
 function placeRows(){
  const {day,want}=eat,ticked=eat.rows.filter(row=>row.ticked).sort((a,b)=>a.ticked-b.ticked),before=eat.rows.filter(row=>!row.ticked),below=Math.max(SHOWN-ticked.length,BELOW);
@@ -21149,11 +21292,58 @@ function answerQuestion(to){
  const undo=answerReady(food,to);eat.asked=true;renderEat();eatNode("eatReady").focus({preventScroll:true});
  if(to!=="skip")showToast(to==="yes"?`${food.name} is ready to eat.`:`${food.name} needs cooking.`,{actionLabel:"Undo",onAction(){undoGroceryChange(undo);if(eat){eat.asked=false;renderEat()}}});
 }
+// ---- Swiped: to the right not today, to the left it goes on the grocery list ----
+// Both take it out of the suggestions until tomorrow, with Undo.
+function paintBuy(row){
+ const box=row.node.querySelector(".eat-buy");box.hidden=!row.buy;if(!row.buy){box.replaceChildren();return}
+ const count=row.buy.filter(food=>food.on).length;
+ box.innerHTML=`<p>What do you need?</p>${row.buy.map((food,index)=>`<label><input type="checkbox" class="meal-picker-check" data-buy="${index}"${food.on?" checked":""}${food.listed?" disabled":""}><span>${escapeHTML(food.name)}</span><small>${food.note}</small></label>`).join("")}<div><button type="button" class="secondary" data-buy-do="cancel">Cancel</button><button type="button" class="primary" data-buy-do="add"${count?"":" disabled"}>${count?`Add ${count} to groceries`:"Add to groceries"}</button></div>`;
+}
+function takeAway(row,text,undo=null){
+ const visit=eat,{profile,date}=visit,names=awayNames(row.idea),at=visit.rows.indexOf(row),was=placesOf([...eatNode("eatList").children]);
+ putAway(profile,date,names);
+ visit.rows=visit.rows.filter(one=>one!==row);if(visit.hold===row)visit.hold=null;row.buy=null;
+ renderEat();glide(was);
+ showToast(text,{about:"eat",actionLabel:"Undo",onAction(){
+  bringBack(profile,date,names);if(undo){undoGroceryChange(undo);renderGroceries()}
+  if(!eat)return;
+  // Back where it was, ticked or not.
+  if(eat===visit){closeEatSwipe(row.node);row.node.getAnimations().forEach(one=>one.cancel());eat.rows=eat.rows.filter(one=>one.name!==row.name);eat.rows.splice(at,0,row);if(!row.ticked)eat.hold=row}
+  renderEat();
+ }});
+}
+const hiddenText=()=>eat.date===today()?"Hidden until tomorrow":`Hidden for ${eatingDay(eat.date)}`;
+function buyFor(row,foods){const undo=buyFoods(foods);renderGroceries();takeAway(row,boughtText(foods),undo)}
+function boughtText(foods){
+ const back=foods.filter(food=>food.ticked).length,added=foods.length-back;
+ if(!back)return added>1?`Added ${added} foods to groceries`:"Added to groceries";
+ return added?`Added ${added} to groceries, marked ${back} as not bought`:"Already on your list, now marked as not bought";
+}
+function swiped(node,side){
+ const row=node.eatRow;if(!eat||!eat.rows.includes(row))return;
+ dropHint();
+ // Off to the side it was swiped to, then the others move up.
+ const leave=done=>{
+  const to=(side==="away"?1:-1)*(node.clientWidth+40);
+  if(quickLogReducedMotion()){done();return}
+  node.classList.remove("is-swiping");node.classList.add("is-leaving");node.style.setProperty("--eat-x",to+"px");node.style.setProperty("--eat-shown",Math.abs(to)+"px");
+  const visit=eat;setTimeout(()=>{node.classList.remove("is-leaving");if(eat===visit&&eat.rows.includes(row))done()},LEAVE_MS);
+ };
+ if(side==="away"){leave(()=>takeAway(row,hiddenText()));return}
+ const foods=foodsToBuy(rowItems(row));
+ if(!foods.length){closeEatSwipe(node);return}
+ if(foods.every(food=>food.listed)){leave(()=>takeAway(row,"Already on your grocery list"));return}
+ if(foods.length>1){closeEatSwipe(node);row.open=false;row.buy=foods;renderEat({place:false});node.scrollIntoView({block:"nearest",behavior:quickLogReducedMotion()?"auto":"smooth"});return}
+ leave(()=>buyFor(row,foods));
+}
+function dropHint(){eatNode("eatHint").hidden=true}
+
 function openEat(){
  const overlay=eatNode("eat"),panel=eatNode("eatPanel"),chosen=readSetting(EAT_WANT_KEY)||{};if(!overlay||eat)return;
  clearTimeout(eatCloseTimer);
  eat={date:selectedDate,profile:eatProfile(),want:{fill:chosen.fill===true,ready:chosen.ready===true,meals:chosen.meals!==false,small:chosen.small===true},rows:[],spares:new Set(),hold:null,day:null,ticks:0};
  eatReturnFocus=eatNode("eatButton");eatNode("eatList").replaceChildren();renderEat();
+ eatNode("eatHint").hidden=!(eat.rows.length&&firstSwipeHint(eat.profile));
  panel.classList.remove("is-dragging");panel.style.removeProperty("--quick-log-drag");
  overlay.hidden=false;overlay.removeAttribute("aria-hidden");eatNode("eatList").scrollTop=0;
  void overlay.offsetWidth;overlay.classList.add("is-open");document.documentElement.classList.add("quick-log-open");
@@ -21239,15 +21429,19 @@ function chooseWant(change){
  eatNode("eatMeals").addEventListener("change",event=>chooseWant({meals:event.target.checked}));
  eatNode("eatWant").addEventListener("click",event=>{const choice=event.target.closest("button");if(!choice||choice.getAttribute("aria-checked")==="true")return;chooseWant(choice.dataset.small?{small:true}:{small:false,fill:Boolean(choice.dataset.fill)})});
  list.addEventListener("change",event=>{
+  if(event.target.dataset.buy){const row=event.target.closest(".eat-row").eatRow,index=event.target.dataset.buy;row.buy[index].on=event.target.checked;paintBuy(row);row.node.querySelector(`[data-buy="${index}"]`).focus({preventScroll:true});return}
   const row=event.target.matches(".meal-picker-check")?event.target.closest(".eat-row").eatRow:null;if(!row||!eat)return;
   const was=placesOf([...list.children]);
   row.ticked=event.target.checked?++eat.ticks:0;eat.hold=row;renderEat();glide(was,row);
  });
  list.addEventListener("click",event=>{
+  const answer=event.target.closest("[data-buy-do]");
+  if(answer&&eat){const row=answer.closest(".eat-row").eatRow;if(answer.dataset.buyDo==="add")buyFor(row,row.buy.filter(food=>food.on));else{row.buy=null;renderEat({place:false})}return}
   const more=event.target.closest(".eat-more"),row=more?.closest(".eat-row").eatRow;if(!row||!eat)return;
-  row.open=!row.open;eat.hold=row;renderEat();
+  row.open=!row.open;row.buy=null;eat.hold=row;renderEat();
   if(row.open)row.node.scrollIntoView({block:"nearest",behavior:quickLogReducedMotion()?"auto":"smooth"});
  });
+ list.swiped=(node,side)=>swiped(node,side);installEatSwipe(list);eatNode("eatHint").querySelector("button").addEventListener("click",dropHint);
  // Its own numbers and the bars follow every step; the other suggestions follow when it rests for a moment.
  list.steppers={find:stepper=>eat&&amountRowOf(stepper),changed(stepper){
   const row=stepper.closest(".eat-row").eatRow;row.edited=true;row.values=null;eat.hold=row;renderEat({place:false});
