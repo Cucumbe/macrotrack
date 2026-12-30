@@ -103,7 +103,7 @@
       async function save(records,reason){
         const storage={};for(const [key,value] of records)storage[key]=typeof value==="string"?value:JSON.stringify(value);
         const createdAt=new Date().toISOString(),id=`${createdAt}-${Math.random().toString(36).slice(2,8)}`;
-        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.129",createdAt,storage}));
+        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.130",createdAt,storage}));
         const bytes=typeof CompressionStream==="function"?await through(text,new CompressionStream("gzip")):text;
         const about={id,reason,createdAt,size:bytes.length,fingerprint:await fingerprint(bytes),checked:false,days:0,lastDay:""};
         await run("readwrite",(info,data)=>{info.put(about,id);data.put(bytes,id)});
@@ -178,7 +178,7 @@
     async function upgradeRecords({records,note,write,reread}){
       const {upgrading,...settled}=note;let stopped=false;
       const putBack=async copy=>{
-        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.129"};
+        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.130"};
         const back=new Map(old);for(const key of now.keys())if(!old.has(key))back.set(key,undefined);
         await write(back,failed);
         return {records:old,note:failed,problem:"failed"};
@@ -191,7 +191,7 @@
       }
       if(Number(records.get(RECORDS_VERSION_KEY)||1)>=RECORDS_VERSION)return {records,note:settled,problem:""};
       // The same app version would only fail in the same way again.
-      if(settled.failed==="2.18.129")return {records,note:settled,problem:"failed"};
+      if(settled.failed==="2.18.130")return {records,note:settled,problem:"failed"};
       const steps=async()=>{
         const copy=await safetyCopies.save(records,"update");
         const earlier=(await safetyCopies.list()).filter(item=>item.reason==="update"&&item.id!==copy&&!item.used);
@@ -217,7 +217,7 @@
         const space=error?.name==="QuotaExceededError";
         if(stored?.get(RECORDS_VERSION_KEY)===String(RECORDS_VERSION)&&sameRecordsUpgraded(records,stored))return {records:stored,note:{...settled},problem:""};
         if(space)return {records,note:settled,problem:"space",error};
-        const failed={...settled,failed:"2.18.129"};
+        const failed={...settled,failed:"2.18.130"};
         await write(new Map(),failed).catch(()=>{/* tried again at the next launch */});
         return {records,note:failed,problem:"failed",error};
       }finally{clearTimeout(limit)}
@@ -3520,9 +3520,8 @@ body.plain-bars .nutrient-dot{display:none}
     .pick-actions [data-pick="log"] span{background:var(--mt-accent);color:#fff}
     .pick-actions [data-pick="remove"] span{background:#dc26261f;color:#ef4444}
     .pick-actions [aria-disabled="true"]{opacity:.4}
-    .pick-days{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:8px}
+    .pick-days{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px}
     .pick-days button{min-height:44px;border-radius:14px;font-size:13.5px;font-weight:650}
-    .pick-days:not(:has(:nth-child(7))){grid-template-columns:repeat(3,1fr)}
     .pick-other{display:flex;gap:8px;margin-top:8px}
     .pick-other input{flex:1;min-width:0;min-height:44px}
     .pick-other button{flex:none;min-width:96px;min-height:44px;border-radius:14px;font-weight:700}
@@ -5640,7 +5639,7 @@ img,video{max-width:100%;height:auto}
 
 <script type="text/macrotrack" id="macroTrackApp">
 // The app version. tools/build.py fills it in from app/version.json.
-const APP_VERSION="2.18.129";
+const APP_VERSION="2.18.130";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -20354,7 +20353,7 @@ const ACTIONS={
  buy:["Add to groceries",icon("M3.5 10h17l-1.6 8.6a1.7 1.7 0 0 1-1.7 1.4H6.8a1.7 1.7 0 0 1-1.7-1.4L3.5 10ZM8 10l3-6M16 10l-3-6M9.5 13.5v3M14.5 13.5v3")],
  remove:["Delete",icon("M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v5M14 11v5")]
 };
-let ticking=null; // {list, keys, date, profile, step: "" | "day" | "buy", buy}
+let ticking=null; // {list, keys, date, profile, step: "" | "day" | "buy", again, buy}
 let hold=null,quiet=false;
 const bar=Object.assign(document.createElement("section"),{id:"pickBar",className:"pick-bar panel"});bar.setAttribute("aria-label","Selected foods");
 const pickKey=row=>row.dataset.card||decodeURIComponent(row.dataset.foodId);
@@ -20410,8 +20409,11 @@ function showPicked(){
  // A day being typed in the bar is not drawn over.
  if(!(ticking.step==="day"&&bar.contains(document.activeElement)&&document.activeElement.matches("input")))showBar(there);
 }
+// Always six, in two even rows. "Log again" goes around today; "Change day" around the day itself, with today in the place of
+// the day farthest from it when it is further away.
 function dayChoices(){
- const days=[...new Set([...[-3,-2,-1,1,2,3].map(step=>addIsoDays(ticking.date,step)),today()])].filter(day=>day!==ticking.date).sort();
+ const now=today(),around=(day,steps)=>steps.map(step=>addIsoDays(day,step)),days=ticking.again?around(now,[-2,-1,0,1,2,3]):around(ticking.date,[-3,-2,-1,1,2,3]);
+ if(!ticking.again&&ticking.date!==now&&!days.includes(now)){if(now>ticking.date){days.shift();days.push(now)}else{days.pop();days.unshift(now)}}
  const names={[addIsoDays(today(),-1)]:"Yesterday",[today()]:"Today",[addIsoDays(today(),1)]:"Tomorrow"};
  return days.map(day=>`<button type="button" class="secondary" data-pick-day="${day}">${names[day]||new Date(day+"T12:00:00").toLocaleDateString("en-US",{weekday:"short"})+" "+Number(day.slice(8))}</button>`).join("");
 }
@@ -20420,7 +20422,8 @@ function showBar(there=picked()){
  const close=`<button type="button" class="pick-close" data-pick="close" aria-label="${ticking.step?"Back":"Stop selecting"}">${icon("M6 6l12 12M18 6 6 18")}</button>`;
  const head=text=>`<div class="pick-head"><p role="status">${text}</p>${close}</div>`;
  if(ticking.step==="day"){
-  bar.innerHTML=head(`<strong>Move ${count===1?escapeHTML(String(there[0].name||"").trim()||"Quick add"):`${count} entries`} to</strong>`)+`<div class="pick-days">${dayChoices()}</div><div class="pick-other"><input type="date" class="field" aria-label="Another day" value="${ticking.date}"><button type="button" class="primary" data-pick="move">Move</button></div>`;
+  const again=ticking.again;
+  bar.innerHTML=head(`<strong>${again?"Log":"Move"} ${count===1?escapeHTML(String(there[0].name||"").trim()||"Quick add"):`${count} entries`} ${again?"again on":"to"}</strong>`)+`<div class="pick-days">${dayChoices()}</div><div class="pick-other"><input type="date" class="field" aria-label="Another day" value="${again?today():ticking.date}"><button type="button" class="primary" data-pick="move">${again?"Log":"Move"}</button></div>`;
   return;
  }
  if(ticking.step==="buy"){bar.innerHTML=`<div class="eat-buy">${buyPicker(ticking.buy)}</div>`;return}
@@ -20432,10 +20435,7 @@ function showBar(there=picked()){
 const tickedText=(entries,what)=>entries.length===1?String(entries[0].name||"").trim()||"Quick add":`${entries.length} ${what}`;
 const DO={
  close(){if(ticking.step){ticking.step="";showBar()}else endPicking()},
- again(){
-  const now=new Date().toISOString(),date=today(),added=picked().map(({id,date:day,timestamp,updatedAt,by,tz,grouped,...entry})=>({...entry,...newEntryFields(date,now)}));
-  endPicking();logEntries(added,date,now,`Added ${tickedText(added,"entries")} to today.`);
- },
+ again(){ticking.step="day";ticking.again=true;showBar()},
  log(){
   const now=new Date().toISOString(),date=selectedDate;
   const added=picked().map(({meal,food,last})=>({...(meal?{...loggedMealFields(mealRecipeSnapshot(meal),last.amount,last.unit),mealId:meal.id}:foodAsEntry(food)),...newEntryFields(date,now)}));
@@ -20448,8 +20448,8 @@ const DO={
   const start={ingredients,name:mealNameFor(ingredients),replaces:recents?null:new Map(there.map((one,at)=>[ingredients[at].id,String(one.id)]))};
   if(recents)openFromQuickLog(()=>openMealEditor(null,start));else openMealEditor(null,start);
  },
- day(){ticking.step="day";showBar()},
- move(){const date=bar.querySelector("input").value;if(!validIsoDate(date)||date===ticking.date){showToast("Choose another day.");return}moveTo(date)},
+ day(){ticking.step="day";ticking.again=false;showBar()},
+ move(){const date=bar.querySelector("input").value;if(!validIsoDate(date)||(!ticking.again&&date===ticking.date)){showToast("Choose another day.");return}toDay(date)},
  remove(){const ids=ticking.keys;endPicking();deleteEntries(ids)},
  buy(){
   const there=picked(),needed=foodsToBuy(there);
@@ -20462,10 +20462,14 @@ const DO={
   else{endPicking();buyWithUndo(needed.filter(food=>food.on))}
  }
 };
-function moveTo(date){const ids=ticking.keys;endPicking();moveEntries(ids,date)}
+function toDay(date){
+ if(!ticking.again){const ids=ticking.keys;endPicking();moveEntries(ids,date);return}
+ const now=new Date().toISOString(),added=picked().map(({id,date:day,timestamp,updatedAt,by,tz,grouped,...entry})=>({...entry,...newEntryFields(date,now)}));
+ endPicking();logEntries(added,date,now,`Added ${tickedText(added,"entries")} to ${dayWord(date)}.`);
+}
 bar.addEventListener("click",event=>{
  const button=event.target.closest("button");if(!button||!ticking)return;
- if(button.dataset.pickDay)moveTo(button.dataset.pickDay);
+ if(button.dataset.pickDay)toDay(button.dataset.pickDay);
  else if(button.dataset.buyDo==="cancel"){ticking.step="";showBar()}
  else if(button.dataset.buyDo==="add"){const chosen=ticking.buy.filter(food=>food.on);endPicking();buyWithUndo(chosen)}
  else DO[button.dataset.pick]?.();
