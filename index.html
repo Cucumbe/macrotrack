@@ -103,7 +103,7 @@
       async function save(records,reason){
         const storage={};for(const [key,value] of records)storage[key]=typeof value==="string"?value:JSON.stringify(value);
         const createdAt=new Date().toISOString(),id=`${createdAt}-${Math.random().toString(36).slice(2,8)}`;
-        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.104",createdAt,storage}));
+        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.106",createdAt,storage}));
         const bytes=typeof CompressionStream==="function"?await through(text,new CompressionStream("gzip")):text;
         const about={id,reason,createdAt,size:bytes.length,fingerprint:await fingerprint(bytes),checked:false,days:0,lastDay:""};
         await run("readwrite",(info,data)=>{info.put(about,id);data.put(bytes,id)});
@@ -178,7 +178,7 @@
     async function upgradeRecords({records,note,write,reread}){
       const {upgrading,...settled}=note;let stopped=false;
       const putBack=async copy=>{
-        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.104"};
+        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.106"};
         const back=new Map(old);for(const key of now.keys())if(!old.has(key))back.set(key,undefined);
         await write(back,failed);
         return {records:old,note:failed,problem:"failed"};
@@ -191,7 +191,7 @@
       }
       if(Number(records.get(RECORDS_VERSION_KEY)||1)>=RECORDS_VERSION)return {records,note:settled,problem:""};
       // The same app version would only fail in the same way again.
-      if(settled.failed==="2.18.104")return {records,note:settled,problem:"failed"};
+      if(settled.failed==="2.18.106")return {records,note:settled,problem:"failed"};
       const steps=async()=>{
         const copy=await safetyCopies.save(records,"update");
         const earlier=(await safetyCopies.list()).filter(item=>item.reason==="update"&&item.id!==copy&&!item.used);
@@ -217,7 +217,7 @@
         const space=error?.name==="QuotaExceededError";
         if(stored?.get(RECORDS_VERSION_KEY)===String(RECORDS_VERSION)&&sameRecordsUpgraded(records,stored))return {records:stored,note:{...settled},problem:""};
         if(space)return {records,note:settled,problem:"space",error};
-        const failed={...settled,failed:"2.18.104"};
+        const failed={...settled,failed:"2.18.106"};
         await write(new Map(),failed).catch(()=>{/* tried again at the next launch */});
         return {records,note:failed,problem:"failed",error};
       }finally{clearTimeout(limit)}
@@ -608,6 +608,10 @@
     .meal-log-amount-row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:16px}
     .meal-log-amount-controls{display:flex;align-items:center;gap:8px}
     .meal-log-note{margin-top:8px;font-size:12.5px;color:var(--mt-muted)}
+    /* Scrolls in place, so the total and the amount stay in view. Four rows fit. */
+    .meal-log-ingredients{box-sizing:border-box;max-height:194px;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+    .meal-log-ingredients:not(:empty){margin-top:12px;border-top:1px solid var(--mt-line);border-bottom:1px solid var(--mt-line)}
+    .meal-log-ingredients .amount-row:first-child{border-top:0}
     .meal-editor-footer{flex:0 0 auto;padding:10px 16px max(12px,env(safe-area-inset-bottom));border-top:1px solid var(--mt-line);background:#131c2b}
     body[data-color-mode="light"] .meal-editor-footer{background:#fff}
     body[data-profile-theme="pink"]:not([data-color-mode="light"]) .meal-editor-footer{background:#271720}
@@ -4054,6 +4058,7 @@ img,video{max-width:100%;height:auto}
         <div class="meal-unit-seg" role="group" aria-label="Log unit"><button type="button" id="mealLogUnitServing" aria-pressed="true" onclick="setMealLogSheetUnit('serving')">srv</button><button type="button" id="mealLogUnitGram" aria-pressed="false" onclick="setMealLogSheetUnit('gram')">g</button></div></div>
       </div>
       <p id="mealLogNote" class="meal-log-note"></p>
+      <div id="mealLogIngredients" class="meal-log-ingredients"></div>
     </div>
     <div class="food-modal-footer"><button type="button" class="secondary" onclick="editMealFromLogSheet()">Edit meal</button><button type="button" id="mealLogAddButton" class="primary" onclick="confirmMealLogSheet()">Add to today</button></div>
   </div>
@@ -5575,7 +5580,7 @@ img,video{max-width:100%;height:auto}
 
 <script type="text/macrotrack" id="macroTrackApp">
 // The app version. tools/build.py fills it in from app/version.json.
-const APP_VERSION="2.18.104";
+const APP_VERSION="2.18.106";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -6942,21 +6947,22 @@ if(mealServingSizeInput)mealServingSizeInput.addEventListener("input",()=>{if(!m
 // Logging a saved meal to the diary.
 
 let lastMealLog={key:"",at:0};
-function logSavedMeal(id,amountEaten=1,unitValue="serving"){
+// `eaten` is the recipe with the amounts changed for this time only; without it the saved recipe is logged.
+function logSavedMeal(id,amountEaten=1,unitValue="serving",eaten=null){
  const meal=meals.find(x=>String(x.id)===String(id));if(!meal)return false;
  const unit=unitValue==="gram"?"gram":"serving",amount=mealLogAmountValue(amountEaten,unit);if(!amount){showToast("Enter an amount greater than zero.");return false;}
  if(!(meal.ingredients||[]).length){showToast("This meal has no ingredients yet.");return false;}
- const servings=mealLogServings(meal,amount,unit);
+ const recipe=eaten||mealRecipeSnapshot(meal),servings=mealLogServings(recipe,amount,unit);
  if(!(servings>0)){showToast("This meal has no weight yet. Log it by servings.");return false;}
  // A repeated tap on the same meal within 1.5 s is treated as one log, never a duplicate diary line.
  const guardKey=`${meal.id}|${selectedDate}`,nowMs=Date.now();if(lastMealLog.key===guardKey&&nowMs-lastMealLog.at<1500)return false;lastMealLog={key:guardKey,at:nowMs};
  const now=new Date().toISOString();
- const entry={id:crypto.randomUUID?crypto.randomUUID():String(Date.now()),date:selectedDate,...loggedMealFields(mealRecipeSnapshot(meal),amount,unit),mealId:meal.id,timestamp:now,updatedAt:now,...diaryEntryZone()};
+ const entry={id:crypto.randomUUID?crypto.randomUUID():String(Date.now()),date:selectedDate,...loggedMealFields(recipe,amount,unit),mealId:meal.id,timestamp:now,updatedAt:now,...diaryEntryZone()};
  foods.push(entry);forgetQuickLogReturn();persist();autoUpdateLoggingCompleteness(entry.date);promptYesterdayCompleteAfterFirstLog(entry.date);render();document.getElementById("mealEditorScreen").classList.add("hidden");document.getElementById("mealsScreen").classList.add("hidden");setMealDraft(null);setMealDraftOriginal("");
  showToast(`Added “${meal.name}” to ${entry.date===today()?"today":formatShortDate(entry.date)}.`);
  return true;
 }
-let mealLogSheetState=null;
+let mealLogSheetState=null; // {id, unit, amounts}: the amounts are a copy, the saved recipe stays as it is
 // `last` is the amount to start from ({amount, unit}), such as the amount logged last time.
 function openMealLogSheet(id,last=null){
  const meal=meals.find(x=>String(x.id)===String(id));if(!meal)return;
@@ -6965,14 +6971,13 @@ function openMealLogSheet(id,last=null){
  const modal=document.getElementById("mealLogSheet");if(!modal)return;
  const wasOpen=!modal.classList.contains("hidden");
  const unit=last?.unit==="gram"&&mealServingWeightGrams(meal)>0?"gram":"serving",amount=last?.unit===unit?mealLogAmountValue(last.amount,unit):0;
- mealLogSheetState={id:meal.id,unit};
+ mealLogSheetState={id:meal.id,unit,amounts:openMealAmounts(meal,1,unit)};
  document.getElementById("mealLogTitle").textContent=meal.name||"Log meal";
  document.getElementById("mealLogContext").textContent=`Add to ${selectedDate===today()?"today":formatShortDate(selectedDate)}`;
  document.getElementById("mealLogAddButton").textContent=`Add to ${selectedDate===today()?"today":formatShortDate(selectedDate)}`;
  document.getElementById("mealLogAmountInput").value=String(amount||(unit==="gram"?100:1));
- renderMealMacroSplit("mealLogSplit","mealLogPct",mealPerServingTotals(meal));
  updateMealLogSheet();
- modal.classList.remove("hidden");if(!wasOpen)setPageScrollLock(true);
+ modal.classList.remove("hidden");for(const part of modal.querySelectorAll(".food-modal-body,#mealLogIngredients"))part.scrollTop=0;if(!wasOpen)setPageScrollLock(true);
  modal.querySelector(".meal-log-content")?.focus({preventScroll:true})
 }
 function closeMealLogSheet(){
@@ -6981,17 +6986,31 @@ function closeMealLogSheet(){
  modal?.classList.add("hidden");mealLogSheetState=null;if(wasOpen)setPageScrollLock(false);
  returnToQuickLog();
 }
-function mealLogSheetMeal(){return mealLogSheetState?meals.find(x=>String(x.id)===String(mealLogSheetState.id))||null:null;}
+// The meal as it is eaten now, with the changed ingredients.
+function mealLogSheetMeal(){return mealLogSheetState?eatenRecipe(mealLogSheetState.amounts):null;}
 function updateMealLogSheet(){
  const meal=mealLogSheetMeal();if(!meal)return;const unit=mealLogSheetState.unit;
  const amount=mealLogAmountValue(document.getElementById("mealLogAmountInput")?.value,unit),info=mealLogDescription(meal,amount||0,unit),per=mealPerServingTotals(meal);
+ const state=mealLogSheetState,typed=document.getElementById("mealLogAmountInput").value;
+ if(amount&&typed!==state.written){state.amounts.servings=info.servings;state.written=typed}
+ renderMealMacroSplit("mealLogSplit","mealLogPct",per);
+ showAmountRows(document.getElementById("mealLogIngredients"),mealAmountRows(state.amounts).slice(1));
  syncMealUnitButtons("mealLogUnitServing","mealLogUnitGram",meal,unit);
- document.getElementById("mealLogCalories").textContent=fmtWhole(amount?info.calories:0);
- [["carbs","mealLogCarbs"],["fat","mealLogFat"],["protein","mealLogProtein"]].forEach(([key,nodeId])=>{const node=document.getElementById(nodeId);if(node)node.textContent=`${fmtWhole((Number(per[key])||0)*(amount?info.servings:0))}g`;});
+ document.getElementById("mealLogCalories").textContent=fmtWhole(amount?per.calories*state.amounts.servings:0);
+ [["carbs","mealLogCarbs"],["fat","mealLogFat"],["protein","mealLogProtein"]].forEach(([key,nodeId])=>{const node=document.getElementById(nodeId);if(node)node.textContent=`${fmtWhole((Number(per[key])||0)*(amount?state.amounts.servings:0))}g`;});
  const perGrams=mealServingWeightGrams(meal),stated=Number(meal.servingSizeGrams)>0,note=document.getElementById("mealLogNote");
  if(note)note.textContent=!amount?"Enter an amount greater than zero.":unit==="gram"?`${fmt(amount)} g ${stated?"=":"≈"} ${fmtMealAmount(info.servings)} ${Math.abs(info.servings-1)<.005?"serving":"servings"}`:perGrams>0?`1 serving ${stated?"=":"≈"} ${fmt(perGrams)} g`:"No weight saved for this meal, so it logs by servings.";
  const add=document.getElementById("mealLogAddButton");if(add)add.disabled=!amount;
 }
+// Writes the amount from the exact servings. The rounded number in the field is not read back (see updateMealLogSheet),
+// so that the ingredients don't shift a little.
+function showMealLogAmount(){
+ const state=mealLogSheetState,weight=mealServingWeightGrams(mealLogSheetMeal());if(!(weight>0))state.unit=state.amounts.unit="serving";
+ const {servings}=state.amounts;
+ state.written=document.getElementById("mealLogAmountInput").value=String(state.unit==="gram"?Math.max(.1,Math.round(servings*weight*10)/10):mealServingsAmount(servings));
+}
+// An ingredient was changed: the servings stay, so an amount in grams weighs more or less.
+function changeMealLogIngredient(){if(mealLogSheetState.unit==="gram")showMealLogAmount();updateMealLogSheet()}
 function stepMealLogSheet(delta){
  const meal=mealLogSheetMeal();if(!meal)return;const unit=mealLogSheetState.unit,input=document.getElementById("mealLogAmountInput");
  const current=mealLogAmountValue(input?.value,unit)||(unit==="gram"?100:1);if(input)input.value=String(mealLogStepValue(current,delta,unit));updateMealLogSheet();
@@ -6999,15 +7018,18 @@ function stepMealLogSheet(delta){
 function setMealLogSheetUnit(unitValue){
  const meal=mealLogSheetMeal();if(!meal)return;const unit=unitValue==="gram"?"gram":"serving";if(unit===mealLogSheetState.unit)return;
  if(unit==="gram"&&!(mealServingWeightGrams(meal)>0))return;
- const input=document.getElementById("mealLogAmountInput"),current=mealLogAmountValue(input?.value,mealLogSheetState.unit)||1;
- if(input)input.value=String(mealConvertLogAmount(meal,current,mealLogSheetState.unit,unit));mealLogSheetState.unit=unit;updateMealLogSheet();
+ mealLogSheetState.unit=mealLogSheetState.amounts.unit=unit;showMealLogAmount();updateMealLogSheet();
 }
 function confirmMealLogSheet(){
  const meal=mealLogSheetMeal();if(!meal)return;const unit=mealLogSheetState.unit,amount=mealLogAmountValue(document.getElementById("mealLogAmountInput")?.value,unit);
  if(!amount){updateMealLogSheet();return;}
- if(logSavedMeal(meal.id,amount,unit))closeMealLogSheet();
+ if(logSavedMeal(mealLogSheetState.id,amount,unit,meal))closeMealLogSheet();
 }
-function editMealFromLogSheet(){const meal=mealLogSheetMeal();closeMealLogSheet();if(meal)openMealEditor(meal.id);}
+function editMealFromLogSheet(){const id=mealLogSheetState?.id;closeMealLogSheet();if(id!=null)openMealEditor(id);}
+const mealLogIngredients=document.getElementById("mealLogIngredients");
+mealLogIngredients.steppers={find:amountRowOf,changed:changeMealLogIngredient};
+// A field left empty shows its amount again.
+mealLogIngredients.addEventListener("focusout",()=>setTimeout(updateMealLogSheet,0));
 document.addEventListener("keydown",event=>{if(event.key==="Escape"&&!document.getElementById("mealLogSheet")?.classList.contains("hidden")){event.preventDefault();event.stopPropagation();closeMealLogSheet()}},true);
 // The Saved meals screen.
 
@@ -7038,7 +7060,7 @@ function duplicateSavedMeal(id){
 }
 function deleteSavedMeal(id){const meal=meals.find(x=>String(x.id)===String(id));if(!meal)return;if(!confirm(`Delete “${meal.name}” from My meals?`))return;setMeals(meals.filter(x=>String(x.id)!==String(id)));persist();renderMeals();renderMealsScreen();renderMyFoodViews();showToast("Meal deleted.");}
 // The amounts inside one portion of a meal: of the whole portion and of every ingredient. It works on a copy, so the
-// saved recipe never changes. A logged meal in the diary and a suggested one ("What can I eat?") both use it.
+// saved recipe never changes. Used by a logged meal in the diary, the popup that logs a meal and "What can I eat?".
 
 // Every ingredient is kept as its amount in one serving of the meal.
 function openMealAmounts(meal,servings=1,unit="serving"){
