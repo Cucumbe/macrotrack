@@ -103,7 +103,7 @@
       async function save(records,reason){
         const storage={};for(const [key,value] of records)storage[key]=typeof value==="string"?value:JSON.stringify(value);
         const createdAt=new Date().toISOString(),id=`${createdAt}-${Math.random().toString(36).slice(2,8)}`;
-        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.116",createdAt,storage}));
+        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.117",createdAt,storage}));
         const bytes=typeof CompressionStream==="function"?await through(text,new CompressionStream("gzip")):text;
         const about={id,reason,createdAt,size:bytes.length,fingerprint:await fingerprint(bytes),checked:false,days:0,lastDay:""};
         await run("readwrite",(info,data)=>{info.put(about,id);data.put(bytes,id)});
@@ -178,7 +178,7 @@
     async function upgradeRecords({records,note,write,reread}){
       const {upgrading,...settled}=note;let stopped=false;
       const putBack=async copy=>{
-        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.116"};
+        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.117"};
         const back=new Map(old);for(const key of now.keys())if(!old.has(key))back.set(key,undefined);
         await write(back,failed);
         return {records:old,note:failed,problem:"failed"};
@@ -191,7 +191,7 @@
       }
       if(Number(records.get(RECORDS_VERSION_KEY)||1)>=RECORDS_VERSION)return {records,note:settled,problem:""};
       // The same app version would only fail in the same way again.
-      if(settled.failed==="2.18.116")return {records,note:settled,problem:"failed"};
+      if(settled.failed==="2.18.117")return {records,note:settled,problem:"failed"};
       const steps=async()=>{
         const copy=await safetyCopies.save(records,"update");
         const earlier=(await safetyCopies.list()).filter(item=>item.reason==="update"&&item.id!==copy&&!item.used);
@@ -217,7 +217,7 @@
         const space=error?.name==="QuotaExceededError";
         if(stored?.get(RECORDS_VERSION_KEY)===String(RECORDS_VERSION)&&sameRecordsUpgraded(records,stored))return {records:stored,note:{...settled},problem:""};
         if(space)return {records,note:settled,problem:"space",error};
-        const failed={...settled,failed:"2.18.116"};
+        const failed={...settled,failed:"2.18.117"};
         await write(new Map(),failed).catch(()=>{/* tried again at the next launch */});
         return {records,note:failed,problem:"failed",error};
       }finally{clearTimeout(limit)}
@@ -3452,6 +3452,11 @@ body.plain-bars .nutrient-dot{display:none}
     #eatList .eat-quick button:last-child{right:14px}
     #eatList .eat-quick button:first-child{right:54px}
     #eatList .eat-quick button:is(:first-child,:last-child)::after{inset:-7px -5px}
+    .eat-ask{display:flex;flex:none;align-items:center;gap:6px;margin:0 20px 12px;padding:4px 6px 4px 14px;border-radius:13px;background:var(--mt-inset);color:var(--eat-ink);font-size:14px;font-weight:600;line-height:18px}
+    .eat-ask[hidden]{display:none}
+    .eat-ask span{flex:1;min-width:0;display:-webkit-box;overflow:hidden;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+    .eat-ask button{flex:none;min-width:44px;min-height:44px;padding:0 10px;border-radius:11px;color:var(--mt-accent);font-size:14px;font-weight:700}
+    .eat-ask button:last-child{color:var(--mt-muted)}
     .eat-parts{padding:0 14px 8px}
     .eat-new .eat-head{animation:eat-in .25s}
     @keyframes eat-in{from{opacity:0}}
@@ -3943,6 +3948,7 @@ img,video{max-width:100%;height:auto}
       <div class="eat-line" id="eatProtein"><span class="macro-text-protein">Protein</span><span class="eat-bar" style="--c:var(--macro-protein-color)" aria-hidden="true"><i class="had"></i><i></i></span><strong></strong></div>
     </div>
     <div class="eat-want" id="eatWantRow"><div id="eatWant" class="quick-log-segment" role="radiogroup" aria-label="Kind of food"><button type="button" class="quick-log-segment-button" role="radio" data-fill="">Calorie dense</button><button type="button" class="quick-log-segment-button" role="radio" data-fill="1">Filling</button><button type="button" class="quick-log-segment-button" role="radio" data-small="1" aria-label="Small, for when you can’t stomach much">Small</button></div><button type="button" class="eat-ready" id="eatReady" aria-pressed="false">No cooking</button></div>
+    <div id="eatAsk" class="eat-ask" role="group" aria-label="Question" hidden><span></span><button type="button" data-answer="yes">Yes</button><button type="button" data-answer="no">No</button><button type="button" data-answer="skip">Skip</button></div>
     <div id="eatList" role="group" aria-label="Ideas"></div>
     <div class="eat-foot"><button type="button" class="primary" id="eatAdd" disabled>Add to diary</button></div>
   </section>
@@ -5584,7 +5590,7 @@ img,video{max-width:100%;height:auto}
 
 <script type="text/macrotrack" id="macroTrackApp">
 // The app version. tools/build.py fills it in from app/version.json.
-const APP_VERSION="2.18.116";
+const APP_VERSION="2.18.117";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -6376,7 +6382,7 @@ document.addEventListener("click",event=>{if(holdRepeated&&event.isTrusted){hold
 
 const AMOUNT_MOST=10000;
 const shownAmount=(shown,word)=>String(Math.round(shown*(/^(?:g|ml)$/.test(word)?10:100))/(/^(?:g|ml)$/.test(word)?10:100));
-const amountText=(shown,word)=>`${shown===.5?"½":shownAmount(shown,word)} ${portionWord(word,shown)}`;
+const amountText=(shown,word)=>`${{.25:"¼",.33:"⅓",.5:"½",.67:"⅔",.75:"¾"}[shown]||shownAmount(shown,word)} ${portionWord(word,shown)}`;
 // Onto whole numbers, as in the food form.
 const canStepDown=(shown,zero)=>shown>0&&(zero||steppedAmount(shown,-1)>0);
 const steppedAmount=(shown,by)=>Math.min(AMOUNT_MOST,Math.max(0,by>0?Math.floor(shown+1e-6)+1:Math.ceil(shown-1e-6)-1));
@@ -7896,6 +7902,7 @@ function pluralizeUnit(unit,amount){
  return String(unit||"unit").split(" / ").map(part=>{
   const words=part.split(/\s+/),last=words.pop()||"unit";
   let plural=last;
+  if(part===last&&/^(?:small|medium|large|regular|thin|thick)$/i.test(last)&&/ \/ /.test(unit))return part;// "small / regular filet"
   if(/[^aeiou]y$/i.test(last))plural=last.replace(/y$/i,"ies");
   else if(/(s|x|z|ch|sh)$/i.test(last))plural=last+"es";
   else plural=last+"s";
@@ -8025,7 +8032,8 @@ function recordPortion(record){
  if(unit==="packagePiece")return as(amount,"piece");
  if(unit==="piece")return as(amount,singularizeUnit(base.unit||"piece"));
  if(portion){
-  const [,count,word]=/^(\d+(?:[.,]\d+)?)\s+(.+)$/.exec(sourcePortionDisplayDescription(portion))||[,"1",sourcePortionDisplayDescription(portion)],each=Number(count.replace(",","."))||1;
+  // "1/2 cup" is half a cup, and "COOKIE" on a label is a cookie.
+  const text=sourcePortionDisplayDescription(portion),part=/^(\d+)\s*\/\s*(\d+)\s+(.+)$/.exec(text),whole=part?null:/^(\d+(?:[.,]\d+)?)\s+(.+)$/.exec(text),each=(part?part[1]/part[2]:Number(whole?.[1].replace(",",".")))||1,written=part?part[3]:whole?whole[2]:text,word=/^[^a-z]{3,}s?$/.test(written)?written.toLowerCase():written;
   // The stored amount is rounded: 1.3333 of "3 crackers" is 4 of them.
   return as(Math.round(amount*each*100)/100,singularizeUnit(word.replace(/\s*[(,].*$/,"")||"portion"),unit,each);
  }
@@ -16733,6 +16741,7 @@ function setCompactInfoNote(node,summary,detail,label="About this view"){
 //   food    food|<diary name>     what a diary name is called on the list, and how it is bought
 //   rename  rename|<name>         the user's own name for it
 //   place   place|<food>          where the user says it is bought: Belgium, US or both
+//   ready   ready|<diary name>    their answer in "What can I eat?" whether a food is ready to eat: to is yes, no or skip
 //   meal    meal|<name>           a home-cooked meal found in the diary, or a suggestion that was added (with steps, added)
 
 const GROCERIES_KEY="macrotrack_groceries_v1";
@@ -20026,16 +20035,102 @@ document.addEventListener("scroll",event=>{
  const target=event.target instanceof Element?event.target:null;if(!target?.closest("#homeMonthCalendar"))closeHomeMonthCalendar();
 },{capture:true,passive:true});
 window.addEventListener("resize",closeHomeMonthCalendar,{passive:true});
+// What the name on the package says about a food, in English, Dutch, French and German, for "What can I eat?".
+//
+// It knows ready-made food by the words that packages use: "caesar salad", "gebraden", "fully cooked", "Eiweißriegel".
+// Only general words, never a food because it is in somebody's diary. The first line that fits counts, so what is
+// certain comes first. Nothing fits: kinds.js goes by what Groceries knows.
+
+const of=(text,flags="")=>new RegExp(text,flags),any=text=>of(`\\b(?:${text})\\b`),end=text=>of(`(?:${text})$`);
+const MEAT="\\w*(?:chicken|turkey|beef|pork|ham|kip|kipfilet|kippen\\w*|kalkoen\\w*|rund\\w*|varkens\\w*|hesp|jambon|poulet|dinde|boeuf|porc|hahnchen\\w*|huhn\\w*|puten\\w*|schinken|rind\\w*|schwein\\w*|tuna|tonijn|thon|thunfisch|salmon|zalm\\w*|saumon|lachs|mackerel|makreel|maquereau|makrele\\w*|sardin\\w*|herring|haring|trout|forel\\w*|shrimps?|prawns?|garna\\w*|crevettes?)";
+const FILLING=`${MEAT}|cheese|kaas|fromage|kase|egg|ei|eier\\w*|oeufs?|falafel|hummus|veggie|vegetarian|caesar|cesar|italian|club|blt|peanut butter|jelly|brie|mozzarella|pastrami|salami|meatball`;
+// Cooked, smoked or cut before it was sold.
+const MADE_READY=any("fully cooked|pre ?cooked|ready to eat|rotisserie|smoked|jerky|canned|gebraden|gerookte?|gekookte|gegaarde?|voorgegaarde?|gegrilde|rotie?s?|cuite?s?|fumee?s?|gebratene?|gerauchert\\w*|gekocht\\w*|in scheiben|aufschnitt|en tranches|en boite|in blik|in water|in oil|plakjes|sneetjes|sliced|slices|deli|carved");
+const COOKED=any("cooked|roasted|roast|grilled|oven baked|braised"),RAW=any("raw|uncooked|rauwe?|crue?|roh|marinated|gemarineerde?|marinee?|frozen|diepvries");
+// A sauce, a mix or a crust for a dish is not that dish.
+const PART_OF_DISH=end("\\w*(?:sauce|saus|sosse|paste|pasta|powder|poeder|pulver|seasoning|kruiden|mix|kit|dough|deeg|crust|bodem|bread|buns?|tortillas?|shells?|broth|bouillon|stock|cubes?|oil|flakes|dressing|spices?|ketchup|mayo\\w*|mustard|peppers?)");
+const SPOONED=any("\\w*(?:yoghurt|yogurt|joghurt|yaourt|skyr|kwark|quark|pudding|vla|mousse)|platte ?kaas|fromage (?:blanc|frais)|petit suisse|cottage cheese|huttenkase|overnight oats|rijste?pap|milchreis|riz au lait|griessbrei|semoule au lait|panna cotta|creme brulee|creme caramel|tiramisu|porridge");
+const BREAKFAST=any("\\w*(?:haferflocken|havermout|havervlokken|muesli|granola|cruesli|cornflakes|krispies)|flocons d avoine|(?:instant |rolled )?oats|corn flakes|ontbijtgranen|cereals?");
+const SIPPED=any("\\w*(?:drinks?|drank|drankje|shakes?|smoothies?|getrank)|boisson|a boire|zum trinken|kefir");
+const DRINKS=end("\\b\\w*(?:milkshake|smoothie|shake|drink|drank|drankje|boisson|milk|melk|milch|juice|sap|saft|nectar|limonade|limo|kefir|chocomel|cecemel|latte|macchiato|cappuccino|frappuccino)s?|\\b(?:lait|iced coffee|ijskoffie|cafe au lait|cola|ice tea|iced tea)");
+const BAR=/\b(?:protein|granola|cereal|energy|muesli|snack|oat|fruit|nut|eiwit|proteine?|chocolate) (?:\w+ ){0,3}bars?\b|\b\w*(?:reep|reepje|repen|reepjes|riegel)\b|\b(?:barres?|bars?|\w+xbar)\b/;
+const ICE=any("ice cream|roomijs|schepijs|ijsjes?|eiscreme|eis am stiel|creme glacee|glace|gelato|sorbet|popsicles?|frozen yogh?urt|milkshake ijs");
+const PASTRY=end("\\b\\w*(?:brownies?|donuts?|doughnuts?|muffins?|cupcakes?|cheesecakes?|eclairs?|cinnamon rolls?|\\btarts?|tartes?|taart|taartjes?|torte|gateaux?|patisserie|viennoiseries?|danish|berliner)");
+const COOKIE=end("\\b\\w*(?:cookies?|biscuits?|koek|koeken|koekjes?|kuchen|keks|kekse|platzchen|wafels?|waffeln?|waffles?|gaufres?|speculoos|speculaas|macarons?|madeleines?|sables?|shortbread|peperkoek|lebkuchen|spritsen|cakejes?)|pain d epices|(?<!rice |crab |fish |corn |pan |pot |potato |rijst |maple )cakes?");
+const SALTY=end("\\b\\w*(?:chips|crisps|crackers?|cracottes?|pretzels?|brezeln?|salzstangen|popcorn|rijstwafels?|maiswafels?|reiswaffeln?|knackebrot|knackebrod|toastjes?|beschuit|beschuiten|zwieback|grissini|breadsticks?|noten|notenmix|nootjes|nusse|nussmix|studentenfutter|studentenhaver|almonds|cashews|peanuts|pistachios|walnuts|hazelnuts|pecans|mandeln|pindas?|cacahuetes)|(?:rice|corn) cakes?|galettes de riz|(?:mixed |salted |roasted )?nuts|trail mix|melange de noix");
+const CANDY=end("\\b(?:\\w*(?:snoep|snoepjes|bonbons?|gummies|gummibarchen|fruchtgummis?|gummy bears|winegums?|schokolade|chocolade|chocolat|chocolates?|pralin\\w*|truffels?|marshmallows?|spekjes|nougat|fudge|toffees?|caramels?|karamellen|lollipops?|lollies|jelly beans|candy|candies|sweets|dragees?|lakritz)|drop)");
+const NO_CANDY=any("hot|drink\\w*|warme|chaud|spread|powder|poeder|pasta|tartiner|melk|milk (?=drink)");
+const COLD_DISH=[
+ any(`(?:${FILLING})(?: \\w+){0,4} (?:sandwich|wraps?|sub|hoagie|baguette|panini)|(?:sandwich|baguette|broodje|belegd broodje|wrap|brotchen|bagel) (?:with|met|mit|au|aux|a la)? ?(?:\\w+ ){0,2}(?:${FILLING})|(?:italian|club|turkey|tuna|veggie) sub|blt|club sandwich|smorrebrod`),
+ any("(?:sala[dt]e?n?|slaatje|salads?) (?:de|met|with|mit|nicoise|piemontaise|cesar|caesar|grecque|bowl)|\\w*(?:chicken|caesar|cesar|cobb|tuna|egg|potato|pasta|greek|griekse|couscous|quinoa|salmon|crab|shrimp|bean|lentil|noodle|chickpea|rice|macaroni|italian|mexican|waldorf|nudel|kartoffel|geflugel|thunfisch|aardappel|bulgur)\\w* ?(?:sala[dt]e?n?|slaatje|salads?)|taboule|tab+oule[ht]|coleslaw|koolsla|carottes rapees"),
+ any("sushi|sashimi|maki|nigiri|california rolls?|poke|poke ?bowls?|buddha bowls?|gazpacho|summer rolls?|mezze|bento|lunch ?box|lunchables?|snack ?box")
+];
+const COLD_SPREAD=any("(?:kip|eier|krab|vlees|tonijn|zalm|surimi|ham|garnaal|garnalen|fleisch|thunfisch)\\w*sala[dt]e?|kipcurry|filet americain|americain prepare|pate|rillettes|leverworst|leberwurst");
+const DELI=any("jerky|biltong|(?:beef|meat|turkey|salami) sticks?|kabanos\\w*|droge worst|fuet|saucisson\\w*|serrano|prosciutto|pancetta|mortadella|pastrami|rosbief|roast beef|salami|chorizo|bresaola|kippenwit|boterhamworst|surimi|(?:boeren|achter|beenham|been|kook|rauwe |york|parma)ham(?:blokjes)?|hamblokjes|hamreepjes|spekreepjes gebakken");
+// Eggs and hot sandwiches from the pan, and what belongs in the oven.
+const FROM_THE_PAN=any("omelett?e?\\w*|scrambled eggs?|fried eggs?|roerei|spiegelei|ruhrei|oeufs? brouilles?|oeufs? au plat|french toast|wentelteefjes|pain perdu"),BOILED_EGG=any("(?:hard )?boiled eggs?|gekookte? eie?r?e?n?|hardgekookte? eie?r?e?n?|oeufs? durs?|gekochte eier|deviled eggs?");
+const OVEN=any("\\w*pizzas?|calzone|flammkuche?n?|tartes? flambees?|pot pies?|croques?(?: monsieur| madame)?|tostis?|grilled cheese|toasties?|cheesesteak|\\w*(?:kroket|kroketten|kroketjes?|croquettes?|kroketten)|bitterballen|frikandel\\w*|(?:spring|egg|sausage) rolls?|\\w*loempias?|\\w*saucijzenbrood\\w*|worstenbrood\\w*|fish (?:and|n) chips|mozzarella sticks?");
+const MICROWAVED=[
+ any("\\w*(?:soup|soep|soupe|suppe|bisque|chowder|goulash|gulasch|stew|stoofpot|stoofvlees|stoofschotel|ovenschotel|casserole|eintopf|nasi|bami|stamppot|stoemp|lasagn[ae]s?|cannelloni|moussaka|risotto|paella)|potage|veloute|stoverij|carbonn?ades?|chili con carne|chili|curry|tikka masala|butter chicken|korma|vindaloo|hachis parmentier|(?:shepherds|cottage) pie|nasi goreng|bami goreng|jambalaya|gumbo|pad thai|stir fry|fried rice|vol au vent|videe|koninginnehapje|waterzooi|hutsepot|cassoulet|blanquette|boeuf bourguignon|coq au vin|gratin|in de oven|dal|dahl"),
+ any("mac (?:and |n )?cheese|macaroni (?:and cheese|ham|met ham|kaas|cheese)|(?:spaghetti|pasta|penne|tortellini|linguine|fettuccine|tagliatelle|spaghettini|macaroni|noodles) (?:bolognese|carbonara|alfredo|arrabiata|puttanesca|primavera|alla \\w+|al \\w+|with|met|mit|aux?|and meatballs)|bolognese|carbonara"),
+ any("(?:chicken|kip|poulet|beef|shrimp|pork|turkey|veggie|teriyaki|thai) (?:\\w+ )?(?:pasta|alfredo|noodles?|rice|and rice|fried rice|burrito bowl|rice bowl)|(?:burrito|rice|noodle|ramen|grain) bowls?|(?:cup|pot) noodles?|(?:noodle|soba|ramen|udon) cup|instant (?:ramen|noodles?)|ready meal|kant en klaar\\w*|magnetron\\w*|microwave \\w+|tv dinner"),
+ any("burritos?|quesadillas?|enchiladas?|empanadas?|samosas?|dumplings?|gyozas?|dim sum|quiches?|hot pockets?|corn dogs?|kebabs?|kebap|doner|shoarma|shawarma|gyros|breakfast sandwich|(?:balletjes|meatballs|boulettes|gehaktballen) (?:in|met|with|a la)")
+];
+const BREAD=end("\\b\\w*(?:brood|broodjes?|brot|brotchen|bread|bagels?|baguettes?|croissants?|pistolets?|ciabattas?|focaccias?|brioches?|naan|pitas?|tortillas?|wraps?|thins|buns?|crumpets?|sandwiches|toast|piadinas?)|\\bpain|\\bpetits? pains?"),TOPPED=/^(?:\w+ )?(?:bagel|toast|croissant|brioche|baguette) (?:with|met|mit|au|aux) /;
+const CHEESE=any("babybel|string cheese|cheese ?strings?|kiri|boursin|comte|gruyere|emmentaler?|camembert|manchego|maasdammer|leerdammer|edammer|havarti|provolone|colby jack|pepper jack|philadelphia|roquefort|old amsterdam|\\w*kaas (?:plakken|sneetjes|blokjes|belegen|jong|oud)|fromage en tranches");
+const POWDER=/\b(?:whey|casein|caseine|isolate|molkenprotein|wei eiwit)\b|\b(?:protein|proteine|proteinen|eiwit|eiweiss) ?(?:powder|poeder|pulver|poudre|en poudre)\b/;
+const SUPPLEMENT=any("creatine?|kreatin|pre workout|bcaa|omega ?3?|fish oil|visolie|multivitamin\\w*|\\w*vitamine?s?|supplements?|supplementen|probiotica?|magnesium|collagen capsules?|electrolytes?");
+const cleaned=name=>oneSpelling(String(name??"").toLowerCase().replace(/ß/g,"ss").replace(/œ/g,"oe").normalize("NFKD").replace(/\p{M}/gu,"").replace(/[’'`]/g,"").replace(/[^\p{L}\p{N}]+/gu," ").trim());
+const as=(part,work=0,easy=!work)=>({part,work,easy});
+
+// {part, work, easy}, or null when the name doesn't say.
+function kindFromName(food,inMl=false){
+ const name=cleaned(food.name),head=name.split(/ (?:with|in|on|and|met|mit|avec|au|aux|a la|con) /)[0];
+ if(/^(?:\w+ )?(?:pancakes?|pannenkoek(?:en)?|pannekoeken|pfannkuchen|crepes?)$/.test(head))return as("bread",1,true);
+ if(groceryBasic(oneSpelling(groceryKey(food.name))))return null;
+ // Milk with vitamin D and eggs with omega 3 are milk and eggs.
+ if(SUPPLEMENT.test(name)&&!/\b(?:milk|melk|lait|eggs?|eieren|juice|water|cereal|bread|spread|butter|margarine|chews?)\b/.test(name)&&!BAR.test(name)&&!SIPPED.test(name)&&!SPOONED.test(name))return as("out");
+ if(ICE.test(name)&&!SPOONED.test(name.replace("frozen yogurt","")))return as("treat");
+ if(BAR.test(head)&&!/\bcandy bar\b/.test(name))return as("snack");
+ if(COOKIE.test(head))return as("snack");
+ if(PASTRY.test(head))return as("treat");
+ if(SALTY.test(head)&&!/\bfish\b/.test(name))return as("snack");
+ if(POWDER.test(name))return as("drink");
+ if(SPOONED.test(name)&&!PART_OF_DISH.test(head))return as(inMl||SIPPED.test(name)?"drink":"cold");
+ if(BREAKFAST.test(name))return as("cold");
+ if(DRINKS.test(head)&&!/\b(?:coconut milk|kokosmelk|lait (?:de )?coco|kokosmilch|condensed)\b/.test(name))return as("drink");
+ if(CANDY.test(head)&&!NO_CANDY.test(name)&&!inMl)return as("treat");
+ const dish=!PART_OF_DISH.test(head);
+ if(FROM_THE_PAN.test(name))return as("main",1);
+ if(BOILED_EGG.test(name)&&!/\bsala[dt]/.test(name))return as("deli");
+ if(dish&&OVEN.test(name))return as("dish",1);
+ if(/\bbreakfast sandwich\b/.test(name)||(dish&&MICROWAVED.some(words=>words.test(name))&&!COLD_DISH[1].test(name)))return as("dish",1,true);
+ if(COLD_SPREAD.test(name))return as("deli");
+ if((dish||/\b(?:with|met|mit|au|aux|en|and) /.test(name)&&!PART_OF_DISH.test(name))&&COLD_DISH.some(words=>words.test(name)))return as("dish",/\b(?:hot|grilled|toasted|warm\w*|panini)\b/.test(name)&&!/\bsala/.test(name)?1:0,true);
+ if(TOPPED.test(name))return as("bread");
+ if(DELI.test(name)&&!PART_OF_DISH.test(head))return as("deli");
+ // "Cooked chicken" of a database is what they cook themselves; with a brand it was sold like that.
+ if(of(`\\b${MEAT}`).test(name)&&dish&&!RAW.test(name)&&!/\b(?:sticks?|nuggets?|schnitzels?|burgers?|filets? pane|gepaneerde?)\b/.test(name)&&(MADE_READY.test(name)||(COOKED.test(name)&&String(food.brand||"").trim())))return as("deli");
+ if(/\b(?:microwave|express|voorgekookte|minute|ready|precooked)\b.*\b(?:rice|rijst|riz|reis|quinoa|couscous|lentils|linzen)\b/.test(name))return as("starch",1,true);
+ if(CHEESE.test(name)&&dish)return as("cheese");
+ if(dish&&any("duck|eend\\w*|canard|ente\\w*|lamb|lam|lams\\w*|agneau|lamm\\w*|veal|kalf\\w*|kalbs?\\w*|venison|hert\\w*|hackfleisch|frikadellen?|gehaktbal\\w*").test(name))return as("main",2);
+ if(/\b(?:compote|moes|appelmoes|fruit ?hapje|knijpfruit)\b/.test(name))return as("fruit");
+ if(/\b\w*(?:rijst|reis|noedels|nudeln|spatzle|spaetzle)$/.test(head))return as("starch",2);
+ if(BREAD.test(head)&&!/\bvleesbrood\b/.test(name))return as("bread");
+ return null;
+}
 // What a food is on a plate, for "What can I eat?".
 //
 // It comes from what the app already knows: the plain name and kind that Groceries keeps for a food (groceries/same.js),
 // the part of the shop it is in (groceries/basics.js), and whether it is measured in millilitres. The words below only
-// tell kinds apart within one part of the shop. A food that none of this knows is "unknown": it is suggested by itself,
-// and never counts as needing no cooking.
+// tell kinds apart within one part of the shop. Before all that comes what the name on the package says itself (names.js):
+// a sandwich, a bar, "gebraden" or "fully cooked". A food that none of this knows is "unknown": it is suggested by itself,
+// and never counts as needing no cooking until the person said that it is ready to eat (answerReady).
 //
 // part: meal, dish (a prepared dish), starch, main, side, top (sauce, oil, grated cheese), bread, spread, deli, cheese,
 //       cold (yogurt, cereal), fruit, snack, treat, drink, out (eaten out, or not a food to suggest), unknown
-// work: 0 nothing, 1 warm it up, 2 cook it. ready: certain that it needs no cooking.
+// work: 0 nothing, 1 warm it up, 2 cook it. ready: certain that it needs no cooking. easy: ready, or a few minutes in the
+// microwave; that is what "No cooking" asks for.
 
 const words=text=>new RegExp(`\\b(?:${text})(?:e?s)?\\b`);
 const TOP=words("sauce|oil|vinegar|dressing|pesto|ketchup|mayonnaise|mayo|mustard|relish|salsa|syrup|broth|stock|flour|sugar|paste|salt|spice|seasoning|extract|grated|shredded|parmesan|pecorino|padano|cooking cream|heavy cream|sour cream|creme fraiche|mascarpone|butter|margarine|vinaigrette|sriracha|seed|breadcrumb|crouton|lemon juice|lime juice|pickle|olive|caper|powder");
@@ -20104,21 +20199,36 @@ function kindOf(info,section,inMl){
  }
  return {part:"unknown",work:1,ready:false,basic};
 }
+// What they said about a food that nobody knows, kept with the groceries: "yes", "no" or "skip" (don't ask again).
+const readyId=(name,brand)=>"ready|"+diaryNameKey(name,brand);
+const answerReady=(food,to)=>changeGroceries([{id:readyId(food.name,food.brand),type:"ready",name:String(food.name),to}]);
+const MICROWAVE=/\b(?:mashed|ramen|puree|soup|stew|canned|frozen vegetable|vegetable|bean|pea|corn|chickpea)\b/;
 let known={revision:-1,kinds:new Map()};
-// {part, work, ready, basic, key, name}: `key` is the same for every name of one food, `name` is the plain one.
+// {part, work, ready, easy, basic, key, name}: `key` is the same for every name of one food, `name` is the plain one.
+// `answered`: they were asked whether it is ready to eat.
 function eatKind(food){
  if(known.revision!==groceriesRevision)known={revision:groceriesRevision,kinds:new Map()};
  const id=`${food.name}|${food.brand||""}|${food.serving||""}`;let kind=known.kinds.get(id);
  if(!kind){
-  const info=groceryFoodFor(food.name,food.brand),meta=parseServingMeta(food.serving||"");
-  kind={...kindOf(info,grocerySection(info.key,info.kind),!Number(food.servingGrams)&&!meta.grams&&meta.printedMl>0),key:info.key,name:info.name||String(food.name)};
+  const info=groceryFoodFor(food.name,food.brand),meta=parseServingMeta(food.serving||""),inMl=!Number(food.servingGrams)&&!meta.grams&&meta.printedMl>0;
+  kind={...kindOf(info,grocerySection(info.key,info.kind),inMl),key:info.key,name:info.name||String(food.name)};
+  // The name itself, unless it is an everyday food of the table. What Groceries calls it can be too plain: roasted
+  // chicken slices are bought as "chicken breast".
+  const own=kind.part==="out"&&info.known?null:kindFromName(food,inMl);
+  if(own&&(own.part!==kind.part||own.work!==kind.work))kind={basic:false,...own,ready:!own.work,key:groceryKey(food.name),name:String(food.name)};
+  kind.easy=kind.ready||Boolean(own?.easy)||(!own&&kind.work===1&&["starch","side","dish"].includes(kind.part)&&MICROWAVE.test(kind.key));
+  const answer=groceryById(readyId(food.name,food.brand))?.to;
+  if(answer&&kind.part==="unknown")kind={...kind,answered:true,...(answer==="yes"?{work:0,ready:true,easy:true}:{})};
   known.kinds.set(id,kind);
  }
  return kind;
 }
+// A smoothie that is a meal is a drink too: something to drink with only soft things in it.
+const isDrink=parts=>parts.includes("drink")&&parts.every(part=>["drink","cold","fruit","spread","top"].includes(part));
 // What the diary of the profile on screen says about how this person eats, for "What can I eat?". Only their own diary
 // is read. Shared with the other person are the saved meals and what was bought (Groceries).
 
+const HOME_ZONE={US:"America/New_York",Belgium:"Europe/Brussels"};
 const DAY_MS=864e5,SITTING_MINUTES=45,BOUGHT_DAYS=5,NIGHT_ENDS=300; // minutes after midnight that still belong to the evening
 const clamp=(value,least,most)=>Math.max(least,Math.min(most,value));
 const quantile=(list,share)=>{const sorted=[...list].sort((a,b)=>a-b);return sorted.length?sorted[Math.round((sorted.length-1)*share)]:0};
@@ -20146,7 +20256,7 @@ function clockOf(zone,time){
 const gramsOf=food=>{const meta=parseServingMeta(food.serving||"");return (Number(food.multiplier)||0)*(Number(food.servingGrams)||meta.grams||meta.printedMl||0)};
 const entryValues=food=>({k:Number(food.calories)||0,p:Number(food.protein)||0,c:Number(food.carbs)||0,fat:Number(food.fat)||0,fib:Number(food.fiber)||0,g:gramsOf(food)});
 
-const newAbout=(id,entry,kind)=>({id,entry,kind,times:0,weight:0,hours:[],last:"",here:false,units:new Map(),sat:0,alone:0,lead:0});
+const newAbout=(id,entry,kind)=>({id,entry,kind,times:0,weight:0,hours:[],first:"",last:"",here:false,units:new Map(),sat:0,alone:0,lead:0});
 let read={parts:[]};
 // Everything the suggestions need, up to and including `date`. `person` is {theme}: entries from before time zones were
 // noted go by it (groceries/places.js). It is kept until the diary, the meals or the groceries change.
@@ -20164,10 +20274,12 @@ function readEatingHabits(entries,date,person){
   let food=about.get(id);if(!food)about.set(id,food=newAbout(id,entry,isMeal?null:eatKind(entry)));
   food.times++;food.weight+=.5**(dayDifference(entry.date,date)/14);food.here||=inCountry;
   if(entry.date>=food.last){food.last=entry.date;food.entry=entry}
+  if(!food.first||entry.date<food.first)food.first=entry.date;
   const portion=isMeal?{shown:Number(entry.multiplier)||1,word:"serving"}:recordPortion(entry),unit=food.units.get(portion.word)||[];
   unit.push({entry,shown:portion.shown});food.units.set(portion.word,unit);
   const time=diaryEntryTimestamp(entry);if(!time)continue;
-  const clock=clockOf(entry.tz||zone,time);
+  // An entry from before time zones were noted goes by the clock of the country it was eaten in.
+  const clock=clockOf(entry.tz||(inCountry?zone:HOME_ZONE[groceryEntryCountry(entry,person)]),time);
   // Logged another day than it was eaten: the time says nothing.
   if(clock.date!==entry.date&&!(clock.minute>=1440&&clock.date===addIsoDays(entry.date,1)))continue;
   food.hours.push(clock.minute);timed.push({entry,food,time,minute:clock.minute,day:clock.minute>=1440?addIsoDays(clock.date,-1):clock.date});
@@ -20186,7 +20298,7 @@ function readEatingHabits(entries,date,person){
   const plate=items.filter(({food})=>!["drink","treat","snack","out"].includes(food.kind?.part)),total=plate.reduce((sum,{entry})=>sum+Number(entry.calories),0);
   for(const {food,entry} of plate){food.sat++;if(plate.every(other=>other.food===food||other.food.kind?.part==="top"))food.alone++;if(Number(entry.calories)>=150&&entry.calories/total>=.6)food.lead++}
  }
- for(const food of about.values())if(food.kind&&!food.kind.basic&&!neverADish(food.kind.key)&&["top","starch","side","unknown"].includes(food.kind.part)&&food.sat&&food.lead/food.sat>=.6)food.kind={...food.kind,part:food.kind.part==="unknown"?"unknown":"dish",work:Math.max(1,food.kind.work),ready:false};
+ for(const food of about.values())if(food.kind&&!food.kind.basic&&!food.kind.answered&&!neverADish(food.kind.key)&&["top","starch","side","unknown"].includes(food.kind.part)&&food.sat&&food.lead/food.sat>=.6)food.kind={...food.kind,part:food.kind.part==="unknown"?"unknown":"dish",work:Math.max(1,food.kind.work),ready:false};
  const bites=[...lastBite].filter(([day])=>day<date).sort((a,b)=>a[0]<b[0]?-1:1).slice(-14).map(([,minute])=>minute);
  const since=addIsoDays(date,-BOUGHT_DAYS),bought=new Set();
  for(const trip of groceryRows("trip"))if(trip.date>=since&&trip.date<=date)for(const name of trip.got||[])bought.add(groceryFoodKey(name));
@@ -20201,6 +20313,7 @@ function readEatingHabits(entries,date,person){
 //    plates they really had together, and those with a protein drink while protein is still needed.
 // 2. score(): how well one fits what is left of the day, how familiar it is, the time, and "Calorie dense" or "Filling".
 // 3. pick(): the best one, then each time the best one that is something else.
+// 4. orderIdeas(): the order in the sheet. A real meal or a smoothie comes before sweets and snacks.
 //
 // An idea is {id, name, items, k, p, c, fat, g, fib, ...}. An item is one food or one saved meal: {about, per, shown,
 // word}, with `per` its values for one of the word.
@@ -20209,41 +20322,57 @@ const VALUES=["k","p","c","fat","g","fib"],DONE_K=80,DONE_P=5,LEFTOVER_DAYS=3,PR
 const LEAD=["meal","dish","starch","unknown","main","bread","deli","cold","cheese","fruit","spread","snack","treat","drink","side","top"];
 const partOf=item=>item.about.kind.part;
 const loose=item=>!["top","side"].includes(partOf(item));
+const liquid=item=>isDrink(item.about.parts?.map(kind=>kind.part)||[partOf(item)]);
 
 function ideaValues(items){
  const sum={k:0,p:0,c:0,fat:0,g:0,fib:0};
  for(const item of items)for(const key of VALUES)sum[key]+=item.per[key]*item.shown;
  return sum;
 }
-const roundShown=(shown,word)=>/^(?:g|ml)$/.test(word)?shown>=60?Math.round(shown/10)*10:shown>=5?Math.round(shown/5)*5:Math.max(1,Math.round(shown)):/^(?:serving|cup|tbsp|tsp|oz|fl oz)$/.test(word)?Math.max(.5,Math.round(shown*2)/2):Math.max(1,Math.round(shown));
+const roundShown=(shown,word)=>/^(?:g|ml)$/.test(word)?shown>=60?Math.round(shown/10)*10:shown>=5?Math.round(shown/5)*5:Math.max(1,Math.round(shown)):/^(?:serving|cup|tbsp|tsp|oz|fl oz)$/.test(word)?Math.max(.5,Math.round(shown*2)/2):shown>=20?Math.round(shown/5)*5:Math.max(1,Math.round(shown));
 function foodItem(about,{entry,shown},amount){
  const values=entryValues(entry);
  return {about,entry,per:Object.fromEntries(VALUES.map(key=>[key,values[key]/shown])),shown:amount,word:unitOf(about,entry)};
 }
 const unitOf=(about,entry)=>{for(const [word,rows] of about.units)if(rows.some(row=>row.entry===entry))return word;return "serving"};
-// Their own amounts of a food: the usual one, and the smaller one they also have.
+const TREAT_K=260,SNACK_K=320,DRINK_G=500;
+// Two thirds of a pizza stays that; grams and large counts become round numbers.
+const ownShown=(shown,word)=>/^(?:g|ml)$/.test(word)||shown>=20?roundShown(shown,word):Math.round(shown*100)/100;
+// Their own amounts of a food: the usual one, and the smaller one they also have. Never more than they ever had at once.
 function amountsOf(about){
  if(about.amounts)return about.amounts;
- const [word,rows]=[...about.units].sort((a,b)=>b[1].length-a[1].length)[0],last=rows.reduce((best,row)=>row.entry.date>=best.entry.date?row:best),all=rows.map(row=>row.shown);
- let usual=roundShown(middleOf(all),word),low=Math.min(usual,roundShown(quantile(all,.15),word));
- if(about.kind.part==="treat"){ // a sensible treat, not the evening the bag went empty
-  const each=entryValues(last.entry).k/last.shown;usual=Math.min(usual,Math.max(roundShown(0,word),roundShown(260/each,word)));low=Math.min(low,usual);
- }
+ const [word,rows]=[...about.units].sort((a,b)=>b[1].length-a[1].length)[0],last=rows.reduce((best,row)=>row.entry.date>=best.entry.date?row:best),part=about.kind.part;
+ // Three bottles that were logged as one line are one bottle here.
+ const all=rows.map(({shown,entry})=>part==="drink"&&entry.portionUnit==="packageWeight"&&Number(entry.portionAmount)>1?shown/entry.portionAmount:shown);
+ let usual=ownShown(middleOf(all),word),low=Math.min(usual,ownShown(quantile(all,.15),word));
+ // A sensible treat, not the evening the bag went empty; and one drink, not a liter.
+ const values=entryValues(last.entry),ever=1.1*Math.max(...rows.map(({entry})=>Number(entry.calories)||0))*last.shown/values.k,most=part==="treat"?TREAT_K*last.shown/values.k:part==="snack"?SNACK_K*last.shown/values.k:part==="drink"&&values.g>0?DRINK_G*last.shown/values.g:ever;
+ if(usual>most){usual=Math.min(usual,Math.max(roundShown(0,word),roundShown(most,word)));low=Math.min(low,usual)}
  return about.amounts=[...new Set([usual,low])].map(amount=>foodItem(about,last,amount));
 }
 function mealAbout(habits,meal){
  const id="meal|"+meal.id,parts=(meal.ingredients||[]).filter(food=>Number(food.multiplier)>0).map(eatKind);
- const about={id,times:0,weight:0,hours:[],last:"",here:false,units:new Map(),...habits.about.get(id),meal,parts,nameKey:groceryKey(meal.name)};
+ const about={id,times:0,weight:0,hours:[],first:"",last:"",here:false,units:new Map(),...habits.about.get(id),meal,parts,nameKey:groceryKey(meal.name)};
  const plate=parts.filter(kind=>kind.part!=="top");
- about.kind={part:"meal",work:Math.max(0,...parts.map(kind=>kind.work)),ready:parts.every(kind=>kind.ready),key:id,name:String(meal.name||"Meal")};
+ about.kind={part:"meal",work:Math.max(0,...parts.map(kind=>kind.work)),ready:parts.every(kind=>kind.ready),easy:parts.every(kind=>kind.easy),key:id,name:String(meal.name||"Meal")};
  about.here||=plate.every(kind=>habits.eatenHere.has(kind.key)||groceryEverywhere(kind.key));
  // Those same foods logged loose make the meal as familiar, and as recent.
- if(plate.length&&plate.length<4)for(const sitting of habits.sittings)if(plate.every(kind=>sitting.items.some(({food})=>food.kind?.key===kind.key))){about.times++;about.weight+=.5**(dayDifference(sitting.date,habits.date)/14);if(sitting.date>about.last)about.last=sitting.date}
+ if(plate.length&&plate.length<4)for(const sitting of habits.sittings)if(plate.every(kind=>sitting.items.some(({food})=>food.kind?.key===kind.key))){about.times++;about.weight+=.5**(dayDifference(sitting.date,habits.date)/14);if(sitting.date>about.last)about.last=sitting.date;if(!about.first||sitting.date<about.first)about.first=sitting.date}
  return about;
 }
 function mealItem(about,shown){
  const per=mealPerServingTotals(about.meal);
  return {about,per:{k:per.calories,p:per.protein,c:per.carbs,fat:per.fat,fib:per.fiber||0,g:mealServingWeightGrams(about.meal)},shown,word:"serving"};
+}
+
+// How much of a saved meal they have at once, in servings. It goes by the calories they logged: half of a pot that is saved
+// as one serving stays half, also when they changed what was in it.
+const POT_K=900,POT_SHARE_K=600;
+const shareOf=(per,entry)=>per>0?Number(entry.calories)/per:Number(entry.multiplier)||1;
+function usualShare(habits,about){
+ const per=mealPerServingTotals(about.meal).calories,rows=habits.about.get(about.id)?.units.get("serving"),pot=per>POT_K;
+ const share=rows?middleOf(rows.map(({entry})=>shareOf(per,entry))):pot?POT_SHARE_K/per:1;
+ return pot?Math.max(.25,Math.round(share*4)/4):roundShown(share,"serving");
 }
 
 // Plates they have really had: pasta or potatoes with meat, bread with something on it, ham with cheese, cereal and milk.
@@ -20252,9 +20381,12 @@ function plates(habits){
  const found=new Map();
  for(const sitting of habits.sittings){
   const by=(...parts)=>{const seen=new Map();for(const {food,entry} of sitting.items)if(food.kind&&parts.includes(food.kind.part))seen.set(food.kind.key,{about:food,entry});return [...seen.values()]};
-  const add=list=>{const id=list.map(({about})=>about.kind.key).sort().join("+");if(list.length>1)found.set(id,{id,items:list,date:sitting.date})};
+  const add=list=>{const id=list.map(({about})=>about.kind?.key||about.id).sort().join("+");if(list.length>1)found.set(id,{id,items:list,date:sitting.date})};
   const starch=by("starch"),main=by("main"),deli=by("deli"),cheese=by("cheese"),bread=by("bread"),top=by("top").slice(0,3),side=by("side").slice(0,2),spread=by("spread");
-  if(starch.length===1&&main.length+deli.length<=1)add([...starch,...main,...deli,...top,...side]);
+  // Rice beside a saved stew is a plate of both: by itself it would be rice with only cheese.
+  const meal=[...new Map(sitting.items.filter(({food})=>!food.kind).map(({food,entry})=>[food.id,{about:food,entry}])).values()].filter(({entry})=>!isDrink((entry.recipe?.ingredients||[]).map(food=>eatKind(food).part)));
+  if(meal.length){if(meal.length===1&&starch.length===1)add([...meal,...starch,...top,...side])}
+  else if(starch.length===1&&main.length+deli.length<=1)add([...starch,...main,...deli,...top,...side]);
   else if(!starch.length&&main.length===1&&!bread.length)add([...main,...side,...top]);
   if(bread.length===1){for(const on of [...spread,...main,...deli.slice(0,1),...(deli.length?[]:cheese)])add([bread[0],on,...(deli.includes(on)?cheese.slice(0,1):[])])}
   else if(!starch.length&&deli.length===1&&cheese.length)add([deli[0],cheese[0]]);
@@ -20265,7 +20397,10 @@ function plates(habits){
 }
 const ALONE=new Set(["dish","cold","fruit","snack","treat","drink","cheese","unknown"]);
 // Pasta, meat or bread by itself only when that is how they have it.
-const byItself=about=>ALONE.has(about.kind.part)||!["out","top","side"].includes(about.kind.part)&&about.sat>0&&about.alone/about.sat>=.5;
+// Dry oats, or whey without anything, are half of something.
+const DRY=/\b(?:oat|oats|oatmeal|havermout|havervlokken|haferflocken)\b/;
+const dryHalf=about=>about.sat>0&&!about.alone&&DRY.test(about.kind.key);
+const byItself=about=>ALONE.has(about.kind.part)&&!dryHalf(about)||!["out","top","side"].includes(about.kind.part)&&about.sat>0&&about.alone/about.sat>=.5;
 
 // So many different foods eaten in a country and the diary knows what they have there.
 const KNOWN_COUNTRY=8;
@@ -20284,19 +20419,29 @@ function candidates(day,wide,withMeals){
  for(const about of saved){
   // One cooked ingredient saved as a meal is no dish.
   if(!here(about)||noFood(about.nameKey)||about.parts.every(kind=>["out","top"].includes(kind.part))||(about.parts.length<2&&["main","starch","side","top"].includes(about.parts[0]?.part)))continue;
-  const serves=mealRecipeServings(about.meal),eaten=habits.sittings.flatMap(sitting=>dayDifference(sitting.date,habits.date)<=LEFTOVER_DAYS?sitting.items:[]).filter(({food})=>food.id===about.id).reduce((sum,{entry})=>sum+Number(entry.multiplier),0);
-  const leftover=serves>1&&eaten>0&&serves-eaten>=.5,logged=habits.about.get(about.id)?.units.get("serving");
-  push([mealItem(about,logged?roundShown(middleOf(logged.map(row=>row.shown)),"serving"):1)],{leftover});
-  if(leftover)push([mealItem(about,.5)],{leftover});
+  const per=mealPerServingTotals(about.meal).calories,serves=mealRecipeServings(about.meal),eaten=habits.sittings.flatMap(sitting=>dayDifference(sitting.date,habits.date)<=LEFTOVER_DAYS?sitting.items:[]).filter(({food})=>food.id===about.id).reduce((sum,{entry})=>sum+shareOf(per,entry),0);
+  const pot=per>POT_K,leftover=(serves>1||pot)&&eaten>0&&serves-eaten>=(pot?.2:.5),share=usualShare(habits,about);
+  push([mealItem(about,share)],{leftover});
+  if(leftover&&!pot)push([mealItem(about,.5)],{leftover});
+  if(pot&&share>.25)push([mealItem(about,Math.max(.25,Math.round(share*2)/4))],{leftover});
  }
  for(const about of habits.about.values()){
   if(!about.kind||!here(about))continue;
   if(byItself(about)||(!withMeals&&!["out","top"].includes(about.kind.part))||(about.kind.part==="deli"&&state==="protein"))for(const item of amountsOf(about))push([item]);
  }
  for(const plate of plates(habits)){
+  const pot=plate.items.find(({about})=>!about.kind),whole=pot&&saved.find(about=>about.id===pot.about.id);
+  if(pot){
+   if(!whole||!here(whole)||noFood(whole.nameKey))continue;
+   const beside=plate.items.filter(({about})=>about.kind&&here(about)),share=usualShare(habits,whole);
+   if(beside.some(({about})=>about.kind.part==="starch"))for(const part of [share,Math.max(.25,share/2)])push([mealItem(whole,part),...beside.map(({about})=>amountsOf(about).at(-1))]);
+   continue;
+  }
   if(!plate.items.every(({about})=>["top","side"].includes(about.kind.part)||here(about)))continue;
   const items=plate.items.filter(({about})=>here(about)),keys=items.filter(({about})=>about.kind.part!=="top").map(({about})=>about.kind.key);
   if(items.length<2)continue;
+  // Protein is reached: the pasta they like, without the meat.
+  if(left.p<DONE_P&&items.some(({about})=>about.kind.part==="starch")&&items.some(({about})=>["main","deli"].includes(about.kind.part)))push(items.filter(({about})=>!["main","deli"].includes(about.kind.part)).map(({about})=>amountsOf(about)[0]));
   // The same plate as a saved meal is that meal, unless a whole serving of it is too much now.
   if(saved.some(about=>keys.every(key=>about.parts.some(kind=>kind.key===key))&&mealPerServingTotals(about.meal).calories<=left.k+60))continue;
   const make=small=>items.map(({about,entry})=>{const word=unitOf(about,entry),row=about.units.get(word).find(one=>one.entry===entry),own=amountsOf(about).at(-1),usual=roundShown(row.shown,word);return foodItem(about,row,small&&own.word===word?Math.min(usual,own.shown):usual)});
@@ -20304,7 +20449,7 @@ function candidates(day,wide,withMeals){
  }
  // Something to eat with a protein drink.
  if(left.p>12){
-  const drinks=out.filter(idea=>idea.items.length===1&&partOf(idea.items[0])==="drink"&&!/\bmilk$/.test(idea.items[0].about.kind.key)&&idea.p>=10&&idea.p/idea.k>=.07).sort((a,b)=>b.items[0].about.weight-a.items[0].about.weight).slice(0,PROTEIN_DRINKS);
+  const drinks=out.filter(idea=>idea.items.length===1&&partOf(idea.items[0])==="drink"&&!/\bmilk$/.test(idea.items[0].about.kind.key)&&idea.p>=10&&idea.p/idea.k>=.07&&!(caffeine(day)&&COFFEE.test(coffeeName(idea.items[0])))).sort((a,b)=>b.items[0].about.weight-a.items[0].about.weight).slice(0,PROTEIN_DRINKS);
   for(const base of out.slice()){
    if(base.items.length>4||base.k<40||["drink","cheese","cold","unknown"].includes(partOf(base.items[0]))||base.items[0].word==="ml"||base.p>=Math.min(left.p-10,55)||base.items.some(item=>partOf(item)==="drink"))continue;
    for(const drink of drinks)if(base.k+drink.k<=left.k+60)push([...base.items,...drink.items],{leftover:base.leftover,pair:true});
@@ -20316,23 +20461,55 @@ function candidates(day,wide,withMeals){
 const leadOf=idea=>idea.lead||=[...idea.items].sort((a,b)=>LEAD.indexOf(partOf(a))-LEAD.indexOf(partOf(b)))[0];
 // The day that is left: nothing, only protein, only calories, or both.
 function stateOf({left}){const k=left.k<DONE_K,p=left.p<DONE_P;return k&&p?"done":k?"protein":p?"calories":"both"}
-// Calories per gram on the plate. A food whose weight isn't known counts as an ordinary dish.
-const itemWeight=item=>(item.per.g||item.per.k/2)*item.shown,weightOf=idea=>idea.items.reduce((sum,item)=>sum+itemWeight(item),0);
-const density=idea=>idea.k/Math.max(1,weightOf(idea));
-// Only while protein is wanted is it part of what fills.
-function satiety(day,idea){
- const solid=idea.items.reduce((sum,item)=>sum+itemWeight(item)*(item.per.g&&partOf(item)==="drink"?.35:1),0);
- return clamp(solid/idea.k/1.1,0,1)*.6+(day.left.p<DONE_P?.1:clamp(idea.p/idea.k/.12,0,1)*.25)+clamp(idea.fib/idea.k/.02,0,1)*.15;
+// Weight on the plate. A food whose weight isn't known counts as an ordinary dish. Pasta, rice and oats are logged dry
+// and take up water; whey is drunk with it.
+function wet(item){
+ const dry=item.per.g?item.per.k/item.per.g:0,part=partOf(item);
+ return part==="starch"&&dry>2.6?2.3:part==="cold"&&dry>3.3&&DRY.test(item.about.kind.key)?3:part==="drink"&&dry>2.5?8:1;
 }
-// Protein far over the goal makes an idea worse, little by little: 0 to 2. A few grams over is nothing.
-const overProtein=(day,idea)=>clamp((idea.p-Math.max(0,day.left.p)-8)/30,0,2);
+const itemWeight=item=>(item.per.g||item.per.k/2)*item.shown*wet(item),weightOf=idea=>idea.items.reduce((sum,item)=>sum+itemWeight(item),0);
+const density=idea=>idea.k/Math.max(1,weightOf(idea));
+// How filling, 0 to 1. Weight for its calories has the best evidence, then protein; fiber the least. What is drunk fills
+// about half as much. Only while protein is wanted is it part of what fills.
+function satiety(day,idea){
+ const solid=idea.items.reduce((sum,item)=>sum+itemWeight(item)*(item.per.g&&liquid(item)?.5:1),0);
+ return clamp(solid/idea.k/1.1,0,1)*.65+(day.left.p<DONE_P?.1:clamp(idea.p/idea.k/.12,0,1)*.25)+clamp(idea.fib/idea.k/.02,0,1)*.1;
+}
+// How easily it brings many calories, 0 to 1. A drink goes down easily, so a smoothie needs fewer in a gram.
+const easyCalories=idea=>idea.items.every(liquid)?clamp((density(idea)-.3)/.7,0,1)*.8:clamp((density(idea)-.6)/2.9,0,1);
+// Up to 25 g over the protein goal is fine. More makes an idea worse, little by little: 0 to 2.
+const PROTEIN_OVER=25;
+const overProtein=(day,idea)=>clamp((idea.p-Math.max(0,day.left.p)-PROTEIN_OVER)/30,0,2);
+// Sweets and snacks are an extra, unless there is only room for something small.
+const isSnack=idea=>idea.items.every(item=>["treat","snack"].includes(partOf(item))||partOf(item)==="drink")&&!idea.items.every(liquid);
+// 0 while they still eat it, up to 1 when it is long ago for how often they had it: a food they had every day is out
+// after two weeks without, one they have every three weeks is not.
+function forgotten(day,about){
+ if(!about.last)return 0;
+ const usual=about.times>2&&about.first?dayDifference(about.first,about.last)/(about.times-1):0;
+ return clamp((dayDifference(about.last,day.date)-clamp(2*usual,7,28))/14,0,1);
+}
+// A saved meal that was never logged gets its turn: another one every day.
+const isNew=about=>Boolean(about.meal)&&!about.times;
+function turn(day,id){let hash=7;for(const letter of day.date+id)hash=(hash*31+letter.charCodeAt(0))%9973;return hash/9973}
+// How much a food is theirs: what they have often and lately, not what they had once.
+function habit(day,idea){
+ const had=plateOf(idea).map(item=>item.about);
+ return Math.min(...had.map(about=>isNew(about)?.08:.2*Math.min(1,Math.log(1+about.weight)/1.6)-(about.times===1?.08:0)-.3*forgotten(day,about)));
+}
+// Coffee keeps them awake up to nine hours later.
+const COFFEE=/\b(?:coffee|koffie|cafe|espresso|cappuccino|latte|macchiato|energy drink)\b/i,coffeeName=item=>/\b(?:decaf\w*|cafeinevrij\w*|matcha)\b/i.test(item.entry?.name||"")?"":item.about.kind.key+" "+(item.entry?.name||"");
+const caffeine=day=>!day.planned&&day.minute>=Math.max(960,(day.habits?.usualEnd||1320)-480);
+const EFFORT=[0,.03,.12],LATE_EFFORT=[0,.12,.45];
 // Had it today already, coffee at night, much work late.
 function unfit(day,idea){
- let minus=day.late?[0,.12,.45][workOf(idea)]:[0,.03,.12][workOf(idea)];
- for(const item of plateOf(idea))if(day.today.has(item.about.kind.key))minus+=partOf(item)==="drink"?.25:.7;
- if(day.minute>=1200&&idea.items.some(item=>/\b(?:coffee|espresso|energy drink)\b/i.test(item.about.kind.key+" "+(item.entry?.name||""))))minus+=.35;
+ let minus=(day.late?LATE_EFFORT:EFFORT)[workOf(idea)]*(isEasy(idea)?.4:1);
+ for(const item of plateOf(idea))if(day.today.has(item.about.kind.key))minus+=partOf(item)==="drink"?.5:.7;
+ if(caffeine(day)&&idea.items.some(item=>COFFEE.test(coffeeName(item))))minus+=1.2;
  return minus;
 }
+// Ready, or a few minutes in the microwave, as what is left of yesterday's pot.
+const isEasy=idea=>Boolean(idea.leftover)||idea.items.every(item=>item.about.kind.easy);
 const workOf=idea=>Math.max(...idea.items.map(item=>item.about.kind.work)),plateOf=idea=>{const plate=idea.items.filter(item=>partOf(item)!=="top");return plate.length?plate:idea.items};
 function score(day,idea,state,want){
  const {k,p,items}=idea,{k:room,p:need}=day.left,lead=partOf(leadOf(idea)),plate=plateOf(idea),had=plate.map(item=>item.about);
@@ -20342,8 +20519,8 @@ function score(day,idea,state,want){
   if(state==="protein"&&(p<8||p/k<.085))return -9;
   points=(state==="protein"?1.4*Math.min(p,need,30)/Math.min(need,30):.3)-k/300;
  }else{
-  // One sitting, not the whole gap: at most what a good meal is, and less when it is late or they just ate.
-  const most=day.justAte>400?350:clamp(day.goal.k*(day.late?.3:.4),450,900),aim=Math.min(room,most);
+  // One sitting, not the whole gap: at most what a good meal is, and less when they just ate. Late is no reason for less.
+  const most=day.justAte>400?350:clamp(day.goal.k*.4,450,900),aim=Math.min(room,most);
   if((k>Math.max(1000,most*1.3)&&!idea.leftover)||k>room+Math.max(60,day.goal.k*.04)||k<Math.min(90,room*.5))return -9;
   if(k>room)points-=.005*(k-room);
   points+=k<=aim?.35+.65*k/aim:1-.6*(k-aim)/aim;
@@ -20354,8 +20531,9 @@ function score(day,idea,state,want){
    if(k<room*.25&&k<200)points-=.3;
   }
  }
- points+=.45*Math.min(...had.map(about=>Math.log(1+about.weight)))/1.6; // what they really eat, and lately
- points-=.45*clamp((Math.max(...had.map(about=>about.last?dayDifference(about.last,day.date):12))-5)/12,0,1); // may be finished by now
+ points+=.45*Math.min(...had.map(about=>isNew(about)?.9:Math.log(1+about.weight)))/1.6; // what they really eat, and lately
+ points-=.6*Math.max(...had.map(about=>forgotten(day,about)));
+ if(had.some(isNew))points+=.3*turn(day,had[0].id);
  if(lead!=="meal"&&had.some(about=>about.times===1))points-=.15; // once is not a habit
  if(!day.planned&&!had.every(about=>about.hours.length<2||about.hours.some(minute=>Math.abs(minute-day.minute)<=210)))points-=.3;
  points-=unfit(day,idea)+1.5*Math.min(1,overProtein(day,idea));
@@ -20363,34 +20541,41 @@ function score(day,idea,state,want){
  if(had.some(about=>!about.here))points-=.4;
  if(state!=="protein"&&lead==="main"&&!items.some(item=>["side","bread","starch"].includes(partOf(item))))points-=.35; // meat with nothing beside it
  points-=.04*(items.length-1);if(idea.leftover)points+=day.late?.1:.5;
- if(state==="both"||state==="calories")points+=want.fill?1.5*satiety(day,idea)-.75:.42*clamp(density(idea),0,3.2)-.6+.25*clamp(k/600,0,1);
+ if(state==="both"||state==="calories")points+=(want.fill?1.5*satiety(day,idea)-.75:1.1*easyCalories(idea)-.5+.25*clamp(k/600,0,1))-(isSnack(idea)&&room>=MEAL_ROOM?.35:0);
  return points;
 }
 // The drink that comes with an idea, or that it is.
 const drinkOf=idea=>idea.pair?idea.items.at(-1).about.id:idea.items.length===1&&partOf(idea.items[0])==="drink"?idea.items[0].about.id:"";
 // Variety comes first, but a short list helps nobody: below ENOUGH these limits give way.
-const SAME_DRINK=2,ENOUGH=8;
+const SAME_DRINK=2,ENOUGH=8,SNACKS=4,MEAL_ROOM=350;
+// The pasta in a saved meal is that pasta: not the same plate twice.
+const leadKey=idea=>{const lead=leadOf(idea).about;return lead.parts?.find(kind=>kind.part==="starch")?.key||lead.kind.key};
 function pick(day,want,count,wide,shown){
  const state=stateOf(day),pool=[],deck=[],leads=new Map(),kinds=new Map();
  for(const idea of candidates(day,wide,want.meals)){
   // Without meals: only foods by themselves, no saved meals and nothing put together.
   if(!want.meals&&(idea.items.length>1||idea.items[0].about.meal))continue;
-  if(want.ready&&!idea.items.every(item=>item.about.kind.ready))continue;
+  if(want.ready&&!isEasy(idea))continue;
   const points=score(day,idea,state,want);if(points<=-5)continue;
-  const lead=leadOf(idea);pool.push({idea,points,name:ideaName(idea),lead:lead.about.kind.key,part:partOf(lead),work:lead.about.kind.work,drink:drinkOf(idea)});
+  const lead=leadOf(idea);pool.push({idea,points,name:ideaName(idea),lead:leadKey(idea),snack:isSnack(idea),part:partOf(lead),work:lead.about.kind.work,drink:drinkOf(idea)});
  }
  // The best one first; after that the best one that is something else.
- const names=new Set(),drinks=new Map();
+ const names=new Set(),drinks=new Map();let snacks=shown.filter(isSnack).length;
  for(const idea of shown){const drink=drinkOf(idea);if(drink)drinks.set(drink,(drinks.get(drink)||0)+1)}
  for(let easy=false;deck.length<(easy?Math.min(count,ENOUGH-shown.length):count);){
   let best=null,top=!deck.length?-9:easy?-3:-.6;
   for(const one of pool){
-   if(names.has(one.name)||(!easy&&drinks.get(one.drink)>=SAME_DRINK))continue;
+   if(names.has(one.name)||(!easy&&(drinks.get(one.drink)>=SAME_DRINK||(one.snack&&snacks>=SNACKS))))continue;
    const points=one.points-.9*(leads.get(one.lead)||0)-(one.part==="drink"?.5:.3)*(kinds.get(one.part)||0)-(deck.at(-1)?.work===one.work?.06:0)-(one.idea.pair?.35*(drinks.get(one.drink)||0):0);
    if(points>top){top=points;best=one}
   }
   if(!best){if(easy)break;easy=true;continue}
-  deck.push(best);names.add(best.name);leads.set(best.lead,(leads.get(best.lead)||0)+1);kinds.set(best.part,(kinds.get(best.part)||0)+1);if(best.drink)drinks.set(best.drink,(drinks.get(best.drink)||0)+1);
+  deck.push(best);names.add(best.name);if(best.snack)snacks++;leads.set(best.lead,(leads.get(best.lead)||0)+1);kinds.set(best.part,(kinds.get(best.part)||0)+1);if(best.drink)drinks.set(best.drink,(drinks.get(best.drink)||0)+1);
+ }
+ // One place is for a saved meal that they never logged, when one fits.
+ if(deck.length>=ENOUGH&&!deck.some(one=>isNew(leadOf(one.idea).about))){
+  const fresh=pool.filter(one=>isNew(leadOf(one.idea).about)&&one.points>-.6&&!names.has(one.name)).sort((a,b)=>b.points-a.points)[0];
+  if(fresh)deck[deck.length-1]=fresh;
  }
  return deck.map(({idea,name})=>({...idea,id:idea.items.map(item=>`${item.about.id}=${item.shown}${item.word}`).join("+"),name}));
 }
@@ -20398,34 +20583,38 @@ function pick(day,want,count,wide,shown){
 // of a dish. What is left of the day doesn't count, only what goes down most easily. Drinks and food are both always
 // in the list. What they had today (ticked ones count) shifts the order, little by little: mostly drinks moves food up,
 // mostly food moves drinks up.
-const SMALL_K=200,EASY={drink:1.2,cold:.9,fruit:.55,bread:.6,starch:.5,dish:.5,treat:.4,main:.15,cheese:.45,deli:.2,snack:.2};
+// Plain food (toast, crackers, soup) comes before sweets: at most two of those, and never first. What is first changes
+// from day to day.
+const SMALL_K=200,SMOOTHIE_K=350,SMALL_SWEETS=2,EASY={drink:1.2,cold:.9,fruit:.55,bread:.6,starch:.5,dish:.5,treat:.2,main:.15,cheese:.45,deli:.2,snack:.1};
+const PLAIN_SNACK=/\b(?:cracker|cracotte|toast|toastje|pretzel|rice cake|rijstwafel|rusk|beschuit|breadstick|grissini|zwieback|knackebrod)s?\b/i,SOFT_TREAT=/ice cream|ijs|pudding|mousse|sorbet|gelato/i;
 // Soft and moist goes down more easily than dry or chewy.
-const SOFT=/\b(?:mash\w*|puree|soup|stew|pasta|spaghetti|macaroni|lasagna|risotto|noodles?|eggs?|omelet\w*|yogurt|skyr|pudding|mousse|applesauce|banana|ice cream|porridge|oatmeal)\b/i;
+const SOFT=/\b(?:mash\w*|puree|\w*soup|\w*soep|soupe|suppe|smoothie|stew|pasta|spaghetti|macaroni|lasagna|risotto|noodles?|eggs?|omelet\w*|yogurt|skyr|pudding|mousse|applesauce|banana|ice cream|porridge|oatmeal)\b/i;
 const REAL_FOOD=new Set(["bread","starch","dish","main","cheese","deli"]);
 // From -1 (only food so far) to 3 (one drink after another). A drink of 200 kcal is 1, and food takes that back.
 const drinksLean=({drunk,chewed})=>clamp((drunk-chewed/2)/200,-1,3);
 function smallIdeas(day,count,shown,{ready,meals:withMeals},wide){
  const {habits}=day,here=inThisCountry(habits,wide),lean=drinksLean(day),pool=[],names=new Set(shown.map(ideaName));
- const add=(items,part)=>{
-  const idea={items,...ideaValues(items)};if(idea.k<40||idea.k>SMALL_K*1.3||(ready&&!items.every(item=>item.about.kind.ready)))return;
+ const add=(items,part,most=SMALL_K*1.3)=>{
+  const idea={items,...ideaValues(items)};if(idea.k<40||idea.k>most||(ready&&!isEasy(idea)))return;
   const name=ideaName(idea),familiar=Math.min(...items.map(({about})=>about.weight));
+  const sweet=part==="treat"||(part==="snack"&&!PLAIN_SNACK.test(name)&&idea.p/idea.k<.08);
   const more=part==="drink"?-.25:REAL_FOOD.has(part)?.2:["cold","fruit"].includes(part)?.15:0;
   // Dietitians: few bites, so each should bring calories and protein. Soda and juice bring little of it. Caffeine doesn't help an appetite.
-  pool.push({idea,name,part,points:EASY[part]+more*lean+.4*Math.min(1,Math.log(1+familiar)/1.6)+.4*Math.min(1,idea.p/12)+(part==="drink"?idea.p<5?-.4:0:.25*clamp(density(idea)/3,0,1))+((part==="treat"?/ice cream|pudding|mousse/i:SOFT).test(part==="drink"?"":name)?.25:0)-unfit(day,idea)-(items.every(({about})=>about.here)?0:.4)-(/\b(?:coffee|espresso|cappuccino|latte|cola|energy drink)\b/i.test(name)?.5:0)});
+  pool.push({idea,name,part,sweet,points:EASY[part]+(part==="snack"&&PLAIN_SNACK.test(name)?.45:0)+.3*turn(day,name)-.3*Math.max(...items.map(({about})=>forgotten(day,about)))+more*lean+.4*Math.min(1,Math.log(1+familiar)/1.6)+.4*Math.min(1,idea.p/12)+(part==="drink"?idea.p<5?-.4:0:.25*clamp(density(idea)/3,0,1))+((part==="treat"?SOFT_TREAT:SOFT).test(part==="drink"?"":name)?.25:0)-unfit(day,idea)-(items.every(({about})=>about.here)?0:.4)-(COFFEE.test(name)||/\bcola\b/i.test(name)?.5:0)});
  };
  const little=(item,most)=>({...item,shown:Math.min(item.shown,Math.max(item.word==="g"||item.word==="ml"?5:.5,roundShown(Math.min(item.shown,most/item.per.k),item.word)))});
  // Half a schnitzel is less daunting than a whole one.
  const bites=about=>{const item=little(amountsOf(about).at(-1),130);return item.word!=="g"&&item.word!=="ml"&&item.shown===1&&item.per.k>160?{...item,shown:.5}:item};
  for(const about of habits.about.values()){
-  if(!about.kind||!here(about))continue;
+  if(!about.kind||!here(about)||dryHalf(about))continue;
   const part=about.kind.part==="fruit"&&/chocola/i.test(about.entry.name)?"treat":about.kind.part; // "fruits de mer" of chocolate
   // A dish is eaten as it is logged; meat and potatoes only when they just have to be warmed up.
   if(!(part in EASY)||(part==="bread"&&withMeals)||(part!=="dish"&&about.kind.work>1))continue;
-  add([["dish","main","deli","starch"].includes(part)?bites(about):little(amountsOf(about).at(-1),SMALL_K)],part);
+  add([["dish","main","deli","starch"].includes(part)?bites(about):little(amountsOf(about).at(-1),part==="drink"?SMALL_K*1.3:SMALL_K)],part);
  }
  // One slice or roll with what they put on it. Without meals: only foods by themselves, so the bread alone.
  if(withMeals)for(const {items} of plates(habits)){
-  if(items.length!==2||partOf(items[0])!=="bread"||items[1].about.kind.work>1||!items.every(({about})=>here(about)))continue;
+  if(items.length!==2||items.some(({about})=>!about.kind)||partOf(items[0])!=="bread"||items[1].about.kind.work>1||!items.every(({about})=>here(about)))continue;
   const [bread,on]=items.map(({about})=>amountsOf(about).at(-1)),slice=little(bread,120);
   add([slice,little({...on,shown:on.shown*slice.shown/bread.shown},100)],"bread");
  }
@@ -20433,18 +20622,20 @@ function smallIdeas(day,count,shown,{ready,meals:withMeals},wide){
  if(withMeals)for(const meal of meals){
   if(!(meal?.ingredients||[]).length)continue;
   const about=mealAbout(habits,meal);if(!here(about)||noFood(about.nameKey))continue;
-  const soft=about.kind.ready&&about.parts.every(kind=>["drink","cold","fruit","spread"].includes(kind.part));
+  const soft=about.kind.ready&&about.parts.every(kind=>["drink","cold","fruit","spread","top"].includes(kind.part))&&about.parts.some(kind=>["drink","cold"].includes(kind.part));
   const left=mealRecipeServings(meal)>1&&about.last&&dayDifference(about.last,habits.date)<=LEFTOVER_DAYS;
-  if(soft||left)add([mealItem(about,mealItem(about,1).per.k>SMALL_K*1.3?.5:1)],!soft?"dish":about.parts.some(kind=>kind.part==="drink")?"drink":"cold");
+  if(soft||left)add([mealItem(about,mealItem(about,1).per.k>SMALL_K*1.3?.5:1)],!soft?"dish":about.parts.some(kind=>kind.part==="drink")?"drink":"cold",soft?SMOOTHIE_K:undefined);
  }
- const deck=[],parts=new Map();
+ const deck=[],parts=new Map();let sweets=shown.filter(idea=>["treat","snack"].includes(partOf(leadOf(idea)))&&idea.p/idea.k<.08).length;
  while(deck.length<count&&pool.length){
   pool.sort((a,b)=>b.points-.25*(parts.get(b.part)||0)-a.points+.25*(parts.get(a.part)||0));
-  const {idea,name,part}=pool.shift();if(names.has(name))continue;
+  // Something plain first, when there is any.
+  const at=deck.length||shown.length?0:Math.max(0,pool.findIndex(one=>!one.sweet)),[{idea,name,part,sweet}]=pool.splice(at,1);
+  if(names.has(name)||(sweet&&sweets>=SMALL_SWEETS))continue;
   // The last places are kept for a drink and for real food, when the order left one of them out.
   const missing=[one=>one==="drink",one=>REAL_FOOD.has(one)].filter(is=>!is(part)&&![...parts.keys(),...shown.map(old=>partOf(leadOf(old)))].some(is)&&pool.some(one=>is(one.part)&&!names.has(one.name)));
   if(missing.length>=count-deck.length)continue;
-  names.add(name);parts.set(part,(parts.get(part)||0)+1);deck.push({...idea,id:idea.items.map(item=>`${item.about.id}=${item.shown}${item.word}`).join("+"),name});
+  names.add(name);parts.set(part,(parts.get(part)||0)+1);if(sweet)sweets++;deck.push({...idea,id:idea.items.map(item=>`${item.about.id}=${item.shown}${item.word}`).join("+"),name});
  }
  return deck;
 }
@@ -20462,7 +20653,15 @@ function suggestEating(day,want,count,shown=[]){
 const asInSentence=text=>/^\p{Lu}\p{Ll}+(?: \p{Ll}|$)/u.test(text)&&groceryEverywhereName(text)?text[0].toLowerCase()+text.slice(1):text;
 const groceryEverywhereName=text=>groceryEverywhere(eatKind({name:text}).key);
 // Which drink or sweet it is matters, so those go by their own name. The rest goes by its plain one.
-const itemName=item=>["drink","treat","snack","unknown","dish"].includes(partOf(item))&&!(partOf(item)==="drink"&&groceryEverywhere(item.about.kind.key)&&/^milk$/.test(item.about.kind.key))?String(item.entry.name).trim():item.about.kind.name;
+// "LEMON CAKE, LEMON" from a database reads "Lemon cake", and what a label puts between
+// brackets is left out.
+function tidyName(text){
+ const whole=String(text).trim();let name=whole.replace(/\s*\([^()]*\)$/,"")||whole;
+ if(name.length>8&&!/\p{Ll}/u.test(name))name=name[0]+name.slice(1).toLowerCase();
+ const [first,...rest]=name.split(", ");
+ return rest.length&&rest.every(part=>first.toLowerCase().includes(part.toLowerCase()))?first:name;
+}
+const itemName=item=>["drink","treat","snack","unknown","dish"].includes(partOf(item))&&!(partOf(item)==="drink"&&groceryEverywhere(item.about.kind.key)&&/^milk$/.test(item.about.kind.key))?tidyName(item.entry.name):tidyName(item.about.kind.name);
 const lowerName=item=>partOf(item)==="meal"?itemName(item):asInSentence(itemName(item));
 function ideaName(idea){
  if(idea.items.length===1)return itemName(idea.items[0]);
@@ -20472,14 +20671,38 @@ function ideaName(idea){
 }
 
 // ---- The order in the sheet ----
-const SWITCH=.42;
-// How much of what is left it fills, calories and protein alike, with what goes over counted against it; and nearly as
-// much what the switch asks for: the most calories in the least food, or what fills you up. What fits the moment less goes down a little.
+const FIT=.5,SWITCH=.32,SITTING_K=700,SITTING_P=45;
+// Half is how much of what is left it fills in one sitting, calories and protein alike, with what goes over counted
+// against it. Then what the switch asks for: calories that go down easily, or what fills. What they often have goes up,
+// what fits the moment less goes down a little.
 function eatingRank(day,idea,want){
- const {k:room,p:need}=day.left,wanted=need>=DONE_P,goals=(room>30)+wanted||1,fit=((room>30?(Math.min(idea.k,room)-Math.max(0,idea.k-room))/room:-idea.k/2000)+(wanted?Math.min(1,idea.p/need):0))/goals;
- const minus=.3*unfit(day,idea)+.6*overProtein(day,idea);
- if(room<=30&&!want.fill)return fit-minus; // no calories wanted, so dense says nothing
- return (1-SWITCH)*fit+SWITCH*(want.fill?satiety(day,idea):clamp((density(idea)-.6)/2.6,0,1))-minus;
+ const {k:room,p:need}=day.left,aimK=clamp(room,0,SITTING_K),aimP=clamp(need,0,SITTING_P);
+ const calories=room>30?Math.min(idea.k,aimK)/aimK-Math.max(0,idea.k-room)/Math.max(room,200):-idea.k/600,protein=need>=DONE_P?Math.min(1,idea.p/aimP):null;
+ const fit=protein===null?calories:room>30?(calories+protein)/2:.7*protein+.3*calories;
+ const minus=.3*unfit(day,idea)+.25*overProtein(day,idea)+(room>30&&isSnack(idea)?want.fill?.3:room>=MEAL_ROOM?.22:.08:0)-habit(day,idea);
+ if(room<=30&&!want.fill)return FIT*fit-minus; // no calories wanted, so dense says nothing
+ return FIT*fit+SWITCH*(want.fill?satiety(day,idea):easyCalories(idea))-minus;
+}
+// Best first. Sweets and snacks are never the first under Filling, nor under Calorie dense while there is room for a meal.
+function orderIdeas(day,ideas,want){
+ const list=ideas.map(idea=>[idea,eatingRank(day,idea,want)]).sort((a,b)=>b[1]-a[1]).map(([idea])=>idea);
+ if(list.length&&isSnack(list[0])&&(want.fill||day.left.k>=MEAL_ROOM)&&day.left.k>30){
+  const at=list.findIndex(idea=>!isSnack(idea)&&(want.fill||idea.k>=250));if(at>0)list.unshift(...list.splice(at,1));
+ }
+ return list;
+}
+
+// ---- What nobody knows ----
+// The food to ask about under "No cooking": what they have most of the foods that the app doesn't know, by itself or in
+// a saved meal of which the rest is easy. Null when there is nothing to ask.
+function foodToAsk({habits}){
+ const open=kind=>kind?.part==="unknown"&&!kind.answered,here=inThisCountry(habits,false),found=[];
+ for(const about of habits.about.values())if(open(about.kind)&&here(about)&&entryValues(about.entry).k>=40)found.push({food:about.entry,weight:about.weight});
+ for(const about of habits.meals||[]){
+  const parts=(about.meal.ingredients||[]).filter(food=>Number(food.multiplier)>0),asked=parts.filter(food=>open(eatKind(food)));
+  if(here(about)&&asked.length===1&&parts.every(food=>food===asked[0]||eatKind(food).easy))found.push({food:asked[0],weight:about.weight+.5});
+ }
+ return found.sort((a,b)=>b.weight-a.weight)[0]?.food||null;
 }
 // "What can I eat?": the button in Home's summary card and the sheet it opens. The suggestions come from ideas.js.
 //
@@ -20571,8 +20794,6 @@ function paintRow(row,spare){
 }
 
 // ---- The sheet ----
-// A smoothie that is a meal is a drink too.
-const isDrink=parts=>parts.includes("drink")&&parts.every(part=>["drink","cold","fruit","spread"].includes(part));
 const itemIsDrink=({about})=>isDrink(about.parts?.map(kind=>kind.part)||[about.kind.part]);
 function readEatDay(){
  const {date}=eat,now=Date.now(),clock=clockOf(dayTimeZone(),now),me=groceryPeople().find(person=>person.id===eatProfile())||groceryPeople()[0];
@@ -20595,7 +20816,8 @@ function readEatDay(){
 function placeRows(){
  const {day,want}=eat,kept=eat.rows.filter(rowKept),names=new Set(kept.map(row=>row.name));
  const same=new Map(eat.rows.filter(row=>!rowKept(row)).map(row=>[row.id,row]));
- const fresh=suggestEating(day,want,want.small?SHOWN-kept.length:SHOWN+kept.length,kept.map(row=>row.idea)).filter(idea=>!names.has(idea.name)).map((idea,index)=>[idea,want.small?-index:eatingRank(day,idea,want)]).sort((a,b)=>b[1]-a[1]).map(([idea])=>same.get(idea.id)||newRow(idea));
+ const ideas=suggestEating(day,want,want.small?SHOWN-kept.length:SHOWN+kept.length,kept.map(row=>row.idea)).filter(idea=>!names.has(idea.name));
+ const fresh=(want.small?ideas:orderIdeas(day,ideas,want)).map(idea=>same.get(idea.id)||newRow(idea));
  const lastKept=eat.rows.findLastIndex(rowKept),rows=[],spares=new Set(),free=eat.rows.filter(row=>!rowKept(row)&&!fresh.slice(0,SHOWN).includes(row));
  for(let index=0;index<SHOWN||index<=lastKept;index++){
   const old=eat.rows[index];
@@ -20621,6 +20843,7 @@ function renderEat({place=true}={}){
  for(const button of eatNode("eatWant").children)button.setAttribute("aria-checked",String(button.dataset.small?want.small:!want.small&&Boolean(button.dataset.fill)===want.fill));
  eatNode("eatReady").setAttribute("aria-pressed",String(want.ready));eatNode("eatMeals").checked=want.meals;
  for(const row of rows)paintRow(row,eat.spares.has(row));
+ paintQuestion();
  // Only what changed is moved, so that a finger or the cursor stays on its row.
  const nodes=rows.map(row=>row.node);
  for(const node of [...list.children])if(!nodes.includes(node))node.remove();
@@ -20628,6 +20851,17 @@ function renderEat({place=true}={}){
  if(!nodes.length)list.innerHTML=`<p class="eat-none">${want.small?want.ready?"Nothing small is ready to eat. Turn off No cooking for more.":!want.meals&&day.habits.about.size?"No small single food fits. Turn on Meals for more.":"No small, easy foods in your diary yet.":want.ready?"Nothing ready to eat fits. Turn off No cooking for more.":!want.meals&&day.habits.about.size?"No single food fits. Turn on Meals for more.":day.habits.about.size?"Nothing you usually eat fits what’s left.":"No ideas yet. They come from what you log."}</p>`;
  const add=eatNode("eatAdd");add.disabled=!ticked.length;
  add.textContent=ticked.length?`Add ${ticked.length} to diary · ${fmtWhole(ticked.reduce((sum,row)=>sum+rowValues(row).k,0))} kcal`:"Add to diary";
+}
+// One question at a time, only under No cooking, and once a visit: the answer is kept, so it is never asked again.
+function paintQuestion(){
+ const box=eatNode("eatAsk"),food=eat.want.ready&&!eat.asked?foodToAsk(eat.day):null;
+ box.hidden=!food;box.eatFood=food;
+ if(food)box.querySelector("span").textContent=`Is ${String(food.name).trim()} ready to eat?`;
+}
+function answerQuestion(to){
+ const food=eatNode("eatAsk").eatFood;if(!eat||!food)return;
+ const undo=answerReady(food,to);eat.asked=true;renderEat();eatNode("eatReady").focus({preventScroll:true});
+ if(to!=="skip")showToast(to==="yes"?`${food.name} is ready to eat.`:`${food.name} needs cooking.`,{actionLabel:"Undo",onAction(){undoGroceryChange(undo);if(eat){eat.asked=false;renderEat()}}});
 }
 function openEat(){
  const overlay=eatNode("eat"),panel=eatNode("eatPanel"),chosen=readSetting(EAT_WANT_KEY)||{};if(!overlay||eat)return;
@@ -20682,12 +20916,15 @@ function addEaten(){
   recordMyFoodUse(record,lastAmountForServing({...entry,lastAmount:{amount:entry.portionAmount,unit:entry.portionUnit,label:entry.portionLabel,multiplier:entry.multiplier}},record),now);
  }
  setFoods([...foods,...added]);closeEat({restoreFocus:false});
- persist();autoUpdateLoggingCompleteness(date);recordDiagnostic("food_logged");render();
+ persist();
+ // Saving gives the use its final time (sync/capture.js); Undo looks for that one.
+ for(const [id,one] of used)one.at=myFoodById(id)?.lastUsed||now;
+ autoUpdateLoggingCompleteness(date);recordDiagnostic("food_logged");render();
  const statusNow=getLoggingCompleteness(date);
  window.scrollTo({top:0,behavior:quickLogReducedMotion()?"auto":"smooth"});
  showToast(`Added ${ticked.length>1?ticked.length+" choices":name} to ${eatingDay(date)}.${small?" That’s enough for now.":""}`,{actionLabel:"Undo",onAction(){
   if(eatProfile()!==profile)return;
-  setFoods(foods.filter(food=>!ids.has(food.id)));for(const {record,times} of used.values())restoreMyFoodUse(record,times,now);
+  setFoods(foods.filter(food=>!ids.has(food.id)));for(const {record,times,at} of used.values())restoreMyFoodUse(record,times,at);
   persist();
   // The status goes back too, unless something else was logged or it was changed since.
   if(dayIds(date)!==before||getLoggingCompleteness(date)!==statusNow)autoUpdateLoggingCompleteness(date);
@@ -20711,6 +20948,7 @@ function chooseWant(change){
  eatNode("eat").addEventListener("click",event=>{if(event.target===event.currentTarget)closeEat()});
  eatNode("eatClose").addEventListener("click",()=>closeEat());
  eatNode("eatAdd").addEventListener("click",addEaten);
+ eatNode("eatAsk").addEventListener("click",event=>{const button=event.target.closest("[data-answer]");if(button)answerQuestion(button.dataset.answer)});
  eatNode("eatReady").addEventListener("click",()=>chooseWant({ready:!eat.want.ready}));
  eatNode("eatMeals").addEventListener("change",event=>chooseWant({meals:event.target.checked}));
  eatNode("eatWant").addEventListener("click",event=>{const choice=event.target.closest("button");if(!choice||choice.getAttribute("aria-checked")==="true")return;chooseWant(choice.dataset.small?{small:true}:{small:false,fill:Boolean(choice.dataset.fill)})});
