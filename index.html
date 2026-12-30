@@ -103,7 +103,7 @@
       async function save(records,reason){
         const storage={};for(const [key,value] of records)storage[key]=typeof value==="string"?value:JSON.stringify(value);
         const createdAt=new Date().toISOString(),id=`${createdAt}-${Math.random().toString(36).slice(2,8)}`;
-        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.132",createdAt,storage}));
+        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.133",createdAt,storage}));
         const bytes=typeof CompressionStream==="function"?await through(text,new CompressionStream("gzip")):text;
         const about={id,reason,createdAt,size:bytes.length,fingerprint:await fingerprint(bytes),checked:false,days:0,lastDay:""};
         await run("readwrite",(info,data)=>{info.put(about,id);data.put(bytes,id)});
@@ -178,7 +178,7 @@
     async function upgradeRecords({records,note,write,reread}){
       const {upgrading,...settled}=note;let stopped=false;
       const putBack=async copy=>{
-        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.132"};
+        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.133"};
         const back=new Map(old);for(const key of now.keys())if(!old.has(key))back.set(key,undefined);
         await write(back,failed);
         return {records:old,note:failed,problem:"failed"};
@@ -191,7 +191,7 @@
       }
       if(Number(records.get(RECORDS_VERSION_KEY)||1)>=RECORDS_VERSION)return {records,note:settled,problem:""};
       // The same app version would only fail in the same way again.
-      if(settled.failed==="2.18.132")return {records,note:settled,problem:"failed"};
+      if(settled.failed==="2.18.133")return {records,note:settled,problem:"failed"};
       const steps=async()=>{
         const copy=await safetyCopies.save(records,"update");
         const earlier=(await safetyCopies.list()).filter(item=>item.reason==="update"&&item.id!==copy&&!item.used);
@@ -217,7 +217,7 @@
         const space=error?.name==="QuotaExceededError";
         if(stored?.get(RECORDS_VERSION_KEY)===String(RECORDS_VERSION)&&sameRecordsUpgraded(records,stored))return {records:stored,note:{...settled},problem:""};
         if(space)return {records,note:settled,problem:"space",error};
-        const failed={...settled,failed:"2.18.132"};
+        const failed={...settled,failed:"2.18.133"};
         await write(new Map(),failed).catch(()=>{/* tried again at the next launch */});
         return {records,note:failed,problem:"failed",error};
       }finally{clearTimeout(limit)}
@@ -5648,7 +5648,7 @@ img,video{max-width:100%;height:auto}
 
 <script type="text/macrotrack" id="macroTrackApp">
 // The app version. tools/build.py fills it in from app/version.json.
-const APP_VERSION="2.18.132";
+const APP_VERSION="2.18.133";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -17816,11 +17816,11 @@ function allProducts(){
   const said=diaryNameKey(food.name,food.brand);let one=names.get(said);
   if(!one){
    const {key,kind}=groceryFoodFor(food.name,food.brand),product=groceryProduct(food.name,food.brand);if(!all.has(key))all.set(key,[]);
-   const same=all.get(key);one=kind==="out"?{dates:new Set(),places:new Set()}:same.find(other=>product.of&&other.of?sameProduct(other.of,product.of):!product.of&&!other.of);
-   if(!one)same.push(one={...product,dates:new Set(),places:new Set()});
+   const same=all.get(key);one=kind==="out"?{dates:new Set(),places:new Map()}:same.find(other=>product.of&&other.of?sameProduct(other.of,product.of):!product.of&&!other.of);
+   if(!one)same.push(one={...product,dates:new Set(),places:new Map()});
    names.set(said,one);
   }
-  if(date)one.dates.add(date);if(country)one.places.add(country);
+  if(date)one.dates.add(date);if(country)one.places.set(country,(one.places.get(country)||new Set()).add(date));
  };
  for(const {person,foods} of diaries)for(const entry of foods){
   if(!entry?.name)continue;
@@ -17834,8 +17834,13 @@ function groceryProducts(key,list){
  const all=allProducts().get(key)||[],here=GROCERY_COUNTRIES.includes(list?.country)?all.filter(one=>one.places.has(list.country)):all;
  return here.length?here:all;
 }
-// For a row that stands for any of them: "usually Milsani".
-function usualBrand(key,list){const brand=groceryProducts(key,list).find(one=>one.of)?.brand;return brand?"usually "+brand:""}
+// For a row that stands for any of them: "usually Milsani". For the list of a country only what they had there counts, and
+// how often they had it there: a Belgian brand is no help in a US store.
+function usualBrand(key,list){
+ const {country}=list,all=(allProducts().get(key)||[]).filter(one=>one.of),datesHere=one=>one.places.get(country)||new Set(),last=one=>[...datesHere(one)].sort().at(-1);
+ const usual=GROCERY_COUNTRIES.includes(country)?all.filter(one=>one.places.has(country)).sort((a,b)=>datesHere(b).size-datesHere(a).size||(last(b)>last(a)?1:last(b)<last(a)?-1:0)):all;
+ return usual[0]?.brand?"usually "+usual[0].brand:"";
+}
 // What an ingredient of a meal puts on a list: the products in the recipe, or the food itself where they aren't sold.
 function mealGroceries(meal,item,servings,list){
  const lines=new Map(),abroad=of=>{if(!GROCERY_COUNTRIES.includes(list.country))return false;for(const same of allProducts().values()){const one=same.find(row=>row.of===of);if(one)return one.places.size>0&&!one.places.has(list.country)}return false};
@@ -18692,8 +18697,9 @@ function closeGrocerySheet(){
  if(!sheet)return;
  keepGrocerySheetNote();
  if(document.activeElement instanceof HTMLElement&&document.getElementById("grocerySheet").contains(document.activeElement))document.activeElement.blur();
- sheet=null;document.getElementById("grocerySheet").classList.add("hidden");
+ const {unanswered}=sheet;sheet=null;document.getElementById("grocerySheet").classList.add("hidden");
  if(returnFocus?.isConnected)returnFocus.focus({preventScroll:true});returnFocus=null;
+ unanswered?.(); // "Why?" closed without a choice: the message with Undo comes back
 }
 // "Anything else?" is saved when the field is left or a button is used, not with every letter.
 function keepGrocerySheetNote(){
@@ -18903,7 +18909,7 @@ const GROCERY_SHEET_ACTIONS={
   leaveFood();renderGroceries();
  },
  rule(key,value){
-  const {name,kind}=sheet,list=groceryList(key),on=groceryRule(key,name)===value;
+  const {name,kind}=sheet,list=groceryList(key),on=groceryRule(key,name)===value;sheet.unanswered=null;
   if(value==="skip"){closeGrocerySheet();showToast("Skipping it this time");return}
   // A food that isn't for this country's list belongs to the other country.
   const isMeal=groceryHistory(list).meals.some(meal=>meal.key===groceryKey(name)),undo=value==="not"&&!on&&!isMeal&&GROCERY_COUNTRIES.includes(list.country)?setGroceryPlace(name,GROCERY_COUNTRIES.find(country=>country!==list.country)):setGroceryRule(key,name,on?"":value);
@@ -19090,6 +19096,9 @@ function groceryPickRow(name,on,{tail="",after="",note="",value=name,open=null}=
 function groceryUndoToast(text,undo,more=null){
  showToast(text,{about:"groceries",actionLabel:"Undo",onAction(){undoGroceryChange(undo);renderGroceries()},...(more?{moreLabel:more[0],onMore:more[1]}:{})});
 }
+function tookOffToast(name,undo,byAI){
+ const say=()=>groceryUndoToast("Took off "+name,undo,byAI?["Why?",()=>openGrocerySheet("why",{name,unanswered:say})]:null);say();
+}
 // Undo brings the items back unticked: they weren't bought then. Ticked, they would be a shop again next time.
 function finishForgottenShops(){
  const late=groceryLists().map(list=>({key:groceryListKey(list),...finishForgottenShop(groceryListKey(list))})).filter(shop=>shop.date);
@@ -19125,11 +19134,11 @@ const GROCERY_ACTIONS={
  takeOff(key,value){
   closeGrocerySheet();const item=groceryById(value);if(!item)return;
   const undo=takeOffGrocery(key,item);renderGroceries();
-  groceryUndoToast("Took off "+item.name,undo,item.ai&&!item.done?["Why?",()=>openGrocerySheet("why",{name:item.name})]:null);
+  tookOffToast(item.name,undo,item.ai&&!item.done);
  },
  takeOffMeal(key,meal){
   const byAI=groceryItems(key).some(item=>item.needs?.some(need=>need.meal===meal&&need.ai)),undo=takeOffGroceryMeal(key,meal);
-  renderGroceries();groceryUndoToast("Took off "+meal,undo,byAI?["Why?",()=>openGrocerySheet("why",{name:meal})]:null);
+  renderGroceries();tookOffToast(meal,undo,byAI);
  },
  clear(key){
   const count=groceryItems(key).length;if(!count)return;
