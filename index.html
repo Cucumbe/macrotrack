@@ -103,7 +103,7 @@
       async function save(records,reason){
         const storage={};for(const [key,value] of records)storage[key]=typeof value==="string"?value:JSON.stringify(value);
         const createdAt=new Date().toISOString(),id=`${createdAt}-${Math.random().toString(36).slice(2,8)}`;
-        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.131",createdAt,storage}));
+        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.132",createdAt,storage}));
         const bytes=typeof CompressionStream==="function"?await through(text,new CompressionStream("gzip")):text;
         const about={id,reason,createdAt,size:bytes.length,fingerprint:await fingerprint(bytes),checked:false,days:0,lastDay:""};
         await run("readwrite",(info,data)=>{info.put(about,id);data.put(bytes,id)});
@@ -178,7 +178,7 @@
     async function upgradeRecords({records,note,write,reread}){
       const {upgrading,...settled}=note;let stopped=false;
       const putBack=async copy=>{
-        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.131"};
+        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.132"};
         const back=new Map(old);for(const key of now.keys())if(!old.has(key))back.set(key,undefined);
         await write(back,failed);
         return {records:old,note:failed,problem:"failed"};
@@ -191,7 +191,7 @@
       }
       if(Number(records.get(RECORDS_VERSION_KEY)||1)>=RECORDS_VERSION)return {records,note:settled,problem:""};
       // The same app version would only fail in the same way again.
-      if(settled.failed==="2.18.131")return {records,note:settled,problem:"failed"};
+      if(settled.failed==="2.18.132")return {records,note:settled,problem:"failed"};
       const steps=async()=>{
         const copy=await safetyCopies.save(records,"update");
         const earlier=(await safetyCopies.list()).filter(item=>item.reason==="update"&&item.id!==copy&&!item.used);
@@ -217,7 +217,7 @@
         const space=error?.name==="QuotaExceededError";
         if(stored?.get(RECORDS_VERSION_KEY)===String(RECORDS_VERSION)&&sameRecordsUpgraded(records,stored))return {records:stored,note:{...settled},problem:""};
         if(space)return {records,note:settled,problem:"space",error};
-        const failed={...settled,failed:"2.18.131"};
+        const failed={...settled,failed:"2.18.132"};
         await write(new Map(),failed).catch(()=>{/* tried again at the next launch */});
         return {records,note:failed,problem:"failed",error};
       }finally{clearTimeout(limit)}
@@ -5648,7 +5648,7 @@ img,video{max-width:100%;height:auto}
 
 <script type="text/macrotrack" id="macroTrackApp">
 // The app version. tools/build.py fills it in from app/version.json.
-const APP_VERSION="2.18.131";
+const APP_VERSION="2.18.132";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -8852,7 +8852,13 @@ function doubleFoods(){
 }
 // A diary entry that got a better name is still the same food; one that became something else is not.
 // One product written two ways. When in doubt they are two: another flavor, brand or number, or a second one they kept.
-const sameProductName=(a,b)=>COPY_NUMBER.exec(a.name)?.[1]===COPY_NUMBER.exec(b.name)?.[1]&&compareNames(readFood(a),readFood(b))==="same";
+const productWords=new Map(); // name and brand -> its words, which never change
+function readProduct({name,brand}){
+ const id=name+"|"+brand;let one=productWords.get(id);
+ if(!one){if(productWords.size>5000)productWords.clear();productWords.set(id,one={...readFood({name,brand}),copy:COPY_NUMBER.exec(name)?.[1]})}
+ return one;
+}
+const sameProductName=(a,b)=>{const one=readProduct(a),two=readProduct(b);return one.copy===two.copy&&compareNames(one,two)==="same"};
 const sameFoodName=(a,b)=>Boolean(compareNames(readFood(a),readFood(b)));
 
 // ---- Saving ----
@@ -16846,7 +16852,14 @@ const GROCERIES_KEY="macrotrack_groceries_v1";
 let groceries=loadGroceries();
 // Goes up with every change, so that what is worked out from the records knows when it is out of date.
 let groceriesRevision=0;
-function setGroceries(rows){groceries=rows;groceriesRevision++;return groceries}
+// Only with what foods are called: ticking or adding something leaves that as it is.
+let groceryNamesRevision=0;
+const nameRows=rows=>rows.filter(row=>row.type==="food"||row.type==="product"||row.type==="rename");
+function setGroceries(rows){
+ const before=nameRows(groceries),after=nameRows(rows);
+ if(before.length!==after.length||before.some((row,at)=>row!==after[at]))groceryNamesRevision++;
+ groceries=rows;groceriesRevision++;return groceries;
+}
 function loadGroceries(){return (readRecordList(GROCERIES_KEY)||[]).filter(row=>row&&typeof row==="object"&&row.id!=null&&row.type)}
 function groceryRows(type){return groceries.filter(row=>row.type===type)}
 function groceryById(id){return groceries.find(row=>row.id===id)||null}
@@ -17797,7 +17810,7 @@ const sameProduct=(a,b)=>a===b||sameProductName(productParts(a),productParts(b))
 let productsRead={};
 // Every product they logged or cook with, by food, what they have most often first.
 function allProducts(){
- const diaries=groceryDiaries(),parts=[groceries,meals.map(meal=>meal.id+meal.updatedAt).join(),...diaries.flatMap(({foods})=>[foods,foods.length])];
+ const diaries=groceryDiaries(),parts=[groceryNamesRevision,meals.map(meal=>meal.id+meal.updatedAt).join(),...diaries.flatMap(({foods})=>[foods,foods.length])];
  if(productsRead.parts?.length===parts.length&&productsRead.parts.every((part,index)=>part===parts[index]))return productsRead.all;
  const all=new Map(),names=new Map(),add=(food,date,country)=>{
   const said=diaryNameKey(food.name,food.brand);let one=names.get(said);
@@ -18665,7 +18678,7 @@ function groceryRecipe(name){const row=groceryById("meal|"+groceryKey(name));ret
 const groceryPlateText=meal=>[meal.minutes?`${meal.minutes} min`:"",meal.kcal?`about ${meal.kcal} kcal, ${meal.protein} g protein each`:""].filter(Boolean).join(" · ");
 // The panel over the Groceries screen: filling a list, Meals, Browse, the options of one food, and lists.
 
-const FILL_DAYS=[1,2,3,4,5,7],BROWSE_MAX=60,SERVINGS_MAX=20,NEW_DAYS=14;
+const FILL_DAYS=[1,2,3,4,5,7],BROWSE_MAX=60,SERVINGS_MAX=20,FEW_PRODUCTS=5,LATELY_DAYS=42,NEW_DAYS=14;
 let sheet=null,returnFocus=null; // {kind, ...what that kind of panel remembers}
 function openGrocerySheet(kind,more={}){
  const root=document.getElementById("grocerySheet"),fresh=!sheet;if(!root)return;
@@ -18719,7 +18732,9 @@ const PANELS={
    if(products.length<2)return productRow(products[0]||{name:food.name},products[0]?.of?has(products[0])||hasAny(food.name):hasAny(food.name),more);
    // Several they swap around are one row, that opens to choose which.
    const open=sheet.open===food.key,brands=[...new Map(products.filter(one=>one.brand).map(one=>[groceryKey(one.brand),one.brand])).values()];
-   return groceryPickRow(food.name,hasAny(food.name),{...more,note:brands.slice(0,3).join(", ")+(brands.length>3?` and ${brands.length-3} more`:"")||`${products.length} kinds`,value:food.key,open})+(open?`<div class="grocery-products">${groceryPickRow("Any kind",has(food.name),{value:food.name})}${products.filter(one=>one.of).map(one=>productRow(one,has(one))).join("")}</div>`:"");
+   // The ones they had these last weeks, or that are on the list. A few more are no reason for a button.
+   const all=products.filter(one=>one.of),since=addIsoDays(today(),-LATELY_DAYS),lately=all.filter(one=>has(one)||[...one.dates].some(date=>date>=since)),shown=sheet.all||all.length<=FEW_PRODUCTS?all:lately.length?lately:all.slice(0,FEW_PRODUCTS);
+   return groceryPickRow(food.name,hasAny(food.name),{...more,note:brands.slice(0,3).join(", ")+(brands.length>3?` and ${brands.length-3} more`:"")||`${products.length} kinds`,value:food.key,open})+(open?`<div class="grocery-products">${groceryPickRow("Any kind",has(food.name),{value:food.name})}${shown.map(one=>productRow(one,has(one))).join("")}${shown.length<all.length?`<button type="button" class="grocery-more" data-grocery="allProducts">Show all ${all.length}</button>`:""}</div>`:"");
   };
   // Nobody swaps one candy for another: each is a row.
   const treatRows=need=>{
@@ -18874,7 +18889,8 @@ const GROCERY_SHEET_ACTIONS={
   // "Any kind" is only that; a food that is one product is on the list under either name.
   const item=groceryItem(key,line)||(one?groceryItemLike(key,name):null);if(item&&!item.done)changeGroceries([],[item.id]);else addGroceries(key,[line]);renderGroceries();
  },
- openProducts(key,value){sheet.open=sheet.open===value?"":value;renderGrocerySheet()},
+ openProducts(key,value){sheet.open=sheet.open===value?"":value;sheet.all=false;renderGrocerySheet()},
+ allProducts(){sheet.all=true;renderGrocerySheet()},
  addLast(key){addGroceries(key,lastLines(key).filter(line=>{const item=groceryItem(key,line);return !item||item.done}));renderGroceries()},
  showHidden(){sheet.hidden=!sheet.hidden;renderGrocerySheet()},
  showElsewhere(){sheet.elsewhere=!sheet.elsewhere;renderGrocerySheet()},
