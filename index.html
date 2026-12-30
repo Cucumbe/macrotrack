@@ -103,7 +103,7 @@
       async function save(records,reason){
         const storage={};for(const [key,value] of records)storage[key]=typeof value==="string"?value:JSON.stringify(value);
         const createdAt=new Date().toISOString(),id=`${createdAt}-${Math.random().toString(36).slice(2,8)}`;
-        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.111",createdAt,storage}));
+        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.112",createdAt,storage}));
         const bytes=typeof CompressionStream==="function"?await through(text,new CompressionStream("gzip")):text;
         const about={id,reason,createdAt,size:bytes.length,fingerprint:await fingerprint(bytes),checked:false,days:0,lastDay:""};
         await run("readwrite",(info,data)=>{info.put(about,id);data.put(bytes,id)});
@@ -178,7 +178,7 @@
     async function upgradeRecords({records,note,write,reread}){
       const {upgrading,...settled}=note;let stopped=false;
       const putBack=async copy=>{
-        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.111"};
+        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.112"};
         const back=new Map(old);for(const key of now.keys())if(!old.has(key))back.set(key,undefined);
         await write(back,failed);
         return {records:old,note:failed,problem:"failed"};
@@ -191,7 +191,7 @@
       }
       if(Number(records.get(RECORDS_VERSION_KEY)||1)>=RECORDS_VERSION)return {records,note:settled,problem:""};
       // The same app version would only fail in the same way again.
-      if(settled.failed==="2.18.111")return {records,note:settled,problem:"failed"};
+      if(settled.failed==="2.18.112")return {records,note:settled,problem:"failed"};
       const steps=async()=>{
         const copy=await safetyCopies.save(records,"update");
         const earlier=(await safetyCopies.list()).filter(item=>item.reason==="update"&&item.id!==copy&&!item.used);
@@ -217,7 +217,7 @@
         const space=error?.name==="QuotaExceededError";
         if(stored?.get(RECORDS_VERSION_KEY)===String(RECORDS_VERSION)&&sameRecordsUpgraded(records,stored))return {records:stored,note:{...settled},problem:""};
         if(space)return {records,note:settled,problem:"space",error};
-        const failed={...settled,failed:"2.18.111"};
+        const failed={...settled,failed:"2.18.112"};
         await write(new Map(),failed).catch(()=>{/* tried again at the next launch */});
         return {records,note:failed,problem:"failed",error};
       }finally{clearTimeout(limit)}
@@ -5581,7 +5581,7 @@ img,video{max-width:100%;height:auto}
 
 <script type="text/macrotrack" id="macroTrackApp">
 // The app version. tools/build.py fills it in from app/version.json.
-const APP_VERSION="2.18.111";
+const APP_VERSION="2.18.112";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -20350,7 +20350,7 @@ function score(day,idea,state,want){
  points+=.45*Math.min(...had.map(about=>Math.log(1+about.weight)))/1.6; // what they really eat, and lately
  points-=.45*clamp((Math.max(...had.map(about=>about.last?dayDifference(about.last,day.date):12))-5)/12,0,1); // may be finished by now
  if(lead!=="meal"&&had.some(about=>about.times===1))points-=.15; // once is not a habit
- if(!had.every(about=>about.hours.length<2||about.hours.some(minute=>Math.abs(minute-day.minute)<=210)))points-=.3;
+ if(!day.planned&&!had.every(about=>about.hours.length<2||about.hours.some(minute=>Math.abs(minute-day.minute)<=210)))points-=.3;
  points-=unfit(day,idea)+1.5*Math.min(1,overProtein(day,idea));
  if(plate.some(({about})=>about.parts?about.parts.filter(kind=>day.habits.bought.has(kind.key)).length>about.parts.length/2:day.habits.bought.has(about.kind.key)))points+=.2;
  if(had.some(about=>!about.here))points-=.4;
@@ -20387,7 +20387,7 @@ function pick(day,want,count,wide,shown){
  }
  return deck.map(({idea,name})=>({...idea,id:idea.items.map(item=>`${item.about.id}=${item.shown}${item.word}`).join("+"),name}));
 }
-// day: {habits, date, minute, goal, left, today (keys of what was eaten), justAte, late}. want: {fill, ready}.
+// day: {habits, date, planned (a day still to come: the time says nothing), minute, goal, left, today (keys of what was eaten), justAte, late}. want: {fill, ready}.
 // shown: the ideas that stay in the list.
 function suggestEating(day,want,count,shown=[]){
  const deck=pick(day,want,count,false,shown);
@@ -20434,8 +20434,8 @@ const eatProfile=()=>activeSharedProfile()?.id||"";
 function eatenOn(date){let k=0,p=0;for(const food of foods)if(food?.date===date){k+=Number(food.calories)||0;p+=Number(food.protein)||0}return {k,p}}
 // Met is what the numbers on screen say: 1,985 of 1,985, whatever is behind the decimals.
 const stillOpen=(eaten,goal)=>goal>0&&Math.round(eaten)<Math.round(goal);
-// After midnight the day before may still be going on.
-const eatingDay=date=>date===today()||date===addIsoDays(today(),-1);
+// After midnight the day before may still be going on, and tomorrow can be planned. "" is a day without the button.
+const eatingDay=date=>date===today()?"today":date===addIsoDays(today(),-1)?"yesterday":date===addIsoDays(today(),1)?"tomorrow":"";
 function renderEatButton(){
  const button=eatNode("eatButton");if(!button)return;
  const date=selectedDate,eaten=eatenOn(date),left=[];
@@ -20511,16 +20511,17 @@ function paintRow(row,spare){
 // ---- The sheet ----
 function readEatDay(){
  const {date}=eat,now=Date.now(),clock=clockOf(dayTimeZone(),now),me=groceryPeople().find(person=>person.id===eatProfile())||groceryPeople()[0];
- const habits=readEatingHabits(foods,date,me),eaten=eatenOn(date),had={...eaten},goal={k:Number(goals.calories)||0,p:Number(goals.protein)||0},had2=new Set();
+ const habits=readEatingHabits(foods,date,me),eaten=eatenOn(date),had={...eaten},goal={k:Number(goals.calories)||0,p:Number(goals.protein)||0},had2=new Set(),planned=date>today();
  let justAte=0;
  for(const food of foods){
   if(food?.date===date&&food.name)had2.add(food.source===LOGGED_MEAL_SOURCE?"meal|"+food.mealId:eatKind(food).key);
-  const time=food?.date>=habits.date||food===foods.at(-1)?diaryEntryTimestamp(food):0;if(time&&now-time<JUST_ATE_MS&&now>=time)justAte+=entryValues(food).k;
+  // What was planned for a later day isn't eaten yet.
+  const time=!planned&&food?.date<=today()&&(food.date>=habits.date||food===foods.at(-1))?diaryEntryTimestamp(food):0;if(time&&now-time<JUST_ATE_MS&&now>=time)justAte+=entryValues(food).k;
  }
  for(const row of eat.rows)if(row.ticked){const values=rowValues(row);had.k+=values.k;had.p+=values.p;for(const {about} of rowItems(row))had2.add(about.kind.key)}
- // Yesterday is looked at from its end.
- const minute=date<today()?Math.max(1440,clock.minute):clock.minute;
- eat.day={habits,date,minute,goal,eaten,had,left:{k:goal.k-had.k,p:goal.p-had.p},today:had2,justAte,late:minute>=Math.min(habits.usualEnd-60,1500)||minute>=1380};
+ // Yesterday is looked at from its end; a day that is planned as a whole, whatever the time is now.
+ const minute=planned?720:date<today()?Math.max(1440,clock.minute):clock.minute;
+ eat.day={habits,date,planned,minute,goal,eaten,had,left:{k:goal.k-had.k,p:goal.p-had.p},today:had2,justAte,late:minute>=Math.min(habits.usualEnd-60,1500)||minute>=1380};
 }
 function placeRows(){
  const {day,want}=eat,kept=eat.rows.filter(rowKept),names=new Set(kept.map(row=>row.name));
@@ -20542,7 +20543,7 @@ const typingEat=()=>Boolean(document.activeElement?.matches?.("#eatList .amount-
 function renderEat({place=true}={}){
  clearTimeout(eatSettleTimer);
  readEatDay();if(place&&!typingEat())placeRows();
- const context=eatNode("eatContext");context.hidden=eat.date===today();context.textContent=context.hidden?"":"Adding to yesterday";
+ const context=eatNode("eatContext");context.hidden=eat.date===today();context.textContent=context.hidden?"":`Adding to ${eatingDay(eat.date)}`;
  const {want,day,rows}=eat,list=eatNode("eatList"),ticked=rows.filter(row=>row.ticked);
  for(const [id,key,unit] of [["eatCalories","k",""],["eatProtein","p","g"]]){
   const line=eatNode(id);fillEatBar(line.querySelector(".eat-bar"),day.eaten[key],day.had[key],day.goal[key]);
@@ -20615,7 +20616,7 @@ function addEaten(){
  persist();autoUpdateLoggingCompleteness(date);recordDiagnostic("food_logged");render();
  const statusNow=getLoggingCompleteness(date);
  window.scrollTo({top:0,behavior:quickLogReducedMotion()?"auto":"smooth"});
- showToast(`Added ${ticked.length>1?ticked.length+" choices":name} to ${date===today()?"today":"yesterday"}.`,{actionLabel:"Undo",onAction(){
+ showToast(`Added ${ticked.length>1?ticked.length+" choices":name} to ${eatingDay(date)}.`,{actionLabel:"Undo",onAction(){
   if(eatProfile()!==profile)return;
   setFoods(foods.filter(food=>!ids.has(food.id)));for(const {record,times} of used.values())restoreMyFoodUse(record,times,now);
   persist();
