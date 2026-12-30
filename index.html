@@ -103,7 +103,7 @@
       async function save(records,reason){
         const storage={};for(const [key,value] of records)storage[key]=typeof value==="string"?value:JSON.stringify(value);
         const createdAt=new Date().toISOString(),id=`${createdAt}-${Math.random().toString(36).slice(2,8)}`;
-        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.121",createdAt,storage}));
+        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.122",createdAt,storage}));
         const bytes=typeof CompressionStream==="function"?await through(text,new CompressionStream("gzip")):text;
         const about={id,reason,createdAt,size:bytes.length,fingerprint:await fingerprint(bytes),checked:false,days:0,lastDay:""};
         await run("readwrite",(info,data)=>{info.put(about,id);data.put(bytes,id)});
@@ -178,7 +178,7 @@
     async function upgradeRecords({records,note,write,reread}){
       const {upgrading,...settled}=note;let stopped=false;
       const putBack=async copy=>{
-        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.121"};
+        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.122"};
         const back=new Map(old);for(const key of now.keys())if(!old.has(key))back.set(key,undefined);
         await write(back,failed);
         return {records:old,note:failed,problem:"failed"};
@@ -191,7 +191,7 @@
       }
       if(Number(records.get(RECORDS_VERSION_KEY)||1)>=RECORDS_VERSION)return {records,note:settled,problem:""};
       // The same app version would only fail in the same way again.
-      if(settled.failed==="2.18.121")return {records,note:settled,problem:"failed"};
+      if(settled.failed==="2.18.122")return {records,note:settled,problem:"failed"};
       const steps=async()=>{
         const copy=await safetyCopies.save(records,"update");
         const earlier=(await safetyCopies.list()).filter(item=>item.reason==="update"&&item.id!==copy&&!item.used);
@@ -217,7 +217,7 @@
         const space=error?.name==="QuotaExceededError";
         if(stored?.get(RECORDS_VERSION_KEY)===String(RECORDS_VERSION)&&sameRecordsUpgraded(records,stored))return {records:stored,note:{...settled},problem:""};
         if(space)return {records,note:settled,problem:"space",error};
-        const failed={...settled,failed:"2.18.121"};
+        const failed={...settled,failed:"2.18.122"};
         await write(new Map(),failed).catch(()=>{/* tried again at the next launch */});
         return {records,note:failed,problem:"failed",error};
       }finally{clearTimeout(limit)}
@@ -3240,6 +3240,17 @@ body.plain-bars .nutrient-dot{display:none}
     .grocery-seg .quick-log-segment-button{flex:1;min-width:0;height:44px;padding:0 8px;overflow:hidden;font-size:15px;white-space:nowrap;text-overflow:ellipsis}
     .grocery-spark{color:var(--mt-accent-text)}
     .grocery-bar{display:flex;align-items:center;gap:9px;margin-top:4px;padding:0 4px 0 14px;border:1px solid var(--mt-line);border-radius:16px;background:var(--mt-inset);font-size:14px;font-weight:600}
+    .grocery-goals{display:grid;grid-template-columns:62px 1fr auto;gap:7px 10px;align-items:center;margin-top:10px;padding:0 4px;font-size:14px;line-height:20px}
+    .grocery-goals.hidden{display:none}
+    .grocery-goal{display:contents}
+    .grocery-goal>span:first-child{font-weight:700;color:var(--mt-muted)}
+    .grocery-goal strong{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+    .grocery-goal strong span{font-weight:600;color:var(--mt-muted)}
+    .grocery-goal-bar{position:relative;height:8px;overflow:hidden;border-radius:99px;background:var(--mt-line)}
+    .grocery-goal-bar i{position:absolute;inset:0 auto 0 0;background:var(--c)}
+    .grocery-goal-bar i.had{opacity:.38}
+    .grocery-goal-foot{grid-column:1/-1;display:flex;align-items:center;gap:8px;min-height:44px;margin-top:-5px}
+    .grocery-goal-foot>button{height:44px;margin-left:auto;padding:0 4px;font-size:14px;font-weight:700;white-space:nowrap;color:var(--mt-accent-text)}
     .grocery-bar-text{flex:1;min-width:0}
     .grocery-bar button{height:44px;padding:0 12px;font-weight:700;color:var(--mt-accent-text)}
     .grocery-bar .grocery-bar-close{width:44px;margin-left:-13px;padding:0;font-size:20px;font-weight:400;color:var(--mt-muted)}
@@ -4646,6 +4657,7 @@ img,video{max-width:100%;height:auto}
   <div id="groceriesBody" class="detail-body groceries-body">
     <div class="grocery-tabs"><div id="groceryTabs" class="quick-log-segment grocery-seg" role="tablist" aria-label="Grocery lists"></div><button type="button" class="grocery-tabs-new" data-grocery="newList" aria-label="Lists: add or edit">+</button></div>
     <div id="groceryBar" class="grocery-bar hidden" role="status"></div>
+    <section id="groceryGoals" class="grocery-goals hidden" aria-label="How much of the goals this list covers"></section>
     <section id="groceryItems" aria-label="To get"></section>
     <div id="groceryListActions" class="grocery-list-actions"></div>
     <section id="groceryIdeas" class="grocery-ideas hidden" aria-label="AI suggestions"></section>
@@ -5590,7 +5602,7 @@ img,video{max-width:100%;height:auto}
 
 <script type="text/macrotrack" id="macroTrackApp">
 // The app version. tools/build.py fills it in from app/version.json.
-const APP_VERSION="2.18.121";
+const APP_VERSION="2.18.122";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -17330,12 +17342,15 @@ function groceryEaters(list){
  if(list.who==="all"||people.length<2||!GROCERY_COUNTRIES.includes(list.country))return people;
  const there=people.filter(person=>countryNow(person)===list.country);return there.length?there:people;
 }
-// The person on screen is where their phone is (dayTimeZone), the other one where they last logged something.
+// The person on screen is where their phone is (dayTimeZone). The other one is where they last logged something, or where
+// their phone says it has been since: just landed, before the first meal is logged.
 const newestEntries=new WeakMap();
 function countryNow(person){
  if((activeSharedProfile()?.id??person.id)===person.id)return groceryCountryOf(dayTimeZone());
  const {foods}=diaryOf(person);let read=newestEntries.get(foods);
  if(read?.count!==foods.length)newestEntries.set(foods,read={count:foods.length,entry:foods.reduce((last,entry)=>entry&&entry.date<=today()&&(!last||entry.date>last.date||(entry.date===last.date&&String(entry.timestamp||"")>String(last.timestamp||"")))?entry:last,null)});
+ const noted=notedTimeZone(person.id);
+ if(noted&&!(Date.parse(read.entry?.timestamp||"")>=noted.at))return groceryCountryOf(noted.zone);
  return read.entry?groceryEntryCountry(read.entry,person):"";
 }
 const otherDiaries=new Map(); // profile -> its diary and goals, read again when their text changes
@@ -17429,10 +17444,10 @@ function groceryHistory(list){
  const history={people,foods:sorted(byName),elsewhere:sorted(elsewhere),eaten,local,fresh:!local&&people.some(person=>person.entries.length),logged:people.reduce((sum,person)=>sum+person.logged,0)};
  // What is in the kitchen of a country is eaten by whoever is there, also when this list is for one of them, and not by
  // what they eat abroad.
- const everyShop=groceryTrips(list.id.slice(5),Infinity),used=eatenHere([...people,...(inCountry?groceryPeople().filter(person=>!people.some(({id})=>id===person.id)).map(about):[])],inCountry?list.country:"");
+ const everyShop=groceryTrips(list.id.slice(5),Infinity),kitchen=[...people,...(inCountry?groceryPeople().filter(person=>!people.some(({id})=>id===person.id)).map(about):[])],used=eatenHere(kitchen,inCountry?list.country:"");
  const loggedHere=[...new Set(people.flatMap(person=>[...person.dates.here]))].filter(date=>date<day);
  for(const food of history.foods)Object.assign(food,groceryAtHome(food,everyShop,used,loggedHere));
- history.meals=homeMeals(history,inCountry?list.country:"");
+ history.meals=homeMeals(history,inCountry?list.country:"",kitchen);
  const away=timeAway(people);
  // Bought since they last had it counts as had: it is there already, so the next one is due that much later.
  for(const food of history.foods)food.rhythm=rhythmOf(food.dates,[food.last,food.buys?.last],away);
@@ -17441,7 +17456,7 @@ function groceryHistory(list){
   meal.rhythm=rhythmOf(meal.dates,[meal.last,trip?.date],away);
  }
  // How many home-cooked meals an average day has.
- history.cooked=history.meals.reduce((sum,meal)=>sum+meal.days,0)/Math.max(3,new Set(people.flatMap(person=>[...person.dates.all])).size);
+ history.cooked=history.meals.filter(meal=>meal.dinner).reduce((sum,meal)=>sum+meal.days,0)/Math.max(3,new Set(people.flatMap(person=>[...person.dates.all])).size);
  historyCache={parts,history};
  return history;
 }
@@ -17526,7 +17541,8 @@ function boughtGrams(food,trip){
 function groceryBuyAmount(food,days,share=1){
  if(!(food.size>0)||!(food.gramsPerDay>0))return null;
  const due=groceryDue(food,days),need=food.gramsPerDay*(due?.due?due.every:days)*share-food.atHome, // enough for the one time it is due
-  packs=Math.max(food.usedUp?1:0,Math.ceil(need/food.size-.25));
+  // The last bit of a jar that they would be without for more than a quarter of these days: time for a new one.
+  low=food.atHome>0&&need>.25*food.gramsPerDay*days*share,packs=Math.max(food.usedUp||low?1:0,Math.ceil(need/food.size-.25));
  // Nobody sells three eggs.
  const least=food.key==="egg"?EGGS:1;
  return {least,amount:Math.min(99,Math.max(0,Math.ceil(packs/least)*least)),unit:food.unit,lasts:Math.round(food.size/food.gramsPerDay)};
@@ -17537,18 +17553,34 @@ function groceryBuyAmount(food,days,share=1){
 const LASTS_LONG=/^(?!.*\b(?:in (?:\w+ )?(?:oil|\w*olie)|chips|crisps|nuts|noten|nootjes|peanuts|almonds|cashews|pistachios|popcorn|crackers|pretzels)\b).*\b(?:oil|ketchup|mayo|mayonnaise|mustard|salt|(?<!(?:bell|red|green|yellow|sweet) )pepper|spices?|seasoning|vinegar|\w*olie|mosterd|mayonaise|azijn|zout|peper|kruiden)\b/i;
 // Meals from My meals, and home-cooked ones found in the diary, with grams for one serving.
 // The ones that can be made with what the list's country sells come first.
-function homeMeals(history,country){
+// makes: how many portions one cooking gives. A big pot that is saved as one serving gives several.
+const POT_PORTION_K=600;
+const mealMakes=meal=>isPot(meal)?Math.round(mealPerServingTotals(meal).calories/POT_PORTION_K):mealRecipeServings(meal);
+// Portions that are left of the last time it was cooked, going by what was logged in this country as parts of the recipe it
+// was then. Something for a few days is gone after three; what makes this many portions goes in the freezer.
+const FREEZE_FROM=6;
+const FRIDGE_MEAL_DAYS=3,FREEZER_DAYS=35;
+function portionsLeft(id,makes,kitchen,country){
+ if(!(makes>1))return 0;
+ const day=today(),eaten=kitchen.flatMap(person=>person.entries.filter(entry=>entry.source===LOGGED_MEAL_SOURCE&&String(entry.mealId)===String(id)&&(!country||groceryEntryCountry(entry,person)===country)&&dayDifference(entry.date,day)<=FREEZER_DAYS));
+ if(!eaten.some(entry=>dayDifference(entry.date,day)<=(makes>=FREEZE_FROM?FREEZER_DAYS:FRIDGE_MEAL_DAYS)))return 0;
+ const gone=eaten.reduce((sum,entry)=>sum+(Number(entry.multiplier)||1)/mealRecipeServings(entry.recipe),0);
+ return Math.max(0,Math.round((Math.ceil(gone-.05)-gone)*makes*10)/10);
+}
+function homeMeals(history,country,kitchen){
  const all=new Map(),add=(name,items,saved,more={})=>{
   const joined=new Map();
   for(const item of items){const food=groceryFoodKey(item.name),old=joined.get(food);if(old)old.grams+=item.grams;else joined.set(food,{...item})}
   if(joined.size&&!all.has(groceryKey(name)))all.set(groceryKey(name),{key:groceryKey(name),name,saved,...more,items:[...joined.values()]});
  };
  for(const meal of meals){
-  const servings=mealRecipeServings(meal);
-  add(groceryName(meal.name),(meal.ingredients||[]).filter(part=>String(part.name||"").trim()).map(part=>{const name=groceryFoodFor(part.name,part.brand).name;return {name,grams:eatenGrams(part)/servings,extra:LASTS_LONG.test(name)}}),true);
+  const servings=mealRecipeServings(meal),parts=(meal.ingredients||[]).filter(part=>String(part.name||"").trim()),kinds=parts.map(eatKind),makes=mealMakes(meal);
+  // What the recipe is for: a smoothie, a yogurt bowl or one cooked ingredient is no dinner to plan.
+  const more={serves:servings,makes,left:portionsLeft(meal.id,makes,kitchen,country),dinner:isDish(groceryKey(meal.name),kinds)&&!isSoft(kinds)};
+  add(groceryName(meal.name),parts.map(part=>{const name=groceryFoodFor(part.name,part.brand).name;return {name,grams:eatenGrams(part)/servings,extra:LASTS_LONG.test(name)}}),true,more);
  }
  // A suggestion they added says when. Rows without that are combinations that the AI once saw in the diary: not theirs.
- for(const meal of groceryRows("meal"))if(meal.added&&!meal.gone)add(meal.name,meal.items.map(item=>({name:groceryRenamed(item.name),grams:item.grams,extra:item.extra===true||LASTS_LONG.test(item.name)})),false,{added:meal.added});
+ for(const meal of groceryRows("meal"))if(meal.added&&!meal.gone)add(meal.name,meal.items.map(item=>({name:groceryRenamed(item.name),grams:item.grams,extra:item.extra===true||LASTS_LONG.test(item.name)})),false,{added:meal.added,dinner:true,serves:1,makes:1,left:0});
  const onDay=new Map(),eatenOn=new Map([...all.keys()].map(key=>[key,[]])),cores=new Map([...all.values()].map(meal=>[meal.key,meal.items.filter(item=>!item.extra).map(item=>groceryFoodKey(item.name))]));
  for(const row of history.eaten){const day=`${row.person}|${row.date}`;if(!onDay.has(day))onDay.set(day,{person:row.person,date:row.date,keys:new Set(),meals:new Set()});if(row.meal)onDay.get(day).meals.add(groceryKey(row.meal));else onDay.get(day).keys.add(row.key)}
  // What was logged as separate foods counts for the meal it fits best, and only for that one: chicken and penne with
@@ -17569,17 +17601,20 @@ function homeMeals(history,country){
  }
  return [...all.values()].sort((a,b)=>b.here-a.here||b.days-a.days||(b.last>a.last?1:b.last<a.last?-1:0)||(a.name<b.name?-1:1));
 }
+// How many servings of the recipe to buy for a number of portions: a recipe is cooked as a whole.
+const mealServings=({serves,makes},portions)=>makes>1?Math.ceil(portions/makes-.01)*serves:portions;
 function groceryMealNote(meal){
  if(!meal.days)return meal.saved?"From My meals":meal.added?`Suggested, added on ${formatShortDate(meal.added)}`:"Not eaten lately";
  return meal.days===1?`Eaten on ${formatShortDate(meal.last)}`:`Eaten on ${fmt(meal.days)} days, last on ${formatShortDate(meal.last)}`;
 }
 // What a number of servings needs of one ingredient. What is counted by the piece is counted, the rest is weighed.
-function groceryNeed(item,servings){
+function groceryNeed(item,servings,serves=1){
  const info=groceryFoodInfo(item.name),grams=(Number(item.grams)||0)*servings;
- if(!(grams>0))return {n:servings,unit:""};
+ // Without a weight: one for each time it is cooked.
+ if(!(grams>0))return {n:Math.max(1,Math.ceil(servings/serves)),unit:""};
  return info&&!info.unit&&info.size>0?{n:grams/info.size,unit:""}:{n:grams,unit:"g"};
 }
-const groceryNeedText=(item,servings)=>{const {n,unit}=groceryNeed(item,servings);return groceryAmountText(n,unit)};
+const groceryNeedText=(item,servings,serves)=>{const {n,unit}=groceryNeed(item,servings,serves);return groceryAmountText(n,unit)};
 // Which country a food is bought in: Belgium, the US or both. Only the grocery lists use this.
 //
 // It follows from where it was logged and on which country's list it was bought. Everyday groceries (basics.js) are
@@ -17639,9 +17674,13 @@ function groceryQuestions(history,list,blocked=()=>false){
  if(history.fresh||history.logged<5)return found;
  const recent=date=>date&&dayDifference(date,day)<=21,allowed=food=>!blocked(food.key);
  // Of what they repeat, the one that has waited longest for its turn: always the same favorite makes always the same list.
- const turn=item=>item.days*Math.min(1,dayDifference(item.last,day)/7),meal=history.meals.filter(item=>item.here&&item.days>=2&&recent(item.last)&&dayDifference(item.last,day)>JUST_HAD&&!blocked(item.key)).sort((a,b)=>turn(b)-turn(a))[0];
+ const turn=item=>item.days*Math.min(1,dayDifference(item.last,day)/7),meal=history.meals.filter(item=>item.dinner&&item.left<people.length&&item.here&&item.days>=2&&recent(item.last)&&dayDifference(item.last,day)>JUST_HAD&&!blocked(item.key)).sort((a,b)=>turn(b)-turn(a))[0];
  if(meal)found.push({id:"meal|"+meal.key,score:3+meal.days/history.logged*10,q:`${meal.name} again?`,why:`${subject} had it on ${daysText(meal.days)}, last on ${formatShortDate(meal.last)}`,
   options:[{name:"Yes",say:lower(meal.name),wantMeal:meal.key},{name:"Not this time",say:`no ${lower(meal.name)}`,dropMeal:meal.key}]});
+ // A pot in the freezer that is running low: enough for a dinner now, but after these days not for everyone.
+ const after=item=>item.left-item.days/35*list.days*people.length,low=history.meals.filter(item=>item.dinner&&item.makes>=FREEZE_FROM&&item.left>=people.length&&after(item)<people.length&&item.here&&!blocked(item.key)).sort((a,b)=>after(a)-after(b))[0];
+ if(low)found.push({id:"pot|"+low.key,score:3.7,q:`Make more ${lower(low.name)}?`,why:`About ${Math.round(low.left)} portions left`,standard:1,
+  options:[{name:"Yes",say:lower(low.name),wantMeal:low.key},{name:"Not yet",say:""}]});
  // Something had almost every day, several at a time: the amount matters most.
  const inMeal=new Set(meal?.items.map(item=>groceryFoodKey(item.name))||[]);
  let most=null;
@@ -17665,7 +17704,7 @@ function groceryQuestions(history,list,blocked=()=>false){
  if(treats?.person.logged>=5&&treats.days/treats.person.logged>=.5)found.push({id:"sweet",score:2.2+treats.days/treats.person.logged,q:"Something sweet too?",why:`On ${treats.days} of ${treats.person.name==="You"?"your":treats.person.name+"’s"} ${treats.person.logged} logged days`,standard:1,
   options:[{name:"Yes",say:"something sweet",sweet:true},{name:"Not this time",say:"nothing sweet"}]});
  const short=people.filter(person=>person.logged>=5&&Number(person.goals?.protein)>0&&person.protein<person.goals.protein*.8).sort((a,b)=>a.protein/a.goals.protein-b.protein/b.goals.protein)[0];
- if(short)found.push({id:"protein",score:2.1,q:"More protein this time?",why:`${short.name==="You"?"You average":short.name+" averages"} ${short.protein} of ${Math.round(short.goals.protein)} g a day`,standard:1,
+ if(short)found.push({id:"protein",score:3.6,q:"More protein this time?",why:`${short.name==="You"?"You average":short.name+" averages"} ${short.protein} of ${Math.round(short.goals.protein)} g a day`,standard:1,
   options:[{name:"Yes",say:"more protein",protein:true},{name:"As usual",say:""}]});
  const greens=people.filter(person=>person.logged>=5).map(person=>({person,share:person.produce.size/person.logged})).sort((a,b)=>a.share-b.share)[0];
  if(greens&&greens.share<.35)found.push({id:"greens",score:2,q:"More fruit and vegetables?",why:`On ${greens.person.produce.size} of ${greens.person.name==="You"?"your":greens.person.name+"’s"} ${greens.person.logged} logged days`,standard:1,
@@ -17832,19 +17871,27 @@ const cookedMeals=plan=>Math.round(plan.history.cooked*plan.list.days);
 // ---- What the AI is told ----
 // The dinners to choose from, all of them theirs (homeMeals): what they had lately, and when that is not enough for these
 // days, what they had longer ago and bought most of here. After weeks in the other country that is nearly everything.
-function dinnersFor({key,list,history,later,effects}){
- const can=history.meals.filter(meal=>meal.here&&!later(meal.key)&&!effects.dropMeals.includes(meal.key)),lately=can.filter(meal=>meal.days),room=Math.ceil(list.days/2)+2-lately.length;
+function dinnersFor({key,list,history,later,effects,people}){
+ // Not one of which there is still enough for everyone.
+ const can=history.meals.filter(meal=>meal.dinner&&meal.left<people&&meal.here&&!later(meal.key)&&!effects.dropMeals.includes(meal.key)),lately=can.filter(meal=>meal.days),room=Math.ceil(list.days/2)+2-lately.length;
  if(room<=0)return lately;
  const bought=new Set(groceryTrips(key,Infinity).flatMap(trip=>trip.got.map(groceryFoodKey))),core=meal=>meal.items.filter(item=>!item.extra);
  return [...lately,...can.filter(meal=>!meal.days&&core(meal).filter(item=>bought.has(groceryFoodKey(item.name))).length>=core(meal).length*.6).slice(0,room)];
+}
+// Under their goal: what they usually eat, bought again, would keep it that way.
+function goalLine(people){
+ const under=(key,word)=>{const who=people.filter(person=>person.logged>=5&&Number(person.goals?.[key])>0&&person[key]<person.goals[key]*.9).map(person=>person.theme);return who.length?`${who.join(" and ")} ${who.length>1?"eat":"eats"} too little ${word} for the goal`:""},text=[under("protein","protein"),under("calories","food")].filter(Boolean).join("; ");
+ return text?`GOALS: ${text}. Between meals or foods that are about as likely, choose the ones that help with that.`:"";
 }
 function groceryFillText(plan){
  const {key,list,history,questions,effects,rules,note}=plan,{people}=history,day=today(),place=list.country==="US"?"the US":list.country,themed=groceryThemed();
  const listed=names=>themed(names.join(", ")),ago=date=>`last ${Math.max(0,dayDifference(date,day))} days ago`;
  const onList=groceryItems(key).filter(item=>!isPick(item)).map(item=>item.name),later=history.foods.filter(food=>plan.later(food.key)).map(food=>food.name);
  const told=food=>{
+  // Once is not a habit: said as it is, without an amount.
+  if(food.days===1&&!(food.buys?.count>1)&&!history.fresh)return `- ${food.name}: only once, ${ago(food.last)}`;
   const need=groceryNeedFor(food,list.days,effects.half.includes(food.key)?.5:1),{buy,home,times,next}=need,eaten=people.filter(person=>food.by[person.id]).map(person=>`${person.theme} ${food.by[person.id].days.size}`).join(", ");
-  return `- ${food.name}: ${eaten?`${eaten} days, ${ago(food.last)}`:"not logged"}${food.buys?.count>1?`, bought in ${food.buys.count} of the last ${food.buys.shops} shops`:""}${next&&!next.due?`, next due in ${Math.round(next.wait)} days`:times?`, expected ${times>=1?Math.round(times):"less than 1"}x in these days`:""}${isNeeded(need)?", NEEDED":""}${home?", still at home":!buy?"":buy.amount?`${food.usedUp?", used up":""}, buy ${buy.amount}${buy.unit?" "+buy.unit:""}`:`, one lasts ${buy.lasts} days`}`;
+  return `- ${food.name}: ${eaten?`${eaten} days, ${ago(food.last)}`:"not logged"}${food.buys?.count>1?`, bought in ${food.buys.count} of the last ${food.buys.shops} shops`:""}${next&&!next.due?`, next due in ${Math.round(next.wait)} days`:times?`, expected ${times>=1?Math.round(times):"less than 1"}x in these days`:""}${isNeeded(need)&&(food.days>1||food.buys?.count>1)?", NEEDED":""}${home?", still at home":!buy?"":buy.amount?`${food.usedUp?", used up":""}, buy ${buy.amount}${buy.unit?" "+buy.unit:""}`:`, one lasts ${buy.lasts} days`}`;
  },foods=groceryNeedsFor(history.foods.filter(food=>!plan.never(food.key)),list.days).map(need=>need.food),treats=foods.filter(food=>food.kind==="treat"),needed=usualNeeds(plan).filter(isNeeded).length;
  // Only answers that were given: the ones the app filled in are habits, which the lists below tell already.
  const answered=questions.filter(question=>question.options[list.answers?.[question.id]]);
@@ -17853,10 +17900,11 @@ function groceryFillText(plan){
   `Today is ${formatShortDate(day)}. Shopping ${place?`in ${place} `:`for “${themed(list.name)}” `}for ${list.days} day${list.days===1?"":"s"}. Eating: ${people.map(person=>person.theme).join(" and ")} (${people.length} ${people.length===1?"person":"people"}).`,
   ...people.map(person=>`${person.theme} logged ${person.logged} days in the last 5 weeks: ${person.calories} kcal, ${person.protein} g protein a day.${person.goals?.calories?` Goal ${Math.round(person.goals.calories)} kcal, ${Math.round(person.goals.protein)} g protein.`:""}`),
   `Fruit or vegetables: ${people.map(person=>`${person.theme} ${person.produce.size} of ${person.logged} days`).join(", ")}.`,
+  goalLine(people),
   history.fresh?`They have hardly been in ${place} lately. FOODS are the ones from ${groceryElsewhere(list)} that ${place} has too.`:"",
   "\nFOODS",...foods.filter(food=>food.kind!=="treat").slice(0,Math.max(FOODS_TOLD,needed+10)).map(told),
   ...(treats.length&&(note||effects.sweet)?["\nTREATS",...treats.slice(0,6).map(told)]:[]),
-  `\nMEALS (they cook about ${cookedMeals(plan)} in ${list.days} day${list.days===1?"":"s"})`,...dueFirst(dinnersFor(plan),list.days).slice(0,10).map(meal=>`- ${themed(meal.name)}${groceryDue(meal,list.days)?.due?" (DUE)":""}: ${meal.days?`${people.filter(person=>meal.by[person.id]).map(person=>`${person.theme} ${meal.by[person.id]}`).join(", ")} days, ${ago(meal.last)}`:"not lately"}; ${listed(meal.items.map(item=>item.name))}`),
+  `\nMEALS (they cook about ${cookedMeals(plan)} in ${list.days} day${list.days===1?"":"s"})`,...dueFirst(dinnersFor(plan),list.days).slice(0,10).map(meal=>`- ${themed(meal.name)}${groceryDue(meal,list.days)?.due?" (DUE)":""}: ${meal.days?`${people.filter(person=>meal.by[person.id]).map(person=>`${person.theme} ${meal.by[person.id]}`).join(", ")} days, ${ago(meal.last)}`:"not lately"}${meal.makes>1?`, cooked for ${meal.makes} portions at once`:""}; ${listed(meal.items.map(item=>item.name))}`),
   `\nON THE LIST: ${listed(onList)||"nothing"}`,
   trips.length?"LAST SHOPS\n"+trips.join("\n"):"",
   plan.always.length?`ALWAYS: ${listed(plan.always.map(row=>row.name))}`:"",
@@ -17877,6 +17925,9 @@ function groceryFillStamp(plan){
 // The same kind of answer, from counting: what this household usually eats in that many days.
 // Everything they had more than once, what they most likely need first.
 const usualNeeds=plan=>groceryNeedsFor(plan.history.foods.filter(food=>food.kind!=="treat"&&!plan.never(food.key)&&!plan.later(food.key)&&(food.days>1||food.buys?.count>1)&&!LASTS_LONG.test(food.name)),plan.list.days);
+// For how many dinners one shop for a meal is: what is cooked for more than one is eaten the next day too. A big pot goes in
+// the freezer.
+const dinnersOf=(meal,portions,people)=>meal.makes>1&&meal.makes<FREEZE_FROM?Math.max(1,Math.floor(Math.ceil(portions/meal.makes)*meal.makes/people)):Math.max(1,portions/people);
 function countedGroceryFill(plan){
  const {history,effects,people}=plan,lately=meal=>meal.days&&dayDifference(meal.last,today())<=JUST_HAD;
  // What they had these last days can wait. A favorite is cooked as often as they usually have it.
@@ -17884,7 +17935,7 @@ function countedGroceryFill(plan){
  for(const meal of dueFirst(dinnersFor(plan).sort((a,b)=>lately(a)-lately(b)),plan.list.days)){
   if(left<1)break;
   const times=Math.min(left,Math.max(1,Math.round(meal.days/history.meals.reduce((sum,row)=>sum+row.days,0)*cookedMeals(plan))));
-  meals.push({name:meal.name,servings:people*times,without:[]});left-=times;
+  meals.push({name:meal.name,servings:people*times,without:[]});left-=dinnersOf(meal,people*times,people);
  }
  const needs=usualNeeds(plan),likely=needs.map(need=>need.food),items=needs.filter(isNeeded).map(need=>need.food);
  if(effects.protein){const best=likely.filter(food=>food.kind==="food"&&/chicken|turkey|skyr|egg|fish|salmon|tuna|protein|beef|yogurt|cottage/i.test(food.name)).find(food=>!items.includes(food));if(best)items.unshift(best)}
@@ -17901,17 +17952,22 @@ function groceryFillRows(plan,answer){
  for(const meal of answer.meals){const known=byKey.get(groceryKey(own(meal.name)));if(known&&!blocked(known.key)&&!effects.dropMeals.includes(known.key))chosen.set(known.key,{known,servings:meal.servings,without:meal.without.map(name=>groceryFoodKey(own(name)))})}
  // The answers count, whatever the AI made of them. Only a note can mean something else.
  if(!note)for(const want of effects.wantMeals)if(!chosen.has(want)&&byKey.has(want))chosen.set(want,{known:byKey.get(want),servings:people,without:[]});
+ // Whole recipes can be enough for more dinners than there are: then the last ones wait.
+ let planned=0;
+ if(!note)for(const [meal,{known,servings}] of [...chosen].sort(([a],[b])=>effects.wantMeals.includes(b)-effects.wantMeals.includes(a))){
+  if(planned&&known.makes>1&&planned>=cookedMeals(plan))chosen.delete(meal);else planned+=dinnersOf(known,servings,people);
+ }
  // Fewer meals than they cook in these days: the ones they usually make fill it up, unless a note may be the reason.
- let cooked=[...chosen.values()].reduce((sum,meal)=>sum+Math.max(1,meal.servings/people),0);
- if(!note)for(const meal of countedGroceryFill(plan).meals){const known=byKey.get(groceryKey(meal.name));if(cooked>cookedMeals(plan)-1||chosen.has(known.key))continue;chosen.set(known.key,{known,servings:people,without:[]});cooked++}
+ let cooked=[...chosen.values()].reduce((sum,meal)=>sum+dinnersOf(meal.known,meal.servings,people),0);
+ if(!note)for(const meal of countedGroceryFill(plan).meals){const known=byKey.get(groceryKey(meal.name));if(cooked>cookedMeals(plan)-1||chosen.has(known.key))continue;chosen.set(known.key,{known,servings:people,without:[]});cooked+=dinnersOf(known,people,people)}
  for(const {known,servings,without} of chosen.values()){
-  const plates=Math.min(note?Math.max(20,people*list.days):people*list.days,Math.max(1,Math.round(servings)||people));
+  const plates=mealServings(known,Math.min(note?Math.max(20,people*list.days):people*list.days,Math.max(1,Math.round(servings)||people)));
   for(const item of known.items){
    const food=groceryFoodKey(item.name);
    if(item.extra||without.includes(food)||blocked(food))continue;
    mealFoods.add(food);
    const row=rows.get(food)||{name:item.name,ai:true,needs:[]};
-   row.needs.push({meal:known.name,...groceryNeed(item,plates),ai:true,at:sharedNow()});rows.set(food,row);
+   row.needs.push({meal:known.name,...groceryNeed(item,plates,known.serves),ai:true,at:sharedNow()});rows.set(food,row);
   }
  }
  const alone=(food,meal)=>{const known=eaten.get(food);return Boolean(known)&&known.days>2*meal.days};
@@ -17958,7 +18014,7 @@ function groceryFillRows(plan,answer){
  for(const item of answer.items)add(own(item.name),item);
  // What they need in these days and the answer left out is added, unless a note may be the reason for it. Not the
  // ingredients of a meal that isn't cooked this time.
- const onlyIn=new Set(history.meals.filter(meal=>meal.days&&!chosen.has(meal.key)).flatMap(meal=>meal.items.map(item=>groceryFoodKey(item.name)).filter(food=>!alone(food,meal))));
+ const onlyIn=new Set(history.meals.filter(meal=>meal.dinner&&meal.days&&!chosen.has(meal.key)).flatMap(meal=>meal.items.map(item=>groceryFoodKey(item.name)).filter(food=>!alone(food,meal))));
  if(!note)for(const {name} of countedGroceryFill(plan).items)if(!onlyIn.has(groceryFoodKey(name)))add(name,null);
  if(effects.sweet&&!treats){const treat=history.foods.find(food=>food.kind==="treat"&&!blocked(food.key));if(treat)add(treat.name,null,true)}
  // An ingredient that was typed by hand stays that; one that is ticked already is in the cart.
@@ -18054,6 +18110,111 @@ async function fillGroceries(key,changed){
  else if(!added)showToast(groceryHistory(groceryList(key)).foods.length>=3?"Nothing you usually eat seems needed for these days.":connected?"No usual foods to add yet. Log a few days first.":"AI can’t be reached right now. Try again when you’re online.");
  else showToast(connected?"AI didn’t answer, so these are your usual foods.":"AI can’t be reached, so these are your usual foods.");
 }
+// How much of everyone's calorie and protein goals a list covers, and usual foods for what is missing. No AI.
+//
+// Calories and protein lead; carbs and fat are only shown, as in "What can I eat?", which also gives the order of the
+// foods (eatingRank). It is a rough estimate from what was logged: of everything on the list only what they would eat in
+// the days of the list counts.
+
+const KEYS=["k","p","c","fat"],NAMES={k:"calories",p:"protein",c:"carbs",fat:"fat"},none=()=>({k:0,p:0,c:0,fat:0});
+const CLOSE=.9; // covered enough: nobody eats exactly their goal
+const ADD_MOST=8; // foods for one tap; another tap looks further
+// What one gram of a food has, from every time it was logged, by itself or in a meal.
+let valuesRead={parts:[]};
+function foodValues(history){
+ const parts=[history,meals,meals.length];
+ if(valuesRead.parts.every((part,index)=>part===parts[index])&&valuesRead.values)return valuesRead.values;
+ const values=new Map(),add=(food,times)=>{
+  const grams=eatenGrams(food);if(!(grams>0)||!String(food.name||"").trim())return;
+  const {key}=groceryFoodFor(food.name,food.brand),old=values.get(key)||{g:0,times:0,...none()};values.set(key,old);
+  old.g+=grams;old.times++;for(const one of KEYS)old[one]+=(Number(food[NAMES[one]])||0)*times;
+ };
+ // In a recipe the values are for one serving of the ingredient, in the diary for what was eaten.
+ const recipe=ingredients=>{for(const part of ingredients||[])add(part,Number(part.multiplier)||0)};
+ for(const {foods} of groceryDiaries())for(const entry of foods)if(entry)loggedMealHasRecipe(entry)&&entry.recipe.ingredients.length?recipe(entry.recipe.ingredients):add(entry,1);
+ for(const meal of meals)recipe(meal.ingredients);
+ valuesRead={parts,values};return values;
+}
+// What a person eats out on an average day, up to most of the goal: that isn't bought here.
+const outRead=new WeakMap();
+function eatenOut(person){
+ const read=outRead.get(person.entries);if(read)return read;
+ const sum=none(),days=new Set();
+ for(const entry of person.entries){days.add(entry.date);if(groceryFoodFor(entry.name,entry.brand).kind==="out")for(const key of KEYS)sum[key]+=Number(entry[NAMES[key]])||0}
+ for(const key of KEYS)sum[key]/=Math.max(1,days.size);
+ outRead.set(person.entries,sum);return sum;
+}
+// {goal, list, besides, people, days, unknown} for the days of the list and everyone it is for, or null without a goal or a
+// diary to go by. `besides` is what they usually eat out and what is probably still at home. `more` are rows to try.
+function groceryCoverage(key,more=[]){
+ const plan=groceryFillPlan(key),{list,history}=plan,{days}=list,people=history.people.filter(person=>Number(person.goals?.calories)>0);
+ if(!people.length||people.length<history.people.length||history.logged<5)return null;
+ const values=foodValues(history),known=new Map(history.foods.map(food=>[food.key,food])),recipes=new Map(history.meals.map(meal=>[meal.name,meal])),sum=none(),besides=none(),goal=none(),seen=new Set(),counted=new Set();let unknown=0;
+ const put=(to,food,grams)=>{const one=values.get(food);if(!one||!(grams>0))return false;for(const key of KEYS)to[key]+=one[key]/one.g*grams;return true};
+ // The part of a meal that is eaten in these days: a pot for the freezer is for later too.
+ const eatenPart=(meal,servings)=>{const portions=meal.serves?servings*meal.makes/meal.serves:servings,most=people.length*(meal.makes>=FREEZE_FROM?Math.ceil(days/2):days);return Math.min(1,most/Math.max(1,portions))};
+ const instead=new Set(more.map(row=>groceryFoodKey(row.name)));
+ for(const item of [...groceryItems(key).filter(row=>!instead.has(groceryFoodKey(row.name))),...more]){
+  const food=groceryFoodKey(item.name),info=groceryFoodInfo(item.name),usual=known.get(food),size=usual?.size||info?.size||0;let there=false;
+  if(info?.kind==="home")continue;
+  seen.add(food);
+  for(const need of item.needs||[]){
+   const meal=recipes.get(need.meal),grams=need.unit==="g"?need.n:need.n*size,each=meal?.items.find(one=>groceryFoodKey(one.name)===food)?.grams||0,servings=each?grams/each:people.length,part=meal?eatenPart(meal,servings):1,idea=groceryById("meal|"+groceryKey(need.meal));
+   // A suggested dinner says itself what a plate has.
+   if(idea?.kcal){there=true;if(!counted.has(need.meal)){counted.add(need.meal);sum.k+=idea.kcal*servings*part;sum.p+=(idea.protein||0)*servings*part}continue}
+   there=put(sum,food,grams*part)||there;
+  }
+  if(!item.needs?.length||(item.own&&item.amount)){
+   const bought=item.amount?item.amount*(GRAMS_IN[item.unit]||size)||Infinity:size||Infinity,portion=portionOf(usual)||(values.get(food)?values.get(food).g/values.get(food).times*people.length:0);
+   // A usual is eaten as often as it usually is; what they chose themselves can be there every day.
+   there=put(sum,food,Math.min(bought,item.ai?Math.max((usual?.gramsPerDay||0)*days,portion):portion*days))||there;
+  }
+  if(!there)unknown++;
+ }
+ for(const food of history.foods)if(food.atHome>0&&!seen.has(food.key))put(besides,food.key,Math.min(food.atHome,food.gramsPerDay*days));
+ for(const person of people){
+  const out=eatenOut(person);
+  goal.k+=person.goals.calories*days;goal.p+=(Number(person.goals.protein)||0)*days;
+  for(const key of KEYS)besides[key]+=Math.min(out[key],key==="k"?person.goals.calories*.6:key==="p"?(Number(person.goals.protein)||0)*.6:Infinity)*days;
+ }
+ return {goal,list:sum,besides,people,days,unknown};
+}
+const shortOf=({goal,list,besides})=>({k:Math.max(0,goal.k-list.k-besides.k),p:Math.max(0,goal.p-list.p-besides.p)});
+function groceryShort(coverage){const left=shortOf(coverage);return left.k>coverage.goal.k*(1-CLOSE)||left.p>coverage.goal.p*(1-CLOSE)}
+// What everyone who eats a food has of it on a day that they have it, together.
+const portionOf=food=>food?Object.values(food.by).reduce((sum,mine)=>sum+mine.grams/Math.max(1,mine.days.size),0):0;
+
+// ---- For what is missing ----
+// Foods to have without cooking a dinner around them. No sweets or snacks: those are always their own choice.
+const PARTS=new Set(["dish","main","deli","bread","cold","cheese","fruit","drink","unknown"]);
+// Their usual foods, best first by the order of "What can I eat?", each for as many days as it is needed.
+function groceryGoalFoods(key){
+ const plan=groceryFillPlan(key),{list,history,rules}=plan,on=new Map(groceryItems(key).map(item=>[groceryFoodKey(item.name),item])),picked=[],parts=new Map();
+ let coverage=groceryCoverage(key);if(!coverage)return picked;
+ // Of what the fill put on the list by itself there can be more.
+ const canHaveMore=food=>{const item=on.get(food.key);return !item||Boolean(item.ai&&item.amount&&!item.done&&!item.needs?.length)};
+ const values=foodValues(history),{days,people}=coverage,share=days*people.length;
+ const pool=history.foods.filter(food=>food.days>1&&food.kind!=="treat"&&canHaveMore(food)&&!plan.later(food.key)&&!groceryRuleBlocks(rules.get(food.key),list)&&!LASTS_LONG.test(food.name)&&groceryBoughtIn(food.name,list.country)&&!(food.atHome>portionOf(food))&&values.has(food.key)).map(food=>{
+  const kind=eatKind({name:food.name}),grams=portionOf(food),one=values.get(food.key),eaters=Math.max(1,Object.keys(food.by).length),per={...Object.fromEntries(KEYS.map(key=>[key,one[key]/one.g])),g:1,fib:0},shown=grams/eaters;
+  const about={id:food.key,kind,times:food.days,weight:food.gramsPerDay>0?food.often*14:0,first:[...food.dates].sort()[0],last:food.last,hours:[],units:new Map(),here:true};
+  return {food,kind,grams,idea:{items:[{about,per,shown,word:"g",entry:{name:food.name}}],g:shown,fib:0,...Object.fromEntries(KEYS.map(key=>[key,per[key]*shown]))}};
+ }).filter(({kind,idea})=>PARTS.has(kind.part)&&idea.k>=40&&(kind.part!=="drink"||idea.p/idea.k>=.03));
+ while(picked.length<ADD_MOST&&pool.length&&groceryShort(coverage)){
+  const left=shortOf(coverage),full=left.k<=coverage.goal.k*(1-CLOSE);
+  // An average day of one person, planned as a whole.
+  const day={date:today(),planned:true,late:false,minute:720,today:new Set(),habits:{usualEnd:1320},goal:{k:coverage.goal.k/share,p:coverage.goal.p/share},left:{k:full?0:left.k/share,p:left.p/share}};
+  const best=pool.filter(({idea})=>!full||idea.p/idea.k>=.085).map(one=>({one,rank:eatingRank(day,one.idea,{fill:false})-.15*(parts.get(one.kind.part)||0)})).sort((a,b)=>b.rank-a.rank||(a.one.food.key<b.one.food.key?-1:1))[0]?.one;
+  if(!best)break;
+  pool.splice(pool.indexOf(best),1);
+  const {food,kind,grams,idea}=best,most=["dish","main"].includes(kind.part)?Math.max(1,Math.floor(days/3)):days,eaters=Math.max(1,Object.keys(food.by).length);
+  const times=clamp(Math.ceil(Math.max(full?0:left.k/(idea.k*eaters),left.p>0&&idea.p>=5?left.p/(idea.p*eaters):0)-.25),1,most);
+  const least=groceryBuyAmount(food,days)?.least||1,row={name:food.name,...(food.size>0?{amount:Math.max(least,Math.ceil(Math.ceil(grams*times/food.size-.25)/least)*least),unit:food.unit}:{})};
+  if(on.has(food.key)&&!(row.amount>on.get(food.key).amount))continue;
+  picked.push(row);parts.set(kind.part,(parts.get(kind.part)||0)+1);coverage=groceryCoverage(key,picked);
+ }
+ return picked;
+}
+function addGroceryGoalFoods(key){const rows=groceryGoalFoods(key);return {rows,undo:rows.length?addGroceries(key,rows).undo:[]}}
 // AI suggestions: new dinners with a recipe, and foods to try. Asked for on their own, after the list is filled, so
 // that the list never waits for them and nothing breaks without them.
 //
@@ -18276,7 +18437,7 @@ const fillTitle=key=>groceryPicks(key).length?"Redo AI fill":"AI fill";
 const fillButton=(key,list)=>`<button type="button" class="primary grocery-primary" data-grocery="fill">${groceryPicks(key).length?"Redo":"Fill"} for ${shopDaysText(list)}</button>`;
 function mealParts(meal,{off,servings},key){
  const recipe=groceryRecipe(meal.name);
- return `<div class="grocery-meal-parts"><div class="grocery-servings"><span class="grocery-label">Servings</span><span class="grocery-stepper"><button type="button" data-grocery="servings" data-value="-1" aria-label="One serving less">−</button><span aria-live="polite">${servings}</span><button type="button" data-grocery="servings" data-value="1" aria-label="One serving more">+</button></span></div><div class="grocery-rail">${meal.items.map(item=>{const on=!off.includes(groceryKey(item.name));return `<button type="button" class="grocery-main grocery-part${on?"":" is-off"}" role="checkbox" data-grocery="mealPart" data-value="${escapeHTML(groceryKey(item.name))}" aria-checked="${on}"><span class="grocery-ring" data-state="${on?"all":"none"}" aria-hidden="true">${on?GROCERY_TICK:""}</span><span class="grocery-text"><span class="grocery-name">${escapeHTML(item.name)}</span></span><span class="grocery-count">${[groceryNeedText(item,servings),groceryLastGot(key,item)].filter(Boolean).join(" · ")}</span></button>`}).join("")}${recipe?groceryRecipeSteps(recipe.steps):""}</div>${meal.saved?"":'<button type="button" class="grocery-more" data-grocery="removeMeal">Remove from Meals</button>'}</div>`;
+ return `<div class="grocery-meal-parts"><div class="grocery-servings"><span class="grocery-label">Servings</span><span class="grocery-stepper"><button type="button" data-grocery="servings" data-value="-1" aria-label="One serving less">−</button><span aria-live="polite">${servings}</span><button type="button" data-grocery="servings" data-value="1" aria-label="One serving more">+</button></span></div><div class="grocery-rail">${meal.items.map(item=>{const on=!off.includes(groceryKey(item.name));return `<button type="button" class="grocery-main grocery-part${on?"":" is-off"}" role="checkbox" data-grocery="mealPart" data-value="${escapeHTML(groceryKey(item.name))}" aria-checked="${on}"><span class="grocery-ring" data-state="${on?"all":"none"}" aria-hidden="true">${on?GROCERY_TICK:""}</span><span class="grocery-text"><span class="grocery-name">${escapeHTML(item.name)}</span></span><span class="grocery-count">${[groceryNeedText(item,servings,meal.serves),groceryLastGot(key,item)].filter(Boolean).join(" · ")}</span></button>`}).join("")}${recipe?groceryRecipeSteps(recipe.steps):""}</div>${meal.saved?"":'<button type="button" class="grocery-more" data-grocery="removeMeal">Remove from Meals</button>'}</div>`;
 }
 const groceryRule=(key,name)=>{const rules=groceryRules(key);return (rules.get(groceryKey(name))||rules.get(groceryFoodKey(name)))?.rule||""};
 // The same choices whether a pick was just taken off or opened from Browse.
@@ -18300,7 +18461,7 @@ function foodAbout(list,name){
  return `${food.names.size>1&&example?`Joins ${food.names.size} names in your diary, like “${example}”. `:example?`In your diary as “${example}”. `:""}${days}`;
 }
 // How a meal goes on the list: whether it is chosen, for how many servings, and without what (such as oil and salt).
-function mealPlan(meal,list){return (sheet.plans||={})[meal.key]||={on:false,servings:groceryEaters(list).length,off:meal.items.filter(item=>item.extra).map(item=>groceryKey(item.name))}}
+function mealPlan(meal,list){return (sheet.plans||={})[meal.key]||={on:false,servings:mealServings(meal,groceryEaters(list).length),off:meal.items.filter(item=>item.extra).map(item=>groceryKey(item.name))}}
 function renderGrocerySheet(fresh=false){
  const key=openGroceryListKey(),list=groceryList(key);if(!sheet)return;
  // The other phone deleted the list that is open here.
@@ -18362,7 +18523,7 @@ const GROCERY_SHEET_ACTIONS={
  // What is on the list already moves under its meal.
  addMeals(key){
   const list=groceryList(key),picked=groceryHistory(list).meals.filter(meal=>sheet.plans?.[meal.key]?.on);if(!picked.length)return;
-  const rows=picked.flatMap(meal=>{const {off,servings}=mealPlan(meal,list);return meal.items.filter(item=>!off.includes(groceryKey(item.name))).map(item=>({name:item.name,needs:[{meal:meal.name,...groceryNeed(item,servings)}]}))});
+  const rows=picked.flatMap(meal=>{const {off,servings}=mealPlan(meal,list);return meal.items.filter(item=>!off.includes(groceryKey(item.name))).map(item=>({name:item.name,needs:[{meal:meal.name,...groceryNeed(item,servings,meal.serves)}]}))});
   const {undo}=addGroceries(key,rows);
   closeGrocerySheet();renderGroceries();groceryUndoToast("Added "+(picked.length>1?countText(picked.length,"meal"):picked[0].name),undo);
  },
@@ -18485,7 +18646,7 @@ function renderGroceries({open=isOpen()}={}){
  keepingFocus(document.getElementById("groceriesScreen"),()=>{
   const items=groceryItems(key),ticked=items.some(item=>item.done);
   document.getElementById("groceryTabs").innerHTML=groceryLists().map(list=>`<button type="button" class="quick-log-segment-button" role="tab" data-grocery="tab" data-value="${escapeHTML(groceryListKey(list))}" aria-selected="${groceryListKey(list)===key}">${escapeHTML(list.name)}</button>`).join("");
-  renderBar(key,items);renderItems(key,items);
+  renderBar(key,items);renderGoals(key,items);renderItems(key,items);
   document.getElementById("groceryListActions").innerHTML=`<button type="button" class="grocery-fill" data-grocery="openFill"${groceryFilling()?" disabled":""}><span aria-hidden="true">✧</span> ${groceryFilling(key)?"Filling…":groceryPicks(key).length?"Redo AI fill":"AI fill"}</button>`;
   // Apart from Done shopping, which is what counts as a shop: a list that is cleared by mistake was never bought.
   const clear=document.getElementById("groceryClearButton");clear.disabled=!items.length;clear.classList.toggle("is-dim",!items.length);
@@ -18522,6 +18683,14 @@ function renderBar(key,items){
  else if(bar?.kind==="cleared"&&!items.length)html='<span class="grocery-bar-text">List cleared</span>'+undo;
  else if(bar?.kind==="fill"&&picks)html=`${bar.byAI?SPARK:""}<span class="grocery-bar-text">${bar.byAI?"AI added":"Added"} ${countText(picks,"item")}${bar.text?" · "+escapeHTML(bar.text):""}</span>${undo}`;
  root.innerHTML=html;root.classList.toggle("hidden",!html);
+}
+// Calories and protein as in "What can I eat?": pale is what they have besides this list. Only for a list that was filled:
+// one with toilet paper and batteries isn't meant to feed anyone.
+function renderGoals(key,items){
+ const root=document.getElementById("groceryGoals"),coverage=items.some(item=>item.ai||item.needs)&&!groceryFilling(key)?groceryCoverage(key):null;root.classList.toggle("hidden",!coverage);if(!coverage){root.innerHTML="";return}
+ const {goal,list,besides,people,days,unknown}=coverage,share=(value,whole)=>whole>0?Math.min(100,value/whole*100):0;
+ const line=(name,one,color,unit)=>{const had=share(besides[one],goal[one]),all=share(besides[one]+list[one],goal[one]);return `<div class="grocery-goal"><span>${name}</span><span class="grocery-goal-bar" style="--c:${color}" aria-hidden="true"><i class="had" style="width:${had}%"></i><i style="left:${had}%;width:${all-had}%"></i></span><strong>${fmtWhole(besides[one]+list[one])}${unit}<span> / ${fmtWhole(goal[one])}${unit}</span></strong></div>`};
+ root.innerHTML=line("Calories","k","var(--mt-accent)","")+(goal.p>0?line("Protein","p","var(--macro-protein-color)","g"):"")+`<div class="grocery-goal-foot"><span class="grocery-note">${countText(days,"day")}${people.length>1?", both of you":""} · about ${fmtWhole(list.c+besides.c)}g carbs, ${fmtWhole(list.fat+besides.fat)}g fat</span><details class="info-tip"><summary aria-label="How this is counted">i</summary><div class="info-tip-popover"><p>A rough estimate from what you log. The pale part is what you usually eat out or probably still have at home.</p>${unknown?`<p>${countText(unknown,"item")} you never logged ${unknown===1?"isn’t":"aren’t"} counted.</p>`:""}</div></details>${groceryShort(coverage)?'<button type="button" data-grocery="fillGoals">Add food for the rest</button>':""}</div>`;
 }
 const ring=(state,mark)=>`<span class="grocery-ring" data-state="${state}" aria-hidden="true">${mark}</span>`;
 const PENCIL='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 5.5l3 3M4.5 19.5l.8-3.8L16.8 4.2a1.7 1.7 0 0 1 2.4 0l.6.6a1.7 1.7 0 0 1 0 2.4L8.3 18.7z"/></svg>';
@@ -18595,6 +18764,10 @@ const GROCERY_ACTIONS={
  stopFill(){stopGroceryFill();renderGroceries()},
  undoBar(key){undoGroceryBar(key);renderGroceries()},
  closeBar(key){endBar(key);renderGroceries()},
+ fillGoals(key){
+  const {rows,undo}=addGroceryGoalFoods(key);renderGroceries();
+  if(rows.length)groceryUndoToast(`Added ${rows.slice(0,rows.length>4?3:4).map(row=>row.name).join(", ")}${rows.length>4?` and ${rows.length-3} more`:""}`,undo);else showToast("None of your other usual foods fit. Suggest new dinners may help.",{about:"groceries"});
+ },
  tick(key,value){const item=groceryById(value);if(!item)return;endBar(key);tickGroceries([item],!item.done);renderGroceries()},
  editItem(key,value){if(groceryById(value))openGrocerySheet("item",{item:value})},
  tickMeal(key,meal){
@@ -19507,6 +19680,11 @@ const FORM_LEFT_BEHIND_MS=60*60*1000,FOLLOW_TODAY_CHECK_MS=30*1000;
 const DAY_FORMS="#foodModal,#mealEditorScreen,#mealLogSheet,#quickEstimateModal,#activityCheckinModal,#eat";
 let followedToday=today(),followTodayHiddenAt=0;
 
+// Where a person's phone was when its time zone last changed: {zone, at}, or null.
+function notedTimeZone(profileId){
+ const profile=sharedProfileById(profileId),zone=profile?.storage?.[PROFILE_TIME_ZONE_KEY],at=Date.parse(profile?.storageUpdatedAt?.[PROFILE_TIME_ZONE_KEY]||"");
+ return zone&&Number.isFinite(at)?{zone,at}:null;
+}
 function ownProfileId(){return sharedDeviceProfileId||deviceStore.getItem(SHARED_DEVICE_PROFILE_HINT_KEY)||""}
 // Writes this phone's time zone in its owner's profile. True when it changed and has to be sent. Each phone notes a
 // zone once: two phones of one person in different zones would otherwise overwrite each other forever.
@@ -20236,6 +20414,10 @@ function eatKind(food){
  }
  return kind;
 }
+// A yogurt bowl or a smoothie: only soft or cold things, and no cooking.
+const isSoft=parts=>parts.some(kind=>["drink","cold"].includes(kind.part))&&parts.every(kind=>["drink","cold","fruit","spread","top"].includes(kind.part));
+// One cooked ingredient, vitamins or a dressing saved as a meal is no dish.
+const isDish=(name,parts)=>!noFood(name)&&!parts.every(kind=>["out","top"].includes(kind.part))&&!(parts.length<2&&["main","starch","side","top"].includes(parts[0]?.part));
 // A smoothie that is a meal is a drink too: something to drink with only soft things in it.
 const isDrink=parts=>parts.includes("drink")&&parts.every(part=>["drink","cold","fruit","spread","top"].includes(part));
 // What the diary of the profile on screen says about how this person eats, for "What can I eat?". Only their own diary
@@ -20458,8 +20640,7 @@ function candidates(day,wide,withMeals){
  const push=(items,more={})=>{const values=ideaValues(items);if(values.k>0)out.push({items,...values,...more})};
  const saved=habits.meals||=meals.filter(meal=>meal&&(meal.ingredients||[]).length).map(meal=>mealAbout(habits,meal));
  for(const about of saved){
-  // One cooked ingredient saved as a meal is no dish.
-  if(!here(about)||noFood(about.nameKey)||about.parts.every(kind=>["out","top"].includes(kind.part))||(about.parts.length<2&&["main","starch","side","top"].includes(about.parts[0]?.part)))continue;
+  if(!here(about)||!isDish(about.nameKey,about.parts))continue;
   const pot=isPot(about.meal),left=servingsLeft(habits,about),leftover=left>0,step=pot?4:splits(about)?2:1,usual=usualShare(habits,about);
   const share=leftover?Math.min(usual,Math.max(1/step,Math.floor(left*step+.01)/step)):usual; // not more than there is
   push([mealItem(about,share)],{leftover});
@@ -20667,7 +20848,7 @@ function smallIdeas(day,count,shown,{ready,meals:withMeals},wide){
  if(withMeals)for(const meal of meals){
   if(!(meal?.ingredients||[]).length)continue;
   const about=mealAbout(habits,meal);if(!here(about)||noFood(about.nameKey))continue;
-  const soft=about.kind.ready&&about.parts.every(kind=>["drink","cold","fruit","spread","top"].includes(kind.part))&&about.parts.some(kind=>["drink","cold"].includes(kind.part));
+  const soft=about.kind.ready&&isSoft(about.parts);
   const left=servingsLeft(habits,about)>0;
   if(soft||left)add([mealItem(about,splits(about)&&mealItem(about,1).per.k>SMALL_K*1.3?.5:1)],!soft?"dish":about.parts.some(kind=>kind.part==="drink")?"drink":"cold",soft?SMOOTHIE_K:undefined);
  }
