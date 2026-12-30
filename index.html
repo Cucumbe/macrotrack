@@ -103,7 +103,7 @@
       async function save(records,reason){
         const storage={};for(const [key,value] of records)storage[key]=typeof value==="string"?value:JSON.stringify(value);
         const createdAt=new Date().toISOString(),id=`${createdAt}-${Math.random().toString(36).slice(2,8)}`;
-        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.135",createdAt,storage}));
+        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.136",createdAt,storage}));
         const bytes=typeof CompressionStream==="function"?await through(text,new CompressionStream("gzip")):text;
         const about={id,reason,createdAt,size:bytes.length,fingerprint:await fingerprint(bytes),checked:false,days:0,lastDay:""};
         await run("readwrite",(info,data)=>{info.put(about,id);data.put(bytes,id)});
@@ -178,7 +178,7 @@
     async function upgradeRecords({records,note,write,reread}){
       const {upgrading,...settled}=note;let stopped=false;
       const putBack=async copy=>{
-        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.135"};
+        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.136"};
         const back=new Map(old);for(const key of now.keys())if(!old.has(key))back.set(key,undefined);
         await write(back,failed);
         return {records:old,note:failed,problem:"failed"};
@@ -191,7 +191,7 @@
       }
       if(Number(records.get(RECORDS_VERSION_KEY)||1)>=RECORDS_VERSION)return {records,note:settled,problem:""};
       // The same app version would only fail in the same way again.
-      if(settled.failed==="2.18.135")return {records,note:settled,problem:"failed"};
+      if(settled.failed==="2.18.136")return {records,note:settled,problem:"failed"};
       const steps=async()=>{
         const copy=await safetyCopies.save(records,"update");
         const earlier=(await safetyCopies.list()).filter(item=>item.reason==="update"&&item.id!==copy&&!item.used);
@@ -217,7 +217,7 @@
         const space=error?.name==="QuotaExceededError";
         if(stored?.get(RECORDS_VERSION_KEY)===String(RECORDS_VERSION)&&sameRecordsUpgraded(records,stored))return {records:stored,note:{...settled},problem:""};
         if(space)return {records,note:settled,problem:"space",error};
-        const failed={...settled,failed:"2.18.135"};
+        const failed={...settled,failed:"2.18.136"};
         await write(new Map(),failed).catch(()=>{/* tried again at the next launch */});
         return {records,note:failed,problem:"failed",error};
       }finally{clearTimeout(limit)}
@@ -3445,6 +3445,9 @@ body.plain-bars .nutrient-dot{display:none}
     #eatList .eat-quick .amount-value::after{z-index:-1;inset:-6px -14px -10px -6px}
     #eatList .eat-quick .amount-value input{height:22px;line-height:22px;font-size:16px;color:var(--eat-ink);text-align:left}
     #eatList .eat-quick .amount-value span{max-width:110px;font-size:15px;font-weight:500}
+    #eatList .eat-quick .eat-note{color:var(--mt-muted);font-size:15px;font-style:normal;font-weight:500;white-space:nowrap}
+    #eatList .eat-note i{font-style:normal}
+    #eatList .eat-note b{color:color-mix(in srgb,var(--mt-accent) 65%,var(--eat-ink));font-weight:650}
     #eatList .eat-quick .amount-value:focus-within{box-shadow:0 2px 0 var(--mt-accent)}
     #eatList .eat-quick button{position:absolute;z-index:1}
     /* − and + come with the tick, so that the list stays calm. */
@@ -5648,7 +5651,7 @@ img,video{max-width:100%;height:auto}
 
 <script type="text/macrotrack" id="macroTrackApp">
 // The app version. tools/build.py fills it in from app/version.json.
-const APP_VERSION="2.18.135";
+const APP_VERSION="2.18.136";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -8223,9 +8226,9 @@ function getMultiplier(){
  return amount;
 }
 // The label of an amount. `food` says what one serving is: {base, inMl, whole (package size), pieces, portion, text}.
-function portionLabelText(amount,unit,{base,inMl,whole,pieces,portion,text}){
+function portionLabelText(amount,unit,{base,inMl,whole,pieces,portion,text,counted}){
  const measure=inMl?"ml":"g";
- if(unit==="packageWeight")return `${fmt(amount*whole)} ${measure}`;
+ if(unit==="packageWeight")return counted?`${fmt(amount)} ${pluralizeUnit("package",amount)} (${fmt(amount*whole)} ${measure})`:`${fmt(amount*whole)} ${measure}`;
  if(unit==="packagePiece")return `${fmt(amount)} ${pluralizeUnit("piece",amount)}${whole>0&&pieces>0?` (${fmt(amount*whole/pieces)} ${measure})`:""}`;
  if(unit==="piece"){
   const perPiece=base.count>0?(inMl?base.ml:base.grams)/base.count:0;
@@ -8273,10 +8276,23 @@ function recordPortion(record){
  if(base.count>0&&base.unit&&!/^(?:servings?|g|grams?|ml)$/i.test(base.unit))return base.count===1?as(amount,singularizeUnit(base.unit)):as(amount*base.count,singularizeUnit(base.unit),"piece");
  return as(amount,"serving");
 }
+// The same amount in pieces, servings or packages where the food has them, also when it was weighed: {...recordPortion,
+// size: what one of them weighs, measure}. `single` says that its package is one portion, as a bottle is.
+const NOT_A_PIECE=/^(?:servings?|portions?|porties?|g|gr|grams?|ml|cups?|tbsps?|tablespoons?|tsps?|teaspoons?|oz|ounces?|scoops?|rounded scoops?)$/i;
+function countedPortion(record,single=false){
+ const portion=recordPortion(record),{base,inMl,whole,pieces}=recordServing(record,"serving"),measure=inMl?"ml":"g",each=inMl?base.ml:base.grams;
+ const weighs=each>0?(Number(record.multiplier)||0)*each:0,as=(size,word,unit)=>({shown:Math.round(weighs/size*1000)/1000,word,unit,each:1,size,measure});
+ if(weighs>0&&/^(?:g|ml|oz|fl oz)$/.test(portion.word)){
+  if(whole>0&&pieces>0)return as(whole/pieces,"piece","packagePiece");
+  if(base.count>0&&base.unit&&!NOT_A_PIECE.test(base.unit))return as(each/base.count,singularizeUnit(base.unit),"piece");
+  if(single&&whole>0)return as(whole,"package","packageWeight");
+ }
+ return {...portion,size:weighs>0?weighs/portion.shown:0,measure};
+}
 // The amount fields for another amount, counted the same way.
 function changedPortion(record,shown,portion=recordPortion(record)){
  const amount=Math.round(shown/portion.each*1e4)/1e4;
- return {multiplier:Math.round((Number(record.multiplier)||1)*shown/portion.shown*1e9)/1e9,portionUnit:portion.unit,portionAmount:amount,portionLabel:portionLabelText(amount,portion.unit,recordServing(record,portion.unit))};
+ return {multiplier:Math.round((Number(record.multiplier)||1)*shown/portion.shown*1e9)/1e9,portionUnit:portion.unit,portionAmount:amount,portionLabel:portionLabelText(amount,portion.unit,{...recordServing(record,portion.unit),counted:portion.word==="package"})};
 }
 const portionWord=(word,shown)=>/^(?:g|ml|oz|fl oz|tsp|tbsp)$/.test(word)||shown<1&&shown>0?word:pluralizeUnit(word,shown);
 function resolveDiaryPortionSelection(entry){
@@ -21096,6 +21112,15 @@ function asSavedNow(entry,record){
  return now;
 }
 // The saved meals that the other person has logged. Only that they did is used, not when or how much.
+// Pieces and package that were filled in later, in My foods, count for what was logged before.
+const PACK_FIELDS=["packageWeightG","packageMl","packagePieceCount","piecesPerServing","piecesPerServingText"];
+function withPieces(entry,record){
+ const more=record?PACK_FIELDS.filter(key=>!entry[key]&&record[key]):[];
+ return more.length?{...entry,...Object.fromEntries(more.map(key=>[key,record[key]]))}:entry;
+}
+// A bottle or a cup is one portion, a bag of ravioli is not: only a drink or yogurt they log by the package.
+const PORTION_G=500;
+const isPortion=entry=>resolveDiaryPortionSelection(entry).unit==="packageWeight"&&["drink","cold"].includes(eatKind(entry).part)&&(Number(entry.packageWeightG)||Number(entry.packageMl)||Infinity)<=PORTION_G;
 const mealsOf=diaries=>new Set(diaries.flat().filter(entry=>entry?.source===LOGGED_MEAL_SOURCE).map(entry=>"meal|"+entry.mealId));
 let read={parts:[]};
 // Everything the suggestions need, up to and including `date`. `person` is {theme}: entries from before time zones were
@@ -21104,9 +21129,10 @@ function readEatingHabits(entries,date,person){
  const zone=dayTimeZone(),others=groceryDiaries().map(one=>one.foods).filter(list=>list!==foods),parts=[entries,entries.length,entries.at(-1),date,zone,person.theme,groceriesRevision,meals,meals.length,meals.map(meal=>meal.updatedAt).join(),myFoods.map(food=>food.updatedAt).join(),...others];
  if(read.parts.length===parts.length&&parts.every((part,index)=>part===read.parts[index]))return read.habits;
  const here=groceryCountryOf(zone),savedMeals=new Map(meals.map(meal=>[String(meal.id),meal])),about=new Map(),timed=[],eatenHere=new Set(),saved=new Map(myFoods.map(food=>[foodIdentityKey(food),food]));
+ const singles=new Set(entries.filter(entry=>entry?.name&&isPortion(entry)).map(foodIdentityKey));
  for(const logged of entries){
   if(!logged||!validIsoDate(logged.date)||logged.date>date||logged.source===QUICK_ESTIMATE_SOURCE||!String(logged.name||"").trim()||!(Number(logged.calories)>0))continue;
-  const isMeal=logged.source===LOGGED_MEAL_SOURCE,entry=isMeal?logged:asSavedNow(logged,saved.get(foodIdentityKey(logged))),inCountry=groceryEntryCountry(entry,person)===here;
+  const isMeal=logged.source===LOGGED_MEAL_SOURCE,record=isMeal?null:saved.get(foodIdentityKey(logged)),entry=isMeal?logged:withPieces(asSavedNow(logged,record),record),inCountry=groceryEntryCountry(entry,person)===here;
   if(inCountry)for(const food of isMeal?entry.recipe?.ingredients||[]:[entry])if(food?.name)eatenHere.add(eatKind(food).key);
   // A meal whose recipe was deleted is not suggested any more.
   if(isMeal&&!savedMeals.has(String(entry.mealId)))continue;
@@ -21115,8 +21141,8 @@ function readEatingHabits(entries,date,person){
   food.times++;food.weight+=.5**(dayDifference(entry.date,date)/14);food.here||=inCountry;
   if(entry.date>=food.last){food.last=entry.date;food.entry=entry}
   if(!food.first||entry.date<food.first)food.first=entry.date;
-  const portion=isMeal?{shown:Number(entry.multiplier)||1,word:"serving"}:recordPortion(entry),unit=food.units.get(portion.word)||[];
-  unit.push({entry,shown:portion.shown});food.units.set(portion.word,unit);
+  const portion=isMeal?{shown:Number(entry.multiplier)||1,word:"serving"}:countedPortion(entry,singles.has(id)),unit=food.units.get(portion.word)||[];
+  unit.push({entry,shown:portion.shown,portion});food.units.set(portion.word,unit);
   const time=diaryEntryTimestamp(entry);if(!time)continue;
   // An entry from before time zones were noted goes by the clock of the country it was eaten in.
   const clock=clockOf(entry.tz||(inCountry?zone:HOME_ZONE[groceryEntryCountry(entry,person)]),time);
@@ -21170,27 +21196,36 @@ function ideaValues(items){
  return sum;
 }
 const roundShown=(shown,word)=>/^(?:g|ml)$/.test(word)?shown>=60?Math.round(shown/10)*10:shown>=5?Math.round(shown/5)*5:Math.max(1,Math.round(shown)):/^(?:serving|cup|tbsp|tsp|oz|fl oz)$/.test(word)?Math.max(.5,Math.round(shown*2)/2):shown>=20?Math.round(shown/5)*5:Math.max(1,Math.round(shown));
-function foodItem(about,{entry,shown},amount){
+function foodItem(about,{entry,shown,portion},amount){
  const values=entryValues(entry);
- return {about,entry,per:Object.fromEntries(VALUES.map(key=>[key,values[key]/shown])),shown:amount,word:unitOf(about,entry)};
+ return {about,entry,per:Object.fromEntries(VALUES.map(key=>[key,values[key]/shown])),shown:amount,word:unitOf(about,entry),portion};
 }
 const unitOf=(about,entry)=>{for(const [word,rows] of about.units)if(rows.some(row=>row.entry===entry))return word;return "serving"};
 const TREAT_K=260,SNACK_K=320,DRINK_G=500;
 // Half a smoothie or half a frozen portion is only suggested to who logs halves of it: otherwise things stay whole.
-const MEASURED=/^(?:g|ml|oz|fl oz|tbsp|tsp)$/;
+const MEASURED=/^(?:g|ml|oz|fl oz|tbsp|tsp|cup)$/;
+// Once is no habit: a part counts when they had one at least twice, and a quarter of the times, in the last two months.
+// Who never had a whole one keeps their part: the whole would be more than they ever ate. What was weighed is never
+// exactly whole.
+const PART_DAYS=60,isPart=shown=>Math.abs(shown-Math.round(shown))>.08*shown;
 // Half of a meal that made one serving then says nothing about the ten servings it makes now.
 const sameServings=({meal},{recipe})=>!meal||!recipe||mealRecipeServings(recipe)===mealRecipeServings(meal);
-const splits=about=>about.splits??=[...about.units].some(([word,rows])=>!MEASURED.test(word)&&rows.some(({shown,entry})=>entry.portionUnit!=="gram"&&sameServings(about,entry)&&Math.abs(shown-Math.round(shown))>.01));
+function partly(rows){
+ const newest=rows.reduce((last,{entry})=>entry.date>last?entry.date:last,""),recent=rows.filter(({entry})=>dayDifference(entry.date,newest)<=PART_DAYS),parts=recent.filter(({shown})=>isPart(shown)).length;
+ return parts>0&&parts===rows.length||parts>1&&parts>=recent.length/4;
+}
+const splits=about=>about.splits??=[...about.units].some(([word,rows])=>!MEASURED.test(word)&&partly(rows.filter(({entry})=>sameServings(about,entry))));
 const partShown=(about,shown,word)=>MEASURED.test(word)||splits(about)?roundShown(shown,word):Math.max(1,shown>=20?roundShown(shown,word):Math.round(shown));
 // Two thirds of a pizza stays that; grams and large counts become round numbers.
 const ownShown=(shown,word)=>/^(?:g|ml)$/.test(word)||shown>=20?roundShown(shown,word):Math.round(shown*100)/100;
+const wholeShown=(about,shown,word)=>MEASURED.test(word)||splits(about)?ownShown(shown,word):Math.max(1,Math.round(shown));
 // Their own amounts of a food: the usual one, and the smaller one they also have. Never more than they ever had at once.
 function amountsOf(about){
  if(about.amounts)return about.amounts;
  const [word,rows]=[...about.units].sort((a,b)=>b[1].length-a[1].length)[0],last=rows.reduce((best,row)=>row.entry.date>=best.entry.date?row:best),part=about.kind.part;
  // Three bottles that were logged as one line are one bottle here.
  const all=rows.map(({shown,entry})=>part==="drink"&&entry.portionUnit==="packageWeight"&&Number(entry.portionAmount)>1?shown/entry.portionAmount:shown);
- let usual=ownShown(middleOf(all),word),low=Math.min(usual,ownShown(quantile(all,.15),word));
+ let usual=wholeShown(about,middleOf(all),word),low=Math.min(usual,wholeShown(about,quantile(all,.15),word));
  // A sensible treat, not the evening the bag went empty; and one drink, not a liter.
  const values=entryValues(last.entry),ever=1.1*Math.max(...rows.map(({entry})=>Number(entry.calories)||0))*last.shown/values.k,most=part==="treat"?TREAT_K*last.shown/values.k:part==="snack"?SNACK_K*last.shown/values.k:part==="drink"&&values.g>0?DRINK_G*last.shown/values.g:ever;
  if(usual>most){usual=Math.min(usual,partShown(about,most,word));low=Math.min(low,usual)}
@@ -21301,7 +21336,7 @@ function candidates(day,wide,withMeals){
   if(left.p<DONE_P&&items.some(({about})=>about.kind.part==="starch")&&items.some(({about})=>["main","deli"].includes(about.kind.part)))push(items.filter(({about})=>!["main","deli"].includes(about.kind.part)).map(({about})=>amountsOf(about)[0]));
   // The same plate as a saved meal is that meal, unless a whole serving of it is too much now.
   if(saved.some(about=>keys.every(key=>about.parts.some(kind=>kind.key===key))&&mealPerServingTotals(about.meal).calories<=left.k+60))continue;
-  const make=small=>items.map(({about,entry})=>{const word=unitOf(about,entry),row=about.units.get(word).find(one=>one.entry===entry),own=amountsOf(about).at(-1),usual=ownShown(row.shown,word);return foodItem(about,row,small&&own.word===word?Math.min(usual,own.shown):usual)});
+  const make=small=>items.map(({about,entry})=>{const word=unitOf(about,entry),row=about.units.get(word).find(one=>one.entry===entry),own=amountsOf(about).at(-1),usual=wholeShown(about,row.shown,word);return foodItem(about,row,small&&own.word===word?Math.min(usual,own.shown):usual)});
   push(make(false));push(make(true));
  }
  // Something to eat with a protein drink.
@@ -21482,9 +21517,11 @@ function smallIdeas(day,count,shown,{ready,meals:withMeals},wide){
   const sweet=part==="treat"||(part==="snack"&&!PLAIN_SNACK.test(name)&&idea.p/idea.k<.08);
   const more=part==="drink"?-.25:REAL_FOOD.has(part)?.2:["cold","fruit"].includes(part)?.15:0;
   // Dietitians: few bites, so each should bring calories and protein. Soda and juice bring little of it. Caffeine doesn't help an appetite.
-  pool.push({idea,name,part,sweet,points:EASY[part]+(part==="snack"&&PLAIN_SNACK.test(name)?.45:0)+.3*turn(day,name)-.3*Math.max(...items.map(({about})=>forgotten(day,about)))+more*lean+.4*Math.min(1,Math.log(1+familiar)/1.6)+.4*Math.min(1,idea.p/12,need/12)-1.1*clamp((idea.p-need-8)/15,0,1)-.8*clamp((idea.k-room-20)/80,0,1)+(part==="drink"?idea.p<5?-.4:0:.25*clamp(density(idea)/3,0,1))+((part==="treat"?SOFT_TREAT:SOFT).test(part==="drink"?"":name)?.25:0)-unfit(day,idea)-(items.every(({about})=>about.here)?0:.4)-(items.some(({about})=>about.theirs)?THEIRS:0)-(COFFEE.test(name)||/\bcola\b/i.test(name)?.5:0)});
+  pool.push({idea,name,part,sweet,points:EASY[part]+(part==="snack"&&PLAIN_SNACK.test(name)?.45:0)+.3*turn(day,name)-.3*Math.max(...items.map(({about})=>forgotten(day,about)))+more*lean+.4*Math.min(1,Math.log(1+familiar)/1.6)+.4*Math.min(1,idea.p/12,need/12)-1.1*Math.max(clamp((idea.p-need-8)/15,0,1),need<DONE_P?clamp((idea.p/idea.k-.06)/.08,0,1):0)-.8*clamp((idea.k-room-20)/80,0,1)+(part==="drink"?idea.p<5?-.4:0:.25*clamp(density(idea)/3,0,1))+((part==="treat"?SOFT_TREAT:SOFT).test(part==="drink"?"":name)?.25:0)-unfit(day,idea)-(items.every(({about})=>about.here)?0:.4)-(items.some(({about})=>about.theirs)?THEIRS:0)-(COFFEE.test(name)||/\bcola\b/i.test(name)?.5:0)});
  };
- const little=(item,most)=>({...item,shown:Math.min(item.shown,Math.max(item.word==="g"||item.word==="ml"?5:.5,partShown(item.about,Math.min(item.shown,most/item.per.k),item.word)))});
+ // Whole ones, or a part that they really have.
+ const fewer=(item,most)=>{const own=amountsOf(item.about).at(-1).shown,fits=Math.floor(Math.min(item.shown,most/item.per.k)+.01);return {...item,shown:fits>=1?fits:Math.min(item.shown,own<1?own:1)}};
+ const little=(item,most)=>!MEASURED.test(item.word)?fewer(item,most):({...item,shown:Math.min(item.shown,Math.max(item.word==="g"||item.word==="ml"?5:.5,partShown(item.about,Math.min(item.shown,most/item.per.k),item.word)))});
  // Half a schnitzel is less daunting than a whole one, for who has halves.
  const bites=about=>{const item=little(amountsOf(about).at(-1),fits(130));return splits(about)&&!MEASURED.test(item.word)&&item.shown===1&&item.per.k>160?{...item,shown:.5}:item};
  for(const about of habits.about.values()){
@@ -21531,6 +21568,8 @@ function suggestEating(day,want,count,shown=[]){
  const more=pick(day,want,count,true,shown);return more.length>deck.length?more:deck;
 }
 
+// What they usually have, when this is clearly less of something that is weighed; otherwise 0.
+const usualAmount=item=>{const usual=item.about.kind.part!=="meal"&&MEASURED.test(item.word)?amountsOf(item.about)[0]:null;return usual?.word===item.word&&item.shown<usual.shown*.8?usual.shown:0};
 // ---- Names ----
 const asInSentence=text=>/^\p{Lu}\p{Ll}+(?: \p{Ll}|$)/u.test(text)&&groceryEverywhereName(text)?text[0].toLowerCase()+text.slice(1):text;
 const groceryEverywhereName=text=>groceryEverywhere(eatKind({name:text}).key);
@@ -21648,10 +21687,18 @@ function rowValues(row){
  }
  return row.values=sum;
 }
+// "1 piece · 330 g": both, so that an odd amount is seen.
+function foodAmount({item,shown},alone){
+ return amountText(shown,item.word)+(alone?amountNote(item,shown).join(""):"");
+}
+function amountNote(item,shown){
+ const {size,measure}=item.portion||{},usual=usualAmount({...item,shown});
+ return [size>0&&!MEASURED.test(item.word)?` · ${fmtWhole(size*shown)} ${measure}`:"",usual?` · you usually have ${amountText(usual,item.word)}`:""];
+}
 const rowName=row=>{const items=rowItems(row);return ideaName({items,pair:row.idea.pair&&items.length>1&&items.at(-1).about===row.idea.items.at(-1).about})};
 function rowAmounts(row){
  const several=row.parts.length>1,texts=row.parts.filter(part=>part.amounts||part.shown>0).map(part=>{
-  const {item}=part,amount=part.amounts?amountText(part.amounts.servings,"serving"):amountText(part.shown,item.word);
+  const {item}=part,amount=part.amounts?amountText(part.amounts.servings,"serving"):several?amountText(part.shown,item.word):foodAmount(part,true);
   return several?item.about.kind.part==="top"?[item]:[item,amount]:amount;
  });
  return (several?texts.map(([item,amount],index)=>(index?lowerName(item):itemName(item))+(amount?" "+amount:"")).join(", "):texts[0])+(row.idea.leftover?" · leftover":"");
@@ -21692,7 +21739,14 @@ function paintRow(row,spare){
  const parts=find(".eat-parts");parts.hidden=!row.open;find(".eat-more")?.setAttribute("aria-expanded",String(row.open));
  if(row.open)showAmountRows(parts,rowAmountRows(row));
  paintBuy(row);
- if(isSingle(row))showAmountRows(find(".eat-quick"),rowAmountRows(row).map(one=>({...one,name})));
+ if(isSingle(row)){
+  showAmountRows(find(".eat-quick"),rowAmountRows(row).map(one=>({...one,name})));
+  // The stepper shows the amount; what comes after it is written behind it.
+  const [{item,shown}]=row.parts,value=find(".eat-quick .amount-value");let note=value.querySelector(".eat-note");
+  if(!note){note=document.createElement("em");note.className="eat-note";note.innerHTML="<i></i><b></b>";value.append(note)}
+  // Less than usual stands out a little, so that a small portion isn't taken for a whole one.
+  const [weight,usual]=shown>0?amountNote(item,shown):["",""];note.children[0].textContent=weight;note.children[1].textContent=usual;
+ }
 }
 
 // ---- The sheet ----
@@ -21860,7 +21914,7 @@ function eatEntries(now){
   if(amounts)added.push({...common(),...mealAmountsFields(amounts),mealId:item.about.meal.id});
   else if(shown>0){
    // The food as it was logged last, in this amount.
-   const from=item.entry,portion=recordPortion(from),scale=shown/portion.shown,{id,date,timestamp,updatedAt,tz,...food}=from;
+   const from=item.entry,portion=item.portion||recordPortion(from),scale=shown/portion.shown,{id,date,timestamp,updatedAt,tz,...food}=from;
    for(const key of MEAL_NUTRIENTS)if(Number.isFinite(food[key]))food[key]*=scale;
    added.push({...food,...changedPortion(from,shown,portion),...common()});
   }
