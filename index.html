@@ -103,7 +103,7 @@
       async function save(records,reason){
         const storage={};for(const [key,value] of records)storage[key]=typeof value==="string"?value:JSON.stringify(value);
         const createdAt=new Date().toISOString(),id=`${createdAt}-${Math.random().toString(36).slice(2,8)}`;
-        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.120",createdAt,storage}));
+        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.121",createdAt,storage}));
         const bytes=typeof CompressionStream==="function"?await through(text,new CompressionStream("gzip")):text;
         const about={id,reason,createdAt,size:bytes.length,fingerprint:await fingerprint(bytes),checked:false,days:0,lastDay:""};
         await run("readwrite",(info,data)=>{info.put(about,id);data.put(bytes,id)});
@@ -178,7 +178,7 @@
     async function upgradeRecords({records,note,write,reread}){
       const {upgrading,...settled}=note;let stopped=false;
       const putBack=async copy=>{
-        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.120"};
+        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.121"};
         const back=new Map(old);for(const key of now.keys())if(!old.has(key))back.set(key,undefined);
         await write(back,failed);
         return {records:old,note:failed,problem:"failed"};
@@ -191,7 +191,7 @@
       }
       if(Number(records.get(RECORDS_VERSION_KEY)||1)>=RECORDS_VERSION)return {records,note:settled,problem:""};
       // The same app version would only fail in the same way again.
-      if(settled.failed==="2.18.120")return {records,note:settled,problem:"failed"};
+      if(settled.failed==="2.18.121")return {records,note:settled,problem:"failed"};
       const steps=async()=>{
         const copy=await safetyCopies.save(records,"update");
         const earlier=(await safetyCopies.list()).filter(item=>item.reason==="update"&&item.id!==copy&&!item.used);
@@ -217,7 +217,7 @@
         const space=error?.name==="QuotaExceededError";
         if(stored?.get(RECORDS_VERSION_KEY)===String(RECORDS_VERSION)&&sameRecordsUpgraded(records,stored))return {records:stored,note:{...settled},problem:""};
         if(space)return {records,note:settled,problem:"space",error};
-        const failed={...settled,failed:"2.18.120"};
+        const failed={...settled,failed:"2.18.121"};
         await write(new Map(),failed).catch(()=>{/* tried again at the next launch */});
         return {records,note:failed,problem:"failed",error};
       }finally{clearTimeout(limit)}
@@ -5590,7 +5590,7 @@ img,video{max-width:100%;height:auto}
 
 <script type="text/macrotrack" id="macroTrackApp">
 // The app version. tools/build.py fills it in from app/version.json.
-const APP_VERSION="2.18.120";
+const APP_VERSION="2.18.121";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -5601,6 +5601,8 @@ function fmtWhole(n){return Math.round(Number(n)||0).toLocaleString()}
 // Dashboard and Home Screen nutrition values are easier to scan as whole
 // numbers. This changes presentation only; calculations keep full precision.
 function fmtDashboard(n){return fmtWhole(n)}
+// Home shows the calorie goal to the nearest 10, and what is left as that number minus the calories shown.
+function shownCalorieGoal(goal){return Math.round((Number(goal)||0)/10)*10}
 function escapeHTML(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function makeLocalId(prefix){return prefix+"_"+Date.now().toString(36)+"_"+Math.random().toString(36).slice(2,8)}
 // Local calendar dates (YYYY-MM-DD) and date arithmetic.
@@ -19365,8 +19367,10 @@ function renderCalorieMacroProgress(t,fillPercent){
 function renderHomeDashboardSummary(){
  const t=totals(),overGoal=t.calories>goals.calories;
  document.getElementById("calorieTotal").textContent=fmtDashboard(t.calories);
- document.getElementById("calorieGoalLabel").textContent="of "+fmtDashboard(goals.calories)+" kcal";
- const remaining=document.getElementById("calorieRemaining");remaining.textContent=overGoal?fmtDashboard(t.calories-goals.calories)+" over":fmtDashboard(goals.calories-t.calories)+" remaining";remaining.classList.toggle("is-over",overGoal);
+ // Only these two texts use the rounded goal; the ring and percentage keep the exact one.
+ const shownGoal=shownCalorieGoal(goals.calories),shownLeft=shownGoal-Math.round(t.calories);
+ document.getElementById("calorieGoalLabel").textContent="of "+fmtDashboard(shownGoal)+" kcal";
+ const remaining=document.getElementById("calorieRemaining");remaining.textContent=fmtDashboard(Math.abs(shownLeft))+(shownLeft<0?" over":" remaining");remaining.classList.toggle("is-over",shownLeft<0);
  const cp=progress(t.calories,goals.calories),percentNode=document.getElementById("caloriePercent"),caption=document.getElementById("caloriePercentCaption");// Over goal shows the real share ("125%" of goal); the ring fill stays capped at 100%.
  percentNode.textContent=(overGoal&&goals.calories>0?Math.round(t.calories/goals.calories*100):Math.round(cp))+"%";percentNode.classList.remove("calorie-ring-exceeded");if(caption)caption.classList.remove("hidden");renderCalorieMacroProgress(t,cp);animateHomeTodayValue(t.calories);
  [["carbs",t.carbs,"carbsTotal","carbsBar","carbsGoalLabel"],["fat",t.fat,"fatTotal","fatBar","fatGoalLabel"],["protein",t.protein,"proteinTotal","proteinBar","proteinGoalLabel"]].forEach(([k,v,tid,bid,gid])=>{document.getElementById(tid).textContent=fmtDashboard(v);setProgress(bid,v,goals[k]);document.getElementById(gid).textContent=" / "+fmtDashboard(goals[k])+"g"});
@@ -20764,8 +20768,8 @@ const stillOpen=(eaten,goal)=>goal>0&&Math.round(eaten)<Math.round(goal);
 const eatingDay=date=>date===today()?"today":date===addIsoDays(today(),-1)?"yesterday":date===addIsoDays(today(),1)?"tomorrow":"";
 function renderEatButton(){
  const button=eatNode("eatButton");if(!button)return;
- const date=selectedDate,eaten=eatenOn(date),left=[];
- if(stillOpen(eaten.k,goals.calories))left.push(fmtWhole(Math.round(goals.calories)-Math.round(eaten.k))+" kcal");
+ const date=selectedDate,eaten=eatenOn(date),left=[],kcalLeft=shownCalorieGoal(goals.calories)-Math.round(eaten.k);
+ if(stillOpen(eaten.k,goals.calories)&&kcalLeft>0)left.push(fmtWhole(kcalLeft)+" kcal");
  if(stillOpen(eaten.p,goals.protein))left.push(fmtWhole(Math.round(goals.protein)-Math.round(eaten.p))+"g protein");
  button.hidden=!left.length||!eatingDay(date);
  eatNode("eatLeft").textContent=left.join(" · ")+" left";
