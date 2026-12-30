@@ -103,7 +103,7 @@
       async function save(records,reason){
         const storage={};for(const [key,value] of records)storage[key]=typeof value==="string"?value:JSON.stringify(value);
         const createdAt=new Date().toISOString(),id=`${createdAt}-${Math.random().toString(36).slice(2,8)}`;
-        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.115",createdAt,storage}));
+        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.116",createdAt,storage}));
         const bytes=typeof CompressionStream==="function"?await through(text,new CompressionStream("gzip")):text;
         const about={id,reason,createdAt,size:bytes.length,fingerprint:await fingerprint(bytes),checked:false,days:0,lastDay:""};
         await run("readwrite",(info,data)=>{info.put(about,id);data.put(bytes,id)});
@@ -178,7 +178,7 @@
     async function upgradeRecords({records,note,write,reread}){
       const {upgrading,...settled}=note;let stopped=false;
       const putBack=async copy=>{
-        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.115"};
+        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.116"};
         const back=new Map(old);for(const key of now.keys())if(!old.has(key))back.set(key,undefined);
         await write(back,failed);
         return {records:old,note:failed,problem:"failed"};
@@ -191,7 +191,7 @@
       }
       if(Number(records.get(RECORDS_VERSION_KEY)||1)>=RECORDS_VERSION)return {records,note:settled,problem:""};
       // The same app version would only fail in the same way again.
-      if(settled.failed==="2.18.115")return {records,note:settled,problem:"failed"};
+      if(settled.failed==="2.18.116")return {records,note:settled,problem:"failed"};
       const steps=async()=>{
         const copy=await safetyCopies.save(records,"update");
         const earlier=(await safetyCopies.list()).filter(item=>item.reason==="update"&&item.id!==copy&&!item.used);
@@ -217,7 +217,7 @@
         const space=error?.name==="QuotaExceededError";
         if(stored?.get(RECORDS_VERSION_KEY)===String(RECORDS_VERSION)&&sameRecordsUpgraded(records,stored))return {records:stored,note:{...settled},problem:""};
         if(space)return {records,note:settled,problem:"space",error};
-        const failed={...settled,failed:"2.18.115"};
+        const failed={...settled,failed:"2.18.116"};
         await write(new Map(),failed).catch(()=>{/* tried again at the next launch */});
         return {records,note:failed,problem:"failed",error};
       }finally{clearTimeout(limit)}
@@ -3405,13 +3405,9 @@ body.plain-bars .nutrient-dot{display:none}
     .eat-ready[aria-pressed="true"]{background:var(--mt-accent);color:#fff}
     #eatPanel .quick-log-header{align-items:center}
     .eat-meals{display:flex;flex:none;align-items:center;gap:8px;min-height:44px;margin:0 8px 0 auto;padding:0 6px;color:var(--mt-muted);font-size:14px;font-weight:700;cursor:pointer}
-    /* "Can't stomach much": small, easy foods, and no goals in sight. The text is as high as the two bars it replaces. */
-    .eat-calm{flex:none;height:61px;padding:0 20px 14px;color:var(--mt-muted);font-size:14px;line-height:20px}
-    .eat-calm strong{display:block;color:var(--eat-ink);font-size:18px;line-height:26px}
     #eatWant{grid-template-columns:auto auto auto}
     #eatWant button{padding:0 8px;white-space:nowrap}
     .eat-want .eat-ready{padding:0 11px}
-    .eat-calm[hidden],.eat-day[hidden]{display:none}
     #eatPanel .settings-switch{--set-switch-off:color-mix(in srgb,var(--mt-muted) 45%,transparent);flex-basis:42px;width:42px;height:26px}
     #eatPanel .settings-switch::before{width:22px;height:22px}
     #eatPanel .settings-switch:checked::before{transform:translateX(16px)}
@@ -3942,7 +3938,6 @@ img,video{max-width:100%;height:auto}
   <section id="eatPanel" class="quick-log-sheet panel" role="dialog" aria-modal="true" aria-labelledby="eatTitle" tabindex="-1">
     <div id="eatGrabber" class="quick-log-grabber" aria-hidden="true"><span></span></div>
     <header class="quick-log-header"><div class="min-w-0"><h2 id="eatTitle" class="quick-log-title">What can I eat?</h2><p id="eatContext" class="quick-log-context" hidden></p></div><label class="eat-meals" id="eatMealsLabel"><span>Meals</span><input type="checkbox" id="eatMeals" class="settings-switch" role="switch" checked></label><button type="button" class="quick-log-close" id="eatClose" aria-label="Close">×</button></header>
-    <div class="eat-calm" id="eatCalm" hidden><strong>Something small is enough for now.</strong><span>A few sips or bites count too.</span></div>
     <div class="eat-day" id="eatDay">
       <div class="eat-line" id="eatCalories"><span>Calories</span><span class="eat-bar" style="--c:var(--mt-accent)" aria-hidden="true"><i class="had"></i><i></i></span><strong></strong></div>
       <div class="eat-line" id="eatProtein"><span class="macro-text-protein">Protein</span><span class="eat-bar" style="--c:var(--macro-protein-color)" aria-hidden="true"><i class="had"></i><i></i></span><strong></strong></div>
@@ -5589,7 +5584,7 @@ img,video{max-width:100%;height:auto}
 
 <script type="text/macrotrack" id="macroTrackApp">
 // The app version. tools/build.py fills it in from app/version.json.
-const APP_VERSION="2.18.115";
+const APP_VERSION="2.18.116";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -20274,12 +20269,16 @@ const byItself=about=>ALONE.has(about.kind.part)||!["out","top","side"].includes
 
 // So many different foods eaten in a country and the diary knows what they have there.
 const KNOWN_COUNTRY=8;
+// Just off the plane: bananas and yogurt are sold everywhere, what was only ever eaten elsewhere is not. Once they
+// have eaten enough here, only that counts: a cheese they know from the other country isn't in this kitchen. A
+// brand's yogurt, drink or snack from there never comes along: that product isn't sold here.
+function inThisCountry(habits,wide){
+ const known=habits.eatenHere.size>=KNOWN_COUNTRY;
+ return about=>about.here||(!known&&(about.kind.part==="meal"?wide:groceryEverywhere(about.kind.key)&&!(about.entry.brand&&ALONE.has(about.kind.part)&&about.kind.part!=="fruit")));
+}
 function candidates(day,wide,withMeals){
  const {habits,left}=day,out=[],state=stateOf(day);
- // Just off the plane: bananas and yogurt are sold everywhere, what was only ever eaten elsewhere is not. Once they
- // have eaten enough here, only that counts: a cheese they know from the other country isn't in this kitchen. A
- // brand's yogurt, drink or snack from there never comes along: that product isn't sold here.
- const known=habits.eatenHere.size>=KNOWN_COUNTRY,here=about=>about.here||(!known&&(about.kind.part==="meal"?wide:groceryEverywhere(about.kind.key)&&!(about.entry.brand&&ALONE.has(about.kind.part)&&about.kind.part!=="fruit")));
+ const here=inThisCountry(habits,wide);
  const push=(items,more={})=>{const values=ideaValues(items);if(values.k>0)out.push({items,...values,...more})};
  const saved=habits.meals||=meals.filter(meal=>meal&&(meal.ingredients||[]).length).map(meal=>mealAbout(habits,meal));
  for(const about of saved){
@@ -20405,20 +20404,20 @@ const SOFT=/\b(?:mash\w*|puree|soup|stew|pasta|spaghetti|macaroni|lasagna|risott
 const REAL_FOOD=new Set(["bread","starch","dish","main","cheese","deli"]);
 // From -1 (only food so far) to 3 (one drink after another). A drink of 200 kcal is 1, and food takes that back.
 const drinksLean=({drunk,chewed})=>clamp((drunk-chewed/2)/200,-1,3);
-function smallIdeas(day,count,shown,{ready,meals:withMeals}){
- const {habits}=day,lean=drinksLean(day),pool=[],names=new Set(shown.map(ideaName));
+function smallIdeas(day,count,shown,{ready,meals:withMeals},wide){
+ const {habits}=day,here=inThisCountry(habits,wide),lean=drinksLean(day),pool=[],names=new Set(shown.map(ideaName));
  const add=(items,part)=>{
   const idea={items,...ideaValues(items)};if(idea.k<40||idea.k>SMALL_K*1.3||(ready&&!items.every(item=>item.about.kind.ready)))return;
   const name=ideaName(idea),familiar=Math.min(...items.map(({about})=>about.weight));
   const more=part==="drink"?-.25:REAL_FOOD.has(part)?.2:["cold","fruit"].includes(part)?.15:0;
   // Dietitians: few bites, so each should bring calories and protein. Soda and juice bring little of it. Caffeine doesn't help an appetite.
-  pool.push({idea,name,part,points:EASY[part]+more*lean+.4*Math.min(1,Math.log(1+familiar)/1.6)+.4*Math.min(1,idea.p/12)+(part==="drink"?idea.p<5?-.4:0:.25*clamp(density(idea)/3,0,1))+((part==="treat"?/ice cream|pudding|mousse/i:SOFT).test(part==="drink"?"":name)?.25:0)-unfit(day,idea)-(/\b(?:coffee|espresso|cappuccino|latte|cola|energy drink)\b/i.test(name)?.5:0)});
+  pool.push({idea,name,part,points:EASY[part]+more*lean+.4*Math.min(1,Math.log(1+familiar)/1.6)+.4*Math.min(1,idea.p/12)+(part==="drink"?idea.p<5?-.4:0:.25*clamp(density(idea)/3,0,1))+((part==="treat"?/ice cream|pudding|mousse/i:SOFT).test(part==="drink"?"":name)?.25:0)-unfit(day,idea)-(items.every(({about})=>about.here)?0:.4)-(/\b(?:coffee|espresso|cappuccino|latte|cola|energy drink)\b/i.test(name)?.5:0)});
  };
  const little=(item,most)=>({...item,shown:Math.min(item.shown,Math.max(item.word==="g"||item.word==="ml"?5:.5,roundShown(Math.min(item.shown,most/item.per.k),item.word)))});
  // Half a schnitzel is less daunting than a whole one.
  const bites=about=>{const item=little(amountsOf(about).at(-1),130);return item.word!=="g"&&item.word!=="ml"&&item.shown===1&&item.per.k>160?{...item,shown:.5}:item};
  for(const about of habits.about.values()){
-  if(!about.kind||!(about.here||groceryEverywhere(about.kind.key)))continue;
+  if(!about.kind||!here(about))continue;
   const part=about.kind.part==="fruit"&&/chocola/i.test(about.entry.name)?"treat":about.kind.part; // "fruits de mer" of chocolate
   // A dish is eaten as it is logged; meat and potatoes only when they just have to be warmed up.
   if(!(part in EASY)||(part==="bread"&&withMeals)||(part!=="dish"&&about.kind.work>1))continue;
@@ -20426,14 +20425,14 @@ function smallIdeas(day,count,shown,{ready,meals:withMeals}){
  }
  // One slice or roll with what they put on it. Without meals: only foods by themselves, so the bread alone.
  if(withMeals)for(const {items} of plates(habits)){
-  if(items.length!==2||partOf(items[0])!=="bread"||items[1].about.kind.work>1||!items.every(({about})=>about.here||groceryEverywhere(about.kind.key)))continue;
+  if(items.length!==2||partOf(items[0])!=="bread"||items[1].about.kind.work>1||!items.every(({about})=>here(about)))continue;
   const [bread,on]=items.map(({about})=>amountsOf(about).at(-1)),slice=little(bread,120);
   add([slice,little({...on,shown:on.shown*slice.shown/bread.shown},100)],"bread");
  }
  // A smoothie that is saved as a meal, or a little of a meal they still have.
  if(withMeals)for(const meal of meals){
   if(!(meal?.ingredients||[]).length)continue;
-  const about=mealAbout(habits,meal);if(!about.here||noFood(about.nameKey))continue;
+  const about=mealAbout(habits,meal);if(!here(about)||noFood(about.nameKey))continue;
   const soft=about.kind.ready&&about.parts.every(kind=>["drink","cold","fruit","spread"].includes(kind.part));
   const left=mealRecipeServings(meal)>1&&about.last&&dayDifference(about.last,habits.date)<=LEFTOVER_DAYS;
   if(soft||left)add([mealItem(about,mealItem(about,1).per.k>SMALL_K*1.3?.5:1)],!soft?"dish":about.parts.some(kind=>kind.part==="drink")?"drink":"cold");
@@ -20452,7 +20451,7 @@ function smallIdeas(day,count,shown,{ready,meals:withMeals}){
 // day: {habits, date, planned (a day still to come: the time says nothing), minute, goal, left, today (keys of what was eaten), justAte, late}. want: {fill, ready}.
 // shown: the ideas that stay in the list.
 function suggestEating(day,want,count,shown=[]){
- if(want.small)return smallIdeas(day,count,shown,want);
+ if(want.small){const small=smallIdeas(day,count,shown,want,false);return small.length>=Math.min(3,count)?small:smallIdeas(day,count,shown,want,true)}
  const deck=pick(day,want,count,false,shown);
  if(deck.length>=3||(deck.length&&stateOf(day)==="done"))return deck;
  // Just arrived somewhere, so the diary hardly knows this country: add foods they like that shops here have too.
@@ -20621,10 +20620,6 @@ function renderEat({place=true}={}){
  }
  for(const button of eatNode("eatWant").children)button.setAttribute("aria-checked",String(button.dataset.small?want.small:!want.small&&Boolean(button.dataset.fill)===want.fill));
  eatNode("eatReady").setAttribute("aria-pressed",String(want.ready));eatNode("eatMeals").checked=want.meals;
- eatNode("eatCalm").hidden=!want.small;
- const picked=rows.filter(row=>row.ticked).flatMap(row=>rowItems(row).map(itemIsDrink)),both=picked.includes(true)&&picked.includes(false);
- eatNode("eatCalm").lastElementChild.textContent=both?"Eat first, then sip: drinks fill you up.":drinksLean(day)>=1.2?"Mostly drinks so far, so food comes first.":"A few sips or bites count too.";
- eatNode("eatDay").hidden=want.small;
  for(const row of rows)paintRow(row,eat.spares.has(row));
  // Only what changed is moved, so that a finger or the cursor stays on its row.
  const nodes=rows.map(row=>row.node);
