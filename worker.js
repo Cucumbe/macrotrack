@@ -27,7 +27,7 @@
 const ALLOWED_ORIGIN = "https://cucumbe.github.io";
 const MODEL = "gemini-3.5-flash-lite"; // Reads web pages, and is the grocery list's backup model.
 const FOOD_TRANSLATION_MODEL = "@cf/google/gemma-4-26b-a4b-it";
-const MACROTRACK_VERSION = "2.18.127";
+const MACROTRACK_VERSION = "2.18.131";
 const MAX_IMAGE_BASE64_CHARS = 2_100_000;
 const MAX_TOTAL_IMAGE_BASE64_CHARS = 4_400_000;
 const MAX_EXTRACT_REQUEST_BYTES = 4_700_000;
@@ -1894,6 +1894,8 @@ foods: every diary number exactly once, grouped by what you would write on a sho
 - Never a vague name such as "Pasta", "Fish", "Fruit" or "Prepared meal": say which one.
 - When a KNOWN NAME is the same kind of product, use it word for word. Make a new name only for something new.
 - Group flavors, varieties, brands, sizes, spellings and languages of the same product: all pesto is "Pesto", all gummies and chews are "Candy", all milk-based protein drinks are "Protein shakes". Skyr drinks stay apart from protein shakes.
+- Go by what the thing itself is, not by its flavor or by where it lies in the shop. All candy means sweets only: chips and crisps are never candy, also not the protein ones ("Protein chips"). A powder is not a drink, a ready-made meal is not its main ingredient, and one kind of cheese is not another (Parmesan is not Grana padano). When no name fits, make a new one.
+- A KNOWN NAME can have been given to the wrong product before. Judge every diary name afresh.
 - Keep a brand only when people shop for it by brand (Nutella, Oreo, Twix, Coca-Cola).
 - Keep apart what you would not swap (fries and potatoes, salmon and white fish, chicken breast and sliced chicken, penne and ravioli).
 - unit and size: how one is bought, and what one whole package weighs in grams, never the amount eaten: "bottle" 330 for a protein shake, "pack" 500 for penne, "jar" 190 for pesto, "loaf" 500 for bread. unit is one singular word, or "" for things counted by the piece (eggs 55, bananas 120).

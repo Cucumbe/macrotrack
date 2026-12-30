@@ -103,7 +103,7 @@
       async function save(records,reason){
         const storage={};for(const [key,value] of records)storage[key]=typeof value==="string"?value:JSON.stringify(value);
         const createdAt=new Date().toISOString(),id=`${createdAt}-${Math.random().toString(36).slice(2,8)}`;
-        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.130",createdAt,storage}));
+        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.131",createdAt,storage}));
         const bytes=typeof CompressionStream==="function"?await through(text,new CompressionStream("gzip")):text;
         const about={id,reason,createdAt,size:bytes.length,fingerprint:await fingerprint(bytes),checked:false,days:0,lastDay:""};
         await run("readwrite",(info,data)=>{info.put(about,id);data.put(bytes,id)});
@@ -178,7 +178,7 @@
     async function upgradeRecords({records,note,write,reread}){
       const {upgrading,...settled}=note;let stopped=false;
       const putBack=async copy=>{
-        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.130"};
+        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.131"};
         const back=new Map(old);for(const key of now.keys())if(!old.has(key))back.set(key,undefined);
         await write(back,failed);
         return {records:old,note:failed,problem:"failed"};
@@ -191,7 +191,7 @@
       }
       if(Number(records.get(RECORDS_VERSION_KEY)||1)>=RECORDS_VERSION)return {records,note:settled,problem:""};
       // The same app version would only fail in the same way again.
-      if(settled.failed==="2.18.130")return {records,note:settled,problem:"failed"};
+      if(settled.failed==="2.18.131")return {records,note:settled,problem:"failed"};
       const steps=async()=>{
         const copy=await safetyCopies.save(records,"update");
         const earlier=(await safetyCopies.list()).filter(item=>item.reason==="update"&&item.id!==copy&&!item.used);
@@ -217,7 +217,7 @@
         const space=error?.name==="QuotaExceededError";
         if(stored?.get(RECORDS_VERSION_KEY)===String(RECORDS_VERSION)&&sameRecordsUpgraded(records,stored))return {records:stored,note:{...settled},problem:""};
         if(space)return {records,note:settled,problem:"space",error};
-        const failed={...settled,failed:"2.18.130"};
+        const failed={...settled,failed:"2.18.131"};
         await write(new Map(),failed).catch(()=>{/* tried again at the next launch */});
         return {records,note:failed,problem:"failed",error};
       }finally{clearTimeout(limit)}
@@ -3343,6 +3343,7 @@ body.plain-bars .nutrient-dot{display:none}
     .grocery-pick-main{display:flex;align-items:center;flex:1;gap:12px;min-width:0;min-height:50px;text-align:left}
     .grocery-pick-mark{flex:0 0 18px;font-size:20px;font-weight:600;line-height:1;text-align:center;color:var(--mt-accent-text)}
     .grocery-pick .grocery-name{font-size:16px}
+    .grocery-pick-main>.grocery-text:has(>.grocery-note){padding:6px 0}
     .grocery-pick.is-on .grocery-pick-mark{font-size:16px;color:var(--grocery-done)}
     .grocery-pick.is-on .grocery-name{color:var(--grocery-done);text-decoration:line-through;text-decoration-thickness:1px}
     .grocery-pick>.grocery-link{min-height:48px;padding-left:12px}
@@ -3369,6 +3370,14 @@ body.plain-bars .nutrient-dot{display:none}
     @media(prefers-reduced-motion:reduce){#groceriesScreen,#groceriesScreen .grocery-footer,.grocery-ring,.grocery-chevron{transition:none!important}.grocery-dots i{animation:none!important;opacity:.7}}
     .grocery-plus{flex:0 0 auto;display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--mt-accent-soft);color:var(--mt-accent-text);line-height:0}
     .grocery-plus svg{display:block;width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round}
+    /* The products of one food, in Browse */
+    .grocery-products{margin-left:30px}
+    .grocery-pick+.grocery-products,.grocery-products+.grocery-pick{border-top:1px solid var(--mt-line)}
+    .grocery-pick-mark>.grocery-chevron{display:block;width:18px;stroke:currentColor}
+    [aria-expanded="true"]>.grocery-pick-mark>.grocery-chevron{transform:rotate(180deg)}
+    /* Opened with "View" in a message: on top of Quick Log and "What can I eat?", which stay as they were. */
+    .groceries-over #groceriesScreen{z-index:91}
+    .groceries-over #grocerySheet{z-index:92}
     /* "What can I eat?": the button in Home's summary card, and its sheet. */
     #eatButton{width:100%;margin:14px 0 0;border:0;border-radius:14px;background:var(--mt-inset);box-shadow:none}
     #eatButton[hidden]{display:none}
@@ -5639,7 +5648,7 @@ img,video{max-width:100%;height:auto}
 
 <script type="text/macrotrack" id="macroTrackApp">
 // The app version. tools/build.py fills it in from app/version.json.
-const APP_VERSION="2.18.130";
+const APP_VERSION="2.18.131";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -6974,7 +6983,7 @@ function saveLoggedMealEntry(toRecipe=false){
   const index=meals.findIndex(x=>String(x.id)===String(mealDraft.id)),base=index>=0?meals[index]:{id:mealId(),createdAt:now};
   const updated={...base,name,description:mealDraft.description,servings:recipe.servings,ingredients:JSON.parse(JSON.stringify(recipe.ingredients)),updatedAt:now};
   if(recipe.servingSizeGrams)updated.servingSizeGrams=recipe.servingSizeGrams;else delete updated.servingSizeGrams;
-  if(index>=0)meals[index]=updated;else meals.push(updated);
+  if(index>=0){groceryMealRenamed(meals[index].name,updated.name);meals[index]=updated}else meals.push(updated);
   recipeId=updated.id;
  }
  const fields=loggedMealFields(recipe,amount,unit),next={...entry,...fields,updatedAt:now};
@@ -7057,6 +7066,7 @@ function saveMealDraft(options={}){
  if(Number.isFinite(servingSizeValue)&&servingSizeValue>0&&servingSizeValue<=10000)mealDraft.servingSizeGrams=servingSizeValue;else delete mealDraft.servingSizeGrams;
  mealDraft.updatedAt=new Date().toISOString();
  const existingIndex=meals.findIndex(x=>String(x.id)===String(mealDraft.id));
+ if(existingIndex>=0)groceryMealRenamed(meals[existingIndex].name,free);
  if(existingIndex>=0)meals[existingIndex]=JSON.parse(JSON.stringify(mealDraft));else meals.push(JSON.parse(JSON.stringify(mealDraft)));
  const savedId=String(mealDraft.id);
  persist();mealDraftOriginal=JSON.stringify(mealDraft);renderMeals();renderMealsScreen();renderMyFoodViews();
@@ -7641,6 +7651,7 @@ function saveMyFoodDefinition(base,{id=null,origin="custom",definitionChanged=tr
   myFoods=myFoods.filter(food=>food!==sameName);replaceMyFood(joined,record);record=joined;
  }
  if(definitionChanged)myFoods=sortMyFoods(myFoods);
+ if(byId&&definitionChanged)groceryFoodRenamed(existing,record);
  return record;
 }
 // Two saved foods that the person calls one: the one logged last gives the name and numbers, and all uses count.
@@ -7649,6 +7660,7 @@ function joinMyFoods(first,second,now=new Date().toISOString()){
  for(const [key,n] of Object.entries(kept.useCounts||{}))counts[key]=(counts[key]||0)+n;
  const joined=normalizeMyFood({...mergeMyFoodRecords({...kept,updatedAt:now},{...other,updatedAt:""}),useCounts:counts,lastAmount:kept.lastAmount||lastAmountForServing(other,kept)});
  myFoods=sortMyFoods([joined,...myFoods.filter(food=>food!==kept&&food!==other)]);
+ groceryFoodRenamed(other,joined);
  return joined;
 }
 function recordMyFoodUse(record,lastAmount=null,now=new Date().toISOString()){
@@ -8839,6 +8851,8 @@ function doubleFoods(){
  return pairs;
 }
 // A diary entry that got a better name is still the same food; one that became something else is not.
+// One product written two ways. When in doubt they are two: another flavor, brand or number, or a second one they kept.
+const sameProductName=(a,b)=>COPY_NUMBER.exec(a.name)?.[1]===COPY_NUMBER.exec(b.name)?.[1]&&compareNames(readFood(a),readFood(b))==="same";
 const sameFoodName=(a,b)=>Boolean(compareNames(readFood(a),readFood(b)));
 
 // ---- Saving ----
@@ -16815,12 +16829,14 @@ function setCompactInfoNote(node,summary,detail,label="About this view"){
 // Every row has a type. Its id is made from its content, so the same thing added on both phones is one record:
 //   list    list|be               name, country, days, who, answers, note, fills
 //   skip    skip|be|egg           not this time: name, on
-//   item    item|be|egg           something to get: name, done, doneAt, ai, amount, unit, note, needs, own, at, addedBy
-//   trip    trip|be|3|ab12        a finished shop: what was got and how much. Each list keeps its last 30
+//   item    item|be|egg           something to get: name, done, doneAt, ai, amount, unit, note, needs, own, at, addedBy;
+//                                 of a product also brand, of (its diary name) and named (renamed on the list)
+//   trip    trip|be|3|ab12        a finished shop: what was got and how much, brands and of for products. Each list keeps its last 30
 //   ideas   ideas|be              the AI's suggestions for a list
 //   tips    tips                  what was suggested lately, on any list, and rests: seen ({name, on})
 //   rule    rule|be|egg           always, less, not (this list) or never (list "all", chosen)
-//   food    food|<diary name>     what a diary name is called on the list, and how it is bought
+//   food    food|<diary name>     what a diary name is called on the list, and how it is bought (v: which rules made it)
+//   product product|<diary name>  what a food is called since it was renamed in My foods: name, brand
 //   rename  rename|<name>         the user's own name for it
 //   place   place|<food>          where the user says it is bought: Belgium, US or both
 //   ready   ready|<diary name>    their answer in "What can I eat?" whether a food is ready to eat: to is yes, no or skip
@@ -16979,19 +16995,26 @@ const kindOfBasic=basic=>basic?.section==="produce"?"produce":basic?.section==="
 let names={revision:-1};
 function groceryNames(){
  if(names.revision===groceriesRevision)return names;
- const known=new Map(),plain=new Map(),renames=new Map(groceryRows("rename").map(row=>[row.id.slice(7),row.to])),kinds=new Map(),keys=new Map(),own=new Map();
+ const known=new Map(),plain=new Map(),renames=new Map(groceryRows("rename").map(row=>[row.id.slice(7),row.to])),kinds=new Map(),keys=new Map(),own=new Map(),branded=new Map(),members=new Map(),lineKeys=new Map(),groups=new Set();
  for(const row of groceryRows("food")){
   const id=row.id.slice(5);known.set(id,row);
   // "citroen|" has no brand: whoever types it means the same as whoever logged it.
   if(id.endsWith("|")&&row.kind!=="out"&&!plain.has(groceryKey(id.slice(0,-1))))plain.set(groceryKey(id.slice(0,-1)),row.to);
+  groups.add(groceryKey(row.to));
  }
+ // The name of a product means its food, so that what is bought or listed by its own name counts for the habit. Not when
+ // it is the name of a food itself, or of two foods.
+ const stands=(name,to)=>{const key=groceryKey(name);if(!key||groups.has(key)||plain.has(key)||groceryBasic(oneSpelling(key)))return;const old=branded.get(key);branded.set(key,old===undefined||old&&groceryKey(old)===groceryKey(to)?to:"")};
+ for(const [id,row] of known)if(row.kind!=="out"&&!id.endsWith("|")){const name=id.slice(0,id.lastIndexOf("|"));stands(name,row.to);if(name.includes(" / "))stands(name.split(" / ")[0],row.to)}
+ for(const row of groceryRows("item"))if(known.has(row.of)&&row.name)stands(row.name,known.get(row.of).to);
+ for(const row of groceryRows("trip"))row.of?.forEach((of,at)=>{if(known.has(of))stands(row.got[at],known.get(of).to)});
  const renamed=name=>{let now=name;for(let step=0;step<5&&renames.has(groceryKey(now));step++)now=renames.get(groceryKey(now));return now};
  const withoutFillers=key=>key.split(" ").filter((word,_,all)=>!FILLERS.has(word)&&!(word==="loaf"&&all.includes("bread"))).join(" "); // a meat loaf is no meat
- const keyOf=name=>{
+ const keyOf=(name,products,diary=true)=>{
   let key=oneSpelling(groceryKey(name));
   for(const been=new Set();!been.has(key);){
    been.add(key);
-   const renamedTo=renames.get(key)??plain.get(key);
+   const renamedTo=renames.get(key)??(diary?plain.get(key):undefined)??(products?branded.get(key)||undefined:undefined);
    key=renamedTo?oneSpelling(groceryKey(renamed(renamedTo))):key;
    const short=withoutFillers(key),basic=groceryBasic(key)||groceryBasic(short)||basicWithout(short);
    // "Fresh cheese" is a cheese of its own; fresh spinach is spinach.
@@ -17001,14 +17024,20 @@ function groceryNames(){
   }
   return key;
  };
- names={revision:groceriesRevision,known,kinds,renamed,own,foodKey(name){const text=String(name??"");let key=keys.get(text);if(key===undefined)keys.set(text,key=keyOf(text));return key}};
- for(const to of renames.values())own.set(names.foodKey(to),renamed(to));
+ const cached=(map,products)=>name=>{const text=String(name??"");let key=map.get(text);if(key===undefined)map.set(text,key=keyOf(text,products));return key};
+ names={revision:groceriesRevision,known,kinds,renamed,own,members,foodKey:cached(keys,true),lineKey:cached(lineKeys,false),bareKey:name=>keyOf(name,false,false)};
+ for(const to of renames.values())own.set(names.lineKey(to),renamed(to));
  // What is known about a name goes by most of the diary names behind it.
- for(const row of known.values()){const name=renamed(row.to),key=names.foodKey(name);if(!kinds.has(key))kinds.set(key,{name,kind:row.kind||"food",unit:row.unit||"",size:Number(row.size)||0})}
+ for(const row of known.values()){const name=renamed(row.to),key=names.foodKey(name);members.set(key,(members.get(key)||0)+1);if(!kinds.has(key))kinds.set(key,{name,kind:row.kind||"food",unit:row.unit||"",size:Number(row.size)||0})}
  return names;
 }
 // The same for every name of one food. Everything about a food is kept and looked up under this.
 const groceryFoodKey=name=>groceryNames().foodKey(name);
+// The same for a row that is no product: "Skittles" typed on a list is not the "Candy" on it.
+const groceryLineKey=name=>groceryNames().lineKey(name);
+// The everyday food that a name says by itself, and how many diary names a food has.
+const groceryPlainBasic=name=>{const key=groceryNames().bareKey(name);return groceryBasic(key)?key:""};
+const groceryFoodMembers=key=>groceryNames().members.get(key)||0;
 // The name on the list for one diary name, with how it is bought.
 function groceryFoodFor(name,brand){
  const {known,kinds,renamed,foodKey}=groceryNames(),row=known.get(diaryNameKey(name,brand)),to=renamed(row?row.to:groceryName(name)),key=foodKey(to);
@@ -17111,7 +17140,7 @@ function readTypedGrocery(line){
 }
 // The name on the list for a name that is spelled right, when something is known about it.
 function typedMeaning(name){
- const {kinds,foodKey,own}=groceryNames(),key=groceryKey(name),food=foodKey(name),info=kinds.get(food);
+ const {kinds,lineKey:foodKey,own}=groceryNames(),key=groceryKey(name),food=foodKey(name),info=kinds.get(food);
  if(own.has(food))return own.get(food);
  // "lemon" becomes the "Lemons" they always have; "citroen" and "large eggs" stay as typed, but are the same food.
  if(info)return groceryKey(info.name)===key?info.name:name;
@@ -17169,13 +17198,20 @@ function deleteGroceryList(list){
 }
 
 // By food, not by name: "Chicken" typed on one phone and "kip" on the other, both offline, are one row.
-const groceryItemId=(key,name)=>{let id=`item|${key}|${groceryFoodKey(name)}`;while(groceryById(id)&&groceryFoodKey(groceryById(id).name)!==groceryFoodKey(name))id+="~";return id};
+const groceryItemId=(key,line)=>{let id=`item|${key}|${line.of?"="+line.of:groceryLineKey(line.name)}`;while(groceryById(id)&&!sameLine(groceryById(id),line))id+="~";return id};
+// A line is a food, or one product of it (of): two flavors or two brands are two lines.
+const sameLine=(a,b)=>a.of&&b.of?sameProduct(a.of,b.of):!a.of&&!b.of&&groceryLineKey(a.name)===groceryLineKey(b.name);
+// "Dill pickle protein chips" typed by hand and the ones by Quest: one of them only says more.
+const sameNamedLine=(a,b)=>!a.of!==!b.of&&groceryKey(a.name)===groceryKey(b.name);
+const lineIn=(items,line)=>items.find(item=>sameLine(item,line))||items.find(item=>sameNamedLine(item,line))||null;
 function groceryName(text){const name=String(text??"").replace(/\s+/g," ").trim().slice(0,NAME_MAX);return name&&name[0].toUpperCase()+name.slice(1)}
 function groceryItems(key){return groceryRows("item").filter(row=>row.list===key).sort((a,b)=>a.at-b.at||(a.id<b.id?-1:1))}
-// The row of a food, whatever it is called there: "citroen" on the list is the "Lemons" in Browse.
-function groceryItem(key,name){
- const food=groceryFoodKey(name);return groceryItems(key).find(item=>groceryFoodKey(item.name)===food)||null;
-}
+// The row of a food, whatever it is called there: "citroen" on the list is the "Lemons" in Browse. line: a name, or a
+// product {name, brand, of}.
+const groceryItem=(key,line)=>lineIn(groceryItems(key),typeof line==="string"?{name:line}:line);
+// Also when it is one product of the food: skyr drinks are on the list when the ones with mango are.
+const productLine=(items,name)=>{const food=groceryFoodKey(name),of=items.filter(item=>item.of&&groceryFoodKey(item.name)===food);return of.find(item=>!item.done)||of[0]||null};
+const groceryItemLike=(key,name)=>groceryItem(key,name)||productLine(groceryItems(key),name);
 // In the order of the shop. Within a part of it, what they have most often comes first, then as things were added.
 function inShopOrder(key,items){
  const often=new Map(groceryHistory(groceryList(key)).foods.map(food=>[food.key,food.often])),rank=item=>often.get(groceryFoodKey(item.name))||0;
@@ -17183,17 +17219,19 @@ function inShopOrder(key,items){
  return items.map(item=>({item,part:part(item),rank:rank(item)})).sort((a,b)=>a.part-b.part||b.rank-a.rank).map(row=>row.item);
 }
 const grocerySectionOf=name=>grocerySection(groceryFoodKey(name),groceryFoodInfo(name)?.kind);
-// Adds to a list. rows: {name, needs?, ai?, amount?, unit?, note?}. Something that is already there is joined, never
+// Adds to a list. rows: {name, brand?, of?, needs?, ai?, amount?, unit?, note?}. Something that is already there is joined, never
 // repeated: a ticked item becomes something to get again, and what a meal needs of it is added up.
 function addGroceries(key,rows,{patch=null,alsoPut=[],alsoDrop=[],keepPlaces=false}={}){
  const put=new Map();let at=Math.max(sharedNow(),...[...groceryItems(key),...groceryTrips(key,1)].map(row=>(row.at||0)+1)),added=0;
  for(const wanted of rows){
   const name=groceryName(wanted.name);if(!name)continue;
-  const food=groceryFoodKey(name),there=groceryItem(key,name),joins=there&&!alsoDrop.includes(there.id)?there:[...put.values()].find(row=>groceryFoodKey(row.name)===food),id=joins?.id||groceryItemId(key,name);
+  const line={name,...(wanted.of?{of:wanted.of,brand:wanted.brand||undefined}:{}),...(wanted.named?{named:true}:{})},stays=groceryItems(key).filter(item=>!alsoDrop.includes(item.id)).map(item=>put.get(item.id)||item),
+   // What a meal needs is there when one product of it is.
+   joins=lineIn(stays,line)||lineIn([...put.values()],line)||(!line.of&&wanted.needs?.length?productLine(stays,name):null),id=joins?.id||groceryItemId(key,line);
   const same=put.get(id)||joins,needs=wanted.needs||[],replaced=same?null:groceryById(id);
   if(!same||same.done||(wanted.amount&&!wanted.ai&&!needs.length&&(wanted.amount!==same.amount||wanted.unit!==same.unit)))added++;
   if(!same){
-   put.set(id,{id,type:"item",list:key,name,at:keepPlaces&&replaced?replaced.at:at++,...(needs.length?{needs}:{}),...(wanted.ai?{ai:true}:{addedBy:sharedAuthor()||undefined}),
+   put.set(id,{id,type:"item",list:key,...line,at:keepPlaces&&replaced?replaced.at:at++,...(needs.length?{needs}:{}),...(wanted.ai?{ai:true}:{addedBy:sharedAuthor()||undefined}),
     ...(wanted.amount?{amount:wanted.amount,unit:wanted.unit||""}:{}),...(wanted.own?{own:true}:{}),...(wanted.note?{note:wanted.note}:{}),
     // A new fill that picks the same again leaves a tick that the other phone is making right now.
     ...(replaced&&!replaced.done&&alsoDrop.includes(id)&&replaced.doneAt?{doneAt:replaced.doneAt}:{})});
@@ -17201,6 +17239,7 @@ function addGroceries(key,rows,{patch=null,alsoPut=[],alsoDrop=[],keepPlaces=fal
   }
   // Wanted again, also when the other phone is ticking it off at this moment.
   const next={...same,done:undefined,doneAt:undefined,needs:[...(same.needs||[]).filter(need=>!needs.some(other=>other.meal===need.meal)),...needs]};
+  if(line.of&&!next.of)Object.assign(next,line);
   if(!next.needs.length)delete next.needs;
   // What was changed by hand was for the meals there were.
   if(needs.length)delete next.byHand;
@@ -17219,26 +17258,28 @@ function addGroceries(key,rows,{patch=null,alsoPut=[],alsoDrop=[],keepPlaces=fal
 function joinSameGroceries(){
  const put=[],drop=[];
  for(const list of groceryLists()){
-  const first=new Map();
+  const rows=[];
   for(const item of groceryItems(groceryListKey(list))){
-   const food=groceryFoodKey(item.name),same=first.get(food);
-   if(!same){first.set(food,item);continue}
+   const at=rows.findIndex(row=>sameLine(row,item)),same=rows[at];
+   if(!same){rows.push(item);continue}
    const needs=[...(same.needs||[]),...(item.needs||[]).filter(need=>!same.needs?.some(other=>other.meal===need.meal))],byHand=!same.ai||!item.ai;
    const one={...same,done:same.done&&item.done||undefined,needs:needs.length?needs:undefined,own:needs.length&&(same.own||item.own||(!same.ai&&!same.needs)||(!item.ai&&!item.needs))||undefined,ai:byHand?undefined:true,addedBy:same.addedBy||item.addedBy};
-   first.set(food,one);drop.push(item.id);
+   rows[at]=one;drop.push(item.id);
   }
-  put.push(...[...first.values()].filter(item=>groceryById(item.id)!==item));
+  put.push(...rows.filter(item=>groceryById(item.id)!==item));
  }
  return drop.length?changeGroceries(put,drop):[];
 }
 // Changes the name or amount of an item. Another name can be another food: that has its own row, or joins the one that
 // is there. Nothing filled in as the amount: what its meals need, or nothing.
 function editGrocery(key,item,{name,amount,unit,note}){
- const food=groceryFoodKey(name),there=food===groceryFoodKey(item.name)?null:groceryItem(key,name),needs=item.needs;
- const next={...item,name,amount:amount||undefined,unit:amount?unit||"":undefined,note:note||undefined,byHand:needs&&(amount||note)?true:undefined,ai:needs?item.ai:undefined};
- if(food===groceryFoodKey(item.name))return changeGroceries([next]);
+ // A product with a name of its own stays that product, unless the new name is another known food.
+ const renamed=name!==item.name,leaves=renamed&&item.of&&groceryFoodInfo(name)&&groceryFoodKey(name)!==groceryFoodKey(item.name),product=item.of&&!leaves?{of:item.of,brand:item.brand,named:renamed||item.named||undefined}:{of:undefined,brand:undefined,named:undefined};
+ const line={name,...product},same=sameLine(line,item),there=same?null:lineIn(groceryItems(key).filter(row=>row.id!==item.id),line),needs=item.needs;
+ const next={...item,...line,amount:amount||undefined,unit:amount?unit||"":undefined,note:note||undefined,byHand:needs&&(amount||note)?true:undefined,ai:needs?item.ai:undefined};
+ if(same)return changeGroceries([next]);
  const both=there&&[...(there.needs||[]),...(needs||[]).filter(need=>!there.needs?.some(other=>other.meal===need.meal))];
- const row=there?{...there,done:undefined,doneAt:undefined,ai:undefined,needs:both.length?both:undefined,own:both.length&&(there.own||item.own||!there.needs||!needs)||undefined,...(amount||note?{amount:next.amount,unit:next.unit,note:next.note,byHand:both.length?true:undefined}:{})}:{...next,id:groceryItemId(key,name)};
+ const row=there?{...there,done:undefined,doneAt:undefined,ai:undefined,needs:both.length?both:undefined,own:both.length&&(there.own||item.own||!there.needs||!needs)||undefined,...(amount||note?{amount:next.amount,unit:next.unit,note:next.note,byHand:both.length?true:undefined}:{})}:{...next,id:groceryItemId(key,line)};
  return changeGroceries([row],[item.id]);
 }
 function tickGroceries(items,done){return changeGroceries(items.map(item=>({...item,done:done||undefined,doneAt:sharedNowIso()})))}
@@ -17270,12 +17311,15 @@ function groceryTrips(key,count=LAST_TRIPS){
  for(const row of groceryRows("trip").filter(trip=>trip.list===key).sort((a,b)=>b.n-a.n||(b.at||0)-(a.at||0))){const same=days.get(row.date);days.set(row.date,same?oneShop(same,row):row)}
  return [...days.values()].sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:0).slice(0,count);
 }
+// What was got in a shop, as lines: {name, brand?, of?}.
+const groceryTripLines=trip=>trip.got.map((name,at)=>trip.of?.[at]?{name,brand:trip.brands?.[at]||undefined,of:trip.of[at]}:{name});
 function oneShop(a,b){
- const got=[...a.got],units=a.got.map((_,at)=>a.units?.[at]||""),amounts=a.got.map((_,at)=>a.amounts?.[at]||0),foods=new Map(got.map((name,at)=>[groceryFoodKey(name),at]));
- b.got.forEach((name,at)=>{const food=groceryFoodKey(name),there=foods.get(food);if(there===undefined){foods.set(food,got.length);got.push(name);units.push(b.units?.[at]||"");amounts.push(b.amounts?.[at]||0)}else if(units[there]===(b.units?.[at]||""))amounts[there]=Math.max(amounts[there],b.amounts?.[at]||0)});
- const off=[...new Set([...(a.off||[]),...(b.off||[])])].filter(name=>!foods.has(name));
- return {...a,n:Math.max(a.n,b.n),at:Math.max(a.at||0,b.at||0),got,units,amounts,off:off.length?off:undefined};
+ const lines=groceryTripLines(a),units=a.got.map((_,at)=>a.units?.[at]||""),amounts=a.got.map((_,at)=>a.amounts?.[at]||0);
+ groceryTripLines(b).forEach((line,at)=>{const there=lines.findIndex(row=>sameLine(row,line));if(there<0){lines.push(line);units.push(b.units?.[at]||"");amounts.push(b.amounts?.[at]||0)}else if(units[there]===(b.units?.[at]||""))amounts[there]=Math.max(amounts[there],b.amounts?.[at]||0)});
+ const foods=new Set(lines.map(line=>groceryFoodKey(line.name))),off=[...new Set([...(a.off||[]),...(b.off||[])])].filter(name=>!foods.has(name));
+ return {...a,n:Math.max(a.n,b.n),at:Math.max(a.at||0,b.at||0),...tripNames(lines),units,amounts,off:off.length?off:undefined};
 }
+const tripNames=lines=>({got:lines.map(line=>line.name),...(lines.some(line=>line.of)?{of:lines.map(line=>line.of||""),brands:lines.map(line=>line.brand||"")}:{})});
 // How much of an item was wanted: its own amount, or what its meals need together.
 function wantedAmount(item){
  if(!item.needs?.length||item.byHand)return {amount:item.amount||0,unit:item.unit||""};
@@ -17308,7 +17352,7 @@ function finishGroceryShop(key,shops=tickedShops(key),late=false){
  const trips=shops.map((shop,index)=>{
   const n=first+index,wanted=shop.got.map(wantedAmount);
   // What was added after a shop that was finished late isn't left over from it.
-  return {id:["trip",key,n%TRIPS_KEPT,sharedAuthor()].filter(value=>value!=="").join("|"),type:"trip",list:key,n,at:late?shop.at:Math.max(sharedNow(),...items.map(item=>item.at||0)),date:dayOf(new Date(shop.at)),days:list.days,who:list.who,got:shop.got.map(item=>item.name),units:wanted.map(({unit})=>unit),amounts:wanted.map(({amount})=>amount),off:list.skip.length?list.skip.map(row=>row.name):undefined};
+  return {id:["trip",key,n%TRIPS_KEPT,sharedAuthor()].filter(value=>value!=="").join("|"),type:"trip",list:key,n,at:late?shop.at:Math.max(sharedNow(),...items.map(item=>item.at||0)),date:dayOf(new Date(shop.at)),days:list.days,who:list.who,...tripNames(shop.got),units:wanted.map(({unit})=>unit),amounts:wanted.map(({amount})=>amount),off:list.skip.length?list.skip.map(row=>row.name):undefined};
  });
  return {got,left:items.length-got.length,undo:changeGroceries([...trips,...(newer?[]:[{...freshList(list),...(list.country?{who:"both"}:{})}])],[...got.map(item=>item.id),...skipRows(key).filter(row=>!late||dayDifference(row.on,ended)>=0).map(row=>row.id),`ideas|${key}`])};
 }
@@ -17592,7 +17636,11 @@ function groceryAtHome(food,trips,eaten,logged){
 // days of that shop.
 const GRAMS_IN={g:1,ml:1,kg:1000,l:1000,oz:28.35,lb:453.6,gallon:3785};
 function boughtGrams(food,trip){
- const at=trip.got.findIndex(name=>groceryFoodKey(name)===food.key),unit=trip.units?.[at]||"",amount=trip.amounts?.[at]||0;
+ // Two flavors of it are two packs.
+ return trip.got.reduce((sum,name,at)=>sum+(groceryFoodKey(name)===food.key?packGrams(food,trip,at):0),0);
+}
+function packGrams(food,trip,at){
+ const unit=trip.units?.[at]||"",amount=trip.amounts?.[at]||0;
  if(amount&&GRAMS_IN[unit]&&unit!==food.unit)return Math.max(1,Math.ceil(amount*GRAMS_IN[unit]/food.size-.25))*food.size;
  if(amount&&(!unit||unit===food.unit))return Math.ceil(amount)*food.size;
  return food.unit?food.size:Math.max(food.size,food.gramsPerDay*(trip.days||1));
@@ -17631,14 +17679,14 @@ function portionsLeft(id,makes,kitchen,country){
 function homeMeals(history,country,kitchen){
  const all=new Map(),add=(name,items,saved,more={})=>{
   const joined=new Map();
-  for(const item of items){const food=groceryFoodKey(item.name),old=joined.get(food);if(old)old.grams+=item.grams;else joined.set(food,{...item})}
+  for(const item of items){const food=groceryFoodKey(item.name),old=joined.get(food);if(old){old.grams+=item.grams;if(item.parts)old.parts=[...(old.parts||[]),...item.parts]}else joined.set(food,{...item})}
   if(joined.size&&!all.has(groceryKey(name)))all.set(groceryKey(name),{key:groceryKey(name),name,saved,...more,items:[...joined.values()]});
  };
  for(const meal of meals){
   const servings=mealRecipeServings(meal),parts=(meal.ingredients||[]).filter(part=>String(part.name||"").trim()),kinds=parts.map(eatKind),makes=mealMakes(meal);
   // What the recipe is for: a smoothie, a yogurt bowl or one cooked ingredient is no dinner to plan.
   const more={serves:servings,makes,left:portionsLeft(meal.id,makes,kitchen,country),dinner:isDish(groceryKey(meal.name),kinds)&&!isSoft(kinds)};
-  add(groceryName(meal.name),parts.map(part=>{const name=groceryFoodFor(part.name,part.brand).name;return {name,grams:eatenGrams(part)/servings,extra:LASTS_LONG.test(name)}}),true,more);
+  add(groceryName(meal.name),parts.map(part=>{const name=groceryFoodFor(part.name,part.brand).name,grams=eatenGrams(part)/servings;return {name,grams,extra:LASTS_LONG.test(name),parts:[{...groceryProduct(part.name,part.brand),grams}]}}),true,more);
  }
  // A suggestion they added says when. Rows without that are combinations that the AI once saw in the diary: not theirs.
  for(const meal of groceryRows("meal"))if(meal.added&&!meal.gone)add(meal.name,meal.items.map(item=>({name:groceryRenamed(item.name),grams:item.grams,extra:item.extra===true||LASTS_LONG.test(item.name)})),false,{added:meal.added,dinner:true,serves:1,makes:1,left:0});
@@ -17718,6 +17766,109 @@ function groceryBoughtIn(name,country){const place=GROCERY_COUNTRIES.includes(co
 function setGroceryPlace(name,to){
  const key=groceryFoodKey(name),id="place|"+key,old=groceryRows("place").filter(row=>row.id!==id&&groceryFoodKey(row.name)===key).map(row=>row.id);
  return changeGroceries([{...groceryById(id),id,type:"place",name,to}],old);
+}
+// The exact products behind the foods of the grocery lists: "Dill pickle protein chips" by Quest is one of the protein chips.
+//
+// Habits, rules and fills go by food (same.js), so that ten flavors of skyr are one habit. What stands on a list or in
+// Browse can be a product: {name, brand, of}. `of` is the diary name it stands for, and is what tells two products apart.
+
+const LONG_NAME=40;
+// Labels give a name in three languages: "Chocolat belge / Belgische chocolade".
+const shownName=name=>{const text=String(name).trim(),first=text.split(" / ")[0];return groceryName(text.length>LONG_NAME&&first?first:text)};
+const productParts=of=>{const at=of.lastIndexOf("|");return {name:of.slice(0,at),brand:of.slice(at+1)}};
+// A food that was renamed in My foods: its earlier diary names stand for the product as it is called now.
+function nameNow(name,brand){
+ for(let step=0;step<5;step++){const row=groceryById("product|"+diaryNameKey(name,brand));if(!row||diaryNameKey(row.name,row.brand)===diaryNameKey(name,brand))break;({name,brand}=row)}
+ return {name,brand};
+}
+// What a food of the diary is on a list. Basics without a brand stay simple: "Onions, raw" is onions.
+function groceryProduct(foodName,foodBrand){
+ const {name,brand:given}=nameNow(foodName,foodBrand),brand=String(given||"").split(",")[0].trim().slice(0,40),about=groceryFoodFor(name,given);
+ if(!brand||NO_BRAND.test(brand)){
+  if(about.kind==="out"||about.kind==="produce"||/,/.test(name)||groceryPlainBasic(name)===about.key||(about.known&&groceryFoodMembers(about.key)<2))return {name:about.name};
+  return {name:shownName(name),of:diaryNameKey(name,"")};
+ }
+ return about.kind==="out"?{name:about.name}:{name:shownName(name),brand,of:diaryNameKey(name,given)};
+}
+// The brand as it stands beside a name, unless the name says it already.
+const productBrand=({name,brand})=>brand&&!` ${groceryKey(name)} `.includes(` ${groceryKey(brand)} `)?brand:"";
+const sameProduct=(a,b)=>a===b||sameProductName(productParts(a),productParts(b));
+
+let productsRead={};
+// Every product they logged or cook with, by food, what they have most often first.
+function allProducts(){
+ const diaries=groceryDiaries(),parts=[groceries,meals.map(meal=>meal.id+meal.updatedAt).join(),...diaries.flatMap(({foods})=>[foods,foods.length])];
+ if(productsRead.parts?.length===parts.length&&productsRead.parts.every((part,index)=>part===parts[index]))return productsRead.all;
+ const all=new Map(),names=new Map(),add=(food,date,country)=>{
+  const said=diaryNameKey(food.name,food.brand);let one=names.get(said);
+  if(!one){
+   const {key,kind}=groceryFoodFor(food.name,food.brand),product=groceryProduct(food.name,food.brand);if(!all.has(key))all.set(key,[]);
+   const same=all.get(key);one=kind==="out"?{dates:new Set(),places:new Set()}:same.find(other=>product.of&&other.of?sameProduct(other.of,product.of):!product.of&&!other.of);
+   if(!one)same.push(one={...product,dates:new Set(),places:new Set()});
+   names.set(said,one);
+  }
+  if(date)one.dates.add(date);if(country)one.places.add(country);
+ };
+ for(const {person,foods} of diaries)for(const entry of foods){
+  if(!entry?.name)continue;
+  for(const food of loggedMealHasRecipe(entry)&&entry.recipe.ingredients.length?entry.recipe.ingredients:[entry])if(food.name)add(food,entry.date,groceryEntryCountry(entry,person));
+ }
+ for(const list of all.values())list.sort((a,b)=>b.dates.size-a.dates.size||([...b.dates].sort().at(-1)>[...a.dates].sort().at(-1)?1:-1));
+ productsRead={parts,all};return all;
+}
+// The ones that were had in the country of a list, or all of them when none was.
+function groceryProducts(key,list){
+ const all=allProducts().get(key)||[],here=GROCERY_COUNTRIES.includes(list?.country)?all.filter(one=>one.places.has(list.country)):all;
+ return here.length?here:all;
+}
+// For a row that stands for any of them: "usually Milsani".
+function usualBrand(key,list){const brand=groceryProducts(key,list).find(one=>one.of)?.brand;return brand?"usually "+brand:""}
+// What an ingredient of a meal puts on a list: the products in the recipe, or the food itself where they aren't sold.
+function mealGroceries(meal,item,servings,list){
+ const lines=new Map(),abroad=of=>{if(!GROCERY_COUNTRIES.includes(list.country))return false;for(const same of allProducts().values()){const one=same.find(row=>row.of===of);if(one)return one.places.size>0&&!one.places.has(list.country)}return false};
+ for(const part of item.parts?.length?item.parts:[{grams:item.grams}]){
+  const {of,brand,name}=part.of&&!abroad(part.of)?part:{name:item.name},old=lines.get(of||"");
+  if(old)old.grams+=part.grams;else lines.set(of||"",{name,brand,of,grams:part.grams});
+ }
+ return [...lines.values()].map(({grams,...line})=>({...line,needs:[{meal:meal.name,...groceryNeed({name:item.name,grams},servings,meal.serves)}]}));
+}
+
+// ---- Edits elsewhere in the app ----
+// A food of My foods got another name or brand: its lines, and what is known about it, go along. A line that was
+// renamed on the list itself keeps that name.
+function groceryFoodRenamed(before,after){
+ const from=diaryNameKey(before.name,before.brand),to=diaryNameKey(after.name,after.brand);
+ if(String(before.name).trim()===String(after.name).trim()&&String(before.brand||"").trim()===String(after.brand||"").trim())return;
+ const known=groceryById("food|"+from),lines=groceryRows("item").filter(row=>row.of&&(row.of===from||sameProduct(row.of,from))),put=[];
+ if(from!==to){
+  if(known&&!groceryById("food|"+to))put.push({...known,id:"food|"+to,v:undefined});
+  put.push({id:"product|"+from,type:"product",name:String(after.name).trim(),brand:String(after.brand||"").trim()});
+ }
+ // Back to a name it had before: no round trip.
+ changeGroceries(put,from!==to&&groceryById("product|"+to)?["product|"+to]:[]);
+ if(!lines.length)return;
+ const now=groceryProduct(after.name,after.brand);
+ changeGroceries(lines.map(row=>({...row,name:row.named?row.name:now.name,brand:now.brand,of:now.of||to})));
+ joinSameGroceries();
+}
+// Once: lines from before lists knew products, where the name says which one it is.
+function linkGroceryLines(){
+ if(groceryNote("linked"))return;
+ noteGrocery("linked",true);
+ changeGroceries(groceryRows("item").filter(row=>!row.of).flatMap(row=>{
+  const same=groceryProducts(groceryFoodKey(row.name),groceryList(row.list)).filter(one=>one.of&&groceryKey(one.name)===groceryKey(row.name));
+  return same.length===1?[{...row,of:same[0].of,brand:same[0].brand}]:[];
+ }));
+}
+// The same for a meal: what is on a list for it, and what they said about it.
+function groceryMealRenamed(before,after){
+ const from=groceryName(before),to=groceryName(after),oldKey=groceryKey(from),newKey=groceryKey(to);if(!from||!to||from===to)return;
+ const put=groceryRows("item").filter(row=>row.needs?.some(need=>need.meal===from)).map(row=>({...row,needs:row.needs.map(need=>need.meal===from?{...need,meal:to}:need)})),drop=[];
+ if(oldKey!==newKey){
+  for(const row of groceryRows("rule").filter(rule=>rule.key===oldKey)){drop.push(row.id);put.push({...row,id:`rule|${row.list}|${newKey}`,key:newKey,name:to})}
+  for(const row of groceryRows("skip").filter(skip=>skip.name===oldKey)){drop.push(row.id);put.push({...row,id:`skip|${row.list}|${newKey}`,name:newKey})}
+ }
+ changeGroceries(put,drop);
 }
 // The questions a fill can ask. They come from patterns in the diaries, and only when the answer changes the list.
 // Every question has an answer beforehand: the one that fits the habit.
@@ -17830,7 +17981,7 @@ const median=values=>{const sorted=[...values].sort((a,b)=>a-b);return sorted.le
 // knows yet, so that "Hüttenkäse" on the list and the cottage cheese in the diary become one food.
 function newDiaryNames(history){
  const names=new Map();
- for(const name of [...groceryRows("item").filter(row=>row.addedBy).map(row=>row.name),...groceryRows("trip").flatMap(row=>row.got)])if(!groceryNameKnown(name)){const key=diaryNameKey(name,"");if(!names.has(key))names.set(key,{key,name,brand:"",typed:true,days:new Set(),grams:[]})}
+ for(const name of [...groceryRows("item").filter(row=>row.addedBy&&!row.of).map(row=>row.name),...groceryRows("trip").flatMap(row=>row.got.filter((_,at)=>!row.of?.[at]))])if(!groceryNameKnown(name)){const key=diaryNameKey(name,"");if(!names.has(key))names.set(key,{key,name,brand:"",typed:true,days:new Set(),grams:[]})}
  for(const row of history.eaten){
   if(row.known)continue;
   const key=diaryNameKey(row.name,row.brand);let seen=names.get(key);
@@ -17839,6 +17990,10 @@ function newDiaryNames(history){
  }
  return [...names.values()].sort((a,b)=>b.days.size-a.days.size).slice(0,NAMES_AT_ONCE);
 }
+// Names that were sorted by earlier rules, which called crisps candy: all of them are looked at once more. A new name for
+// a food in My foods too.
+const RULES=2;
+const oldNames=()=>groceryRows("food").filter(row=>row.v!==RULES).slice(0,NAMES_AT_ONCE).map(row=>{const key=row.id.slice(5),at=key.lastIndexOf("|");return {key,name:key.slice(0,at),brand:key.slice(at+1),again:row,days:new Set(),grams:[]}});
 const everyone=()=>groceryHistory({id:"list|",country:"",who:"both"});
 // One or two new names that were eaten once can wait.
 function groceryNamesWanted(){
@@ -17863,16 +18018,18 @@ function saveGroceryNames(names,result){
   for(const id of food.ids){
    const diary=names[id-1];if(!diary||taken.has(id))continue;taken.add(id);
    // "Blue’s lasagna": the AI doesn't know whose it is, so it keeps the name they gave it.
-   if(themed(diary.name)!==diary.name){put.push({id:"food|"+diary.key,type:"food",to:groceryName(diary.name),kind:about.kind==="out"&&diary.typed?"food":about.kind,unit:about.unit,size:about.size});continue}
+   if(themed(diary.name)!==diary.name){put.push(diary.again||{id:"food|"+diary.key,type:"food",to:groceryName(diary.name),kind:about.kind==="out"&&diary.typed?"food":about.kind,unit:about.unit,size:about.size});continue}
    // What was typed on a list is something to buy, whatever the AI makes of it: dog food is not "out".
-   put.push(diary.typed&&about.kind==="out"?{id:"food|"+diary.key,type:"food",to:diary.name,kind:"food",unit:"",size:0}:{id:"food|"+diary.key,type:"food",to:about.to,kind:about.kind,unit:about.unit,size:about.size});
+   put.push(!diary.again&&diary.typed&&about.kind==="out"?{id:"food|"+diary.key,type:"food",to:diary.name,kind:"food",unit:"",size:0}:{id:"food|"+diary.key,type:"food",to:about.to,kind:about.kind,unit:about.unit,size:about.size});
   }
  }
  // A name the AI left out is asked for once more. Left out again it keeps its own, so it isn't asked for every time.
- const leftOut=names.filter((_,index)=>!taken.has(index+1)).map(diary=>diary.key),before=new Set(groceryNote("namesLeftOut")||[]);
+ const leftOut=names.filter((diary,index)=>!diary.again&&!taken.has(index+1)).map(diary=>diary.key),before=new Set(groceryNote("namesLeftOut")||[]);
  noteGrocery("namesLeftOut",leftOut.filter(key=>!before.has(key)));
- names.forEach((diary,index)=>{if(!taken.has(index+1)&&before.has(diary.key))put.push({id:"food|"+diary.key,type:"food",to:groceryName(diary.name),kind:"food",unit:"",size:0})});
- changeGroceries(put);
+ names.forEach((diary,index)=>{if(!diary.again&&!taken.has(index+1)&&before.has(diary.key))put.push({id:"food|"+diary.key,type:"food",to:groceryName(diary.name),kind:"food",unit:"",size:0})});
+ // What is looked at once more and left out stays as it is.
+ for(const {key,again} of names)if(again&&!put.some(row=>row.id==="food|"+key))put.push(again);
+ changeGroceries(put.map(row=>({...row,v:RULES})));
  joinSameGroceries();
 }
 let naming=null;
@@ -17881,7 +18038,14 @@ const groceryNamesBusy=()=>Boolean(naming);
 function learnGroceryNames(){
  if(naming)return naming;
  if(!groceryAIReady()||Date.now()-(groceryNote("namesTriedAt")||0)<NAMES_RETRY_MS||!groceryNamesWanted())return Promise.resolve(false);
- const names=newDiaryNames(everyone());
+ return askNames(newDiaryNames(everyone()));
+}
+// In the background, at most once a day: the free AI answers a limited number of times.
+function sortGroceryNamesAgain(){
+ const names=oldNames();if(naming||!names.length||!groceryAIReady()||groceryNote("sortedOn")===today())return Promise.resolve(false);
+ noteGrocery("sortedOn",today());return askNames(names);
+}
+function askNames(names){
  noteGrocery("namesTriedAt",Date.now());
  naming=askGroceryAI("foods",groceryNamesText(names),NAMES_LIMIT_MS)
   .then(answer=>{saveGroceryNames(names,answer.result);noteGrocery("namesTriedAt",0);return true})
@@ -17953,7 +18117,7 @@ function draftText(plan,listed){
 function groceryFillText(plan){
  const {key,list,history,questions,effects,rules,note}=plan,{people}=history,day=today(),place=list.country==="US"?"the US":list.country,themed=groceryThemed();
  const listed=names=>themed(names.join(", ")),ago=date=>`last ${Math.max(0,dayDifference(date,day))} days ago`;
- const onList=groceryItems(key).filter(item=>!isPick(item)).map(item=>item.name),later=history.foods.filter(food=>plan.later(food.key)).map(food=>food.name);
+ const byFood=names=>[...new Set(names.map(name=>groceryFoodInfo(name)?.name||name))],onList=byFood(groceryItems(key).filter(item=>!isPick(item)).map(item=>item.name)),later=history.foods.filter(food=>plan.later(food.key)).map(food=>food.name);
  const told=food=>{
   // Once is not a habit: said as it is, without an amount.
   if(food.days===1&&!(food.buys?.count>1)&&!history.fresh)return `- ${food.name}: only once, ${ago(food.last)}`;
@@ -17962,7 +18126,7 @@ function groceryFillText(plan){
  },foods=groceryNeedsFor(history.foods.filter(food=>!plan.never(food.key)),list.days).map(need=>need.food),treats=foods.filter(food=>food.kind==="treat"),needed=usualNeeds(plan).filter(isNeeded).length;
  // Only answers that were given: the ones the app filled in are habits, which the lists below tell already.
  const answered=questions.filter(question=>question.options[list.answers?.[question.id]]);
- const trips=groceryTrips(key).slice(0,3).map(trip=>`- ${formatShortDate(trip.date)}, ${trip.days} days: bought ${listed(trip.got.slice(0,25))||"nothing"}${trip.off?.length?`; took off ${listed(trip.off)}`:""}`);
+ const trips=groceryTrips(key).slice(0,3).map(trip=>`- ${formatShortDate(trip.date)}, ${trip.days} days: bought ${listed(byFood(trip.got).slice(0,25))||"nothing"}${trip.off?.length?`; took off ${listed(trip.off)}`:""}`);
  return [
   `Today is ${formatShortDate(day)}. Shopping ${place?`in ${place} `:`for “${themed(list.name)}” `}for ${list.days} day${list.days===1?"":"s"}. Eating: ${people.map(person=>person.theme).join(" and ")} (${people.length} ${people.length===1?"person":"people"}).`,
   ...people.map(person=>`${person.theme} logged ${person.logged} days in the last 5 weeks: ${person.calories} kcal, ${person.protein} g protein a day.${person.goals?.calories?` Goal ${Math.round(person.goals.calories)} kcal, ${Math.round(person.goals.protein)} g protein.`:""}`),
@@ -18438,12 +18602,12 @@ function readGroceryIdeas(plan,answer){
  return ideas;
 }
 const neededFor=(key,meal)=>groceryItems(key).some(item=>item.needs?.some(need=>need.meal===meal));
-const stillToAdd=(key,idea)=>{const on=name=>Boolean(groceryItem(key,name));return !idea.items?!on(idea.name):idea.added?!neededFor(key,idea.name):ideaBuys(idea).some(item=>!on(item.name))};
+const stillToAdd=(key,idea)=>{const on=name=>Boolean(groceryItemLike(key,name));return !idea.items?!on(idea.name):idea.added?!neededFor(key,idea.name):ideaBuys(idea).some(item=>!on(item.name))};
 // What a list shows now: suggestions that aren't on it yet. A spare one takes the place of one that was used, and one
 // that is taken off the list again comes back. A dinner added as a whole (`added`) counts as on it while anything for
 // it is there, one added in parts until all of it is.
 function shownGroceryIdeas(key){
- const has=name=>{const item=groceryItem(key,name);return Boolean(item&&!item.done)};
+ const has=name=>{const item=groceryItemLike(key,name);return Boolean(item&&!item.done)};
  const open=(groceryById(`ideas|${key}`)?.ideas||[]).filter(idea=>stillToAdd(key,idea));
  return {has,dinners:open.filter(idea=>idea.items).slice(0,DINNERS_SHOWN),foods:open.filter(idea=>!idea.items).slice(0,FOODS_SHOWN)};
 }
@@ -18472,7 +18636,7 @@ async function findGroceryIdeas(key,changed,more=false){
   const {result}=await askGroceryAI("ideas",groceryIdeasText(plan),IDEAS_LIMIT_MS),ended=!groceryList(key)||shop()!==before,ideas=ended?[]:readGroceryIdeas(groceryFillPlan(key),result);
   noteGrocery("ideasOwed",undefined,key);
   // What is on the list, or partly, stays: the rest can still be added, and it comes back when it is taken off.
-  const begun=(groceryById(`ideas|${key}`)?.ideas||[]).filter(idea=>idea.items?neededFor(key,idea.name):groceryItem(key,idea.name));
+  const begun=(groceryById(`ideas|${key}`)?.ideas||[]).filter(idea=>idea.items?neededFor(key,idea.name):groceryItemLike(key,idea.name));
   if(ideas.length)changeGroceries([{id:`ideas|${key}`,type:"ideas",list:key,about,ideas:[...begun,...ideas]},restRow(ideas.map(idea=>idea.name))]);
   else if(more&&!ended)showToast("Nothing new this time. Try again.");
  }catch(error){
@@ -18550,8 +18714,18 @@ const PANELS={
   return {title:"Meals",context:"Adding to "+list.name,body:`<input id="groceryMealSearch" type="search" class="field" autocomplete="off" enterkeyhint="search" aria-label="Search meals" placeholder="Search meals or ingredients" value="${escapeHTML(sheet.query||"")}"><div id="groceryMealRows" class="grocery-box grocery-scroll">${shown.length?"":'<p class="grocery-hint">No meal like that yet.</p>'}${shown.map(meal=>{const {on}=mealPlan(meal,list),name=escapeHTML(meal.name),open=sheet.open===meal.key;return `<div class="grocery-meal-card"><div class="grocery-meal-row"><button type="button" class="grocery-group-tick" role="checkbox" data-grocery="pickMeal" data-value="${escapeHTML(meal.key)}" aria-checked="${on}" aria-label="Add ${name}"><span class="grocery-ring" data-state="${on?"all":"none"}" aria-hidden="true">${on?GROCERY_TICK:""}</span></button><button type="button" class="grocery-meal-head" data-grocery="showMeal" data-value="${escapeHTML(meal.key)}" aria-expanded="${open}"><span class="grocery-text"><span class="grocery-meal">${name}</span><span class="grocery-note">${there.has(meal.name)?"On your list":escapeHTML(groceryMealNote(meal)+(groceryRecipe(meal.name)?" · Recipe":""))}</span></span>${GROCERY_CHEVRON}</button></div>${open?mealParts(meal,mealPlan(meal,list),key):""}</div>`}).join("")}</div><button type="button" id="groceryMealsAdd" class="${picked.length?"primary":"secondary is-dim"} grocery-primary" data-grocery="addMeals"${picked.length?"":" disabled"}>${picked.length>1?`Add ${picked.length} meals`:picked.length?"Add "+escapeHTML(picked[0].name):"Choose meals to add"}</button>`};
  },
  browse(key,list){
-  const history=groceryHistory(list),source=sheet.source||"usuals",rules=groceryRules(key),hidden=food=>["never","not"].includes(rules.get(food.key)?.rule),has=name=>{const item=groceryItem(key,name);return Boolean(item&&!item.done)};
-  const row=(need,options=true)=>{const {food}=need,rule=rules.get(food.key)?.rule,tail=rule==="always"?"Always":rule==="less"?"Less often":groceryHabit(need);return groceryPickRow(food.name,has(food.name),options?{tail:tail?`<span class="grocery-count">${tail}</span>`:"",after:`<button type="button" class="grocery-options" data-grocery="foodOptions" data-value="${escapeHTML(food.name)}" aria-label="Options for ${escapeHTML(food.name)}">⋯</button>`}:{})};
+  const history=groceryHistory(list),source=sheet.source||"usuals",rules=groceryRules(key),hidden=food=>["never","not"].includes(rules.get(food.key)?.rule),on=item=>Boolean(item&&!item.done),has=line=>on(groceryItem(key,line)),hasAny=name=>on(groceryItemLike(key,name));
+  const row=(need,options=true)=>{const {food}=need,rule=rules.get(food.key)?.rule,tail=rule==="always"?"Always":rule==="less"?"Less often":groceryHabit(need);const more=options?{tail:tail?`<span class="grocery-count">${tail}</span>`:"",after:`<button type="button" class="grocery-options" data-grocery="foodOptions" data-value="${escapeHTML(food.name)}" aria-label="Options for ${escapeHTML(food.name)}">⋯</button>`}:{},products=groceryProducts(food.key,list);
+   if(products.length<2)return productRow(products[0]||{name:food.name},products[0]?.of?has(products[0])||hasAny(food.name):hasAny(food.name),more);
+   // Several they swap around are one row, that opens to choose which.
+   const open=sheet.open===food.key,brands=[...new Map(products.filter(one=>one.brand).map(one=>[groceryKey(one.brand),one.brand])).values()];
+   return groceryPickRow(food.name,hasAny(food.name),{...more,note:brands.slice(0,3).join(", ")+(brands.length>3?` and ${brands.length-3} more`:"")||`${products.length} kinds`,value:food.key,open})+(open?`<div class="grocery-products">${groceryPickRow("Any kind",has(food.name),{value:food.name})}${products.filter(one=>one.of).map(one=>productRow(one,has(one))).join("")}</div>`:"");
+  };
+  // Nobody swaps one candy for another: each is a row.
+  const treatRows=need=>{
+   const {food}=need,products=groceryProducts(food.key,list).filter(one=>one.of).map(one=>({one,days:[...one.dates].filter(date=>food.dates.has(date)).length})).filter(({days})=>days);
+   return products.length<2?row(need):products.map(({one,days})=>{const habit=groceryHabit({food:{days,perWeek:food.perWeek*days/food.days}});return productRow(one,has(one),{tail:habit?`<span class="grocery-count">${habit}</span>`:"",after:`<button type="button" class="grocery-options" data-grocery="foodOptions" data-value="${escapeHTML(food.name)}" aria-label="Options for ${escapeHTML(food.name)}">⋯</button>`})}).join("");
+  };
   // What they most likely need in these days comes first: by how often they eat and buy it, and what is still at home.
   const ranked=foods=>groceryNeedsFor(foods.filter(food=>!hidden(food)),list.days).slice(0,BROWSE_MAX);
   // Probably needed, then often, then now and then: an order only, without headings.
@@ -18568,9 +18742,9 @@ const PANELS={
    const away=[...rules.values()].filter(rule=>["never","not"].includes(rule.rule)).sort((a,b)=>a.name<b.name?-1:1);
    if(away.length)rows+=`<button type="button" class="grocery-more" data-grocery="showHidden" aria-expanded="${Boolean(sheet.hidden)}">${sheet.hidden?"Hide":"Show"} what’s never suggested · ${away.length}</button>${sheet.hidden?away.map(rule=>`<div class="grocery-pick"><span class="grocery-text"><span class="grocery-name">${escapeHTML(rule.name)}</span></span><button type="button" class="grocery-link" data-grocery="suggestAgain" data-value="${escapeHTML(rule.name)}">Suggest again</button></div>`).join(""):""}`;
   }else if(source==="last"){
-   const known=new Map(history.foods.map(food=>[food.key,food])),last=(groceryTrips(key)[0]?.got||[]).map(name=>({...known.get(groceryFoodKey(name)),name,key:groceryFoodKey(name)})),left=last.filter(food=>!has(food.name));
-   rows=last.sort((a,b)=>(b.often||0)-(a.often||0)).map(food=>row({food},false)).join("")+(left.length>1?`<button type="button" class="grocery-more" data-grocery="addLast">Add all ${left.length}</button>`:"")||'<p class="grocery-hint">What you tick off shows up here after Done shopping.</p>';
-  }else rows=ranked(history.foods.filter(food=>food.kind==="treat")).map(need=>row(need)).join("")||'<p class="grocery-hint">No treats in your diary lately.</p>';
+   const known=new Map(history.foods.map(food=>[food.key,food])),last=lastLines(key).map(line=>({line,often:known.get(groceryFoodKey(line.name))?.often||0})),left=last.filter(({line})=>!has(line));
+   rows=last.sort((a,b)=>b.often-a.often).map(({line})=>productRow(line,has(line))).join("")+(left.length>1?`<button type="button" class="grocery-more" data-grocery="addLast">Add all ${left.length}</button>`:"")||'<p class="grocery-hint">What you tick off shows up here after Done shopping.</p>';
+  }else rows=ranked(history.foods.filter(food=>food.kind==="treat")).map(treatRows).join("")||'<p class="grocery-hint">No treats in your diary lately.</p>';
   const tabs=segment("Browse","source",[["Usuals","usuals",source==="usuals"],["Last time","last",source==="last"],["Treats","treats",source==="treats"]]);
   return {title:"Browse",context:groceryNamesBusy()?"Tidying up the names from your diary…":"Adding to "+list.name,body:`${tabs}<div class="grocery-box grocery-scroll grocery-browse" role="region" aria-label="Foods to add" tabindex="0">${rows}</div>`};
  },
@@ -18578,7 +18752,7 @@ const PANELS={
  item(key,list){
   const item=groceryById(sheet.item);if(!item)return {title:"Item",context:"",body:'<p class="grocery-hint">This was taken off the list.</p>'};
   const about=groceryFoodInfo(item.name);
-  return {title:item.name,context:"On the "+list.name+" list",body:`${field("groceryItemName","Name",`maxlength="60" enterkeyhint="done" value="${escapeHTML(sheet.name??item.name)}"`)}<div class="grocery-field"><label for="groceryItemAmount">How much?</label><div class="grocery-amount"><button type="button" class="secondary" data-grocery="stepItem" data-value="-1" aria-label="Less">−</button><input id="groceryItemAmount" class="field" autocomplete="off" maxlength="40" enterkeyhint="done" placeholder="2, 500 g, 1 pack…" value="${escapeHTML(sheet.amount??itemAmount(item))}"><button type="button" class="secondary" data-grocery="stepItem" data-value="1" aria-label="More">+</button></div></div><button type="button" id="groceryItemSave" class="primary grocery-primary" data-grocery="saveItem">Save</button>${about&&about.kind!=="out"?`<button type="button" class="grocery-more" data-grocery="aboutItem">Where you buy it, and how often to suggest it ›</button>`:""}<button type="button" class="grocery-more is-danger" data-grocery="takeOff" data-value="${escapeHTML(item.id)}">Take off the list</button>`};
+  return {title:item.name,context:[productBrand(item),"On the "+list.name+" list"].filter(Boolean).join(" · "),body:`${field("groceryItemName","Name",`maxlength="60" enterkeyhint="done" value="${escapeHTML(sheet.name??item.name)}"`)}<div class="grocery-field"><label for="groceryItemAmount">How much?</label><div class="grocery-amount"><button type="button" class="secondary" data-grocery="stepItem" data-value="-1" aria-label="Less">−</button><input id="groceryItemAmount" class="field" autocomplete="off" maxlength="40" enterkeyhint="done" placeholder="2, 500 g, 1 pack…" value="${escapeHTML(sheet.amount??itemAmount(item))}"><button type="button" class="secondary" data-grocery="stepItem" data-value="1" aria-label="More">+</button></div></div><button type="button" id="groceryItemSave" class="primary grocery-primary" data-grocery="saveItem">Save</button>${about&&about.kind!=="out"?`<button type="button" class="grocery-more" data-grocery="aboutItem">Where you buy it, and how often to suggest it ›</button>`:""}<button type="button" class="grocery-more is-danger" data-grocery="takeOff" data-value="${escapeHTML(item.id)}">Take off the list</button>`};
  },
  why:(key,list)=>({title:sheet.name,context:"Taken off this time. What about next time?",body:ruleRows(key,list,false)}),
  list(){
@@ -18590,12 +18764,17 @@ const PANELS={
   return {title:list.name,context:"The name shows on both phones",back:"Back to your lists",body:`<div class="grocery-field"><label for="groceryListRename">Name</label><div class="grocery-rename"><input id="groceryListRename" class="field" autocomplete="off" maxlength="40" enterkeyhint="done" value="${escapeHTML(list.name)}"><button type="button" id="groceryListRenameSave" class="secondary" data-grocery="renameList">Save</button></div></div>${last?"":'<button type="button" class="grocery-delete" data-grocery="deleteList">Delete this list</button>'}`};
  }
 };
+const productRow=(line,on,more={})=>groceryPickRow(line.name,on,{...more,note:productBrand(line),value:line.of?JSON.stringify([line.name,line.brand||"",line.of]):line.name});
+const lineFrom=value=>{if(value[0]!=="[")return {name:value};const [name,brand,of]=JSON.parse(value);return {name,brand,of}};
+const lastLines=key=>{const trip=groceryTrips(key)[0];return trip?groceryTripLines(trip):[]};
 const groceryFillTitle=key=>groceryPicks(key).length?"Redo fill":"Fill list";
 const fillButton=(key,list)=>`<button type="button" class="primary grocery-primary" data-grocery="fill">${groceryPicks(key).length?"Redo":"Fill"} for ${shopDaysText(list)}</button>`;
 function mealParts(meal,{off,servings},key){
  const recipe=groceryRecipe(meal.name);
- return `<div class="grocery-meal-parts"><div class="grocery-servings"><span class="grocery-label">Servings</span><span class="grocery-stepper"><button type="button" data-grocery="servings" data-value="-1" aria-label="One serving less">−</button><span aria-live="polite">${servings}</span><button type="button" data-grocery="servings" data-value="1" aria-label="One serving more">+</button></span></div><div class="grocery-rail">${meal.items.map(item=>{const on=!off.includes(groceryKey(item.name));return `<button type="button" class="grocery-main grocery-part${on?"":" is-off"}" role="checkbox" data-grocery="mealPart" data-value="${escapeHTML(groceryKey(item.name))}" aria-checked="${on}"><span class="grocery-ring" data-state="${on?"all":"none"}" aria-hidden="true">${on?GROCERY_TICK:""}</span><span class="grocery-text"><span class="grocery-name">${escapeHTML(item.name)}</span></span><span class="grocery-count">${[groceryNeedText(item,servings,meal.serves),groceryLastGot(key,item)].filter(Boolean).join(" · ")}</span></button>`}).join("")}${recipe?groceryRecipeSteps(recipe.steps):""}</div>${meal.saved?"":'<button type="button" class="grocery-more" data-grocery="removeMeal">Remove from Meals</button>'}</div>`;
+ return `<div class="grocery-meal-parts"><div class="grocery-servings"><span class="grocery-label">Servings</span><span class="grocery-stepper"><button type="button" data-grocery="servings" data-value="-1" aria-label="One serving less">−</button><span aria-live="polite">${servings}</span><button type="button" data-grocery="servings" data-value="1" aria-label="One serving more">+</button></span></div><div class="grocery-rail">${meal.items.map(item=>{const on=!off.includes(groceryKey(item.name));return `<button type="button" class="grocery-main grocery-part${on?"":" is-off"}" role="checkbox" data-grocery="mealPart" data-value="${escapeHTML(groceryKey(item.name))}" aria-checked="${on}"><span class="grocery-ring" data-state="${on?"all":"none"}" aria-hidden="true">${on?GROCERY_TICK:""}</span><span class="grocery-text">${partText(item)}</span><span class="grocery-count">${[groceryNeedText(item,servings,meal.serves),groceryLastGot(key,item)].filter(Boolean).join(" · ")}</span></button>`}).join("")}${recipe?groceryRecipeSteps(recipe.steps):""}</div>${meal.saved?"":'<button type="button" class="grocery-more" data-grocery="removeMeal">Remove from Meals</button>'}</div>`;
 }
+// An ingredient as it goes on the list: the product in the recipe, or the food when there are several.
+function partText(item){const [part,more]=item.parts||[],line=part?.of&&!more?part:item,brand=productBrand(line);return `<span class="grocery-name">${escapeHTML(line.name)}</span>${brand?`<span class="grocery-note">${escapeHTML(brand)}</span>`:""}`}
 const groceryRule=(key,name)=>{const rules=groceryRules(key);return (rules.get(groceryKey(name))||rules.get(groceryFoodKey(name)))?.rule||""};
 // The same choices whether a pick was just taken off or opened from Browse.
 function ruleRows(key,list,browsing){
@@ -18680,7 +18859,7 @@ const GROCERY_SHEET_ACTIONS={
  // What is on the list already moves under its meal.
  addMeals(key){
   const list=groceryList(key),picked=groceryHistory(list).meals.filter(meal=>sheet.plans?.[meal.key]?.on);if(!picked.length)return;
-  const rows=picked.flatMap(meal=>{const {off,servings}=mealPlan(meal,list);return meal.items.filter(item=>!off.includes(groceryKey(item.name))).map(item=>({name:item.name,needs:[{meal:meal.name,...groceryNeed(item,servings,meal.serves)}]}))});
+  const rows=picked.flatMap(meal=>{const {off,servings}=mealPlan(meal,list);return meal.items.filter(item=>!off.includes(groceryKey(item.name))).flatMap(item=>mealGroceries(meal,item,servings,list))});
   const {undo}=addGroceries(key,rows);
   closeGrocerySheet();renderGroceries();groceryUndoToast("Added "+(picked.length>1?countText(picked.length,"meal"):picked[0].name),undo);
  },
@@ -18690,8 +18869,13 @@ const GROCERY_SHEET_ACTIONS={
   const undo=changeGroceries([{...row,gone:true}]);sheet.open="";renderGroceries();groceryUndoToast("Removed "+row.name,undo);
  },
  source(key,value){show("browse",{source:value})},
- pick(key,name){const item=groceryItem(key,name);if(item&&!item.done)changeGroceries([],[item.id]);else addGroceries(key,[{name}]);renderGroceries()},
- addLast(key){addGroceries(key,(groceryTrips(key)[0]?.got||[]).filter(name=>{const item=groceryItem(key,name);return !item||item.done}).map(name=>({name})));renderGroceries()},
+ pick(key,value){
+  const line=lineFrom(value),{name}=line,one=groceryProducts(groceryFoodKey(name),groceryList(key)).length<2;
+  // "Any kind" is only that; a food that is one product is on the list under either name.
+  const item=groceryItem(key,line)||(one?groceryItemLike(key,name):null);if(item&&!item.done)changeGroceries([],[item.id]);else addGroceries(key,[line]);renderGroceries();
+ },
+ openProducts(key,value){sheet.open=sheet.open===value?"":value;renderGrocerySheet()},
+ addLast(key){addGroceries(key,lastLines(key).filter(line=>{const item=groceryItem(key,line);return !item||item.done}));renderGroceries()},
  showHidden(){sheet.hidden=!sheet.hidden;renderGrocerySheet()},
  showElsewhere(){sheet.elsewhere=!sheet.elsewhere;renderGrocerySheet()},
  setPlace(key,to){setGroceryPlace(sheet.name,to);renderGroceries()},
@@ -18720,7 +18904,7 @@ const GROCERY_SHEET_ACTIONS={
   if(item&&(name!==item.name||text!==itemAmount(item))){const same=text===itemAmount(item);setGroceryBar(key,null);editGrocery(key,item,{...(same?item:readItemAmount(text)),...(same&&item.ai?{note:""}:{}),name})}
   closeGrocerySheet();renderGroceries();
  },
- aboutItem(){const {item}=sheet,name=groceryById(item)?.name;if(name)show("food",{name,item})},
+ aboutItem(){const {item}=sheet,row=groceryById(item),name=row?.of?groceryFoodInfo(row.name)?.name:row?.name;if(name)show("food",{name,item})},
  listWho(key,value){sheet.who=value;renderGrocerySheet()},
  createList(){
   const name=groceryName(document.getElementById("groceryListName").value);if(!name){document.getElementById("groceryListName").focus();return}
@@ -18737,7 +18921,7 @@ function renameGrocery(from,to){
  // Back to a name it had before: no round trip.
  if(groceryRows("rename").some(row=>row.id==="rename|"+newKey))drop.push("rename|"+newKey);
  if(oldKey===newKey)drop.push("rename|"+oldKey);
- for(const item of groceryRows("item").filter(row=>groceryFoodKey(row.name)===groceryFoodKey(from)))put.push({...item,name:to});
+ for(const item of groceryRows("item").filter(row=>!row.of&&groceryFoodKey(row.name)===groceryFoodKey(from)))put.push({...item,name:to});
  for(const rule of groceryRows("rule").filter(row=>groceryKey(row.name)===oldKey)){if(newKey!==oldKey)drop.push(rule.id);put.push({...rule,id:`rule|${rule.list}|${newKey}`,key:newKey,name:to})}
  for(const food of groceryRows("food").filter(row=>groceryKey(row.to)===oldKey&&oldKey===newKey))put.push({...food,to});
  changeGroceries(put.filter(row=>oldKey!==newKey||row.type!=="rename"),drop);
@@ -18783,13 +18967,15 @@ function showGroceryList(key){
 }
 const isOpen=()=>!document.getElementById("groceriesScreen")?.classList.contains("hidden");
 // Names and answers arrive while the screen is used: show what changed when they do.
-function prepare(){const key=openGroceryListKey();if(key&&isOpen())prepareGroceryFill(key).then(()=>{if(!isOpen())return;renderGroceriesWhenFree();if(!groceryFilling())findOwedGroceryIdeas(key,renderGroceriesWhenFree)})}
-function openGroceries(){endGroceryBars();releaseDroppedIdeas();dropTriedShops();separateSkips();setSharedSyncLive(true);finishForgottenShops();renderGroceries({open:true});document.getElementById("groceriesScreen").classList.remove("hidden");document.getElementById("groceriesBody").scrollTop=0;prepare()}
+function prepare(){const key=openGroceryListKey();if(key&&isOpen())prepareGroceryFill(key).then(()=>{if(!isOpen())return;renderGroceriesWhenFree();if(!groceryFilling())findOwedGroceryIdeas(key,renderGroceriesWhenFree);sortGroceryNamesAgain().then(done=>{if(done)renderGroceriesWhenFree()})})}
+// over: from "View" in a message. It lies on top of the screen they are on, so that going back ends up there again.
+function viewGroceries(key){visitedList=key;openGroceries({over:true})}
+function openGroceries({over=false}={}){document.documentElement.classList.toggle("groceries-over",over);endGroceryBars();releaseDroppedIdeas();dropTriedShops();linkGroceryLines();separateSkips();setSharedSyncLive(true);finishForgottenShops();renderGroceries({open:true});document.getElementById("groceriesScreen").classList.remove("hidden");document.getElementById("groceriesBody").scrollTop=0;prepare()}
 function closeClearConfirm(){document.getElementById("groceryClearConfirm").classList.add("hidden")}
 function closeGroceries(){
  closeClearConfirm();
  if(document.activeElement instanceof HTMLElement)document.activeElement.blur();
- closeGrocerySheet();document.getElementById("groceriesScreen").classList.add("hidden");
+ closeGrocerySheet();document.getElementById("groceriesScreen").classList.add("hidden");document.documentElement.classList.remove("groceries-over");
  // Undo is for a slip of the finger; what was left behind is done.
  endGroceryBars();hideToast("groceries");hideToast("groceryFill");setSharedSyncLive(false);
  fitGroceriesAboveKeyboard();
@@ -18843,8 +19029,8 @@ function sayBar(key,items){
 const ring=(state,mark)=>`<span class="grocery-ring" data-state="${state}" aria-hidden="true">${mark}</span>`;
 const PENCIL='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 5.5l3 3M4.5 19.5l.8-3.8L16.8 4.2a1.7 1.7 0 0 1 2.4 0l.6.6a1.7 1.7 0 0 1 0 2.4L8.3 18.7z"/></svg>';
 function itemRow(item){
- const id=escapeHTML(item.id),name=escapeHTML(item.name),note=groceryItemNote(item),other=item.addedBy&&item.addedBy!==sharedAuthor()?sharedWorkspaceState?.profiles.find(profile=>profile.id.slice(-8)===item.addedBy):null;
- return `<div class="food-swipe-item" data-food-swipe data-food-kind="grocery" data-food-id="${id}"><button type="button" class="food-swipe-delete" data-food-swipe-delete tabindex="-1" aria-label="Take off ${name}">${SWIPE_TRASH}</button><div class="food-swipe-front grocery-row${item.done?" is-done":""}"><button type="button" class="grocery-main" data-swipe-row data-grocery="tick" data-value="${id}" aria-pressed="${Boolean(item.done)}">${ring(item.done?"all":"none",item.done?GROCERY_TICK:"")}<span class="grocery-text"><span class="grocery-name">${name}</span>${note||(item.ai&&!item.needs)?`<span class="grocery-note">${item.ai&&!item.needs?SPARK+" ":""}${escapeHTML(note||"Added by AI")}</span>`:""}</span>${other?`<span class="grocery-who" data-theme="${other.theme==="pink"?"pink":"blue"}">${escapeHTML(other.name||"")}</span>`:""}</button><button type="button" class="grocery-edit" data-grocery="editItem" data-value="${id}" aria-label="Edit ${name}">${PENCIL}</button></div></div>`;
+ const id=escapeHTML(item.id),name=escapeHTML(item.name),list=groceryList(item.list),brand=productBrand(item)||(!item.of&&(item.ai||item.needs)&&list?usualBrand(groceryFoodKey(item.name),list):""),note=[item.of?brand:"",groceryItemNote(item)||(item.ai&&!item.needs?"Added by AI":""),item.of?"":brand].filter(Boolean).join(" · "),other=item.addedBy&&item.addedBy!==sharedAuthor()?sharedWorkspaceState?.profiles.find(profile=>profile.id.slice(-8)===item.addedBy):null;
+ return `<div class="food-swipe-item" data-food-swipe data-food-kind="grocery" data-food-id="${id}"><button type="button" class="food-swipe-delete" data-food-swipe-delete tabindex="-1" aria-label="Take off ${name}">${SWIPE_TRASH}</button><div class="food-swipe-front grocery-row${item.done?" is-done":""}"><button type="button" class="grocery-main" data-swipe-row data-grocery="tick" data-value="${id}" aria-pressed="${Boolean(item.done)}">${ring(item.done?"all":"none",item.done?GROCERY_TICK:"")}<span class="grocery-text"><span class="grocery-name">${name}</span>${note?`<span class="grocery-note">${item.ai&&!item.needs?SPARK+" ":""}${escapeHTML(note)}</span>`:""}</span>${other?`<span class="grocery-who" data-theme="${other.theme==="pink"?"pink":"blue"}">${escapeHTML(other.name||"")}</span>`:""}</button><button type="button" class="grocery-edit" data-grocery="editItem" data-value="${id}" aria-label="Edit ${name}">${PENCIL}</button></div></div>`;
 }
 // An ingredient shows once, under the first meal that needs it.
 const mealOf=item=>item.needs?.[0]?.meal||"";
@@ -18879,8 +19065,9 @@ function renderIdeas(key){
  root.innerHTML=(any?`<button type="button" class="grocery-ideas-title" data-grocery="foldIdeas" aria-expanded="${!folded}"><span>AI suggestions</span>${GROCERY_CHEVRON}</button>`:"")+(folded?"":dinners.map(dinner).join("")+foods.map(food).join("")+more);
 }
 // One kind of row wherever something can be added: + adds it, ✓ and crossed out means it is on the list.
-function groceryPickRow(name,on,{tail="",after=""}={}){
- return `<div class="grocery-pick${on?" is-on":""}"><button type="button" class="grocery-pick-main" data-grocery="pick" data-value="${escapeHTML(name)}" aria-pressed="${on}"><span class="grocery-pick-mark" aria-hidden="true">${on?"✓":"+"}</span><span class="grocery-text"><span class="grocery-name">${escapeHTML(name)}</span></span>${tail}</button>${after}</div>`;
+// value: a product instead of a name. open: a food of which they have several, whose products show below it.
+function groceryPickRow(name,on,{tail="",after="",note="",value=name,open=null}={}){
+ return `<div class="grocery-pick${on?" is-on":""}"><button type="button" class="grocery-pick-main" ${open===null?`data-grocery="pick" data-value="${escapeHTML(value)}" aria-pressed="${on}"`:`data-grocery="openProducts" data-value="${escapeHTML(value)}" aria-expanded="${open}"`}><span class="grocery-pick-mark" aria-hidden="true">${on?"✓":open===null?"+":GROCERY_CHEVRON}</span><span class="grocery-text"><span class="grocery-name">${escapeHTML(name)}</span>${note?`<span class="grocery-note">${escapeHTML(note)}</span>`:""}</span>${tail}</button>${after}</div>`;
 }
 
 // ---- What the buttons do ----
@@ -18952,7 +19139,7 @@ const GROCERY_ACTIONS={
  },
  ideaPart(key,value){
   const [name,part]=value.split("|"),idea=findIdea(key,name),item=idea?.items.find(row=>row.name===part);if(!item)return;
-  const on=groceryItem(key,part),recipe=ideaMealRow(idea);
+  const on=groceryItemLike(key,part),recipe=ideaMealRow(idea);
   // With its last ingredient off again, the dinner isn't one of their meals either.
   if(on&&!on.done){
    // Only what this dinner needs of it goes: not what another meal needs or was typed by hand.
@@ -19008,7 +19195,7 @@ document.getElementById("groceryInput")?.addEventListener("paste",event=>{
  event.preventDefault();const input=event.currentTarget;input.setRangeText(text.split(/\r?\n/).map(line=>line.trim()).filter(Boolean).join(", "),input.selectionStart,input.selectionEnd,"end");syncGroceryAddButton();
 });
 async function copyGroceries(){
- const key=openGroceryListKey(),left=groceryItems(key).filter(item=>!item.done),names=[...left.filter(mealOf),...left.filter(item=>!mealOf(item))].map(item=>[item.name,item.amount&&(!item.needs||item.byHand)?`(${groceryAmountText(item.amount,item.unit)})`:""].filter(Boolean).join(" "));
+ const key=openGroceryListKey(),left=groceryItems(key).filter(item=>!item.done),names=[...left.filter(mealOf),...left.filter(item=>!mealOf(item))].map(item=>[[item.name,productBrand(item)].filter(Boolean).join(", "),item.amount&&(!item.needs||item.byHand)?`(${groceryAmountText(item.amount,item.unit)})`:""].filter(Boolean).join(" "));
  if(!names.length){showToast("Nothing left to get.");return}
  try{await navigator.clipboard.writeText(names.join("\n"));showToast("Copied "+countText(names.length,"item"))}catch{/* not allowed by the browser */showToast("Couldn’t copy the list.")}
 }
@@ -19032,27 +19219,30 @@ for(const type of ["resize","scroll"])window.visualViewport?.addEventListener(ty
 // putting them on the list of the country the phone is in.
 
 const listKey=()=>{const list=groceryLists().find(one=>one.country===phoneCountry());return list?groceryListKey(list):openGroceryListKey()};
-// items: [{meal} or {food}]. Returns [{name, needs, on, note}]. What is on the list, or probably at home, starts unticked. ticked: it is on the list as bought;
+// items: [{meal} or {food}]. Returns [{name, brand, of, needs, on, note}]. What is on the list, or probably at home, starts unticked. ticked: it is on the list as bought;
 // adding it again unticks it there.
 function foodsToBuy(items){
  const key=listKey(),list=groceryList(key);if(!list)return [];
  const history=groceryHistory(list),home=new Set(history.foods.filter(food=>food.atHome>0).map(food=>food.key)),out=new Map();
- const add=(name,need)=>{
-  const food=groceryFoodKey(name);if(!food)return;
-  const old=out.get(food);if(old){if(need)old.needs.push(need);return}
-  const there=groceryItem(key,name),listed=Boolean(there&&!there.done),ticked=Boolean(there?.done),atHome=home.has(food)||LASTS_LONG.test(name);
-  out.set(food,{name,needs:need?[need]:[],listed,ticked,on:!listed&&!ticked&&!atHome,note:listed?"On your list":ticked?"Marked as bought":atHome?"Probably at home":""});
+ const add=(line,needs=[])=>{
+  const {name,brand,of}=line,food=groceryFoodKey(name),id=of||food;if(!food)return;
+  const old=out.get(id);if(old){old.needs.push(...needs);return}
+  // The same name without a brand becomes this product: that is news.
+  const there=groceryItem(key,line),listed=Boolean(there&&!there.done&&(there.brand||!brand)),ticked=Boolean(there?.done),atHome=home.has(food)||LASTS_LONG.test(name);
+  out.set(id,{name,brand,of,needs:[...needs],listed,ticked,on:!listed&&!ticked&&!atHome,note:listed?"On your list":ticked?"Marked as bought":atHome?"Probably at home":""});
  };
  for(const {meal:from,food:one} of items){
-  if(!from){add(groceryFoodFor(one.name,one.brand).name);continue}
+  if(!from){add(groceryProduct(one.name,one.brand));continue}
   const meal=history.meals.find(one=>one.key===groceryKey(from.name)),servings=meal&&mealServings(meal,groceryEaters(list).length);
-  if(meal)for(const item of meal.items)add(item.name,{meal:meal.name,...groceryNeed(item,servings,meal.serves)});
-  else for(const food of from.ingredients||[])if(food.name)add(groceryFoodFor(food.name,food.brand).name);
+  if(meal)for(const item of meal.items)for(const {needs,...line} of mealGroceries(meal,item,servings,list))add(line,needs);
+  else for(const food of from.ingredients||[])if(food.name)add(groceryProduct(food.name,food.brand));
  }
  return [...out.values()];
 }
 // Returns what undoGroceryChange() needs.
-const buyFoods=foods=>addGroceries(listKey(),foods.map(({name,needs})=>({name,...(needs.length?{needs}:{})}))).undo;
+const buyFoods=foods=>addGroceries(listKey(),foods.map(({name,brand,of,needs})=>({name,brand,of,...(needs.length?{needs}:{})}))).undo;
+// The second button of what is said about it: opens that list on top of the screen they are on.
+const VIEW_GROCERIES={moreLabel:"View",onMore(){viewGroceries(listKey())}};
 const LISTED_TEXT="Already on your grocery list";
 function boughtText(foods){
  const back=foods.filter(food=>food.ticked).length,added=foods.length-back;
@@ -19062,7 +19252,7 @@ function boughtText(foods){
 // What of a meal is missing. Its boxes have data-buy, its buttons data-buy-do.
 function buyPicker(foods){
  const count=foods.filter(food=>food.on).length;
- return `<p>What do you need?</p>${foods.map((food,index)=>`<label><input type="checkbox" class="meal-picker-check" data-buy="${index}"${food.on?" checked":""}${food.listed?" disabled":""}><span>${escapeHTML(food.name)}</span><small>${food.note}</small></label>`).join("")}<div><button type="button" class="secondary" data-buy-do="cancel">Cancel</button><button type="button" class="primary" data-buy-do="add"${count?"":" disabled"}>${count?`Add ${count} to groceries`:"Add to groceries"}</button></div>`;
+ return `<p>What do you need?</p>${foods.map((food,index)=>`<label><input type="checkbox" class="meal-picker-check" data-buy="${index}"${food.on?" checked":""}${food.listed?" disabled":""}><span>${escapeHTML(food.name)}</span><small>${escapeHTML([productBrand(food),food.note].filter(Boolean).join(" · "))}</small></label>`).join("")}<div><button type="button" class="secondary" data-buy-do="cancel">Cancel</button><button type="button" class="primary" data-buy-do="add"${count?"":" disabled"}>${count?`Add ${count} to groceries`:"Add to groceries"}</button></div>`;
 }
 // Home settings kept on this phone.
 const HOME_PROFILE_SWIPE_KEY="macrotrack_home_profile_swipe_enabled_v1";
@@ -20283,7 +20473,8 @@ function showQuickLogMeals(){
  // Settings, food dialog) replaces Quick Log rather than opening underneath it.
  if(typeof MutationObserver==="function"){
   const observer=new MutationObserver(records=>{
-   if(!homeActionMenuOpen)return;
+   // Groceries opened with "View" lies on top instead, and goes back to Quick Log.
+   if(!homeActionMenuOpen||document.documentElement.classList.contains("groceries-over"))return;
    if(records.some(record=>record.target instanceof Element&&/(^|\s)hidden(\s|$)/.test(record.oldValue||"")&&!record.target.classList.contains("hidden")))closeQuickLog({restoreFocus:false,immediate:true});
   });
   document.querySelectorAll(".detail-screen,#foodModal,#settingsModal").forEach(node=>observer.observe(node,{attributes:true,attributeOldValue:true,attributeFilter:["class"]}));
@@ -20310,7 +20501,7 @@ function showQuickLogHint(){
 const dropLogHint=()=>{document.getElementById("quickLogHint").hidden=true};
 function buyWithUndo(foods){
  const undo=buyFoods(foods);renderGroceries();
- showToast(boughtText(foods),{about:"groceries",actionLabel:"Undo",onAction(){undoGroceryChange(undo);renderGroceries()}});
+ showToast(boughtText(foods),{about:"groceries",...VIEW_GROCERIES,actionLabel:"Undo",onAction(){undoGroceryChange(undo);renderGroceries()}});
 }
 function cardSwiped(card){
  closeCardSwipe(card);dropLogHint();
@@ -20318,7 +20509,7 @@ function cardSwiped(card){
  if(!meal&&!food)return;
  const foods=foodsToBuy([{meal,food}]);picking=null;
  if(!foods.length)showToast(meal?"This meal has no ingredients yet":"This food has no name yet");
- else if(foods.every(one=>one.listed))showToast(LISTED_TEXT);
+ else if(foods.every(one=>one.listed))showToast(LISTED_TEXT,{about:"groceries",actionLabel:VIEW_GROCERIES.moreLabel,onAction:VIEW_GROCERIES.onMore});
  else if(foods.length===1)buyWithUndo(foods);
  else picking={card:id,list:card.parentElement?.id,foods};
  showQuickLogBuy();
@@ -21560,12 +21751,12 @@ function paintBuy(row){
  const box=row.node.querySelector(".eat-buy");box.hidden=!row.buy;if(!row.buy){box.replaceChildren();return}
  box.innerHTML=buyPicker(row.buy);
 }
-function takeAway(row,text,undo=null){
+function takeAway(row,text,{undo=null,view=false}={}){
  const visit=eat,{profile,date}=visit,names=awayNames(row.idea),at=visit.rows.indexOf(row),was=placesOf([...eatNode("eatList").children]);
  putAway(profile,date,names);
  visit.rows=visit.rows.filter(one=>one!==row);if(visit.hold===row)visit.hold=null;row.buy=null;
  renderEat();glide(was);
- showToast(text,{about:"eat",actionLabel:"Undo",onAction(){
+ showToast(text,{about:"eat",...(view?VIEW_GROCERIES:{}),actionLabel:"Undo",onAction(){
   bringBack(profile,date,names);if(undo){undoGroceryChange(undo);renderGroceries()}
   if(!eat)return;
   // Back where it was, ticked or not.
@@ -21574,7 +21765,7 @@ function takeAway(row,text,undo=null){
  }});
 }
 const hiddenText=()=>eat.date===today()?"Hidden until tomorrow":`Hidden for ${eatingDay(eat.date)}`;
-function buyFor(row,foods){const undo=buyFoods(foods);renderGroceries();takeAway(row,boughtText(foods),undo)}
+function buyFor(row,foods){const undo=buyFoods(foods);renderGroceries();takeAway(row,boughtText(foods),{undo,view:true})}
 function swiped(node,side){
  const row=node.eatRow;if(!eat||!eat.rows.includes(row))return;
  dropHint();
@@ -21588,7 +21779,7 @@ function swiped(node,side){
  if(side==="away"){leave(()=>takeAway(row,hiddenText()));return}
  const foods=foodsToBuy(rowItems(row).map(({about,entry})=>({meal:about.meal,food:entry})));
  if(!foods.length){closeCardSwipe(node);return}
- if(foods.every(food=>food.listed)){leave(()=>takeAway(row,LISTED_TEXT));return}
+ if(foods.every(food=>food.listed)){leave(()=>takeAway(row,LISTED_TEXT,{view:true}));return}
  if(foods.length>1){closeCardSwipe(node);row.open=false;row.buy=foods;renderEat({place:false});node.scrollIntoView({block:"nearest",behavior:quickLogReducedMotion()?"auto":"smooth"});return}
  leave(()=>buyFor(row,foods));
 }
