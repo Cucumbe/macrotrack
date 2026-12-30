@@ -103,7 +103,7 @@
       async function save(records,reason){
         const storage={};for(const [key,value] of records)storage[key]=typeof value==="string"?value:JSON.stringify(value);
         const createdAt=new Date().toISOString(),id=`${createdAt}-${Math.random().toString(36).slice(2,8)}`;
-        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.106",createdAt,storage}));
+        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.108",createdAt,storage}));
         const bytes=typeof CompressionStream==="function"?await through(text,new CompressionStream("gzip")):text;
         const about={id,reason,createdAt,size:bytes.length,fingerprint:await fingerprint(bytes),checked:false,days:0,lastDay:""};
         await run("readwrite",(info,data)=>{info.put(about,id);data.put(bytes,id)});
@@ -178,7 +178,7 @@
     async function upgradeRecords({records,note,write,reread}){
       const {upgrading,...settled}=note;let stopped=false;
       const putBack=async copy=>{
-        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.106"};
+        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.108"};
         const back=new Map(old);for(const key of now.keys())if(!old.has(key))back.set(key,undefined);
         await write(back,failed);
         return {records:old,note:failed,problem:"failed"};
@@ -191,7 +191,7 @@
       }
       if(Number(records.get(RECORDS_VERSION_KEY)||1)>=RECORDS_VERSION)return {records,note:settled,problem:""};
       // The same app version would only fail in the same way again.
-      if(settled.failed==="2.18.106")return {records,note:settled,problem:"failed"};
+      if(settled.failed==="2.18.108")return {records,note:settled,problem:"failed"};
       const steps=async()=>{
         const copy=await safetyCopies.save(records,"update");
         const earlier=(await safetyCopies.list()).filter(item=>item.reason==="update"&&item.id!==copy&&!item.used);
@@ -217,7 +217,7 @@
         const space=error?.name==="QuotaExceededError";
         if(stored?.get(RECORDS_VERSION_KEY)===String(RECORDS_VERSION)&&sameRecordsUpgraded(records,stored))return {records:stored,note:{...settled},problem:""};
         if(space)return {records,note:settled,problem:"space",error};
-        const failed={...settled,failed:"2.18.106"};
+        const failed={...settled,failed:"2.18.108"};
         await write(new Map(),failed).catch(()=>{/* tried again at the next launch */});
         return {records,note:failed,problem:"failed",error};
       }finally{clearTimeout(limit)}
@@ -619,6 +619,7 @@
     .meal-eat-label{font-size:14px;font-weight:700}
     .meal-eat-preview{flex:1 1 auto;min-width:0;margin:0;font-size:13px;color:var(--mt-muted);text-align:right;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
     .meal-footer-actions{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:10px}
+    .meal-entry-mode .meal-footer-actions{grid-template-columns:repeat(2,minmax(0,1fr))}
     .meal-footer-actions button{min-height:50px;padding:8px 10px;border-radius:14px;font-size:15px;font-weight:700}
 
     body.meal-ingredient-mode #foodModal{z-index:100}
@@ -5580,7 +5581,7 @@ img,video{max-width:100%;height:auto}
 
 <script type="text/macrotrack" id="macroTrackApp">
 // The app version. tools/build.py fills it in from app/version.json.
-const APP_VERSION="2.18.106";
+const APP_VERSION="2.18.108";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -6500,7 +6501,7 @@ function loadMeals(){return (readRecordList(MEALS_KEY)||[]).map(normalizeMealRec
 // recipe it came from) and `recipe`, its own copy of the recipe as eaten: {name,servings,
 // servingSizeGrams?,ingredients}. Its nutrient totals are always derived from that copy times
 // the servings eaten (`multiplier`). Editing the entry never changes the recipe unless the
-// user chooses "Save to recipe", and editing a recipe never changes logged meals.
+// user chooses "Update diary + recipe", and editing a recipe never changes logged meals.
 
 // Gives every ingredient a unique id (deterministic, so two devices agree) and drops empty
 // slots. Idempotent; returns the same object when nothing changes.
@@ -6770,8 +6771,8 @@ function mealEditorEntry(){return mealEditorEntryId!=null?foods.find(f=>String(f
 function configureMealEditorMode(){
  const entryMode=mealEditorEntryId!=null,saved=entryMode&&mealDraft?meals.some(x=>String(x.id)===String(mealDraft.id)):false;
  document.getElementById("mealEditorScreen")?.classList.toggle("meal-entry-mode",entryMode);
- const header=document.getElementById("mealHeaderSaveButton");if(header)header.setAttribute("aria-label",entryMode?"Save for this entry":"Save meal");
- const secondary=document.getElementById("mealSaveOnlyButton");if(secondary)secondary.textContent=entryMode?(saved?"Save to recipe":"Save as new recipe"):"Save to My meals";
+ const header=document.getElementById("mealHeaderSaveButton");if(header)header.setAttribute("aria-label",entryMode?"Update diary only":"Save meal");
+ const secondary=document.getElementById("mealSaveOnlyButton");if(secondary)secondary.textContent=entryMode?(saved?"Update diary + recipe":"Update diary + new recipe"):"Save to My meals";
  const label=document.getElementById("mealAmountEatenLabel");if(label)label.textContent=entryMode?"Eaten":"Log";
 }
 function openLoggedMealEditor(id){
@@ -6821,7 +6822,7 @@ function readMealDraftInputs(){
  const servingSizeValue=Number(document.getElementById("mealServingSizeInput")?.value);
  if(Number.isFinite(servingSizeValue)&&servingSizeValue>0&&servingSizeValue<=10000)mealDraft.servingSizeGrams=servingSizeValue;else delete mealDraft.servingSizeGrams;
 }
-// "Save for this entry" changes only this diary entry. "Save to recipe" also writes the
+// "Update diary only" changes only this diary entry. "Update diary + recipe" also writes the
 // name, ingredients and servings to the saved recipe (or saves it as a new recipe when it
 // was deleted). Other diary entries keep their own copies either way.
 function saveLoggedMealEntry(toRecipe=false){
@@ -6897,7 +6898,7 @@ function renderMealEditor({cards=true}={}){
  const servingsInput=document.getElementById("mealServingsInput");if(servingsInput&&document.activeElement!==servingsInput)servingsInput.value=String(servings);
  const servingSizeInput=document.getElementById("mealServingSizeInput");if(servingSizeInput&&document.activeElement!==servingSizeInput)servingSizeInput.value=mealDraft.servingSizeGrams>0?String(mealDraft.servingSizeGrams):"";
  const amountInput=document.getElementById("mealAmountEatenInput");if(amountInput&&document.activeElement!==amountInput)amountInput.value=mealAmountEaten?String(mealAmountEaten):"";
- const logButton=document.getElementById("mealSaveLogButton");if(logButton)logButton.textContent=mealEditorEntryId!=null?"Save for this entry":`Save & log ${selectedDate===today()?"today":formatShortDate(selectedDate)}`;
+ const logButton=document.getElementById("mealSaveLogButton");if(logButton)logButton.textContent=mealEditorEntryId!=null?"Update diary only":`Save & log ${selectedDate===today()?"today":formatShortDate(selectedDate)}`;
  updateMealAmountPreview();
  if(cards)root.innerHTML=items.map(mealIngredientCardMarkup).join("");
 }
