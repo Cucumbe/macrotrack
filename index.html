@@ -103,7 +103,7 @@
       async function save(records,reason){
         const storage={};for(const [key,value] of records)storage[key]=typeof value==="string"?value:JSON.stringify(value);
         const createdAt=new Date().toISOString(),id=`${createdAt}-${Math.random().toString(36).slice(2,8)}`;
-        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.119",createdAt,storage}));
+        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.120",createdAt,storage}));
         const bytes=typeof CompressionStream==="function"?await through(text,new CompressionStream("gzip")):text;
         const about={id,reason,createdAt,size:bytes.length,fingerprint:await fingerprint(bytes),checked:false,days:0,lastDay:""};
         await run("readwrite",(info,data)=>{info.put(about,id);data.put(bytes,id)});
@@ -178,7 +178,7 @@
     async function upgradeRecords({records,note,write,reread}){
       const {upgrading,...settled}=note;let stopped=false;
       const putBack=async copy=>{
-        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.119"};
+        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.120"};
         const back=new Map(old);for(const key of now.keys())if(!old.has(key))back.set(key,undefined);
         await write(back,failed);
         return {records:old,note:failed,problem:"failed"};
@@ -191,7 +191,7 @@
       }
       if(Number(records.get(RECORDS_VERSION_KEY)||1)>=RECORDS_VERSION)return {records,note:settled,problem:""};
       // The same app version would only fail in the same way again.
-      if(settled.failed==="2.18.119")return {records,note:settled,problem:"failed"};
+      if(settled.failed==="2.18.120")return {records,note:settled,problem:"failed"};
       const steps=async()=>{
         const copy=await safetyCopies.save(records,"update");
         const earlier=(await safetyCopies.list()).filter(item=>item.reason==="update"&&item.id!==copy&&!item.used);
@@ -217,7 +217,7 @@
         const space=error?.name==="QuotaExceededError";
         if(stored?.get(RECORDS_VERSION_KEY)===String(RECORDS_VERSION)&&sameRecordsUpgraded(records,stored))return {records:stored,note:{...settled},problem:""};
         if(space)return {records,note:settled,problem:"space",error};
-        const failed={...settled,failed:"2.18.119"};
+        const failed={...settled,failed:"2.18.120"};
         await write(new Map(),failed).catch(()=>{/* tried again at the next launch */});
         return {records,note:failed,problem:"failed",error};
       }finally{clearTimeout(limit)}
@@ -5590,7 +5590,7 @@ img,video{max-width:100%;height:auto}
 
 <script type="text/macrotrack" id="macroTrackApp">
 // The app version. tools/build.py fills it in from app/version.json.
-const APP_VERSION="2.18.119";
+const APP_VERSION="2.18.120";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -20276,11 +20276,13 @@ function asSavedNow(entry,record){
  for(const key of MEAL_NUTRIENTS)if(Number.isFinite(now[key]))now[key]*=last.multiplier;
  return now;
 }
+// The saved meals that the other person has logged. Only that they did is used, not when or how much.
+const mealsOf=diaries=>new Set(diaries.flat().filter(entry=>entry?.source===LOGGED_MEAL_SOURCE).map(entry=>"meal|"+entry.mealId));
 let read={parts:[]};
 // Everything the suggestions need, up to and including `date`. `person` is {theme}: entries from before time zones were
-// noted go by it (groceries/places.js). It is kept until the diary, My foods, the meals or the groceries change.
+// noted go by it (groceries/places.js). It is kept until a diary, My foods, the meals or the groceries change.
 function readEatingHabits(entries,date,person){
- const zone=dayTimeZone(),parts=[entries,entries.length,entries.at(-1),date,zone,person.theme,groceriesRevision,meals,meals.length,meals.map(meal=>meal.updatedAt).join(),myFoods.map(food=>food.updatedAt).join()];
+ const zone=dayTimeZone(),others=groceryDiaries().map(one=>one.foods).filter(list=>list!==foods),parts=[entries,entries.length,entries.at(-1),date,zone,person.theme,groceriesRevision,meals,meals.length,meals.map(meal=>meal.updatedAt).join(),myFoods.map(food=>food.updatedAt).join(),...others];
  if(read.parts.length===parts.length&&parts.every((part,index)=>part===read.parts[index]))return read.habits;
  const here=groceryCountryOf(zone),savedMeals=new Map(meals.map(meal=>[String(meal.id),meal])),about=new Map(),timed=[],eatenHere=new Set(),saved=new Map(myFoods.map(food=>[foodIdentityKey(food),food]));
  for(const logged of entries){
@@ -20322,7 +20324,7 @@ function readEatingHabits(entries,date,person){
  const since=addIsoDays(date,-BOUGHT_DAYS),bought=new Set();
  for(const trip of groceryRows("trip"))if(trip.date>=since&&trip.date<=date)for(const name of trip.got||[])bought.add(groceryFoodKey(name));
  for(const item of groceryRows("item"))if(item.done&&String(item.doneAt||"").slice(0,10)>=since)bought.add(groceryFoodKey(item.name));
- read={parts,habits:{date,here,about,sittings,eatenHere,bought,usualEnd:middleOf(bites)||1320}};
+ read={parts,habits:{theirs:mealsOf(others),date,here,about,sittings,eatenHere,bought,usualEnd:middleOf(bites)||1320}};
  return read.habits;
 }
 // The suggestions of "What can I eat?": no AI and no network, only what this person logged before, the saved meals and
@@ -20383,6 +20385,7 @@ function mealAbout(habits,meal){
  about.here||=plate.every(kind=>habits.eatenHere.has(kind.key)||groceryEverywhere(kind.key));
  // Those same foods logged loose make the meal as familiar, and as recent.
  if(plate.length&&plate.length<4)for(const sitting of habits.sittings)if(plate.every(kind=>sitting.items.some(({food})=>food.kind?.key===kind.key))){about.times++;about.weight+=.5**(dayDifference(sitting.date,habits.date)/14);if(sitting.date>about.last)about.last=sitting.date;if(!about.first||sitting.date<about.first)about.first=sitting.date}
+ about.theirs=!about.times&&habits.theirs.has(id);
  return about;
 }
 function mealItem(about,shown){
@@ -20525,13 +20528,14 @@ function forgotten(day,about){
  const usual=about.times>2&&about.first?dayDifference(about.first,about.last)/(about.times-1):0;
  return clamp((dayDifference(about.last,day.date)-clamp(2*usual,7,28))/14,0,1);
 }
-// A saved meal that was never logged gets its turn: another one every day.
-const isNew=about=>Boolean(about.meal)&&!about.times;
+// A saved meal that nobody logged yet gets its turn: another one every day. One that only the other person has (theirs)
+// is not new: it stays a possible idea, below what they eat themselves.
+const isNew=about=>Boolean(about.meal)&&!about.times&&!about.theirs,THEIRS=.4;
 function turn(day,id){let hash=7;for(const letter of day.date+id)hash=(hash*31+letter.charCodeAt(0))%9973;return hash/9973}
 // How much a food is theirs: what they have often and lately, not what they had once.
 function habit(day,idea){
  const had=plateOf(idea).map(item=>item.about);
- return Math.min(...had.map(about=>isNew(about)?.08:.2*Math.min(1,Math.log(1+about.weight)/1.6)-(about.times===1?.08:0)-.3*forgotten(day,about)));
+ return Math.min(...had.map(about=>about.theirs?-THEIRS:isNew(about)?.08:.2*Math.min(1,Math.log(1+about.weight)/1.6)-(about.times===1?.08:0)-.3*forgotten(day,about)));
 }
 // Coffee keeps them awake up to nine hours later.
 const COFFEE=/\b(?:coffee|koffie|cafe|espresso|cappuccino|latte|macchiato|energy drink)\b/i,coffeeName=item=>/\b(?:decaf\w*|cafeinevrij\w*|matcha)\b/i.test(item.entry?.name||"")?"":item.about.kind.key+" "+(item.entry?.name||"");
@@ -20570,6 +20574,7 @@ function score(day,idea,state,want){
  points+=.45*Math.min(...had.map(about=>isNew(about)?.9:Math.log(1+about.weight)))/1.6; // what they really eat, and lately
  points-=.6*Math.max(...had.map(about=>forgotten(day,about)));
  if(had.some(isNew))points+=.3*turn(day,had[0].id);
+ if(had.some(about=>about.theirs))points-=THEIRS;
  if(lead!=="meal"&&had.some(about=>about.times===1))points-=.15; // once is not a habit
  if(!day.planned&&!had.every(about=>about.hours.length<2||about.hours.some(minute=>Math.abs(minute-day.minute)<=210)))points-=.3;
  points-=unfit(day,idea)+1.5*Math.min(1,overProtein(day,idea));
@@ -20608,7 +20613,7 @@ function pick(day,want,count,wide,shown){
   if(!best){if(easy)break;easy=true;continue}
   deck.push(best);names.add(best.name);if(best.snack)snacks++;leads.set(best.lead,(leads.get(best.lead)||0)+1);kinds.set(best.part,(kinds.get(best.part)||0)+1);if(best.drink)drinks.set(best.drink,(drinks.get(best.drink)||0)+1);
  }
- // One place is for a saved meal that they never logged, when one fits.
+ // One place is for a saved meal that nobody logged yet, when one fits.
  if(deck.length>=ENOUGH&&!deck.some(one=>isNew(leadOf(one.idea).about))){
   const fresh=pool.filter(one=>isNew(leadOf(one.idea).about)&&one.points>-.6&&!names.has(one.name)).sort((a,b)=>b.points-a.points)[0];
   if(fresh)deck[deck.length-1]=fresh;
@@ -20636,7 +20641,7 @@ function smallIdeas(day,count,shown,{ready,meals:withMeals},wide){
   const sweet=part==="treat"||(part==="snack"&&!PLAIN_SNACK.test(name)&&idea.p/idea.k<.08);
   const more=part==="drink"?-.25:REAL_FOOD.has(part)?.2:["cold","fruit"].includes(part)?.15:0;
   // Dietitians: few bites, so each should bring calories and protein. Soda and juice bring little of it. Caffeine doesn't help an appetite.
-  pool.push({idea,name,part,sweet,points:EASY[part]+(part==="snack"&&PLAIN_SNACK.test(name)?.45:0)+.3*turn(day,name)-.3*Math.max(...items.map(({about})=>forgotten(day,about)))+more*lean+.4*Math.min(1,Math.log(1+familiar)/1.6)+.4*Math.min(1,idea.p/12)+(part==="drink"?idea.p<5?-.4:0:.25*clamp(density(idea)/3,0,1))+((part==="treat"?SOFT_TREAT:SOFT).test(part==="drink"?"":name)?.25:0)-unfit(day,idea)-(items.every(({about})=>about.here)?0:.4)-(COFFEE.test(name)||/\bcola\b/i.test(name)?.5:0)});
+  pool.push({idea,name,part,sweet,points:EASY[part]+(part==="snack"&&PLAIN_SNACK.test(name)?.45:0)+.3*turn(day,name)-.3*Math.max(...items.map(({about})=>forgotten(day,about)))+more*lean+.4*Math.min(1,Math.log(1+familiar)/1.6)+.4*Math.min(1,idea.p/12)+(part==="drink"?idea.p<5?-.4:0:.25*clamp(density(idea)/3,0,1))+((part==="treat"?SOFT_TREAT:SOFT).test(part==="drink"?"":name)?.25:0)-unfit(day,idea)-(items.every(({about})=>about.here)?0:.4)-(items.some(({about})=>about.theirs)?THEIRS:0)-(COFFEE.test(name)||/\bcola\b/i.test(name)?.5:0)});
  };
  const little=(item,most)=>({...item,shown:Math.min(item.shown,Math.max(item.word==="g"||item.word==="ml"?5:.5,partShown(item.about,Math.min(item.shown,most/item.per.k),item.word)))});
  // Half a schnitzel is less daunting than a whole one, for who has halves.
