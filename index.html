@@ -103,7 +103,7 @@
       async function save(records,reason){
         const storage={};for(const [key,value] of records)storage[key]=typeof value==="string"?value:JSON.stringify(value);
         const createdAt=new Date().toISOString(),id=`${createdAt}-${Math.random().toString(36).slice(2,8)}`;
-        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.102",createdAt,storage}));
+        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.103",createdAt,storage}));
         const bytes=typeof CompressionStream==="function"?await through(text,new CompressionStream("gzip")):text;
         const about={id,reason,createdAt,size:bytes.length,fingerprint:await fingerprint(bytes),checked:false,days:0,lastDay:""};
         await run("readwrite",(info,data)=>{info.put(about,id);data.put(bytes,id)});
@@ -178,7 +178,7 @@
     async function upgradeRecords({records,note,write,reread}){
       const {upgrading,...settled}=note;let stopped=false;
       const putBack=async copy=>{
-        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.102"};
+        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.103"};
         const back=new Map(old);for(const key of now.keys())if(!old.has(key))back.set(key,undefined);
         await write(back,failed);
         return {records:old,note:failed,problem:"failed"};
@@ -191,7 +191,7 @@
       }
       if(Number(records.get(RECORDS_VERSION_KEY)||1)>=RECORDS_VERSION)return {records,note:settled,problem:""};
       // The same app version would only fail in the same way again.
-      if(settled.failed==="2.18.102")return {records,note:settled,problem:"failed"};
+      if(settled.failed==="2.18.103")return {records,note:settled,problem:"failed"};
       const steps=async()=>{
         const copy=await safetyCopies.save(records,"update");
         const earlier=(await safetyCopies.list()).filter(item=>item.reason==="update"&&item.id!==copy&&!item.used);
@@ -217,7 +217,7 @@
         const space=error?.name==="QuotaExceededError";
         if(stored?.get(RECORDS_VERSION_KEY)===String(RECORDS_VERSION)&&sameRecordsUpgraded(records,stored))return {records:stored,note:{...settled},problem:""};
         if(space)return {records,note:settled,problem:"space",error};
-        const failed={...settled,failed:"2.18.102"};
+        const failed={...settled,failed:"2.18.103"};
         await write(new Map(),failed).catch(()=>{/* tried again at the next launch */});
         return {records,note:failed,problem:"failed",error};
       }finally{clearTimeout(limit)}
@@ -5575,7 +5575,7 @@ img,video{max-width:100%;height:auto}
 
 <script type="text/macrotrack" id="macroTrackApp">
 // The app version. tools/build.py fills it in from app/version.json.
-const APP_VERSION="2.18.102";
+const APP_VERSION="2.18.103";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -20241,10 +20241,14 @@ const ALONE=new Set(["dish","cold","fruit","snack","treat","drink","cheese","unk
 // Pasta, meat or bread by itself only when that is how they have it.
 const byItself=about=>ALONE.has(about.kind.part)||!["out","top","side"].includes(about.kind.part)&&about.sat>0&&about.alone/about.sat>=.5;
 
+// So many different foods eaten in a country and the diary knows what they have there.
+const KNOWN_COUNTRY=8;
 function candidates(day,wide,withMeals){
  const {habits,left}=day,out=[],state=stateOf(day);
- // Just off the plane: bananas and yogurt are sold everywhere, what was only ever eaten elsewhere is not.
- const here=about=>about.here||(about.kind.part==="meal"?wide:groceryEverywhere(about.kind.key));
+ // Just off the plane: bananas and yogurt are sold everywhere, what was only ever eaten elsewhere is not. Once they
+ // have eaten enough here, only that counts: a cheese they know from the other country isn't in this kitchen. A
+ // brand's yogurt, drink or snack from there never comes along: that product isn't sold here.
+ const known=habits.eatenHere.size>=KNOWN_COUNTRY,here=about=>about.here||(!known&&(about.kind.part==="meal"?wide:groceryEverywhere(about.kind.key)&&!(about.entry.brand&&ALONE.has(about.kind.part)&&about.kind.part!=="fruit")));
  const push=(items,more={})=>{const values=ideaValues(items);if(values.k>0)out.push({items,...values,...more})};
  const saved=habits.meals||=meals.filter(meal=>meal&&(meal.ingredients||[]).length).map(meal=>mealAbout(habits,meal));
  for(const about of saved){
