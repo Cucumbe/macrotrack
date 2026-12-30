@@ -103,7 +103,7 @@
       async function save(records,reason){
         const storage={};for(const [key,value] of records)storage[key]=typeof value==="string"?value:JSON.stringify(value);
         const createdAt=new Date().toISOString(),id=`${createdAt}-${Math.random().toString(36).slice(2,8)}`;
-        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.103",createdAt,storage}));
+        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.104",createdAt,storage}));
         const bytes=typeof CompressionStream==="function"?await through(text,new CompressionStream("gzip")):text;
         const about={id,reason,createdAt,size:bytes.length,fingerprint:await fingerprint(bytes),checked:false,days:0,lastDay:""};
         await run("readwrite",(info,data)=>{info.put(about,id);data.put(bytes,id)});
@@ -178,7 +178,7 @@
     async function upgradeRecords({records,note,write,reread}){
       const {upgrading,...settled}=note;let stopped=false;
       const putBack=async copy=>{
-        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.103"};
+        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.104"};
         const back=new Map(old);for(const key of now.keys())if(!old.has(key))back.set(key,undefined);
         await write(back,failed);
         return {records:old,note:failed,problem:"failed"};
@@ -191,7 +191,7 @@
       }
       if(Number(records.get(RECORDS_VERSION_KEY)||1)>=RECORDS_VERSION)return {records,note:settled,problem:""};
       // The same app version would only fail in the same way again.
-      if(settled.failed==="2.18.103")return {records,note:settled,problem:"failed"};
+      if(settled.failed==="2.18.104")return {records,note:settled,problem:"failed"};
       const steps=async()=>{
         const copy=await safetyCopies.save(records,"update");
         const earlier=(await safetyCopies.list()).filter(item=>item.reason==="update"&&item.id!==copy&&!item.used);
@@ -217,7 +217,7 @@
         const space=error?.name==="QuotaExceededError";
         if(stored?.get(RECORDS_VERSION_KEY)===String(RECORDS_VERSION)&&sameRecordsUpgraded(records,stored))return {records:stored,note:{...settled},problem:""};
         if(space)return {records,note:settled,problem:"space",error};
-        const failed={...settled,failed:"2.18.103"};
+        const failed={...settled,failed:"2.18.104"};
         await write(new Map(),failed).catch(()=>{/* tried again at the next launch */});
         return {records,note:failed,problem:"failed",error};
       }finally{clearTimeout(limit)}
@@ -5575,7 +5575,7 @@ img,video{max-width:100%;height:auto}
 
 <script type="text/macrotrack" id="macroTrackApp">
 // The app version. tools/build.py fills it in from app/version.json.
-const APP_VERSION="2.18.103";
+const APP_VERSION="2.18.104";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -20289,10 +20289,13 @@ function stateOf({left}){const k=left.k<DONE_K,p=left.p<DONE_P;return k&&p?"done
 // Calories per gram on the plate. A food whose weight isn't known counts as an ordinary dish.
 const itemWeight=item=>(item.per.g||item.per.k/2)*item.shown,weightOf=idea=>idea.items.reduce((sum,item)=>sum+itemWeight(item),0);
 const density=idea=>idea.k/Math.max(1,weightOf(idea));
-function satiety(idea){
+// Only while protein is wanted is it part of what fills.
+function satiety(day,idea){
  const solid=idea.items.reduce((sum,item)=>sum+itemWeight(item)*(item.per.g&&partOf(item)==="drink"?.35:1),0);
- return clamp(solid/idea.k/1.1,0,1)*.6+clamp(idea.p/idea.k/.12,0,1)*.25+clamp(idea.fib/idea.k/.02,0,1)*.15;
+ return clamp(solid/idea.k/1.1,0,1)*.6+(day.left.p<DONE_P?.1:clamp(idea.p/idea.k/.12,0,1)*.25)+clamp(idea.fib/idea.k/.02,0,1)*.15;
 }
+// Protein far over the goal makes an idea worse, little by little: 0 to 2. A few grams over is nothing.
+const overProtein=(day,idea)=>clamp((idea.p-Math.max(0,day.left.p)-8)/30,0,2);
 // Had it today already, coffee at night, much work late.
 function unfit(day,idea){
  let minus=day.late?[0,.12,.45][workOf(idea)]:[0,.03,.12][workOf(idea)];
@@ -20325,12 +20328,12 @@ function score(day,idea,state,want){
  points-=.45*clamp((Math.max(...had.map(about=>about.last?dayDifference(about.last,day.date):12))-5)/12,0,1); // may be finished by now
  if(lead!=="meal"&&had.some(about=>about.times===1))points-=.15; // once is not a habit
  if(!had.every(about=>about.hours.length<2||about.hours.some(minute=>Math.abs(minute-day.minute)<=210)))points-=.3;
- points-=unfit(day,idea);
+ points-=unfit(day,idea)+1.5*Math.min(1,overProtein(day,idea));
  if(plate.some(({about})=>about.parts?about.parts.filter(kind=>day.habits.bought.has(kind.key)).length>about.parts.length/2:day.habits.bought.has(about.kind.key)))points+=.2;
  if(had.some(about=>!about.here))points-=.4;
  if(state!=="protein"&&lead==="main"&&!items.some(item=>["side","bread","starch"].includes(partOf(item))))points-=.35; // meat with nothing beside it
  points-=.04*(items.length-1);if(idea.leftover)points+=day.late?.1:.5;
- if(state==="both"||state==="calories")points+=want.fill?1.5*satiety(idea)-.75:.42*clamp(density(idea),0,3.2)-.6+.25*clamp(k/600,0,1);
+ if(state==="both"||state==="calories")points+=want.fill?1.5*satiety(day,idea)-.75:.42*clamp(density(idea),0,3.2)-.6+.25*clamp(k/600,0,1);
  return points;
 }
 // The drink that comes with an idea, or that it is.
@@ -20388,10 +20391,10 @@ const SWITCH=.42;
 // How much of what is left it fills, calories and protein alike, with what goes over counted against it; and nearly as
 // much what the switch asks for: the most calories in the least food, or what fills you up. What fits the moment less goes down a little.
 function eatingRank(day,idea,want){
- const {k:room,p:need}=day.left,goals=(room>30)+(need>=1)||1,fit=((room>30?(Math.min(idea.k,room)-Math.max(0,idea.k-room))/room:-idea.k/2000)+(need>=1?Math.min(1,idea.p/need):0))/goals;
- const minus=.3*unfit(day,idea);
+ const {k:room,p:need}=day.left,wanted=need>=DONE_P,goals=(room>30)+wanted||1,fit=((room>30?(Math.min(idea.k,room)-Math.max(0,idea.k-room))/room:-idea.k/2000)+(wanted?Math.min(1,idea.p/need):0))/goals;
+ const minus=.3*unfit(day,idea)+.6*overProtein(day,idea);
  if(room<=30&&!want.fill)return fit-minus; // no calories wanted, so dense says nothing
- return (1-SWITCH)*fit+SWITCH*(want.fill?satiety(idea):clamp((density(idea)-.6)/2.6,0,1))-minus;
+ return (1-SWITCH)*fit+SWITCH*(want.fill?satiety(day,idea):clamp((density(idea)-.6)/2.6,0,1))-minus;
 }
 // "What can I eat?": the button in Home's summary card and the sheet it opens. The suggestions come from ideas.js.
 //
