@@ -103,7 +103,7 @@
       async function save(records,reason){
         const storage={};for(const [key,value] of records)storage[key]=typeof value==="string"?value:JSON.stringify(value);
         const createdAt=new Date().toISOString(),id=`${createdAt}-${Math.random().toString(36).slice(2,8)}`;
-        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.128",createdAt,storage}));
+        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.129",createdAt,storage}));
         const bytes=typeof CompressionStream==="function"?await through(text,new CompressionStream("gzip")):text;
         const about={id,reason,createdAt,size:bytes.length,fingerprint:await fingerprint(bytes),checked:false,days:0,lastDay:""};
         await run("readwrite",(info,data)=>{info.put(about,id);data.put(bytes,id)});
@@ -178,7 +178,7 @@
     async function upgradeRecords({records,note,write,reread}){
       const {upgrading,...settled}=note;let stopped=false;
       const putBack=async copy=>{
-        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.128"};
+        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.129"};
         const back=new Map(old);for(const key of now.keys())if(!old.has(key))back.set(key,undefined);
         await write(back,failed);
         return {records:old,note:failed,problem:"failed"};
@@ -191,7 +191,7 @@
       }
       if(Number(records.get(RECORDS_VERSION_KEY)||1)>=RECORDS_VERSION)return {records,note:settled,problem:""};
       // The same app version would only fail in the same way again.
-      if(settled.failed==="2.18.128")return {records,note:settled,problem:"failed"};
+      if(settled.failed==="2.18.129")return {records,note:settled,problem:"failed"};
       const steps=async()=>{
         const copy=await safetyCopies.save(records,"update");
         const earlier=(await safetyCopies.list()).filter(item=>item.reason==="update"&&item.id!==copy&&!item.used);
@@ -217,7 +217,7 @@
         const space=error?.name==="QuotaExceededError";
         if(stored?.get(RECORDS_VERSION_KEY)===String(RECORDS_VERSION)&&sameRecordsUpgraded(records,stored))return {records:stored,note:{...settled},problem:""};
         if(space)return {records,note:settled,problem:"space",error};
-        const failed={...settled,failed:"2.18.128"};
+        const failed={...settled,failed:"2.18.129"};
         await write(new Map(),failed).catch(()=>{/* tried again at the next launch */});
         return {records,note:failed,problem:"failed",error};
       }finally{clearTimeout(limit)}
@@ -2489,11 +2489,6 @@
 
     /* Custom unsaved-settings confirmation sits above the Settings panel. */
     .settings-confirm-modal{z-index:95;align-items:center}
-    /* Keep swipe-delete confirmation centered in the viewport and make the full-screen
-       backdrop the only surface that can receive input while it is open. */
-    .food-swipe-confirm-modal{position:fixed;inset:0;z-index:2100;--food-swipe-safe-area-top:env(safe-area-inset-top,0px);align-items:center;justify-content:center;padding:12px 12px calc(12px + var(--food-swipe-safe-area-top));overscroll-behavior:contain;touch-action:none}
-    .food-swipe-confirm-content{width:100%;max-width:380px;max-height:calc(100dvh - 24px - var(--food-swipe-safe-area-top));margin:auto;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;text-align:center;transform:translateY(calc(-1 * var(--food-swipe-display-center-offset,0px)))}
-    .food-swipe-confirm-title{margin:0;font-size:var(--food-swipe-title-size,18px)!important;font-weight:750;line-height:1.16;letter-spacing:-.02em;overflow-wrap:anywhere;hyphens:auto}
     html.food-swipe-delete-modal-open,body.food-swipe-delete-modal-open{overscroll-behavior:none!important;touch-action:none!important}
     body.food-swipe-delete-modal-open{overflow:hidden!important}
     .settings-confirm-content{width:100%;max-width:390px;height:auto;max-height:none;min-height:0;overflow:visible;padding:22px;background:#131c2b;border-color:#34445c}
@@ -3497,6 +3492,45 @@ body.plain-bars .nutrient-dot{display:none}
     .diary-amounts-toggle{position:absolute;top:0;right:0;width:46px;height:66px}
     .diary-amounts{padding:0 18px 8px}
     #foodDiaryExpandedList .diary-amounts{padding:0 0 10px}
+    /* Ticking several foods: tap and hold in the diary or in Recents (home/pick-foods.js) */
+    .food-swipe-item,.swipe-card{-webkit-touch-callout:none}
+    .pick-check{pointer-events:none}
+    .is-picking .food-row{display:flex;align-items:center;gap:14px}
+    .is-picking .food-row>div{flex:1;min-width:0}
+    .is-picking :is(.diary-amounts,.diary-amounts-toggle,.diary-row-action,.ql-log-button,.eat-buy,.eat-side){display:none!important}
+    .is-picking .food-swipe-front>:is(.home-diary-row,.food-row){padding-right:18px}
+    .is-picking .is-picked :is(.home-diary-row,.food-row){background:var(--mt-accent-soft)}
+    .is-picking .quick-log-recent-card.is-picked{box-shadow:inset 0 0 0 2px var(--mt-accent)}
+    .is-picking :is(.food-swipe-item,.swipe-card){scroll-margin-bottom:190px}
+    body.is-picking-foods #homeActionDock{visibility:hidden!important}
+    body.is-picking-foods :is(#homeScreen,#foodDiaryScreen .detail-body,#quickLogBody){padding-bottom:calc(190px + env(safe-area-inset-bottom,0px))}
+    .pick-bar{position:fixed;z-index:75;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom,0px)/2);box-sizing:border-box;max-width:556px;max-height:60dvh;margin:0 auto;padding:12px 14px 14px;overflow-y:auto;overscroll-behavior:contain;border-radius:24px;box-shadow:0 10px 34px #0005;animation:pickBarIn .22s cubic-bezier(.2,.8,.2,1)}
+    .quick-log-sheet>.pick-bar{position:absolute}
+    @keyframes pickBarIn{from{opacity:0;transform:translateY(24px)}}
+    .pick-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+    .pick-head p{min-width:0;margin:0;overflow:hidden;font-size:14px;color:var(--mt-muted);font-variant-numeric:tabular-nums;text-overflow:ellipsis;white-space:nowrap}
+    .pick-head strong{color:var(--mt-text,inherit);font-weight:750}
+    .pick-close{display:grid;place-items:center;flex:none;width:44px;height:44px;margin:-8px -10px -4px 0;color:var(--mt-muted)}
+    .pick-bar svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+    .pick-close svg{width:18px;height:18px}
+    .pick-actions{display:flex;justify-content:space-around;margin-top:10px}
+    .pick-actions button{display:grid;justify-items:center;gap:6px;flex:1;min-width:0;font-size:12.5px;font-weight:650;white-space:nowrap}
+    .pick-actions span{display:grid;place-items:center;width:52px;height:52px;border-radius:50%;background:var(--mt-accent-soft);color:var(--mt-accent-text);transition:transform .14s ease}
+    .pick-actions button:active span{transform:scale(.92)}
+    .pick-actions [data-pick="log"] span{background:var(--mt-accent);color:#fff}
+    .pick-actions [data-pick="remove"] span{background:#dc26261f;color:#ef4444}
+    .pick-actions [aria-disabled="true"]{opacity:.4}
+    .pick-days{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:8px}
+    .pick-days button{min-height:44px;border-radius:14px;font-size:13.5px;font-weight:650}
+    .pick-days:not(:has(:nth-child(7))){grid-template-columns:repeat(3,1fr)}
+    .pick-other{display:flex;gap:8px;margin-top:8px}
+    .pick-other input{flex:1;min-width:0;min-height:44px}
+    .pick-other button{flex:none;min-width:96px;min-height:44px;border-radius:14px;font-weight:700}
+    .pick-bar .eat-buy{padding:0}
+    .pick-bar .eat-buy p{border-top:0;padding-top:0}
+    .meal-save-only :is(.meal-eat-row,#mealSaveLogButton){display:none}
+    .meal-save-only .meal-footer-actions{grid-template-columns:1fr}
+    @media(prefers-reduced-motion:reduce){.pick-bar{animation:none}}
     /* Scanning a label: the sheet while it is read, and the review at the top of the food form. */
     body{--mt-check:#fbbf24;--mt-check-soft:#fbbf241f}
     body[data-color-mode="light"]{--mt-check:#b45309;--mt-check-soft:#f59e0b1f}
@@ -3873,7 +3907,7 @@ img,video{max-width:100%;height:auto}
       <div class="food-diary-preview-scroll" aria-label="Food diary entries for the selected day">
         <div id="foodList"><div class="home-diary-empty">No food logged yet.</div></div>
       </div>
-      <p id="homeDiaryHint" class="home-diary-hint hidden">Tap an entry to edit · swipe left to delete</p>
+      <p id="homeDiaryHint" class="home-diary-hint hidden">Tap to edit · swipe left to delete · hold to select</p>
       <div id="loggingQualityHome" class="home-day-status"></div>
     </div>
   </section>
@@ -5566,17 +5600,6 @@ img,video{max-width:100%;height:auto}
   </div>
 </div>
 
-<div id="foodSwipeDeleteConfirmModal" class="modal settings-confirm-modal food-swipe-confirm-modal hidden" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="foodSwipeDeleteConfirmTitle" aria-describedby="foodSwipeDeleteConfirmMessage" onclick="if(event.target===this)cancelFoodSwipeDelete()">
-  <div class="modal-content settings-confirm-content food-swipe-confirm-content">
-    <h2 id="foodSwipeDeleteConfirmTitle" class="text-lg font-bold food-swipe-confirm-title">Remove item?</h2>
-    <p id="foodSwipeDeleteConfirmMessage" class="text-sm muted mt-2">This removes the item from this list.</p>
-    <div class="settings-confirm-actions">
-      <button type="button" class="secondary" onclick="cancelFoodSwipeDelete()">Cancel</button>
-      <button type="button" class="primary" onclick="applyFoodSwipeDelete()">Remove</button>
-    </div>
-  </div>
-</div>
-
 <div id="groceryClearConfirm" class="modal settings-confirm-modal hidden" role="dialog" aria-modal="true" aria-labelledby="groceryClearTitle" aria-describedby="groceryClearMessage">
   <div class="modal-content settings-confirm-content">
     <h2 id="groceryClearTitle" class="text-lg font-bold">Clear the list?</h2>
@@ -5617,7 +5640,7 @@ img,video{max-width:100%;height:auto}
 
 <script type="text/macrotrack" id="macroTrackApp">
 // The app version. tools/build.py fills it in from app/version.json.
-const APP_VERSION="2.18.128";
+const APP_VERSION="2.18.129";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -6543,11 +6566,13 @@ function installCardSwipe(list,cards,not){
  };
  list.addEventListener("pointerdown",event=>{
   const node=event.target.closest(cards);closeOthers(node);finger=null;
-  if(!node||event.isPrimary===false||(event.pointerType==="mouse"&&event.button!==0)||event.target.closest(not))return;
+  if(!node||list.matches(".is-picking")||event.isPrimary===false||(event.pointerType==="mouse"&&event.button!==0)||event.target.closest(not))return;
   finger={node,id:event.pointerId,x:event.clientX,y:event.clientY,base:node.classList.contains("is-swiped")?(node.dataset.swiped==="away"?REST:-REST):0,at:0,on:false};
  });
  document.addEventListener("pointermove",event=>{
   if(!finger||event.pointerId!==finger.id)return;
+  // The same finger held still first: it is ticking foods now.
+  if(list.matches(".is-picking")){finger=null;return}
   const {node}=finger,dx=event.clientX-finger.x,dy=event.clientY-finger.y;
   if(!finger.on){if(Math.abs(dx)<9||Math.abs(dx)<=Math.abs(dy)*1.18)return;finger.on=true;node.classList.remove("is-swiped");node.classList.add("is-swiping")}
   if(event.cancelable)event.preventDefault();
@@ -6774,6 +6799,12 @@ function renderMealIngredientPicker(){
  }).join(""):'<div class="text-center muted text-sm py-4">No matches in My foods.</div>';
  updateMealIngredientPickerActions();
 }
+// A diary entry as an ingredient: its nutrients are those of one serving.
+function mealIngredientFrom(entry){
+ const {tz,...ingredient}=myFoodDefinition(entry),{portionLabel,portionUnit,portionAmount}=entry,multiplier=Number(entry.multiplier)>0?Number(entry.multiplier):1;
+ for(const key of MEAL_NUTRIENTS)if(Number.isFinite(ingredient[key]))ingredient[key]/=multiplier;
+ return {...ingredient,name:String(entry.name||"").trim()||"Quick add",id:"ing_"+(crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2)),multiplier,portionLabel,portionUnit,portionAmount,updatedAt:new Date().toISOString()};
+}
 function addSelectedMealIngredients(){
  if(!mealDraft||!mealPickerSelectedKeys.size)return;
  const selected=mealFoodCandidates().filter(food=>mealPickerSelectedKeys.has(foodIdentityKey(food)));
@@ -6838,14 +6869,25 @@ if(mealPhotoInput)mealPhotoInput.addEventListener("cancel",()=>{if(mealIngredien
 // The meal editor. Owns the meal being edited.
 
 let mealDraft=null,mealDraftOriginal="",mealEditorReturnTo="meals",mealEditorEntryId=null;
+let mealReplaces=null;
 function setMealDraft(value){return mealDraft=value}
 function setMealDraftOriginal(value){return mealDraftOriginal=value}
-function openMealEditor(id=null){
- setMealAmountEaten(1);replaceMealLogUnit("serving");mealEditorEntryId=null;
+// start: what it opens with instead of what is saved, as changes that are not saved yet. {ingredients, servingSizeGrams, amount, unit, name};
+// replaces: Map of ingredient id to the diary entry it came from. Saving puts the meal there in their place; the entry of a food
+// that was taken out of the meal stays.
+function openMealEditor(id=null,start={}){
+ setMealAmountEaten(start.amount||1);replaceMealLogUnit(start.unit||"serving");mealEditorEntryId=null;
  mealEditorReturnTo=document.getElementById("mealsScreen").classList.contains("hidden")?"home":"meals";
  const existing=id?meals.find(x=>String(x.id)===String(id)):null;
  mealDraft=existing?JSON.parse(JSON.stringify(existing)):{id:mealId(),name:"",description:"",servings:1,ingredients:[],createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()};
  mealDraftOriginal=JSON.stringify(mealDraft);
+ if(start.ingredients)mealDraft.ingredients=JSON.parse(JSON.stringify(start.ingredients));
+ // A suggested name: tapping it selects it all, so typing replaces it.
+ if(start.name)mealDraft.name=start.name;
+ document.getElementById("mealNameInput").toggleAttribute("data-suggested",Boolean(start.name));
+ if(start.servingSizeGrams)mealDraft.servingSizeGrams=start.servingSizeGrams;
+ document.getElementById("mealEditorScreen").classList.toggle("meal-save-only",Boolean(start.replaces));mealReplaces=start.replaces||null;
+ document.getElementById("mealAmountEatenInput").value=String(mealAmountEaten);
  document.getElementById("mealsScreen").classList.add("hidden");
  document.getElementById("mealEditorTitle").textContent=existing?"Edit meal":"New meal";
  const backButton=document.querySelector("#mealEditorScreen .detail-header button");if(backButton)backButton.setAttribute("aria-label",mealEditorReturnTo==="meals"?"Back to meals":"Back to dashboard");
@@ -6864,7 +6906,7 @@ function configureMealEditorMode(){
  const entryMode=mealEditorEntryId!=null,saved=entryMode&&mealDraft?meals.some(x=>String(x.id)===String(mealDraft.id)):false;
  document.getElementById("mealEditorScreen")?.classList.toggle("meal-entry-mode",entryMode);
  const header=document.getElementById("mealHeaderSaveButton");if(header)header.setAttribute("aria-label",entryMode?"Update diary only":"Save meal");
- const secondary=document.getElementById("mealSaveOnlyButton");if(secondary)secondary.textContent=entryMode?(saved?"Update diary + recipe":"Update diary + new recipe"):"Save to My meals";
+ const secondary=document.getElementById("mealSaveOnlyButton");if(secondary)secondary.textContent=entryMode?(saved?"Update diary + recipe":"Update diary + new recipe"):mealReplaces?"Save and replace in diary":"Save to My meals";
  const label=document.getElementById("mealAmountEatenLabel");if(label)label.textContent=entryMode?"Eaten":"Log";
 }
 function openLoggedMealEditor(id){
@@ -6872,6 +6914,7 @@ function openLoggedMealEditor(id){
  const copy=loggedMealHasRecipe(entry)?entry:migrateLoggedMeals([entry],meals)[0];
  const saved=entry.mealId!=null?meals.find(x=>String(x.id)===String(entry.mealId)):null;
  replaceSelectedDate(entry.date||selectedDate);renderDate();
+ document.getElementById("mealEditorScreen").classList.remove("meal-save-only");mealReplaces=null;document.getElementById("mealNameInput").removeAttribute("data-suggested");
  mealEditorEntryId=entry.id;mealEditorReturnTo="home";
  replaceMealLogUnit(entry.portionUnit==="gram"&&mealLogAmountValue(entry.portionAmount,"gram")?"gram":"serving");
  setMealAmountEaten(mealLogUnit==="gram"?mealLogAmountValue(entry.portionAmount,"gram"):(mealLogAmountValue(entry.portionAmount,"serving")||mealLogAmountValue(entry.multiplier,"serving")||1));
@@ -7016,13 +7059,16 @@ function saveMealDraft(options={}){
  mealDraft.updatedAt=new Date().toISOString();
  const existingIndex=meals.findIndex(x=>String(x.id)===String(mealDraft.id));
  if(existingIndex>=0)meals[existingIndex]=JSON.parse(JSON.stringify(mealDraft));else meals.push(JSON.parse(JSON.stringify(mealDraft)));
+ const savedId=String(mealDraft.id);
  persist();mealDraftOriginal=JSON.stringify(mealDraft);renderMeals();renderMealsScreen();renderMyFoodViews();
- if(!options.keepOpen){document.getElementById("mealEditorScreen").classList.add("hidden");mealDraft=null;mealDraftOriginal="";if(mealEditorReturnTo==="meals")openMealsScreen();else{showToast(`Saved “${free}” to My meals.`);returnToQuickLog();}}
+ if(!options.keepOpen){document.getElementById("mealEditorScreen").classList.add("hidden");mealDraft=null;mealDraftOriginal="";if(mealEditorReturnTo==="meals")openMealsScreen();else{showToast(`Saved “${free}” to My meals.`);returnToQuickLog();}
+  if(mealReplaces){const from=mealReplaces,meal=meals.find(meal=>String(meal.id)===savedId);mealReplaces=null;groupEntries(new Set(meal.ingredients.map(one=>from.get(one.id)).filter(Boolean)),meal)}
+ }
  return true;
 }
 function saveMealAndLog(){if(!mealDraft)return;if(!(mealDraft.ingredients||[]).length){showToast("Add at least one ingredient before logging this meal.");return;}const unit=mealLogUnit,amount=mealLogAmountValue(document.getElementById("mealAmountEatenInput")?.value,unit);if(!amount){showToast("Enter an amount greater than zero.");document.getElementById("mealAmountEatenInput")?.focus();return;}if(!saveMealDraft({keepOpen:true}))return;const id=mealDraft.id;document.getElementById("mealEditorScreen").classList.add("hidden");mealDraft=null;mealDraftOriginal="";forgetQuickLogReturn();logSavedMeal(id,amount,unit);}
 function duplicateMealFromEditor(){if(!mealDraft)return;const id=mealDraft.id;if(!meals.some(x=>String(x.id)===String(id)))return;if(JSON.stringify(mealDraft)!==mealDraftOriginal&&!confirm("Duplicate the saved version? Unsaved changes to this meal will be discarded."))return;mealDraftOriginal=JSON.stringify(mealDraft);duplicateSavedMeal(id);}
-function deleteMealFromEditor(){if(!mealDraft)return;const id=mealDraft.id,meal=meals.find(x=>String(x.id)===String(id));if(!meal)return;if(!confirm(`Delete “${meal.name}” from My meals?`))return;setMeals(meals.filter(x=>String(x.id)!==String(id)));persist();document.getElementById("mealEditorScreen").classList.add("hidden");mealDraft=null;mealDraftOriginal="";renderMeals();renderMealsScreen();renderMyFoodViews();if(mealEditorReturnTo==="meals")openMealsScreen();else returnToQuickLog();}
+function deleteMealFromEditor(){if(!mealDraft||!deleteSavedMeal(mealDraft.id))return;leaveMealEditor();if(mealEditorReturnTo==="meals")openMealsScreen();else returnToQuickLog();}
 function removeMealIngredient(id){
  const at=(mealDraft?.ingredients||[]).findIndex(x=>String(x.id)===String(id));if(at<0)return;
  const gone=mealDraft.ingredients[at],draftId=mealDraft.id;
@@ -7030,7 +7076,11 @@ function removeMealIngredient(id){
  showToast(`Removed ${gone.name||"ingredient"}.`,{actionLabel:"Undo",onAction(){if(mealDraft?.id!==draftId||mealDraft.ingredients.some(x=>x.id===gone.id))return;mealDraft.ingredients=mealDraft.ingredients.toSpliced(at,0,gone);renderMealEditor()}});
 }
 const mealNameInput=document.getElementById("mealNameInput");
-if(mealNameInput)mealNameInput.addEventListener("input",()=>{if(mealDraft)mealDraft.name=mealNameInput.value;});
+if(mealNameInput){
+ mealNameInput.addEventListener("input",()=>{mealNameInput.removeAttribute("data-suggested");if(mealDraft)mealDraft.name=mealNameInput.value;});
+ // After the tap has put the cursor down.
+ for(const type of ["focus","click"])mealNameInput.addEventListener(type,()=>{if(mealNameInput.hasAttribute("data-suggested"))setTimeout(()=>{if(document.activeElement===mealNameInput&&mealNameInput.hasAttribute("data-suggested"))mealNameInput.setSelectionRange(0,mealNameInput.value.length)},0)});
+}
 const mealDescriptionInput=document.getElementById("mealDescriptionInput");
 if(mealDescriptionInput)mealDescriptionInput.addEventListener("input",()=>{if(mealDraft)mealDraft.description=mealDescriptionInput.value;});
 const mealServingsInput=document.getElementById("mealServingsInput");
@@ -7118,7 +7168,13 @@ function confirmMealLogSheet(){
  if(!amount){updateMealLogSheet();return;}
  if(logSavedMeal(mealLogSheetState.id,amount,unit,meal))closeMealLogSheet();
 }
-function editMealFromLogSheet(){const id=mealLogSheetState?.id;closeMealLogSheet();if(id!=null)openMealEditor(id);}
+// The meal page starts from what was changed here. The saved meal changes only when it is saved there.
+function editMealFromLogSheet(){
+ const state=mealLogSheetState;if(!state)return;
+ const {id,unit,amounts}=state,amount=mealLogAmountValue(document.getElementById("mealLogAmountInput").value,unit),start=amount?{amount,unit}:{};
+ if(amounts.parts.some(part=>part.each!==part.was)){const {ingredients,servingSizeGrams}=eatenRecipe(amounts);Object.assign(start,{ingredients,servingSizeGrams})}
+ closeMealLogSheet();openMealEditor(id,start);
+}
 const mealLogIngredients=document.getElementById("mealLogIngredients");
 mealLogIngredients.steppers={find:amountRowOf,changed:changeMealLogIngredient};
 // A field left empty shows its amount again.
@@ -7151,7 +7207,14 @@ function duplicateSavedMeal(id){
  copy.ingredients=(copy.ingredients||[]).map(ingredient=>({...ingredient,id:"ing_"+(crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2))}));
  meals.push(copy);persist();renderMeals();renderMealsScreen();renderMyFoodViews();openMealEditor(copy.id);showToast("Meal duplicated. Edit the copy to adjust its ingredients.");
 }
-function deleteSavedMeal(id){const meal=meals.find(x=>String(x.id)===String(id));if(!meal)return;if(!confirm(`Delete “${meal.name}” from My meals?`))return;setMeals(meals.filter(x=>String(x.id)!==String(id)));persist();renderMeals();renderMealsScreen();renderMyFoodViews();showToast("Meal deleted.");}
+// Diary entries keep their own copy of the meal.
+function deleteSavedMeal(id){
+ const at=meals.findIndex(meal=>String(meal.id)===String(id)),gone=meals[at];if(!gone)return false;
+ const show=()=>{persist();renderMeals();renderMealsScreen();renderMyFoodViews()};
+ setMeals(meals.toSpliced(at,1));show();
+ showToast(`Deleted ${gone.name||"meal"} from My meals.`,{actionLabel:"Undo",onAction(){if(meals.some(meal=>String(meal.id)===String(id)))return;setMeals(meals.toSpliced(at,0,gone));show()}});
+ return true;
+}
 // The amounts inside one portion of a meal: of the whole portion and of every ingredient. It works on a copy, so the
 // saved recipe never changes. Used by a logged meal in the diary, the popup that logs a meal and "What can I eat?".
 
@@ -7285,6 +7348,81 @@ function sortDiaryEntriesNewestFirst(entries){
   .map(item=>item.entry);
 }
 function totals(){return dailyFoods().reduce((t,f)=>{t.calories+=Number(f.calories)||0;t.protein+=Number(f.protein)||0;t.carbs+=Number(f.carbs)||0;t.fat+=Number(f.fat)||0;return t},{calories:0,protein:0,carbs:0,fat:0})}
+// Changes to the diary that a toast can undo: logging several foods at once, moving entries to another day, deleting.
+
+const diaryProfileId=()=>activeSharedProfile()?.id||"";
+const idsOn=date=>foods.filter(food=>food?.date===date).map(food=>food.id).sort().join();
+const dayWord=date=>date===today()?"today":formatShortDate(date);
+const entryName=entry=>String(entry.name||"").trim()||"Quick add";
+const entriesText=entries=>entries.length===1?entryName(entries[0]):`${entries.length} entries`;
+// change and undo get the diary as it is at that moment and return the new one.
+function changeDiary(dates,change,text,undo){
+ const profile=diaryProfileId(),days=[...new Set(dates)].map(date=>({date,status:getLoggingCompleteness(date),ids:idsOn(date)}));
+ setFoods(change(foods));persist();
+ for(const day of days){autoUpdateLoggingCompleteness(day.date);day.now=getLoggingCompleteness(day.date)}
+ render();
+ showToast(text,{actionLabel:"Undo",onAction(){
+  if(diaryProfileId()!==profile)return;
+  setFoods(undo(foods));persist();
+  // The status goes back too, unless something else was logged or it was changed since.
+  for(const {date,status,ids,now} of days){
+   if(idsOn(date)!==ids||getLoggingCompleteness(date)!==now)autoUpdateLoggingCompleteness(date);
+   else if(now!==status){appendLoggingQualityEvent(date,"completeness",{status});refreshHomeDayStatusIndicators()}
+  }
+  render();
+ }});
+}
+// What every new entry has of its own.
+const newEntryFields=(date,now)=>({id:crypto.randomUUID?crypto.randomUUID():Date.now()+"-"+Math.random(),date,timestamp:now,updatedAt:now,...diaryEntryZone()});
+function logEntries(added,date,now,text){
+ const ids=new Set(added.map(entry=>entry.id)),used=new Map();
+ for(const entry of added){
+  // A food that was taken out of My foods stays out.
+  const record=entry.source===LOGGED_MEAL_SOURCE?null:myFoodByIdentity(entry);if(!record)continue;
+  used.set(record.id,{record:used.get(record.id)?.record||record,times:1+(used.get(record.id)?.times||0)});
+  // A saved food can have another serving by now than when it was logged.
+  recordMyFoodUse(record,lastAmountForServing({...entry,lastAmount:{amount:entry.portionAmount,unit:entry.portionUnit,label:entry.portionLabel,multiplier:entry.multiplier}},record),now);
+ }
+ recordDiagnostic("food_logged");
+ changeDiary([date],list=>[...list,...added],text,list=>{
+  for(const {record,times,at} of used.values())restoreMyFoodUse(record,times,at);
+  return list.filter(food=>!ids.has(food.id));
+ });
+ // Saving gives the use its final time (sync/capture.js); Undo looks for that one.
+ for(const [id,one] of used)one.at=myFoodById(id)?.lastUsed||now;
+ promptYesterdayCompleteAfterFirstLog(date);
+}
+const entryPlaces=ids=>foods.map((entry,at)=>({entry,at})).filter(({entry})=>ids.has(String(entry.id)));
+function putBack(list,gone){
+ const there=new Set(list.map(entry=>String(entry.id))),back=[...list];
+ for(const {entry,at} of gone)if(!there.has(String(entry.id)))back.splice(at,0,entry);
+ return back;
+}
+function deleteEntries(ids){
+ saveDiaryAmounts();
+ const gone=entryPlaces(ids);if(!gone.length)return false;
+ changeDiary(gone.map(({entry})=>entry.date),list=>list.filter(entry=>!ids.has(String(entry.id))),`Deleted ${entriesText(gone.map(({entry})=>entry))}.`,list=>putBack(list,gone));
+ return true;
+}
+// The entries that a new meal was made of become that meal: the whole recipe, so the day's totals stay the same. My foods
+// isn't touched, and `grouped` keeps the foods in the person's Recents, which go by their diary (home/quick-log.js).
+function groupEntries(ids,meal){
+ saveDiaryAmounts();
+ const gone=entryPlaces(ids);if(!gone.length||!meal.ingredients?.length)return false;
+ const last=sortDiaryEntriesNewestFirst(gone.map(({entry})=>entry))[0],recipe=mealRecipeSnapshot(meal),now=new Date().toISOString(),{tz}=last;
+ const entry={...newEntryFields(last.date,now),...loggedMealFields(recipe,mealRecipeServings(recipe),"serving"),mealId:meal.id,timestamp:last.timestamp||now,
+  grouped:gone.map(({entry:{name,brand,timestamp,updatedAt}})=>({name:String(name||""),brand:String(brand||""),timestamp:timestamp||updatedAt||now}))};
+ if(tz)entry.tz=tz;else delete entry.tz;
+ changeDiary([last.date],list=>[...list.filter(one=>!ids.has(String(one.id))),entry],`Grouped ${gone.length===1?"1 entry":`${gone.length} entries`} into “${meal.name}”.`,list=>putBack(list.filter(one=>one.id!==entry.id),gone));
+ return true;
+}
+function moveEntries(ids,date){
+ saveDiaryAmounts();
+ const from=new Map(foods.filter(entry=>ids.has(String(entry.id))&&entry.date!==date).map(entry=>[String(entry.id),entry]));if(!from.size)return;
+ const put=(list,dayOf)=>{const now=new Date().toISOString();return list.map(entry=>{const day=dayOf(entry);return day?{...entry,date:day,updatedAt:now}:entry})};
+ changeDiary([date,...[...from.values()].map(entry=>entry.date)],list=>put(list,entry=>from.has(String(entry.id))&&date),`Moved ${entriesText([...from.values()])} to ${dayWord(date)}.`,
+  list=>put(list,entry=>entry.date===date&&from.get(String(entry.id))?.date));
+}
 // My foods: one list shared by both profiles. Owns the list, its merge rules and its migration.
 
 const MY_FOODS_KEY="macrotrack_my_foods_v1";
@@ -8831,6 +8969,7 @@ function renderFoods(){
  showDiaryAmounts(entries);
  markNewDiaryRows(entries);
  renderLoggingQuality();
+ showPicked();
 }
 
 function openFoodDiaryScreen(){
@@ -8842,6 +8981,7 @@ function openFoodDiaryScreen(){
 function closeFoodDiaryScreen(){
  const screen=document.getElementById("foodDiaryScreen");
  if(screen)screen.classList.add("hidden");
+ endPicking();
 }
 const SWIPE_TRASH='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="m19 6-1 14H6L5 6"/><path d="M10 11v5M14 11v5"/></svg>';
 function foodSwipeRow(food,kind,innerHtml,plain=false){
@@ -8870,8 +9010,8 @@ function editDiaryFood(id){
  const foodContext=document.getElementById("foodModalContext");if(foodContext)foodContext.textContent=quickLogContextLabel().replace(/^Adding to/,"Logged on");
  configureFoodModalButtons();
 }
-function deleteFood(id,confirmed=false){if(!confirmed&&!confirm("Delete this food entry?"))return;const removed=foods.find(f=>String(f.id)===String(id));setFoods(foods.filter(f=>String(f.id)!==String(id)));persist();if(removed)autoUpdateLoggingCompleteness(removed.date);render();showToast("Entry deleted.")}
-// Swipe a food row or a grocery item to delete it, and the confirmation for diary entries.
+function deleteFood(id){return deleteEntries(new Set([String(id)]))}
+// Swipe a food row or a grocery item to delete it.
 
 // A button in a row has its own job, except the one that is the row itself (data-swipe-row).
 const swipeRowControl=target=>{const control=target.closest("button,a,input,select,textarea,label");return control?.matches("[data-swipe-row]")?null:control};
@@ -8961,174 +9101,30 @@ function setFoodSwipeDeletePageLocked(locked,modal=null){
  foodSwipeDeletePageLock=null;
  window.scrollTo(lock.scrollX,lock.scrollY)
 }
-let pendingFoodSwipeDelete=null;
-function fitFoodSwipeDeleteTitle(title){
- if(!title)return;
- const text=String(title.textContent||"").trim(),maxSize=18,minSize=14;
- let fontSize=maxSize;
- try{
-  const available=Number(title.clientWidth)||0,canvas=document.createElement("canvas"),context=canvas?.getContext?.("2d");
-  if(available>0){
-   const style=window.getComputedStyle?.(title),fontWeight=style?.fontWeight||750,fontFamily=style?.fontFamily||"sans-serif";
-   const measure=(value,size)=>{
-    if(context){context.font=`${fontWeight} ${size}px ${fontFamily}`;return context.measureText(value).width;}
-    return Array.from(String(value)).length*size*.52;
-   };
-   // Fit the heading to at most two lines. Normal names (including the
-   // examples that wrap naturally) keep the 18px cap; only exceptionally
-   // long names are reduced, and then only as far as needed for two lines.
-   const lineCount=size=>{
-    let lines=1,line="";
-    for(const word of text.split(/\s+/u).filter(Boolean)){
-     const candidate=line?`${line} ${word}`:word;
-     if(measure(candidate,size)<=available){line=candidate;continue;}
-     if(line){lines++;line="";}
-     const wordWidth=measure(word,size);
-     if(wordWidth<=available){line=word;continue;}
-     const wordLines=Math.max(1,Math.ceil(wordWidth/available));
-     lines+=wordLines-1;line="";
-    }
-    return lines;
-   };
-   if(lineCount(maxSize)>2){
-    let low=minSize,high=maxSize;
-    if(lineCount(minSize)>2)fontSize=minSize;
-    else{
-     for(let i=0;i<8;i++){
-      const middle=(low+high)/2;
-      if(lineCount(middle)<=2)low=middle;else high=middle;
-     }
-     fontSize=low;
-    }
-   }
-  }
- }catch{/* could not measure: the normal size stays */}
- title.style?.setProperty?.("--food-swipe-title-size",`${Math.round(fontSize*10)/10}px`);
+// Every kind is taken away at once; the toast offers Undo.
+function deleteSwipedRow(row){
+ if(!row)return;
+ const kind=row.dataset.foodKind,id=decodeFoodSwipeValue(row.dataset.foodId);
+ if(kind==="grocery")takeOffGroceryRow(id);
+ else if(kind==="diary"){if(!deleteEntries(new Set([id]))){closeFoodSwipeRow(row);showToast("This diary entry is no longer available.")}}
+ else if(!deleteMyFoodWithUndo(id)){closeFoodSwipeRow(row);showToast("This food is no longer in My foods.")}
 }
-function updateFoodSwipeDeleteModalCentering(modal){
- if(!modal)return 0;
- let offset=0;
- try{
-  const safeTop=Math.max(0,parseFloat(window.getComputedStyle?.(modal)?.getPropertyValue?.("--food-swipe-safe-area-top"))||0);
-  const standalone=window.navigator?.standalone===true||Boolean(window.matchMedia?.("(display-mode: standalone)")?.matches);
-  const screenHeight=Number(window.screen?.height)||0,viewportHeight=Number(window.innerHeight)||0;
-  // Some iOS Home Screen installs begin the layout viewport below the status bar
-  // and report a zero CSS safe-area inset. In that case, infer the omitted top
-  // area from the screen/viewport height difference and correct half of it.
-  if(standalone&&safeTop<1&&screenHeight>viewportHeight)offset=(screenHeight-viewportHeight)/2;
- }catch{/* could not measure: the dialog stays centered in the page */}
- const value=`${Math.round(offset*10)/10}px`;
- modal.style?.setProperty?.("--food-swipe-display-center-offset",value);
- return offset;
-}
-function refreshFoodSwipeDeleteModalLayout(){
- if(!pendingFoodSwipeDelete)return;
- const modal=document.getElementById("foodSwipeDeleteConfirmModal");
- updateFoodSwipeDeleteModalCentering(modal);
- fitFoodSwipeDeleteTitle(document.getElementById("foodSwipeDeleteConfirmTitle"));
-}
-window.addEventListener?.("resize",refreshFoodSwipeDeleteModalLayout,{passive:true});
-window.visualViewport?.addEventListener?.("resize",refreshFoodSwipeDeleteModalLayout,{passive:true});
-function dismissFoodSwipeDeleteConfirm(restoreRow=true){
- const pending=pendingFoodSwipeDelete;pendingFoodSwipeDelete=null;
- const modal=document.getElementById("foodSwipeDeleteConfirmModal");
- if(modal){modal.classList.add("hidden");modal.setAttribute("aria-hidden","true");}
- setFoodSwipeDeletePageLocked(false);
- if(restoreRow&&pending?.row)closeFoodSwipeRow(pending.row);
- const returnFocus=pending?.returnFocus;
- if(restoreRow&&returnFocus?.isConnected)returnFocus.focus({preventScroll:true});
-}
-function cancelFoodSwipeDelete(){dismissFoodSwipeDeleteConfirm(true);}
-function confirmFoodSwipeDelete(row){
- if(!row)return false;
- if(pendingFoodSwipeDelete)dismissFoodSwipeDeleteConfirm(true);
- const kind=String(row.dataset.foodKind||"my");
- const id=decodeFoodSwipeValue(row.dataset.foodId),identity=decodeFoodSwipeValue(row.dataset.foodIdentity);
- const rowName=decodeFoodSwipeValue(row.dataset.foodName);
- const name=String(rowName||"this food");
- // Groceries and My foods: remove at once; the toast offers Undo.
- if(kind==="grocery"){takeOffGroceryRow(id);return true}
- if(kind!=="diary"){
-  if(!deleteMyFoodWithUndo(id)){closeFoodSwipeRow(row);showToast("This food is no longer in My foods.");return false;}
-  return true;
- }
- const current=id?foods.find(food=>String(food.id)===id):null;
- if(!current){closeFoodSwipeRow(row);showToast("This diary entry is no longer available.");return false;}
- const message="From your food diary";
- pendingFoodSwipeDelete={row,kind,id,identity,rowName:name,returnFocus:row.querySelector('button[data-food-swipe-delete]')||document.activeElement};
- const modal=document.getElementById("foodSwipeDeleteConfirmModal");
- const title=document.getElementById("foodSwipeDeleteConfirmTitle");
- const detail=document.getElementById("foodSwipeDeleteConfirmMessage");
- if(title)title.textContent=`Remove ${String(rowName||"").trim()||"item"}?`;
- if(detail)detail.textContent=message;
- if(!modal){pendingFoodSwipeDelete=null;closeFoodSwipeRow(row);showToast("The delete confirmation could not be opened.");return false;}
- modal.classList.remove("hidden");modal.setAttribute("aria-hidden","false");
- updateFoodSwipeDeleteModalCentering(modal);
- if(title)fitFoodSwipeDeleteTitle(title);
- setFoodSwipeDeletePageLocked(true,modal);
- const cancel=modal.querySelector('button[onclick="cancelFoodSwipeDelete()"]');
- try{cancel?.focus({preventScroll:true});}catch{cancel?.focus?.();}
- return true;
-}
-function applyFoodSwipeDelete(){
- const pending=pendingFoodSwipeDelete;if(!pending)return false;
- dismissFoodSwipeDeleteConfirm(false);
- const {row,id}=pending;
- const current=id?foods.find(food=>String(food.id)===id):null;
- if(!current){closeFoodSwipeRow(row);showToast("This diary entry is no longer available.");return false;}
- return deleteFood(id,true);
-}
-document.addEventListener("keydown",event=>{
- if(!pendingFoodSwipeDelete)return;
- if(event.key==="Escape"){event.preventDefault();event.stopImmediatePropagation();cancelFoodSwipeDelete();return;}
- const modal=document.getElementById("foodSwipeDeleteConfirmModal");
- if(event.key==="Tab"){
-  const focusable=modal?[...modal.querySelectorAll('button:not([disabled]),[href],input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])')]:[];
-  if(!focusable.length){event.preventDefault();return;}
-  const first=focusable[0],last=focusable[focusable.length-1],activeIndex=focusable.indexOf(document.activeElement);
-  if(event.shiftKey&&(activeIndex<=0)){event.preventDefault();last.focus();}
-  else if(!event.shiftKey&&(activeIndex<0||activeIndex===focusable.length-1)){event.preventDefault();first.focus();}
-  return;
- }
- if(["ArrowUp","ArrowDown","PageUp","PageDown","Home","End"].includes(event.key)||(event.key===" "&&!event.target?.closest?.("button,[role=button]")))event.preventDefault();
-},true);
-document.addEventListener("focusin",event=>{
- if(!pendingFoodSwipeDelete)return;
- const modal=document.getElementById("foodSwipeDeleteConfirmModal");
- if(modal&&!modal.contains(event.target)){
-  event.stopImmediatePropagation();
-  const cancel=modal.querySelector('button[onclick="cancelFoodSwipeDelete()"]');
-  try{cancel?.focus({preventScroll:true})}catch{cancel?.focus?.()}
- }
-},true);
-// The overlay receives taps (and cancels only when its own backdrop is tapped),
-// while these non-passive guards stop iOS scroll chaining and desktop wheel scroll.
-document.addEventListener("touchmove",event=>{if(pendingFoodSwipeDelete&&event.cancelable){event.preventDefault();event.stopPropagation()}},{capture:true,passive:false});
-document.addEventListener("wheel",event=>{if(pendingFoodSwipeDelete&&event.cancelable){event.preventDefault();event.stopPropagation()}},{capture:true,passive:false});
 document.addEventListener("pointerdown",event=>{
- if(!pendingFoodSwipeDelete)return;
- const modal=document.getElementById("foodSwipeDeleteConfirmModal");
- if(modal&&!modal.contains(event.target)){event.preventDefault();event.stopImmediatePropagation()}
-},true);
-document.addEventListener("click",event=>{
- if(!pendingFoodSwipeDelete)return;
- const modal=document.getElementById("foodSwipeDeleteConfirmModal");
- if(modal&&!modal.contains(event.target)){event.preventDefault();event.stopImmediatePropagation()}
-},true);
-document.addEventListener("pointerdown",event=>{
- if(pendingFoodSwipeDelete||document.querySelector(".food-swipe-item.is-delete-committing"))return;
+ if(document.querySelector(".food-swipe-item.is-delete-committing"))return;
  const target=event.target instanceof Element?event.target:null;
  const front=target?.closest(".food-swipe-front");
  if(!front){if(!target?.closest(".food-swipe-item"))closeAllFoodSwipeRows();return;}
  if(event.pointerType==="mouse"&&event.button!==0)return;
  if(swipeRowControl(target))return;
- const row=front.closest(".food-swipe-item");if(!row)return;
+ const row=front.closest(".food-swipe-item");if(!row||row.closest(".is-picking"))return;
  const baseX=row.classList.contains("is-open")?-76:0;
  closeAllFoodSwipeRows(row);
  activeFoodSwipePointer={row,pointerId:event.pointerId,startX:event.clientX,startY:event.clientY,baseX,currentOffset:baseX,horizontal:false,deleteCommitted:false,deleteCommitPromise:null};
 },true);
 document.addEventListener("pointermove",event=>{
  const state=activeFoodSwipePointer;if(!state||event.pointerId!==state.pointerId)return;
+ // The same finger held still first: it is ticking foods now.
+ if(state.row.closest(".is-picking")){activeFoodSwipePointer=null;return}
  const dx=event.clientX-state.startX,dy=event.clientY-state.startY;
  if(!state.horizontal){if(Math.abs(dx)<9||Math.abs(dx)<=Math.abs(dy)*1.18)return;state.horizontal=true;state.row.classList.add("is-dragging");}
  if(event.cancelable)event.preventDefault();
@@ -9159,7 +9155,7 @@ document.addEventListener("pointerup",event=>{
  const row=state.row,offset=Number.isFinite(state.currentOffset)?state.currentOffset:state.baseX+(event.clientX-state.startX);
  suppressFoodSwipeClick={row,until:Date.now()+120};
  if(state.deleteCommitted){
-  Promise.resolve(state.deleteCommitPromise).then(()=>confirmFoodSwipeDelete(row));
+  Promise.resolve(state.deleteCommitPromise).then(()=>deleteSwipedRow(row));
  }else{
   row.classList.remove("is-dragging");
   if(offset<=-38)openFoodSwipeRow(row);else closeFoodSwipeRow(row);
@@ -9174,16 +9170,11 @@ document.addEventListener("pointercancel",event=>{
 },true);
 document.addEventListener("click",event=>{
  const target=event.target instanceof Element?event.target:null;
- if(pendingFoodSwipeDelete){
-  const modal=document.getElementById("foodSwipeDeleteConfirmModal");
-  if(modal&&!modal.contains(target)){event.preventDefault();event.stopImmediatePropagation();}
-  return;
- }
- if(document.querySelector(".food-swipe-item.is-delete-committing")&&!target?.closest("#foodSwipeDeleteConfirmModal")){event.preventDefault();event.stopImmediatePropagation();return;}
+ if(document.querySelector(".food-swipe-item.is-delete-committing")){event.preventDefault();event.stopImmediatePropagation();return;}
  if(!target)return;
  const row=target.closest(".food-swipe-item");
  const trash=target.closest("button[data-food-swipe-delete]");
- if(trash){event.preventDefault();event.stopImmediatePropagation();confirmFoodSwipeDelete(trash.closest(".food-swipe-item"));return;}
+ if(trash){event.preventDefault();event.stopImmediatePropagation();deleteSwipedRow(trash.closest(".food-swipe-item"));return;}
  if(row&&suppressFoodSwipeClick.row===row&&Date.now()<suppressFoodSwipeClick.until&&!swipeRowControl(target)){suppressFoodSwipeClick={row:null,until:0};event.preventDefault();event.stopImmediatePropagation();return;}
  // A tap on an open row closes it instead of acting on the row.
  if(row?.classList.contains("is-open")&&target.closest(".food-swipe-front")&&!swipeRowControl(target)){event.preventDefault();event.stopImmediatePropagation();closeAllFoodSwipeRows();return;}
@@ -20097,6 +20088,7 @@ function closeQuickLog(options={}){
  const overlay=document.getElementById("quickLogSheet"),panel=document.getElementById("quickLogPanel");if(!overlay||!panel)return;
  const wasOpen=homeActionMenuOpen;
  if(!wasOpen&&overlay.hidden)return;
+ endPicking();
  homeActionMenuOpen=false;
  if(document.getElementById("foodSearchInput")?.value&&!quickLogKeepSearchOnClose)clearFoodSearch("main",{focus:false});
  quickLogKeepSearchOnClose=false;
@@ -20178,7 +20170,7 @@ function growQuickLogList(){
  const body=document.getElementById("quickLogBody"),list=document.getElementById(quickLogTab==="meals"?"mealPreviewList":"quickLogRecentList");if(!body||!list)return;
  while(quickLogItems().length>quickLogLimits[quickLogTab]&&list.getClientRects().length&&body.scrollTop+body.clientHeight>=body.scrollHeight-60){
   const from=quickLogLimits[quickLogTab];quickLogLimits[quickLogTab]=from+QUICK_LOG_STEP;
-  list.insertAdjacentHTML("beforeend",quickLogTab==="meals"?mealRowsMarkup(from):recentRowsMarkup(from));updateQuickLogMore();
+  list.insertAdjacentHTML("beforeend",quickLogTab==="meals"?mealRowsMarkup(from):recentRowsMarkup(from));updateQuickLogMore();showPicked();
  }
 }
 document.getElementById("quickLogBody")?.addEventListener("scroll",growQuickLogList,{passive:true});
@@ -20209,7 +20201,8 @@ const savedBy=(row,person)=>Boolean(row.by)&&row.by===String(person.id).slice(-8
 function recentFoodTimes(person){
  if(!person)return myFoodRecency;
  const logged=new Map();
- for(const entry of foods){const key=myFoodIdentity(entry),time=myFoodStamp(entry.timestamp||entry.updatedAt);if(time>(logged.get(key)||0))logged.set(key,time)}
+ // Foods that were grouped into a meal in the diary were logged by themselves.
+ for(const entry of foods.flatMap(entry=>entry.grouped?[entry,...entry.grouped]:[entry])){const key=myFoodIdentity(entry),time=myFoodStamp(entry.timestamp||entry.updatedAt);if(time>(logged.get(key)||0))logged.set(key,time)}
  return food=>Math.max(logged.get(myFoodIdentity(food))||0,savedBy(food,person)?myFoodStamp(food.updatedAt)||myFoodStamp(food.createdAt):0);
 }
 function recentMealItems(person){
@@ -20247,7 +20240,7 @@ function renderQuickLogRecent(options={}){
  for(const [id,on] of [["quickLogRecentMine",!both],["quickLogRecentBoth",both]])document.getElementById(id).setAttribute("aria-checked",String(on));
  document.getElementById("quickLogRecentMine").textContent=name;showQuickLogWho();updateQuickLogMore();
  list.innerHTML=quickLogRecentItems.length?recentRowsMarkup():`<p class="quick-log-recent-none">${one&&myFoods.length+meals.length?`Nothing logged by ${escapeHTML(name)} yet`:"Foods you log or save appear here."}</p>`;
- showQuickLogBuy();
+ showQuickLogBuy();showPicked();
 }
 const mealRowsMarkup=(from=0)=>quickLogMealItems.slice(from,quickLogLimits.meals).map(mealCardMarkup).join("");
 function renderQuickLogMeals(options={}){
@@ -20257,6 +20250,7 @@ function renderQuickLogMeals(options={}){
  list.innerHTML=quickLogMealItems.length?mealRowsMarkup():'<p class="quick-log-recent-none">No meals created yet.</p>';
  showQuickLogBuy();
 }
+const quickLogRecentItem=key=>quickLogRecentItems.find(item=>key===(item.meal?"meal|"+item.meal.id:"food|"+item.food.id));
 function openQuickLogRecent(index){
  const item=quickLogRecentItems[index];if(!item)return;
  if(item.meal)openFromQuickLog(()=>openMealLogSheet(item.meal.id,item.last));else openMyFood(item.food.id);
@@ -20315,7 +20309,7 @@ function showQuickLogHint(){
  hint.hidden=!(some&&firstSwipeHint(activeSharedProfile()?.id||"","hintedLog"));
 }
 const dropLogHint=()=>{document.getElementById("quickLogHint").hidden=true};
-function buy(foods){
+function buyWithUndo(foods){
  const undo=buyFoods(foods);renderGroceries();
  showToast(boughtText(foods),{about:"groceries",actionLabel:"Undo",onAction(){undoGroceryChange(undo);renderGroceries()}});
 }
@@ -20326,7 +20320,7 @@ function cardSwiped(card){
  const foods=foodsToBuy([{meal,food}]);picking=null;
  if(!foods.length)showToast(meal?"This meal has no ingredients yet":"This food has no name yet");
  else if(foods.every(one=>one.listed))showToast(LISTED_TEXT);
- else if(foods.length===1)buy(foods);
+ else if(foods.length===1)buyWithUndo(foods);
  else picking={card:id,list:card.parentElement?.id,foods};
  showQuickLogBuy();
  if(picking)card.scrollIntoView({block:"nearest",behavior:quickLogReducedMotion()?"auto":"smooth"});
@@ -20341,10 +20335,178 @@ function cardSwiped(card){
   });
   list.addEventListener("click",event=>{
    const answer=event.target.closest("[data-buy-do]");if(!answer||!picking)return;
-   const foods=picking.foods.filter(food=>food.on);picking=null;showQuickLogBuy();if(answer.dataset.buyDo==="add")buy(foods);
+   const foods=picking.foods.filter(food=>food.on);picking=null;showQuickLogBuy();if(answer.dataset.buyDo==="add")buyWithUndo(foods);
   });
  }
 })();
+// Tap and hold a food in the diary or in Quick Log's Recents to tick several, with a bar of actions at the bottom.
+
+const HOLD_MS=450,SLIP=10,RECENTS="quickLogRecentList";
+const ROWS=`#foodList .food-swipe-item,#foodDiaryExpandedList .food-swipe-item,#${RECENTS} .swipe-card`;
+// Holding these has its own meaning, or none.
+const NOT="input,.diary-amounts,.diary-amounts-toggle,.diary-row-action,.eat-buy,.eat-side,.food-swipe-delete";
+const icon=path=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>`;
+const ACTIONS={
+ again:["Log again",icon("M4 12a8 8 0 1 0 2.6-5.9M4 4v4.5h4.5M12 8.5v7M8.5 12h7")],
+ log:["Log selected",icon("M12 5v14M5 12h14")],
+ meal:["Save as meal",icon("M4 11h16a8 8 0 0 1-16 0ZM7 7c1.2-1.6 2.8-2.4 5-2.4S15.8 5.4 17 7M8 19h8")],
+ day:["Change day",icon("M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v12a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 19V7A1.5 1.5 0 0 1 5 5.5ZM8 3v4M16 3v4M3.5 10h17M9 15h6M13 13l2 2-2 2")],
+ buy:["Add to groceries",icon("M3.5 10h17l-1.6 8.6a1.7 1.7 0 0 1-1.7 1.4H6.8a1.7 1.7 0 0 1-1.7-1.4L3.5 10ZM8 10l3-6M16 10l-3-6M9.5 13.5v3M14.5 13.5v3")],
+ remove:["Delete",icon("M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v5M14 11v5")]
+};
+let ticking=null; // {list, keys, date, profile, step: "" | "day" | "buy", buy}
+let hold=null,quiet=false;
+const bar=Object.assign(document.createElement("section"),{id:"pickBar",className:"pick-bar panel"});bar.setAttribute("aria-label","Selected foods");
+const pickKey=row=>row.dataset.card||decodeURIComponent(row.dataset.foodId);
+const inRecents=()=>ticking.list===RECENTS;
+
+// ---- What is ticked ----
+// Diary entries (the oldest first), or rows of Recents ({food} or {meal}, with the amount they show).
+function picked(){
+ if(inRecents())return [...ticking.keys].map(quickLogRecentItem).filter(Boolean);
+ return sortDiaryEntriesNewestFirst(foods.filter(entry=>entry.date===ticking.date&&ticking.keys.has(String(entry.id)))).reverse();
+}
+const isMeal=one=>inRecents()?Boolean(one.meal):isLoggedMeal(one);
+// A food of My foods as a diary entry of the amount its row shows.
+function foodAsEntry(food){
+ const {lastAmount}=food,{label}=myFoodShownPortion(food),multiplier=lastAmount?.multiplier>0?lastAmount.multiplier:1;
+ const entry={...myFoodDefinition(food),multiplier,portionLabel:lastAmount?label:`1 × ${food.serving||"label serving"}`,portionUnit:lastAmount?.unit||"serving",portionAmount:lastAmount?.amount||1};
+ for(const key of MEAL_NUTRIENTS)if(Number.isFinite(entry[key]))entry[key]*=multiplier;
+ return entry;
+}
+
+// ---- On screen ----
+function startPicking(list,key){
+ saveDiaryAmounts();
+ ticking={list,keys:new Set([key]),date:selectedDate,profile:diaryProfileId(),step:""};
+ document.getElementById(list).classList.add("is-picking");document.body.classList.add("is-picking-foods");
+ // Inside the sheet it moves with the sheet.
+ (inRecents()?document.getElementById("quickLogPanel"):document.body).append(bar);
+ showPicked();
+ const row=rowsOf().find(one=>pickKey(one)===key);
+ if(row&&row.getBoundingClientRect().bottom>bar.getBoundingClientRect().top)row.scrollIntoView({block:"nearest",behavior:quickLogReducedMotion()?"auto":"smooth"});
+}
+function endPicking(){
+ if(!ticking)return;
+ for(const row of rowsOf())markRow(row,null);
+ document.getElementById(ticking.list).classList.remove("is-picking");document.body.classList.remove("is-picking-foods");
+ ticking=null;bar.remove();
+}
+const rowsOf=()=>[...document.getElementById(ticking.list).querySelectorAll(".food-swipe-item,.swipe-card")];
+function markRow(row,on){
+ let box=row.querySelector(".pick-check");const holder=row.querySelector(".home-diary-row,.food-row")||row,main=row.querySelector(".home-diary-row,.quick-log-recent-open");
+ row.classList.toggle("is-picked",on===true);
+ if(on===null){box?.remove();main?.removeAttribute("aria-pressed");return}
+ if(!box){box=Object.assign(document.createElement("input"),{type:"checkbox",className:"meal-picker-check pick-check",tabIndex:-1});box.setAttribute("aria-hidden","true");holder.prepend(box)}
+ box.checked=on;main?.setAttribute("aria-pressed",String(on));
+}
+// Also after the lists are drawn anew: what is ticked stays, unless it is gone or this is another day or person.
+function showPicked(){
+ if(!ticking)return;
+ const there=ticking.profile===diaryProfileId()&&(inRecents()||ticking.date===selectedDate)?picked():[];
+ if(!there.length){endPicking();return}
+ ticking.keys=new Set(there.map(one=>inRecents()?(one.meal?"meal|"+one.meal.id:"food|"+one.food.id):String(one.id)));
+ for(const row of rowsOf())markRow(row,ticking.keys.has(pickKey(row)));
+ // A day being typed in the bar is not drawn over.
+ if(!(ticking.step==="day"&&bar.contains(document.activeElement)&&document.activeElement.matches("input")))showBar(there);
+}
+function dayChoices(){
+ const days=[...new Set([...[-3,-2,-1,1,2,3].map(step=>addIsoDays(ticking.date,step)),today()])].filter(day=>day!==ticking.date).sort();
+ const names={[addIsoDays(today(),-1)]:"Yesterday",[today()]:"Today",[addIsoDays(today(),1)]:"Tomorrow"};
+ return days.map(day=>`<button type="button" class="secondary" data-pick-day="${day}">${names[day]||new Date(day+"T12:00:00").toLocaleDateString("en-US",{weekday:"short"})+" "+Number(day.slice(8))}</button>`).join("");
+}
+function showBar(there=picked()){
+ const count=there.length,sum=key=>there.reduce((total,one)=>total+(Number((inRecents()?one.nutrition:one)[key])||0),0);
+ const close=`<button type="button" class="pick-close" data-pick="close" aria-label="${ticking.step?"Back":"Stop selecting"}">${icon("M6 6l12 12M18 6 6 18")}</button>`;
+ const head=text=>`<div class="pick-head"><p role="status">${text}</p>${close}</div>`;
+ if(ticking.step==="day"){
+  bar.innerHTML=head(`<strong>Move ${count===1?escapeHTML(String(there[0].name||"").trim()||"Quick add"):`${count} entries`} to</strong>`)+`<div class="pick-days">${dayChoices()}</div><div class="pick-other"><input type="date" class="field" aria-label="Another day" value="${ticking.date}"><button type="button" class="primary" data-pick="move">Move</button></div>`;
+  return;
+ }
+ if(ticking.step==="buy"){bar.innerHTML=`<div class="eat-buy">${buyPicker(ticking.buy)}</div>`;return}
+ const meal=there.some(isMeal);
+ bar.innerHTML=head(`<strong>${count} selected</strong> · ${fmtWhole(sum("calories"))} kcal · ${fmtWhole(sum("protein"))} g protein`)+`<div class="pick-actions">${(inRecents()?["log","meal","buy"]:["again","meal","day","remove"]).map(id=>`<button type="button" data-pick="${id}"${id==="meal"&&meal?' aria-disabled="true"':""}><span>${ACTIONS[id][1]}</span>${ACTIONS[id][0]}</button>`).join("")}</div>`;
+}
+
+// ---- What the bubbles do ----
+const tickedText=(entries,what)=>entries.length===1?String(entries[0].name||"").trim()||"Quick add":`${entries.length} ${what}`;
+const DO={
+ close(){if(ticking.step){ticking.step="";showBar()}else endPicking()},
+ again(){
+  const now=new Date().toISOString(),date=today(),added=picked().map(({id,date:day,timestamp,updatedAt,by,tz,grouped,...entry})=>({...entry,...newEntryFields(date,now)}));
+  endPicking();logEntries(added,date,now,`Added ${tickedText(added,"entries")} to today.`);
+ },
+ log(){
+  const now=new Date().toISOString(),date=selectedDate;
+  const added=picked().map(({meal,food,last})=>({...(meal?{...loggedMealFields(mealRecipeSnapshot(meal),last.amount,last.unit),mealId:meal.id}:foodAsEntry(food)),...newEntryFields(date,now)}));
+  endPicking();closeQuickLog({restoreFocus:false});logEntries(added,date,now,`Added ${tickedText(added,"foods")} to ${dayWord(date)}.`);
+ },
+ meal(){
+  const there=picked();
+  if(there.some(isMeal)){showToast("Untick the saved meals first. A meal is made of single foods.");return}
+  const recents=inRecents(),ingredients=there.map(one=>mealIngredientFrom(recents?foodAsEntry(one.food):one));endPicking();
+  const start={ingredients,name:mealNameFor(ingredients),replaces:recents?null:new Map(there.map((one,at)=>[ingredients[at].id,String(one.id)]))};
+  if(recents)openFromQuickLog(()=>openMealEditor(null,start));else openMealEditor(null,start);
+ },
+ day(){ticking.step="day";showBar()},
+ move(){const date=bar.querySelector("input").value;if(!validIsoDate(date)||date===ticking.date){showToast("Choose another day.");return}moveTo(date)},
+ remove(){const ids=ticking.keys;endPicking();deleteEntries(ids)},
+ buy(){
+  const there=picked(),needed=foodsToBuy(there);
+  if(!needed.length){showToast("These foods have no name yet");return}
+  // A food ticked by itself is wanted; of what is in a meal they pick what is missing.
+  const wanted=new Set(foodsToBuy(there.filter(one=>one.food)).map(food=>food.name));
+  for(const food of needed)if(wanted.has(food.name))food.on=!food.listed;
+  if(needed.every(food=>food.listed)){endPicking();showToast(LISTED_TEXT)}
+  else if(there.some(isMeal)){ticking.step="buy";ticking.buy=needed;showBar()}
+  else{endPicking();buyWithUndo(needed.filter(food=>food.on))}
+ }
+};
+function moveTo(date){const ids=ticking.keys;endPicking();moveEntries(ids,date)}
+bar.addEventListener("click",event=>{
+ const button=event.target.closest("button");if(!button||!ticking)return;
+ if(button.dataset.pickDay)moveTo(button.dataset.pickDay);
+ else if(button.dataset.buyDo==="cancel"){ticking.step="";showBar()}
+ else if(button.dataset.buyDo==="add"){const chosen=ticking.buy.filter(food=>food.on);endPicking();buyWithUndo(chosen)}
+ else DO[button.dataset.pick]?.();
+});
+bar.addEventListener("change",event=>{
+ const index=event.target.dataset.buy;if(!index||!ticking?.buy)return;
+ const top=bar.scrollTop;ticking.buy[index].on=event.target.checked;showBar();bar.scrollTop=top;
+});
+
+// ---- Tap and hold, then tap ----
+const letGo=()=>{if(hold)clearTimeout(hold.timer);hold=null};
+window.addEventListener("pointerdown",event=>{
+ quiet=false;letGo();
+ const row=event.target instanceof Element?event.target.closest(ROWS):null;
+ if(ticking||!row||event.isPrimary===false||(event.pointerType==="mouse"&&event.button!==0)||event.target.closest(NOT)||row.matches(".is-open,.is-swiped"))return;
+ const list=row.closest("[id]").id,key=pickKey(row);
+ hold={x:event.clientX,y:event.clientY,timer:setTimeout(()=>{hold=null;quiet=true;navigator.vibrate?.(8);startPicking(list,key)},HOLD_MS)};
+},{capture:true,passive:true});
+window.addEventListener("pointermove",event=>{if(hold&&Math.hypot(event.clientX-hold.x,event.clientY-hold.y)>SLIP)letGo()},{capture:true,passive:true});
+for(const type of ["pointerup","pointercancel","scroll"])window.addEventListener(type,letGo,{capture:true,passive:true});
+window.addEventListener("contextmenu",event=>{if((hold||quiet||ticking)&&event.target instanceof Element&&event.target.closest(ROWS))event.preventDefault()},true);
+function toggle(row){
+ const key=pickKey(row);if(!ticking.keys.delete(key))ticking.keys.add(key);
+ ticking.step="";showPicked();
+}
+window.addEventListener("click",event=>{
+ const target=event.target instanceof Element?event.target:null,stop=()=>{event.preventDefault();event.stopImmediatePropagation()};
+ // Lifting the finger that held is no tap.
+ if(quiet){quiet=false;stop();return}
+ if(!ticking||!target||target.closest("#pickBar,#toast"))return;
+ const row=target.closest(ROWS);
+ if(row?.closest("#"+ticking.list)){stop();toggle(row);return}
+ // Anything else that can be tapped does what it always does, and that ends the ticking.
+ if(target.closest("button,a,label,input,[role='button'],[role='tab']")||target.id==="quickLogSheet")endPicking();
+},true);
+window.addEventListener("keydown",event=>{
+ if(!ticking)return;
+ const row=event.target instanceof Element&&event.target.closest(ROWS);
+ if(event.key==="Escape"){event.preventDefault();event.stopImmediatePropagation();DO.close()}
+ else if(row&&(event.key==="Enter"||event.key===" ")){event.preventDefault();event.stopImmediatePropagation();toggle(row)}
+},true);
 // The floating buttons at the bottom of Home.
 
 let homeActionDockScrollIdleTimer=0,homeActionDockLastScrollY=0,homeActionDockTravel=0,homeActionDockHideDistance=86,homeActionDockSettleAnimation=null,homeActionDockSettlingTo=null;
@@ -21458,7 +21620,7 @@ function refreshEat(){
 
 // ---- Add to diary ----
 function eatEntries(now){
- const common=()=>({id:crypto.randomUUID?crypto.randomUUID():Date.now()+"-"+Math.random(),date:eat.date,timestamp:now,updatedAt:now,...diaryEntryZone()}),added=[];
+ const common=()=>newEntryFields(eat.date,now),added=[];
  for(const row of eat.rows)if(row.ticked)for(const {item,amounts,shown} of row.parts){
   if(amounts)added.push({...common(),...mealAmountsFields(amounts),mealId:item.about.meal.id});
   else if(shown>0){
@@ -21470,34 +21632,12 @@ function eatEntries(now){
  }
  return added;
 }
-const dayIds=date=>foods.filter(food=>food?.date===date).map(food=>food.id).join();
 function addEaten(){
  const ticked=eat?.rows.filter(row=>row.ticked)||[];if(!ticked.length)return;
- const now=new Date().toISOString(),{date,want:{small}}=eat,status=getLoggingCompleteness(date),added=eatEntries(now),ids=new Set(added.map(entry=>entry.id)),before=dayIds(date),used=new Map(),name=rowName(ticked[0]),profile=eat.profile;
- for(const entry of added){
-  // A food that was taken out of My foods stays out.
-  const record=entry.source===LOGGED_MEAL_SOURCE?null:myFoodByIdentity(entry);if(!record)continue;
-  used.set(record.id,{record,times:1+(used.get(record.id)?.times||0),...(used.has(record.id)?{record:used.get(record.id).record}:{})});
-  // A saved food can have another serving by now than when it was logged.
-  recordMyFoodUse(record,lastAmountForServing({...entry,lastAmount:{amount:entry.portionAmount,unit:entry.portionUnit,label:entry.portionLabel,multiplier:entry.multiplier}},record),now);
- }
- setFoods([...foods,...added]);closeEat({restoreFocus:false});
- persist();
- // Saving gives the use its final time (sync/capture.js); Undo looks for that one.
- for(const [id,one] of used)one.at=myFoodById(id)?.lastUsed||now;
- autoUpdateLoggingCompleteness(date);recordDiagnostic("food_logged");render();
- const statusNow=getLoggingCompleteness(date);
+ const now=new Date().toISOString(),{date,want:{small}}=eat,added=eatEntries(now),name=rowName(ticked[0]);
+ closeEat({restoreFocus:false});
  window.scrollTo({top:0,behavior:quickLogReducedMotion()?"auto":"smooth"});
- showToast(`Added ${ticked.length>1?ticked.length+" choices":name} to ${eatingDay(date)}.${small?" That’s enough for now.":""}`,{actionLabel:"Undo",onAction(){
-  if(eatProfile()!==profile)return;
-  setFoods(foods.filter(food=>!ids.has(food.id)));for(const {record,times,at} of used.values())restoreMyFoodUse(record,times,at);
-  persist();
-  // The status goes back too, unless something else was logged or it was changed since.
-  if(dayIds(date)!==before||getLoggingCompleteness(date)!==statusNow)autoUpdateLoggingCompleteness(date);
-  else if(statusNow!==status){appendLoggingQualityEvent(date,"completeness",{status});refreshHomeDayStatusIndicators()}
-  render();
- }});
- promptYesterdayCompleteAfterFirstLog(date);
+ logEntries(added,date,now,`Added ${ticked.length>1?ticked.length+" choices":name} to ${eatingDay(date)}.${small?" That’s enough for now.":""}`);
 }
 
 // ---- Taps ----
@@ -21542,6 +21682,41 @@ function chooseWant(change){
  window.visualViewport?.addEventListener("resize",()=>{const input=document.activeElement;if(eat&&input?.matches(".amount-stepper input"))requestAnimationFrame(()=>input.scrollIntoView({block:"nearest"}))},{passive:true});
  installSheet(panel,[eatNode("eatGrabber"),panel.querySelector(".quick-log-header")],{isOpen:()=>Boolean(eat),close:()=>closeEat()});
 })();
+// A name for a meal put together from single foods: "Chicken with rice", "Banana protein smoothie". It only uses what the
+// app knows about the foods (kinds.js). Whenever that gives nothing a person would say, the name stays empty.
+
+const LONGEST=40,POWDER_NAME=/\b(?:whey|casein|isolate|protein powder|eiwitpoeder|proteinpulver)\b/i,BERRY=/berr(?:y|ies)$/i,BLENDED=/\b(?:milk|kefir|juice|drink)\b/i;
+const BREAD_WORD=/\b(bagel|wrap|toast|croissant|baguette|pita)s?$/i,SWEET_SPREAD=/\b(?:jam|jelly|honey|nutella)\b/i;
+const LEADS=["dish","main","deli","cold","starch","cheese","bread","side","fruit"];
+const list=names=>names.length<2?names.join(""):names.slice(0,-1).join(", ")+" and "+names.at(-1);
+function smoothieName(rows){
+ const fruit=rows.filter(row=>row.part==="fruit").map(row=>row.name),powder=rows.some(row=>row.powder),milk=rows.some(row=>row.part==="drink"&&BLENDED.test(row.key));
+ if(!milk||rows.some(row=>!row.powder&&!["drink","cold","fruit","spread","top"].includes(row.part)))return "";
+ if(!fruit.length)return powder?"Protein shake":"";
+ if(!powder&&rows.length<3)return "";
+ const taste=fruit.length>1&&fruit.every(name=>BERRY.test(name))?"Berry":fruit.length>2?"Fruit":fruit.map((name,index)=>{const one=name.replace(/berries$/i,"berry").replace(/(?<=[a-z]{3})s$/,"");return index?one.toLowerCase():one[0]+one.slice(1).toLowerCase()}).join(" ");
+ return `${taste} ${powder?"protein ":""}smoothie`;
+}
+function mealNameFor(foods){
+ if(foods.some(food=>food.source===QUICK_ESTIMATE_SOURCE||!String(food.name||"").trim()))return "";
+ const seen=new Set(),rows=foods.map(food=>{const {part,key,name}=eatKind(food);return {part,key,name:tidyName(name),powder:POWDER_NAME.test(food.name)}}).filter(row=>row.powder||(row.part!=="out"&&!seen.has(row.key)&&seen.add(row.key)));
+ let name=smoothieName(rows);
+ if(!name){
+  // Sauces, a powder stirred in and a glass beside it don't name a meal.
+  const plate=rows.filter(row=>!row.powder&&!["top","drink"].includes(row.part)),bread=plate.find(row=>row.part==="bread");
+  if(!plate.length||plate.length>5||plate.some(row=>["unknown","meal","snack","treat"].includes(row.part)))return "";
+  const bun=BREAD_WORD.exec(bread?.name||"")?.[1].toLowerCase(),filling=plate.filter(row=>["deli","cheese","spread",...(bun&&bun!=="toast"?["main"]:[])].includes(row.part));
+  if(bread&&filling.length&&filling.length<3&&!plate.some(row=>!filling.includes(row)&&["main","dish","cold","starch"].includes(row.part))){
+   const kind=bun||(filling.every(row=>SWEET_SPREAD.test(row.key))?"toast":"sandwich");
+   name=list(filling.map((row,index)=>index?asInSentence(row.name):row.name))+" "+kind;
+  }else{
+   const [lead,...rest]=plate.filter(row=>row.part!=="spread").sort((a,b)=>LEADS.indexOf(a.part)-LEADS.indexOf(b.part));if(!lead)return "";
+   name=lead.name+(rest.length?" with "+list(rest.slice(0,2).map(row=>asInSentence(row.name))):"");
+   if(name.length>LONGEST&&rest.length>1)name=`${lead.name} with ${asInSentence(rest[0].name)}`;
+  }
+ }
+ return name.length>LONGEST?"":freeMealName(name);
+}
 // Reminder settings, timing and notifications.
 // Reminders (device settings). Check-in: morning, evening and a custom time on chosen weekdays, each
 // with an editable message. A check-in reminder is sent only while one of the chosen check-in items
