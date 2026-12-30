@@ -27,7 +27,7 @@
 const ALLOWED_ORIGIN = "https://cucumbe.github.io";
 const MODEL = "gemini-3.5-flash-lite"; // Reads web pages, and is the grocery list's backup model.
 const FOOD_TRANSLATION_MODEL = "@cf/google/gemma-4-26b-a4b-it";
-const MACROTRACK_VERSION = "2.18.100";
+const MACROTRACK_VERSION = "2.18.127";
 const MAX_IMAGE_BASE64_CHARS = 2_100_000;
 const MAX_TOTAL_IMAGE_BASE64_CHARS = 4_400_000;
 const MAX_EXTRACT_REQUEST_BYTES = 4_700_000;
@@ -1957,7 +1957,7 @@ const GROCERY_TASKS = {
     backupAfterMs: 14000,
     waitForBestMs: 32000,
     limitMs: 55000,
-    models: [GROCERY_BEST_MODEL, { model: "gemini-3.6-flash", effort: "low" }, { model: MODEL, effort: "low" }, { model: "gemini-4-hydrogen", effort: "low" }],
+    models: [GROCERY_BEST_MODEL, { model: "gemini-3.6-flash", effort: "low" }, { model: MODEL, effort: "low" }, { model: "gemini-3.1-flash-lite", effort: "low" }],
     schema: groceryObject({
       foods: groceryList(groceryObject({ name: GROCERY_TEXT, kind: { type: "string", enum: ["food", "produce", "treat", "out"] }, unit: GROCERY_TEXT, size: GROCERY_NUMBER, ids: groceryList({ type: "integer" }) }))
     }),
@@ -1970,7 +1970,7 @@ const GROCERY_TASKS = {
     backupAfterMs: 8000,
     waitForBestMs: 15000,
     limitMs: 27000,
-    models: [GROCERY_BEST_MODEL, { model: MODEL, effort: "low" }, { model: "gemini-4-hydrogen", effort: "low" }],
+    models: [GROCERY_BEST_MODEL, { model: MODEL, effort: "low" }, { model: "gemini-3.1-flash-lite", effort: "low" }, { model: "gemini-3.6-flash", effort: "low" }],
     schema: groceryObject({
       meals: groceryList(groceryObject({ name: GROCERY_TEXT, servings: GROCERY_NUMBER, without: groceryList(GROCERY_TEXT) })),
       items: groceryList(groceryObject({ name: GROCERY_TEXT, amount: GROCERY_NUMBER, unit: GROCERY_TEXT }))
@@ -1986,7 +1986,7 @@ const GROCERY_TASKS = {
     backupAfterMs: 14000,
     waitForBestMs: 26000,
     limitMs: 45000,
-    models: [GROCERY_BEST_MODEL, { model: "gemini-3.8-flash", effort: "low" }, { model: MODEL, effort: "low" }, { model: "gemini-4-hydrogen", effort: "low" }],
+    models: [GROCERY_BEST_MODEL, { model: "gemini-3.8-flash", effort: "low" }, { model: MODEL, effort: "low" }, { model: "gemini-3.1-flash-lite", effort: "low" }],
     schema: groceryObject({
       dinners: groceryList(groceryObject({
         name: GROCERY_TEXT, why: GROCERY_TEXT, minutes: GROCERY_NUMBER,
@@ -2062,11 +2062,12 @@ async function askTextModel({ model, effort }, task, text, env, signal) {
   return task.read(parseFoodSearchJson(data?.choices?.[0]?.message?.content));
 }
 // Asks the best model, and the next one as soon as one fails or takes long. A backup's answer that is ready while
-// the best model is still busy waits a moment for it. Everything has to be done within the task's limit.
+// the best model is still busy waits a moment for it. One that hangs doesn't keep the others from being asked again.
+// Everything has to be done within the task's limit.
 function runTextTask(task, text, env) {
   const controller = new AbortController(), timers = [], failed = [];
   return new Promise((resolve, reject) => {
-    let next = 0, running = 0, rounds = 0, passing = false, bestRunning = false, held = null, finished = false;
+    let next = 0, running = 0, slow = 0, resting = false, rounds = 0, passing = false, bestRunning = false, held = null, finished = false;
     const finish = (settle, value) => {
       if (finished) return;
       finished = true;
@@ -2078,20 +2079,23 @@ function runTextTask(task, text, env) {
     const giveUp = () => held ? finish(resolve, held) : finish(reject, Object.assign(new Error("GROCERY_AI_UNAVAILABLE"), { failed }));
     // Only for what may pass by itself: too busy, too many requests, or a broken answer.
     const tryAgain = () => {
-      if (!passing || rounds >= GROCERY_PAUSES_MS.length) return giveUp();
-      after(GROCERY_PAUSES_MS[rounds++], () => { next = 1; passing = false; start(); });
+      if (resting) return;
+      if (!passing || rounds >= GROCERY_PAUSES_MS.length) { if (!running) giveUp(); return; }
+      resting = true;
+      after(GROCERY_PAUSES_MS[rounds++], () => { resting = false; next = 1; passing = false; start(); });
     };
     const start = () => {
       if (finished) return;
-      if (next >= task.models.length) { if (!running) tryAgain(); return; }
+      if (next >= task.models.length) { if (running === slow) tryAgain(); return; }
       const choice = task.models[next++];
-      let answered = false;
+      let answered = false, late = false;
       running++;
       if (choice.best) bestRunning = true;
-      after(task.backupAfterMs, () => { if (!answered && !held && next < task.models.length) start(); });
+      after(task.backupAfterMs, () => { if (answered) return; late = passing = true; slow++; if (!held) start(); });
       askTextModel(choice, task, text, env, controller.signal).then(result => {
         answered = true;
         running--;
+        if (late) slow--;
         const answer = { model: choice.model, result };
         if (choice.best || !bestRunning) return finish(resolve, answer);
         held = held || answer;
@@ -2099,9 +2103,10 @@ function runTextTask(task, text, env) {
         if (finished) return;
         answered = true;
         running--;
+        if (late) slow--;
         if (!/^HTTP_4(?!29)/.test(error?.message || "")) passing = true;
         failed.push(`${choice.model}: ${/^(?:HTTP_\d+|NO_\w+)$/.test(error?.message || "") ? error.message : "unreadable"}`);
-        if (choice.best) { bestRunning = false; if (held) return finish(resolve, held); if (running) return; }
+        if (choice.best) { bestRunning = false; if (held) return finish(resolve, held); if (running > slow) return; }
         if (!held) start();
       });
     };

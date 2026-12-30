@@ -103,7 +103,7 @@
       async function save(records,reason){
         const storage={};for(const [key,value] of records)storage[key]=typeof value==="string"?value:JSON.stringify(value);
         const createdAt=new Date().toISOString(),id=`${createdAt}-${Math.random().toString(36).slice(2,8)}`;
-        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.126",createdAt,storage}));
+        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.127",createdAt,storage}));
         const bytes=typeof CompressionStream==="function"?await through(text,new CompressionStream("gzip")):text;
         const about={id,reason,createdAt,size:bytes.length,fingerprint:await fingerprint(bytes),checked:false,days:0,lastDay:""};
         await run("readwrite",(info,data)=>{info.put(about,id);data.put(bytes,id)});
@@ -178,7 +178,7 @@
     async function upgradeRecords({records,note,write,reread}){
       const {upgrading,...settled}=note;let stopped=false;
       const putBack=async copy=>{
-        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.126"};
+        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.127"};
         const back=new Map(old);for(const key of now.keys())if(!old.has(key))back.set(key,undefined);
         await write(back,failed);
         return {records:old,note:failed,problem:"failed"};
@@ -191,7 +191,7 @@
       }
       if(Number(records.get(RECORDS_VERSION_KEY)||1)>=RECORDS_VERSION)return {records,note:settled,problem:""};
       // The same app version would only fail in the same way again.
-      if(settled.failed==="2.18.126")return {records,note:settled,problem:"failed"};
+      if(settled.failed==="2.18.127")return {records,note:settled,problem:"failed"};
       const steps=async()=>{
         const copy=await safetyCopies.save(records,"update");
         const earlier=(await safetyCopies.list()).filter(item=>item.reason==="update"&&item.id!==copy&&!item.used);
@@ -217,7 +217,7 @@
         const space=error?.name==="QuotaExceededError";
         if(stored?.get(RECORDS_VERSION_KEY)===String(RECORDS_VERSION)&&sameRecordsUpgraded(records,stored))return {records:stored,note:{...settled},problem:""};
         if(space)return {records,note:settled,problem:"space",error};
-        const failed={...settled,failed:"2.18.126"};
+        const failed={...settled,failed:"2.18.127"};
         await write(new Map(),failed).catch(()=>{/* tried again at the next launch */});
         return {records,note:failed,problem:"failed",error};
       }finally{clearTimeout(limit)}
@@ -3239,9 +3239,6 @@ body.plain-bars .nutrient-dot{display:none}
     .quick-log-segment.grocery-seg{display:flex;margin:0}
     .grocery-seg .quick-log-segment-button{flex:1;min-width:0;height:44px;padding:0 8px;overflow:hidden;font-size:15px;white-space:nowrap;text-overflow:ellipsis}
     .grocery-spark{color:var(--mt-accent-text)}
-    .grocery-use-ai{display:flex;align-items:center;gap:14px;min-height:52px;margin-top:10px;padding:0 4px}
-    .grocery-use-ai .grocery-text{flex:1}
-    .grocery-use-ai .settings-switch{--set-switch-off:color-mix(in srgb,var(--mt-muted) 45%,transparent)}
     .grocery-dots{display:inline-flex;gap:3px;margin-left:5px}
     .grocery-dots i{width:4px;height:4px;border-radius:50%;background:currentColor;animation:groceryDot 1.2s ease-in-out infinite}
     .grocery-dots i:nth-child(2){animation-delay:.18s}.grocery-dots i:nth-child(3){animation-delay:.36s}
@@ -5611,7 +5608,7 @@ img,video{max-width:100%;height:auto}
 
 <script type="text/macrotrack" id="macroTrackApp">
 // The app version. tools/build.py fills it in from app/version.json.
-const APP_VERSION="2.18.126";
+const APP_VERSION="2.18.127";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -17319,8 +17316,8 @@ const GROCERY_DEVICE_KEY="macrotrack_device_groceries_v1";
 let device=readSetting(GROCERY_DEVICE_KEY)||{};
 // Undo used to be kept here. It ends when Groceries is closed now (fill.js).
 delete device.bars;
-// Whether this phone asks the AI to fill a list. The app's own list needs no AI.
-const groceryUsesAI=()=>!groceryNote("noAI");
+// The "Use AI" switch is gone too: filling always asks the AI.
+delete device.noAI;
 // What is noted under a name, or for one list under it.
 function groceryNote(name,key){return key===undefined?device[name]:device[name]?.[key]}
 function noteGrocery(name,value,key){
@@ -17737,7 +17734,7 @@ function groceryAnswerEffects(list,questions){
 }
 // "Pesto pasta, usual protein drinks, Nutella": what Fill will do as things stand.
 function groceryPlanText(list,questions){
- const text=[...questions.map(question=>question.options[groceryAnswer(list,question)].say),groceryUsesAI()&&list.note.trim()?"your note":""].filter(Boolean).join(", ")||"basics you often eat";
+ const text=[...questions.map(question=>question.options[groceryAnswer(list,question)].say),list.note.trim()?"your note":""].filter(Boolean).join(", ")||"basics you often eat";
  return text[0].toUpperCase()+text.slice(1);
 }
 // Requests to the Worker's grocery AI.
@@ -17855,7 +17852,7 @@ function groceryFillPlan(key,fills=groceryList(key).fills){
  // Meals have rules too, under the same kind of key as foods.
  const ruleOf=food=>rules.get(food)||rules.get(groceryFoodKey(food)),never=food=>["never","not"].includes(ruleOf(food)?.rule),skipped=new Set(list.skip.flatMap(({name})=>[name,groceryFoodKey(name)])),resting=food=>skipped.has(food)||groceryRuleBlocks(ruleOf(food),list);
  const questions=groceryQuestions(history,list,resting),effects=groceryAnswerEffects(list,questions),later=food=>resting(food)||effects.skip.includes(food);
- return {key,list,history,rules,questions,effects,people:history.people.length,never,later,always:[...rules.values()].filter(row=>row.rule==="always"),note:groceryUsesAI()?list.note.trim():""};
+ return {key,list,history,rules,questions,effects,people:history.people.length,never,later,always:[...rules.values()].filter(row=>row.rule==="always"),note:list.note.trim()};
 }
 
 // How likely it is that a food has to be bought for these days: they'll have it, and what is at home or in one package
@@ -17896,9 +17893,9 @@ function goalLine(people){
 }
 // The app's own list, which the AI looks at with fresh eyes. It answers with a whole list: the phone finds what changed.
 function draftText(plan,listed){
- const {key}=plan,rows=groceryFillRows({...plan,note:""},countedGroceryFill(plan)),dinners=[...new Set(rows.flatMap(row=>(row.needs||[]).map(need=>need.meal)))],coverage=groceryCoverage(plan,rows);if(!rows.length)return "";
+ const {key,review}=plan,rows=review?groceryPicks(key):groceryFillRows({...plan,note:""},countedGroceryFill(plan)),dinners=[...new Set(rows.flatMap(row=>(row.needs||[]).map(need=>need.meal)))],coverage=groceryCoverage(plan,rows);if(!rows.length)return "";
  const share=one=>Math.round(100*(coverage.list[one]+coverage.besides[one])/Math.max(1,coverage.goal[one])),items=rows.filter(row=>!row.needs||row.own).map(row=>row.name+(row.amount?` ${row.amount}${row.unit?" "+row.unit:""}`:""));
- return `\nDRAFT, made by the app by counting only\n- meals: ${listed(dinners)||"none"}\n- items: ${listed(items)||"none"}\nLook at the DRAFT with fresh eyes and answer with the whole list as it should be, not only with what you change. Keep what is right. Change what counting can't see: a usual food for breakfast, lunch or in between that they would miss, dinners that are too much alike or too much like the last shops, and all that ANSWERS and NOTE ask for.${coverage?` It covers about ${share("k")}% of the calories and ${coverage.goal.p>0?share("p")+"% of the protein":""} they aim for in these days, with what they eat out and have at home. ${Math.min(share("k"),coverage.goal.p>0?share("p"):100)<80?"That is low: add those of FOODS, by their exact names, that they have had on 2 days or more and that bring a real part of it, first the ones they had most and last.":""}`:""}`;
+ return `\nDRAFT, ${review?"the list as it is now":"made by the app by counting only"}\n- meals: ${listed(dinners)||"none"}\n- items: ${listed(items)||"none"}\nLook at the DRAFT with fresh eyes and answer with the whole list as it should be, not only with what you change. Keep what is right. Change what counting can't see: a usual food for breakfast, lunch or in between that they would miss, dinners that are too much alike or too much like the last shops, and all that ANSWERS and NOTE ask for.${coverage?` It covers about ${share("k")}% of the calories and ${coverage.goal.p>0?share("p")+"% of the protein":""} they aim for in these days, with what they eat out and have at home. ${Math.min(share("k"),coverage.goal.p>0?share("p"):100)<80?"That is low: add those of FOODS, by their exact names, that they have had on 2 days or more and that bring a real part of it, first the ones they had most and last.":""}`:""}`;
 }
 function groceryFillText(plan){
  const {key,list,history,questions,effects,rules,note}=plan,{people}=history,day=today(),place=list.country==="US"?"the US":list.country,themed=groceryThemed();
@@ -18109,13 +18106,13 @@ const worthAsking=plan=>plan.history.foods.length>=3||Boolean(plan.note);
 // list that is opened first: the free AI answers 20 times a day for both phones together. After that it only works
 // when someone taps the button. Not needed while an earlier fill is still being shopped.
 async function prepareGroceryFill(key){
- if(!groceryUsesAI()||!groceryAIReady()||groceryNote("askedOn")===today())return;
+ if(!groceryAIReady()||groceryNote("askedOn")===today())return;
  noteGrocery("askedOn",today());
  await learnGroceryNames();
  if(!groceryAIReady()||!groceryList(key))return;
  const plan=groceryFillPlan(key);
  if(preparedGroceryFill(plan)||!worthAsking(plan)||groceryItems(key).some(item=>item.ai&&!groceryLeftOver(item)))return;
- await requestGroceryFill(plan,FILL_LIMIT_MS).catch(error=>recordDiagnostic("grocery_prepare_failed",{message:error?.message||String(error),status:error?.status||0}));
+ await requestGroceryFill(plan,FILL_LIMIT_MS).catch(error=>noteFailed("grocery_prepare_failed",error));
 }
 let filling=null; // {key, checks, stop}. checks: the app's list is there, and the AI looks at it
 // For one list, or any when none is named.
@@ -18123,39 +18120,62 @@ const groceryFilling=key=>key?filling?.key===key:Boolean(filling);
 const groceryFillState=()=>filling;
 // Ends it here and now, also when the fill itself is stuck.
 function stopGroceryFill(){const now=filling;filling=null;now?.stop()}
+const noteFailed=(event,error)=>recordDiagnostic(event,{message:[error?.message||String(error),error?.tried].filter(Boolean).join(" · "),status:error?.status||0});
+// The list is busy until this is stopped or done. within() waits for something no longer than that, or than so many ms.
+function startAsking(key){
+ let end;const stop=new Promise(resolve=>{end=resolve}),ask={key,stopped:false,checks:false,stop(){ask.stopped=true;end(null)},within(promise,ms){let timer;return Promise.race([promise,stop,new Promise(resolve=>{timer=setTimeout(resolve,ms,null)})]).finally(()=>clearTimeout(timer))}};
+ return filling=ask;
+}
+// Only the AI's look, at the list as it is now. It counts as a part of the last fill, not as a new one. Without an answer
+// nothing changes.
+async function reviewGroceries(key,changed){
+ if(filling)return;
+ if(!groceryAIReady()){showToast("AI can’t be reached right now. Try again when you’re online.");return}
+ const fills=Math.max(0,groceryList(key).fills-1),picks=groceryPicks(key).map(item=>item.id),ask=startAsking(key);let answer=null;
+ ask.checks=true;setGroceryBar(key,null);
+ try{changed();answer=await ask.within(requestGroceryFill({...groceryFillPlan(key,fills),review:true},FILL_LIMIT_MS),FILL_LIMIT_MS)}
+ catch(error){noteFailed("grocery_review_failed",error)}
+ finally{if(filling===ask)filling=null}
+ // A list that was finished or cleared in the meantime stays that way.
+ const there=!ask.stopped&&groceryList(key)&&groceryItems(key).some(item=>picks.includes(item.id));
+ if(there&&answer)adjustGroceryFill(key,answer,fills);
+ changed();
+ if(there&&!answer)showToast("AI didn’t answer, so your list is unchanged. Try again in a minute.");
+ else if(there&&!groceryBar(key)?.changes)showToast("AI checked your list. Nothing to change.");
+}
 // The app's own list first, at once. Then the AI looks at that list and changes it, within half a minute. Without the AI, or
 // without an answer, the app's list is the list.
 async function fillGroceries(key,changed){
  if(filling)return;
- const plan=groceryFillPlan(key),{fills}=plan.list,useAI=groceryUsesAI(),connected=groceryAIReady(),asks=useAI&&connected&&worthAsking(plan),ready=useAI?preparedGroceryFill(plan):null;
+ const plan=groceryFillPlan(key),{fills}=plan.list,connected=groceryAIReady(),asks=connected&&worthAsking(plan),ready=preparedGroceryFill(plan);
  if(ready){if(!applyGroceryFill(key,ready,true))showToast("Nothing to add. It’s all on your list.");changed();return}
- let startedAt=Date.now(),stopped=false,answer=null,mine=null,added=0,picks=null;
- const left=()=>Math.max(1000,FILL_LIMIT_MS-(Date.now()-startedAt)),count=()=>{added=applyGroceryFill(key,countedGroceryFill(plan),false,{fills});picks=groceryPicks(key).map(item=>item.id)};
+ let startedAt=Date.now(),answer=null,ask=null,added=0,picks=null;
+ const left=()=>Math.max(1000,FILL_LIMIT_MS-(Date.now()-startedAt)),within=promise=>ask.within(promise,left()),count=()=>{added=applyGroceryFill(key,countedGroceryFill(plan),false,{fills});picks=groceryPicks(key).map(item=>item.id)};
  if(asks){
   // The very first time all of the diary has to be tidied: without that the same food is on the list twice.
-  const first=!groceryRows("food").length,stop=new Promise(resolve=>{filling=mine={key,stop(){stopped=true;resolve(null)}}}),within=promise=>{let timer;return Promise.race([promise,stop,new Promise(resolve=>{timer=setTimeout(resolve,left(),null)})]).finally(()=>clearTimeout(timer))};
+  const first=!groceryRows("food").length;ask=startAsking(key);
   const names=async most=>{if(groceryNamesBusy()||groceryNamesWanted())await Promise.race([within(learnGroceryNames()),new Promise(resolve=>setTimeout(resolve,most))])};
   try{
    // Inside, so that an error while drawing can't leave the list "filling" for good.
    if(first){changed();await names(FIRST_NAMES_WAIT_MS);startedAt=Date.now()}
-   if(!stopped&&groceryList(key)){
-    count();mine.checks=true;changed();
+   if(!ask.stopped&&groceryList(key)){
+    count();ask.checks=true;changed();
     await names(NAMES_WAIT_MS);
-    if(!stopped)answer=await within(requestGroceryFill(groceryFillPlan(key,fills),left()));
+    if(!ask.stopped)answer=await within(requestGroceryFill(groceryFillPlan(key,fills),left()));
    }
-  }catch(error){recordDiagnostic("grocery_fill_failed",{message:error?.message||String(error),status:error?.status||0})}
-  finally{if(filling===mine)filling=null}
+  }catch(error){noteFailed("grocery_fill_failed",error)}
+  finally{if(filling===ask)filling=null}
  }else count();
  // A list that was finished or cleared in the meantime is not filled again.
- if(stopped||!groceryList(key)||(picks?.length&&!groceryItems(key).some(item=>picks.includes(item.id)))){changed();return}
+ if(ask?.stopped||!groceryList(key)||(picks?.length&&!groceryItems(key).some(item=>picks.includes(item.id)))){changed();return}
  if(!picks)count();
  if(answer)added+=adjustGroceryFill(key,answer,fills);
  // Said together with Undo, unless the list was used in the meantime.
  const say=text=>{const bar=groceryBar(key);if(bar){setGroceryBar(key,{...bar,text,said:false});changed()}else showToast(text)};
  changed();
  if(answer){if(!added&&!groceryBar(key)?.changes)showToast("Nothing to add. It’s all on your list.")}
- else if(!added)showToast(!useAI||groceryHistory(groceryList(key)).foods.length>=3?"Nothing you usually eat seems needed for these days.":connected?"No usual foods to add yet. Log a few days first.":"AI can’t be reached right now. Try again when you’re online.");
- else if(useAI)say(plan.note?`AI ${connected?"didn’t answer":"can’t be reached"}, so your note isn’t in this list.`:connected?"AI didn’t answer, so these are your usual foods.":"AI can’t be reached, so these are your usual foods.");
+ else if(!added)showToast(groceryHistory(groceryList(key)).foods.length>=3?"Nothing you usually eat seems needed for these days.":connected?"No usual foods to add yet. Log a few days first.":"AI can’t be reached right now. Try again when you’re online.");
+ else say(plan.note?`AI ${connected?"didn’t answer":"can’t be reached"}, so your note isn’t in this list.`:connected?"AI didn’t answer, so these are your usual foods. Try AI review in a minute.":"AI can’t be reached, so these are your usual foods.");
 }
 // How much of each person's calorie and protein goal a list covers, and usual foods for what is missing. No AI.
 //
@@ -18407,7 +18427,7 @@ async function findGroceryIdeas(key,changed,more=false){
   if(more)showToast("AI can’t be reached right now. Try again later.");
  }finally{asking="";changed()}
 }
-// With "Use AI" on, every fill is followed by suggestions. When the AI is too busy they are asked for once more a little
+// Every fill is followed by suggestions. When the AI is too busy they are asked for once more a little
 // later, and otherwise the next time that Groceries is opened that day.
 async function followGroceryIdeas(key,changed){
  noteGrocery("ideasOwed",today(),key);
@@ -18416,7 +18436,7 @@ async function followGroceryIdeas(key,changed){
  await new Promise(resolve=>setTimeout(resolve,IDEAS_RETRY_MS));
  await findOwedGroceryIdeas(key,changed);
 }
-async function findOwedGroceryIdeas(key,changed){if(groceryUsesAI()&&groceryNote("ideasOwed",key)===today())await findGroceryIdeas(key,changed)}
+async function findOwedGroceryIdeas(key,changed){if(groceryNote("ideasOwed",key)===today())await findGroceryIdeas(key,changed)}
 
 // ---- Recipes ----
 // A dinner that goes on the list is kept with its recipe, where it is found again in Meals.
@@ -18460,11 +18480,11 @@ const field=(id,label,attributes)=>`<div class="grocery-field"><label for="${id}
 const PANELS={
  fill(key,list){
   const plan=groceryFillPlan(key),picks=groceryPicks(key).length;
-  return {title:groceryFillTitle(key),context:picks?`Replaces the ${picks===1?"pick":picks+" picks"} you haven’t ticked. The rest stays.`:"Ready to go. Adjusting is optional.",body:`<button type="button" class="grocery-box grocery-plan" data-grocery="adjust"><span class="grocery-text"><span class="grocery-label">${escapeHTML(shopDaysText(list)+eatersOf(list))}</span><span class="grocery-note">${escapeHTML(groceryPlanText(list,plan.questions))}</span></span><span class="grocery-link">Adjust ›</span></button><label class="grocery-use-ai" for="groceryUseAI"><span class="grocery-text"><span class="grocery-label">Use AI</span><span class="grocery-note">${groceryUsesAI()?"You see the app’s list at once, then AI improves it":"Off: only the app’s own list, from what you usually eat"}</span></span><input id="groceryUseAI" type="checkbox" class="settings-switch" role="switch" data-grocery="useAI"${groceryUsesAI()?" checked":""}></label>${fillButton(key,list)}`};
+  return {title:groceryFillTitle(key),context:picks?`Replaces the ${picks===1?"pick":picks+" picks"} you haven’t ticked. The rest stays.`:"Ready to go. Adjusting is optional.",body:`<button type="button" class="grocery-box grocery-plan" data-grocery="adjust"><span class="grocery-text"><span class="grocery-label">${escapeHTML(shopDaysText(list)+eatersOf(list))}</span><span class="grocery-note">${escapeHTML(groceryPlanText(list,plan.questions))}</span></span><span class="grocery-link">Adjust ›</span></button>${fillButton(key,list)}`};
  },
  adjust(key,list){
   const {questions}=groceryFillPlan(key),people=groceryPeople();
-  return {title:groceryFillTitle(key),context:"For "+shopDaysText(list)+eatersOf(list),back:"Back to the summary",body:`<div class="grocery-field"><p>How many days?</p>${segment("How many days","setDays",FILL_DAYS.map(n=>[String(n),String(n),list.days===n]))}</div>${people.length>1?`<div class="grocery-field"><p>Who’s eating?</p>${segment("Who is eating","setWho",eaterOptions(list))}</div>`:""}${questions.map(question=>`<div class="grocery-field"><p>${escapeHTML(question.q)}<span class="grocery-note">${escapeHTML(question.why)}</span></p>${segment(question.q,"answer",question.options.map((option,index)=>[option.name,`${index}|${question.id}`,groceryAnswer(list,question)===index]))}</div>`).join("")||'<p class="grocery-hint">No habits here yet. Questions start after a week here.</p>'}${groceryUsesAI()?field("groceryFillNote","Anything else?",`maxlength="300" enterkeyhint="done" placeholder="Friends over Friday, no cooking…" value="${escapeHTML(list.note)}"`):""}${fillButton(key,list)}`};
+  return {title:groceryFillTitle(key),context:"For "+shopDaysText(list)+eatersOf(list),back:"Back to the summary",body:`<div class="grocery-field"><p>How many days?</p>${segment("How many days","setDays",FILL_DAYS.map(n=>[String(n),String(n),list.days===n]))}</div>${people.length>1?`<div class="grocery-field"><p>Who’s eating?</p>${segment("Who is eating","setWho",eaterOptions(list))}</div>`:""}${questions.map(question=>`<div class="grocery-field"><p>${escapeHTML(question.q)}<span class="grocery-note">${escapeHTML(question.why)}</span></p>${segment(question.q,"answer",question.options.map((option,index)=>[option.name,`${index}|${question.id}`,groceryAnswer(list,question)===index]))}</div>`).join("")||'<p class="grocery-hint">No habits here yet. Questions start after a week here.</p>'}${field("groceryFillNote","Anything else?",`maxlength="300" enterkeyhint="done" placeholder="Friends over Friday, no cooking…" value="${escapeHTML(list.note)}"`)}${fillButton(key,list)}`};
  },
  meals(key,list){
   const meals=groceryHistory(list).meals.filter(meal=>!["never","not"].includes(groceryRule(key,meal.name)));
@@ -18517,7 +18537,7 @@ const PANELS={
   return {title:list.name,context:"The name shows on both phones",back:"Back to your lists",body:`<div class="grocery-field"><label for="groceryListRename">Name</label><div class="grocery-rename"><input id="groceryListRename" class="field" autocomplete="off" maxlength="40" enterkeyhint="done" value="${escapeHTML(list.name)}"><button type="button" id="groceryListRenameSave" class="secondary" data-grocery="renameList">Save</button></div></div>${last?"":'<button type="button" class="grocery-delete" data-grocery="deleteList">Delete this list</button>'}`};
  }
 };
-const groceryFillTitle=key=>groceryPicks(key).length?"Redo list":"Fill list";
+const groceryFillTitle=key=>groceryPicks(key).length?"Redo fill":"Fill list";
 const fillButton=(key,list)=>`<button type="button" class="primary grocery-primary" data-grocery="fill">${groceryPicks(key).length?"Redo":"Fill"} for ${shopDaysText(list)}</button>`;
 function mealParts(meal,{off,servings},key){
  const recipe=groceryRecipe(meal.name);
@@ -18595,8 +18615,7 @@ const GROCERY_SHEET_ACTIONS={
  setDays(key,value){saveGroceryList(groceryList(key),{days:Number(value)});renderGroceries()},
  setWho(key,value){saveGroceryList(groceryList(key),{who:value});renderGroceries()},
  answer(key,value){const list=groceryList(key),at=value.indexOf("|");saveGroceryList(list,{answers:{...list.answers,[value.slice(at+1)]:Number(value.slice(0,at))}});renderGroceries()},
- fill(key){closeGrocerySheet();document.getElementById("groceriesBody").scrollTop=0;fillGroceries(key,renderGroceriesWhenFree).then(()=>{if(groceryUsesAI())followGroceryIdeas(key,renderGroceriesWhenFree)})},
- useAI(){noteGrocery("noAI",groceryUsesAI());renderGroceries()},
+ fill(key){closeGrocerySheet();document.getElementById("groceriesBody").scrollTop=0;fillGroceries(key,renderGroceriesWhenFree).then(()=>followGroceryIdeas(key,renderGroceriesWhenFree))},
  showMeal(key,value){sheet.open=sheet.open===value?"":value;renderGrocerySheet()},
  pickMeal(key,value){const plan=sheet.plans[value];plan.on=!plan.on;renderGrocerySheet()},
  // Changing a meal is choosing it.
@@ -18732,7 +18751,7 @@ function renderGroceries({open=isOpen()}={}){
   const items=groceryItems(key),ticked=items.some(item=>item.done);
   document.getElementById("groceryTabs").innerHTML=groceryLists().map(list=>`<button type="button" class="quick-log-segment-button" role="tab" data-grocery="tab" data-value="${escapeHTML(groceryListKey(list))}" aria-selected="${groceryListKey(list)===key}">${escapeHTML(list.name)}</button>`).join("");
   renderItems(key,items);
-  document.getElementById("groceryListActions").innerHTML=`<button type="button" class="grocery-fill" ${groceryFilling(key)?`data-grocery="stopFill" aria-label="${groceryFillState().checks?"AI is checking your list. Stop":"Filling your list. Cancel"}">${groceryFillState().checks?"Checking…":"Filling…"}`:`data-grocery="openFill"${groceryFilling()?" disabled":""}>${groceryFillTitle(key)}`}</button>`;
+  document.getElementById("groceryListActions").innerHTML=`<button type="button" class="grocery-fill" ${groceryFilling(key)?`data-grocery="stopFill" aria-label="${groceryFillState().checks?"AI is checking your list. Stop":"Filling your list. Cancel"}">${groceryFillState().checks?"Checking…":"Filling…"}`:`data-grocery="openFill"${groceryFilling()?" disabled":""}>${SPARK} ${groceryFillTitle(key)}`}</button>${groceryPicks(key).length&&!groceryFilling(key)?`<button type="button" class="grocery-fill" data-grocery="review"${groceryFilling()?" disabled":""}>${SPARK} AI review</button>`:""}`;
   // Apart from Done shopping, which is what counts as a shop: a list that is cleared by mistake was never bought.
   const clear=document.getElementById("groceryClearButton");clear.disabled=!items.length;clear.classList.toggle("is-dim",!items.length);
   const done=document.getElementById("groceryDoneButton");done.className=ticked?"primary":"secondary is-dim";done.setAttribute("aria-disabled",String(!ticked));
@@ -18772,7 +18791,7 @@ const ring=(state,mark)=>`<span class="grocery-ring" data-state="${state}" aria-
 const PENCIL='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 5.5l3 3M4.5 19.5l.8-3.8L16.8 4.2a1.7 1.7 0 0 1 2.4 0l.6.6a1.7 1.7 0 0 1 0 2.4L8.3 18.7z"/></svg>';
 function itemRow(item){
  const id=escapeHTML(item.id),name=escapeHTML(item.name),note=groceryItemNote(item),other=item.addedBy&&item.addedBy!==sharedAuthor()?sharedWorkspaceState?.profiles.find(profile=>profile.id.slice(-8)===item.addedBy):null;
- return `<div class="food-swipe-item" data-food-swipe data-food-kind="grocery" data-food-id="${id}"><button type="button" class="food-swipe-delete" data-food-swipe-delete tabindex="-1" aria-label="Take off ${name}">${SWIPE_TRASH}</button><div class="food-swipe-front grocery-row${item.done?" is-done":""}"><button type="button" class="grocery-main" data-swipe-row data-grocery="tick" data-value="${id}" aria-pressed="${Boolean(item.done)}">${ring(item.done?"all":"none",item.done?GROCERY_TICK:"")}<span class="grocery-text"><span class="grocery-name">${name}</span>${note||(item.ai&&!item.needs)?`<span class="grocery-note">${item.ai&&!item.needs&&groceryUsesAI()?SPARK+" ":""}${escapeHTML(note||"Added by AI")}</span>`:""}</span>${other?`<span class="grocery-who" data-theme="${other.theme==="pink"?"pink":"blue"}">${escapeHTML(other.name||"")}</span>`:""}</button><button type="button" class="grocery-edit" data-grocery="editItem" data-value="${id}" aria-label="Edit ${name}">${PENCIL}</button></div></div>`;
+ return `<div class="food-swipe-item" data-food-swipe data-food-kind="grocery" data-food-id="${id}"><button type="button" class="food-swipe-delete" data-food-swipe-delete tabindex="-1" aria-label="Take off ${name}">${SWIPE_TRASH}</button><div class="food-swipe-front grocery-row${item.done?" is-done":""}"><button type="button" class="grocery-main" data-swipe-row data-grocery="tick" data-value="${id}" aria-pressed="${Boolean(item.done)}">${ring(item.done?"all":"none",item.done?GROCERY_TICK:"")}<span class="grocery-text"><span class="grocery-name">${name}</span>${note||(item.ai&&!item.needs)?`<span class="grocery-note">${item.ai&&!item.needs?SPARK+" ":""}${escapeHTML(note||"Added by AI")}</span>`:""}</span>${other?`<span class="grocery-who" data-theme="${other.theme==="pink"?"pink":"blue"}">${escapeHTML(other.name||"")}</span>`:""}</button><button type="button" class="grocery-edit" data-grocery="editItem" data-value="${id}" aria-label="Edit ${name}">${PENCIL}</button></div></div>`;
 }
 // An ingredient shows once, under the first meal that needs it.
 const mealOf=item=>item.needs?.[0]?.meal||"";
@@ -18782,7 +18801,7 @@ function renderItems(key,items){
  const folds=groceryNote("folds",key)||[],meals=[...new Set(items.map(mealOf).filter(Boolean))];
  const groups=meals.map(meal=>{
   const mine=items.filter(item=>mealOf(item)===meal),got=mine.filter(item=>item.done).length,all=got===mine.length,open=!folds.includes(meal),name=escapeHTML(meal),home=mealAtHome(meal,mine,items);
-  return `<div class="grocery-group${all?" is-done":""}"><div class="grocery-row"><button type="button" class="grocery-group-tick" role="checkbox" data-grocery="tickMeal" data-value="${name}" aria-checked="${all?"true":got?"mixed":"false"}" aria-label="Tick off all of ${name}">${ring(all?"all":got?"some":"none",all?GROCERY_TICK:got?PART:"")}</button><button type="button" class="grocery-group-name" data-grocery="foldMeal" data-value="${name}" aria-expanded="${open}"><span class="grocery-meal">${name}</span><span class="grocery-count">${mine.every(item=>item.ai)&&groceryUsesAI()?SPARK+" ":""}${got} of ${mine.length}</span>${GROCERY_CHEVRON}</button><button type="button" class="grocery-off" data-grocery="takeOffMeal" data-value="${name}" aria-label="Take off ${name}">×</button></div>${open?`<div class="grocery-rail">${mine.map(itemRow).join("")}${home.length?`<p class="grocery-home">Probably at home: ${escapeHTML(home.join(", "))}</p>`:""}</div>`:""}</div>`;
+  return `<div class="grocery-group${all?" is-done":""}"><div class="grocery-row"><button type="button" class="grocery-group-tick" role="checkbox" data-grocery="tickMeal" data-value="${name}" aria-checked="${all?"true":got?"mixed":"false"}" aria-label="Tick off all of ${name}">${ring(all?"all":got?"some":"none",all?GROCERY_TICK:got?PART:"")}</button><button type="button" class="grocery-group-name" data-grocery="foldMeal" data-value="${name}" aria-expanded="${open}"><span class="grocery-meal">${name}</span><span class="grocery-count">${mine.every(item=>item.ai)?SPARK+" ":""}${got} of ${mine.length}</span>${GROCERY_CHEVRON}</button><button type="button" class="grocery-off" data-grocery="takeOffMeal" data-value="${name}" aria-label="Take off ${name}">×</button></div>${open?`<div class="grocery-rail">${mine.map(itemRow).join("")}${home.length?`<p class="grocery-home">Probably at home: ${escapeHTML(home.join(", "))}</p>`:""}</div>`:""}</div>`;
  });
  // In the order they were added: nothing moves when something is added. A fill adds in the order of the shop.
  document.getElementById("groceryItems").innerHTML=groups.join("")+items.filter(item=>!mealOf(item)).map(itemRow).join("")||'<p class="grocery-empty">Nothing on this list yet</p>';
@@ -18837,6 +18856,7 @@ const GROCERY_ACTIONS={
  openMeals(){openGrocerySheet("meals")},
  openBrowse(){openGrocerySheet("browse")},
  openFill(){finishForgottenShops();renderGroceries();openGrocerySheet("fill")},
+ review(key){reviewGroceries(key,renderGroceriesWhenFree)},
  stopFill(){stopGroceryFill();renderGroceries()},
  tick(key,value){const item=groceryById(value);if(!item)return;endBar(key);tickGroceries([item],!item.done);renderGroceries()},
  editItem(key,value){if(groceryById(value))openGrocerySheet("item",{item:value})},
@@ -22563,7 +22583,7 @@ async function cloudWorkerRequest(path,options={}){
  const headers=new Headers(options.headers||{});headers.set("Authorization","Bearer "+cfg.appToken);
  const response=await fetch(cfg.workerUrl+path,{...options,headers,cache:"no-store"});
  const contentType=response.headers.get("content-type")||"";
- if(!response.ok){let message="Cloud worker request failed (HTTP "+response.status+").",body={},responseText="";try{responseText=await response.text();if(contentType.includes("json")){try{body=JSON.parse(responseText);if(body?.error)message=body.error}catch{/* not JSON after all: the HTTP status says enough */}}}catch{/* the connection broke off: the HTTP status says enough */}const error=new Error(message);error.status=response.status;error.provider=String(body?.provider||"").slice(0,40);error.providerStatus=Number(body?.providerStatus||0)||0;error.providerRequestId=String(body?.providerRequestId||"").slice(0,100);error.diagnostics=body?.diagnostics&&typeof body.diagnostics==="object"?body.diagnostics:null;error.cfRay=response.headers.get("cf-ray")||"";error.retryAfter=response.headers.get("retry-after")||"";error.responseContentType=contentType;error.responseCharacters=responseText.length;error.responsePreview=responseText.slice(0,10000);throw error}
+ if(!response.ok){let message="Cloud worker request failed (HTTP "+response.status+").",body={},responseText="";try{responseText=await response.text();if(contentType.includes("json")){try{body=JSON.parse(responseText);if(body?.error)message=body.error}catch{/* not JSON after all: the HTTP status says enough */}}}catch{/* the connection broke off: the HTTP status says enough */}const error=new Error(message);error.status=response.status;error.provider=String(body?.provider||"").slice(0,40);error.providerStatus=Number(body?.providerStatus||0)||0;error.providerRequestId=String(body?.providerRequestId||"").slice(0,100);error.tried=Array.isArray(body?.tried)?body.tried.map(String).join(", ").slice(0,400):"";error.diagnostics=body?.diagnostics&&typeof body.diagnostics==="object"?body.diagnostics:null;error.cfRay=response.headers.get("cf-ray")||"";error.retryAfter=response.headers.get("retry-after")||"";error.responseContentType=contentType;error.responseCharacters=responseText.length;error.responsePreview=responseText.slice(0,10000);throw error}
  return response;
 }
 // iOS can leave a request hanging after the app was in the background. Without an end, no later sync could start.
