@@ -103,7 +103,7 @@
       async function save(records,reason){
         const storage={};for(const [key,value] of records)storage[key]=typeof value==="string"?value:JSON.stringify(value);
         const createdAt=new Date().toISOString(),id=`${createdAt}-${Math.random().toString(36).slice(2,8)}`;
-        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.101",createdAt,storage}));
+        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.102",createdAt,storage}));
         const bytes=typeof CompressionStream==="function"?await through(text,new CompressionStream("gzip")):text;
         const about={id,reason,createdAt,size:bytes.length,fingerprint:await fingerprint(bytes),checked:false,days:0,lastDay:""};
         await run("readwrite",(info,data)=>{info.put(about,id);data.put(bytes,id)});
@@ -178,7 +178,7 @@
     async function upgradeRecords({records,note,write,reread}){
       const {upgrading,...settled}=note;let stopped=false;
       const putBack=async copy=>{
-        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.101"};
+        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.102"};
         const back=new Map(old);for(const key of now.keys())if(!old.has(key))back.set(key,undefined);
         await write(back,failed);
         return {records:old,note:failed,problem:"failed"};
@@ -191,7 +191,7 @@
       }
       if(Number(records.get(RECORDS_VERSION_KEY)||1)>=RECORDS_VERSION)return {records,note:settled,problem:""};
       // The same app version would only fail in the same way again.
-      if(settled.failed==="2.18.101")return {records,note:settled,problem:"failed"};
+      if(settled.failed==="2.18.102")return {records,note:settled,problem:"failed"};
       const steps=async()=>{
         const copy=await safetyCopies.save(records,"update");
         const earlier=(await safetyCopies.list()).filter(item=>item.reason==="update"&&item.id!==copy&&!item.used);
@@ -217,7 +217,7 @@
         const space=error?.name==="QuotaExceededError";
         if(stored?.get(RECORDS_VERSION_KEY)===String(RECORDS_VERSION)&&sameRecordsUpgraded(records,stored))return {records:stored,note:{...settled},problem:""};
         if(space)return {records,note:settled,problem:"space",error};
-        const failed={...settled,failed:"2.18.101"};
+        const failed={...settled,failed:"2.18.102"};
         await write(new Map(),failed).catch(()=>{/* tried again at the next launch */});
         return {records,note:failed,problem:"failed",error};
       }finally{clearTimeout(limit)}
@@ -578,7 +578,8 @@
     .amount-stepper{flex:none}
     .amount-stepper.meal-stepper button{width:38px;height:38px}
     .amount-value{display:flex;align-items:baseline;justify-content:center;gap:4px;min-width:62px;height:38px;line-height:38px;cursor:text;white-space:nowrap}
-    .amount-stepper.meal-stepper .amount-value input{field-sizing:content;width:auto;min-width:1.1ch;max-width:62px;height:38px;padding:0;font-size:16px;font-variant-numeric:tabular-nums;outline:none}
+    .amount-stepper.meal-stepper .amount-value input{field-sizing:content;width:auto;min-width:1.1ch;max-width:62px;height:38px;padding:0;font-size:16px;font-variant-numeric:tabular-nums;outline:none;-webkit-user-select:text;user-select:text}
+    .amount-stepper button:disabled{opacity:.35}
     .amount-stepper:focus-within{border-color:var(--mt-accent)}
     .amount-value span{max-width:72px;overflow:hidden;color:var(--mt-muted);font-size:13px;font-weight:600;text-overflow:ellipsis}
     .amount-row{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:48px;border-top:1px solid var(--mt-line);font-size:14px;font-weight:600;line-height:1.25}
@@ -746,8 +747,8 @@
     body.plain-bars .home-nutrient-fill{background:#7f93b2}
     body.plain-bars[data-profile-theme="pink"] .home-nutrient-fill{background:#b98ba3}
     /* The same orange and pink as the bars are too light for small letters on white. */
-    body[data-color-mode="light"] .home-macro .macro-text-carbs{color:#b86e00!important}
-    body[data-color-mode="light"] .home-macro .macro-text-fat{color:#d42a7c!important}
+    body[data-color-mode="light"] :is(.home-macro,.eat-four,.home-diary-macros,.ql-food-meta) .macro-text-carbs{color:#b86e00!important}
+    body[data-color-mode="light"] :is(.home-macro,.eat-four,.home-diary-macros,.ql-food-meta) .macro-text-fat{color:#d42a7c!important}
     .home-section{margin-bottom:28px}
     .home-section-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
     .home-section-title{margin:0 0 10px;font-size:21px;font-weight:800;letter-spacing:-.01em;line-height:1.2}
@@ -3379,7 +3380,7 @@ body.plain-bars .nutrient-dot{display:none}
     #eat{--macro-k:var(--mt-muted);--eat-ink:#1e293b;padding-top:max(20px,env(safe-area-inset-top,0px))}
     body[data-profile-theme="pink"] #eat{--eat-ink:#4b2a3d}
     body:not([data-color-mode="light"]) #eat{--eat-ink:#f1f5f9}
-    #eatPanel{height:100%;max-height:none}
+    #eatPanel{height:92dvh}
     .eat-four{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:3px}
     .eat-day{display:grid;flex:none;gap:7px;padding:0 20px 14px}
     .eat-line{display:grid;grid-template-columns:62px 1fr 96px;gap:10px;align-items:center;color:var(--mt-muted);font-size:14px;line-height:20px}
@@ -3397,6 +3398,19 @@ body.plain-bars .nutrient-dot{display:none}
     .eat-want .quick-log-segment{flex:1;margin:0}
     .eat-ready{flex:none;min-height:44px;padding:0 14px;border-radius:13px;background:var(--mt-inset);color:var(--mt-muted);font-size:14px;font-weight:700;white-space:nowrap}
     .eat-ready[aria-pressed="true"]{background:var(--mt-accent);color:#fff}
+    #eatPanel .quick-log-header{align-items:center}
+    .eat-meals{display:flex;flex:none;align-items:center;gap:8px;min-height:44px;margin:0 8px 0 auto;padding:0 6px;color:var(--mt-muted);font-size:14px;font-weight:700;cursor:pointer}
+    .eat-meals .settings-switch{--set-switch-off:color-mix(in srgb,var(--mt-muted) 45%,transparent);flex-basis:42px;width:42px;height:26px}
+    .eat-meals .settings-switch::before{width:22px;height:22px}
+    .eat-meals .settings-switch:checked::before{transform:translateX(16px)}
+    /* Drawn small, like the rest of the card; the area that reacts to a finger is 44px high. */
+    #eatList .amount-stepper{overflow:visible;height:32px;padding:0;box-sizing:border-box}
+    #eatList .amount-stepper button{position:relative;width:32px;height:30px;font-size:17px}
+    #eatList .amount-stepper button::after{content:"";position:absolute;inset:-7px -4px -7px -10px}
+    #eatList .amount-stepper button:last-child::after{inset:-7px -10px -7px -4px}
+    #eatList .amount-stepper .amount-value{position:relative;isolation:isolate;min-height:0;height:30px;align-items:center;line-height:30px;font-size:12px}
+    #eatList .amount-stepper .amount-value::after{content:"";position:absolute;z-index:-1;inset:-7px 0}
+    #eatList .amount-stepper .amount-value input{height:30px;line-height:30px;font-size:16px}
     #eatList{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:0 20px 20px}
     #eatList .eat-row{position:relative;display:block;padding:0;transition:box-shadow .12s,background .12s}
     #eatList .eat-row:has(.meal-picker-check:checked){box-shadow:inset 0 0 0 2px var(--mt-accent)}
@@ -3405,10 +3419,31 @@ body.plain-bars .nutrient-dot{display:none}
     .eat-head{box-sizing:border-box;display:flex;align-items:center;gap:12px;height:96px;padding:0 14px;cursor:pointer;user-select:none;-webkit-user-select:none}
     .eat-head .meal-picker-check{pointer-events:none}
     .eat-more{position:absolute;top:0;right:0;width:52px;height:46px}
-    .eat-more~.eat-head :is(.quick-log-recent-name,.eat-what){padding-right:30px}
+    .eat-head:has(~.eat-more) :is(.quick-log-recent-name,.eat-what){padding-right:30px}
     .eat-text{flex:1;min-width:0}
-    .eat-text>:is(.quick-log-recent-name,.eat-what){display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .eat-text>.eat-what,.eat-text>.quick-log-recent-name>span{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .eat-text>.quick-log-recent-name{display:flex;overflow:hidden}
+    .eat-text>.quick-log-recent-name>span+span{flex:0 0 auto;max-width:65%;white-space:pre}
     .eat-what{color:var(--mt-muted);font-size:12px;line-height:17px}
+    /* The amount of a single food, always on the card: the words stand where a meal lists what is in it. */
+    .is-single .eat-what{visibility:hidden}
+    .eat-quick .amount-row{display:block;min-height:0;border:0}
+    .eat-quick .amount-name{display:none}
+    #eatList .eat-quick .amount-stepper{position:static;height:auto;border:0;background:none}
+    #eatList .eat-quick .amount-value{position:absolute;z-index:1;top:29px;left:47px;justify-content:flex-start;gap:4px;min-width:0;height:22px;line-height:22px;transform:scale(.8);transform-origin:0 50%}
+    /* 16px drawn smaller: iPhones zoom in on a field with smaller letters. */
+    #eatList .eat-quick .amount-value::after{z-index:-1;inset:-6px -14px -10px -6px}
+    #eatList .eat-quick .amount-value input{height:22px;line-height:22px;font-size:16px;color:var(--eat-ink);text-align:left}
+    #eatList .eat-quick .amount-value span{max-width:110px;font-size:15px;font-weight:500}
+    #eatList .eat-quick .amount-value:focus-within{box-shadow:0 2px 0 var(--mt-accent)}
+    #eatList .eat-quick button{position:absolute;z-index:1}
+    /* − and + come with the tick, so that the list stays calm. */
+    #eatList .is-single:not(:has(.meal-picker-check:checked)) .eat-quick button{display:none}
+    #eatList .is-single:has(.meal-picker-check:checked) .eat-text>.quick-log-recent-name{padding-right:78px}
+    #eatList .eat-quick button{top:14px;width:30px;height:30px;border-radius:50%;background:color-mix(in srgb,var(--mt-muted) 16%,transparent);font-size:17px}
+    #eatList .eat-quick button:last-child{right:14px}
+    #eatList .eat-quick button:first-child{right:54px}
+    #eatList .eat-quick button:is(:first-child,:last-child)::after{inset:-7px -5px}
     .eat-parts{padding:0 14px 8px}
     .eat-new .eat-head{animation:eat-in .25s}
     @keyframes eat-in{from{opacity:0}}
@@ -3419,7 +3454,7 @@ body.plain-bars .nutrient-dot{display:none}
     @media(prefers-reduced-motion:reduce){.eat-bar i,.eat-row,.eat-head{animation:none!important;transition:none!important}}
     /* A meal in the diary that opens in place. */
     .food-swipe-item--diary .food-swipe-front:has(>.diary-amounts-toggle){position:relative}
-    .food-swipe-front:has(>.diary-amounts-toggle)>:is(.home-diary-row,.food-row){padding-right:40px}
+    .food-swipe-front:has(>.diary-amounts-toggle)>:is(.home-diary-row,.food-row){padding-right:50px}
     .diary-amounts-toggle{position:absolute;top:0;right:0;width:46px;height:66px}
     .diary-amounts{padding:0 18px 8px}
     #foodDiaryExpandedList .diary-amounts{padding:0 0 10px}
@@ -3752,7 +3787,7 @@ img,video{max-width:100%;height:auto}
   </section>
   <!-- Kept outside homeSwipeContent so Home day swipes never drag the weekly selector. -->
   <div id="homeSwipeContent" class="home-swipe-content">
-  <section id="homeTodayCard" class="panel home-today-card cursor-pointer" role="button" tabindex="0" aria-label="Open detailed nutrition summary" onclick="openNutritionDetails()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openNutritionDetails()}">
+  <section id="homeTodayCard" class="panel home-today-card cursor-pointer" aria-label="Nutrition" onclick="openNutritionDetails()">
     <div class="home-today-top">
       <div class="home-today-figures">
         <div id="homeDayStatus" class="home-day-status-wrap" role="group" aria-label="Day status"></div>
@@ -3768,7 +3803,7 @@ img,video{max-width:100%;height:auto}
       <div class="home-macro home-macro-protein" data-macro="protein"><div class="home-macro-label macro-text-protein">Protein</div><div class="home-macro-value"><span id="proteinTotal">0</span><span class="home-macro-goal" id="proteinGoalLabel"> / 0g</span></div><div class="macro-bar"><div id="proteinBar" class="macro-fill bg-emerald-400" style="width:0%"></div></div></div>
     </div>
     <div id="homeNutrientBars" class="home-nutrient-bars hidden" role="group" aria-label="Extra nutrients"></div>
-    <div class="home-today-foot"><div class="home-today-more" aria-hidden="true">View full nutrition details <span>›</span></div></div>
+    <div class="home-today-foot"><div class="home-today-more" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openNutritionDetails()}">View full nutrition details <span aria-hidden="true">›</span></div></div>
     <button id="eatButton" type="button" class="home-shortcut-wide" hidden><span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 11h16a8 8 0 0 1-16 0Z"/><path d="M7 7c1.2-1.6 2.8-2.4 5-2.4S15.8 5.4 17 7M8 19h8"/></svg></span><span class="home-shortcut-wide-text"><span class="home-shortcut-label">What can I eat?</span><span id="eatLeft" class="home-shortcut-sub"></span></span></button>
   </section>
 
@@ -3894,7 +3929,7 @@ img,video{max-width:100%;height:auto}
 <div id="eat" class="quick-log-overlay" hidden>
   <section id="eatPanel" class="quick-log-sheet panel" role="dialog" aria-modal="true" aria-labelledby="eatTitle" tabindex="-1">
     <div id="eatGrabber" class="quick-log-grabber" aria-hidden="true"><span></span></div>
-    <header class="quick-log-header"><h2 id="eatTitle" class="quick-log-title">What can I eat?</h2><button type="button" class="quick-log-close" id="eatClose" aria-label="Close">×</button></header>
+    <header class="quick-log-header"><div class="min-w-0"><h2 id="eatTitle" class="quick-log-title">What can I eat?</h2><p id="eatContext" class="quick-log-context" hidden></p></div><label class="eat-meals"><span>Meals</span><input type="checkbox" id="eatMeals" class="settings-switch" role="switch" checked></label><button type="button" class="quick-log-close" id="eatClose" aria-label="Close">×</button></header>
     <div class="eat-day">
       <div class="eat-line" id="eatCalories"><span>Calories</span><span class="eat-bar" style="--c:var(--mt-accent)" aria-hidden="true"><i class="had"></i><i></i></span><strong></strong></div>
       <div class="eat-line" id="eatProtein"><span class="macro-text-protein">Protein</span><span class="eat-bar" style="--c:var(--macro-protein-color)" aria-hidden="true"><i class="had"></i><i></i></span><strong></strong></div>
@@ -5540,7 +5575,7 @@ img,video{max-width:100%;height:auto}
 
 <script type="text/macrotrack" id="macroTrackApp">
 // The app version. tools/build.py fills it in from app/version.json.
-const APP_VERSION="2.18.101";
+const APP_VERSION="2.18.102";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -6304,17 +6339,19 @@ function segmentedArrowKeys(event,selector,activate){
  const buttons=[...event.currentTarget.querySelectorAll(selector)],index=buttons.indexOf(document.activeElement);if(index<0)return;
  event.preventDefault();const next=buttons[(index+(event.key==="ArrowLeft"||event.key==="ArrowUp"?-1:1)+buttons.length)%buttons.length];next.focus();activate(next);
 }
-// Holding − or + of an amount keeps counting, so going from 100 g to 150 g doesn't take fifty taps.
-const HOLD_REPEAT_BUTTONS=".food-amount-step,.meal-stepper button",HOLD_REPEAT_AFTER_MS=420,HOLD_REPEAT_EVERY_MS=65;
+// Holding − or + of an amount keeps counting, so going from 100 g to 150 g doesn't take fifty taps. After two seconds it goes faster.
+const HOLD_REPEAT_BUTTONS=".food-amount-step,.meal-stepper button",HOLD_REPEAT_AFTER_MS=420,HOLD_REPEAT_EVERY_MS=65,HOLD_FASTER_AFTER_MS=2000;
 let holdRepeatTimer=0,holdRepeated=false;
 function endHoldRepeat(){clearTimeout(holdRepeatTimer);holdRepeatTimer=0}
 document.addEventListener("pointerdown",event=>{
  endHoldRepeat();holdRepeated=false;
  const button=event.target instanceof Element?event.target.closest(HOLD_REPEAT_BUTTONS):null;
  if(!button||event.button>0)return;
+ const since=performance.now();
  const step=()=>{
   if(!button.isConnected||button.disabled)return endHoldRepeat();
-  holdRepeated=false;button.click();holdRepeated=true;
+  const times=performance.now()-since<HOLD_FASTER_AFTER_MS?1:3;
+  holdRepeated=false;for(let n=0;n<times&&!button.disabled;n++)button.click();holdRepeated=true;
   holdRepeatTimer=setTimeout(step,HOLD_REPEAT_EVERY_MS);
  };
  holdRepeatTimer=setTimeout(step,HOLD_REPEAT_AFTER_MS);
@@ -6325,24 +6362,26 @@ document.addEventListener("click",event=>{if(holdRepeated&&event.isTrusted){hold
 // Rows with an amount that can be changed in place: − and + count by one in every unit, holding them keeps counting
 // (hold-repeat.js), and the number can be typed. "What can I eat?" and the meals in the diary show their ingredients so.
 //
-// A row is {name, shown, word, set}: set(amount) changes it, and returns false for an amount it can't have.
+// A row is {name, shown, word, zero, set}: set(amount) changes it, and returns false for an amount it can't have. `zero`
+// says that it may be left out.
 
 const AMOUNT_MOST=10000;
 const shownAmount=(shown,word)=>String(Math.round(shown*(/^(?:g|ml)$/.test(word)?10:100))/(/^(?:g|ml)$/.test(word)?10:100));
 const amountText=(shown,word)=>`${shown===.5?"½":shownAmount(shown,word)} ${portionWord(word,shown)}`;
 // Onto whole numbers, as in the food form.
+const canStepDown=(shown,zero)=>shown>0&&(zero||steppedAmount(shown,-1)>0);
 const steppedAmount=(shown,by)=>Math.min(AMOUNT_MOST,Math.max(0,by>0?Math.floor(shown+1e-6)+1:Math.ceil(shown-1e-6)-1));
 // What was typed, with a decimal point or comma; null when it is no amount.
 function typedNumber(text){const value=String(text).trim().replace(",",".");return /^(?:\d+\.?\d*|\.\d+)$/.test(value)&&Number(value)<=AMOUNT_MOST?Number(value):null}
 function amountStepperMarkup(name,shown,word,kind=""){
  const label=escapeHTML(name);
- return `<div class="meal-stepper meal-stepper-small amount-stepper${kind}"><button type="button" data-amount-by="-1" aria-label="Less ${label}">−</button><label class="amount-value"><input type="text" inputmode="decimal" autocomplete="off" enterkeyhint="done" aria-label="Amount of ${label}" value="${shownAmount(shown,word)}"><span>${escapeHTML(portionWord(word,shown))}</span></label><button type="button" data-amount-by="1" aria-label="More ${label}">+</button></div>`;
+ return `<div class="meal-stepper meal-stepper-small amount-stepper${kind}"><button type="button" data-amount-by="-1" aria-label="Less ${label}"${canStepDown(shown,false)?"":" disabled"}>−</button><label class="amount-value"><input type="text" inputmode="decimal" autocomplete="off" enterkeyhint="done" aria-label="Amount of ${label}" value="${shownAmount(shown,word)}"><span>${escapeHTML(portionWord(word,shown))}</span></label><button type="button" data-amount-by="1" aria-label="More ${label}">+</button></div>`;
 }
 // Changes the numbers in place, so that a finger that is still down keeps its button, and a field its cursor.
-function showStepperAmount(stepper,shown,word){
+function showStepperAmount(stepper,shown,word,zero=false){
  const input=stepper.querySelector("input"),unit=stepper.querySelector(".amount-value span"),text=shownAmount(shown,word);
  if(input!==document.activeElement&&input.value!==text)input.value=text;
- unit.textContent=portionWord(word,shown);
+ unit.textContent=portionWord(word,shown);stepper.querySelector("[data-amount-by='-1']").disabled=!canStepDown(shown,zero);
 }
 function showAmountRows(box,rows){
  const names=rows.map(row=>row.name).join("\n");
@@ -6351,10 +6390,11 @@ function showAmountRows(box,rows){
   box.innerHTML=rows.map((row,index)=>`<div class="amount-row" data-amount-row="${index}"><span class="amount-name">${escapeHTML(row.name)}</span>${amountStepperMarkup(row.name,row.shown,row.word)}</div>`).join("");
  }
  box.amountRows=rows;
- rows.forEach((row,index)=>{const node=box.children[index];node.classList.toggle("is-none",!row.shown);showStepperAmount(node,row.shown,row.word)});
+ rows.forEach((row,index)=>{const node=box.children[index];node.classList.toggle("is-none",!row.shown);showStepperAmount(node,row.shown,row.word,row.zero)});
 }
 // An element that holds steppers says what they do: element.steppers={find, changed}. find(stepper) gives {shown, set} for
-// the one that is used, changed(stepper) runs after a change.
+// the one that is used, changed(stepper) runs after a change. With `late`, a typed amount counts once the field is left:
+// what is half typed must not be saved or sent to the other phone.
 function stepperIn(event){
  const stepper=event.target instanceof Element?event.target.closest(".amount-stepper"):null;let root=stepper;
  while(root&&!root.steppers)root=root.parentElement;
@@ -6367,10 +6407,12 @@ document.addEventListener("click",event=>{
  const row=used.find(used.stepper);if(row)changeStepper(used,steppedAmount(row.shown,Number(button.dataset.amountBy)));
 });
 // A tap on the number selects it, so that typing replaces it. The tap itself would put the cursor in it again.
-let newlyFocused=null;
-document.addEventListener("focusin",event=>{newlyFocused=event.target.matches?.(".amount-stepper input")?event.target:null;newlyFocused?.select()});
+let newlyFocused=null,typedOver="";
+document.addEventListener("focusin",event=>{newlyFocused=event.target.matches?.(".amount-stepper input")?event.target:null;typedOver=newlyFocused?.value;newlyFocused?.select()});
 document.addEventListener("click",event=>{if(newlyFocused&&event.target===newlyFocused)newlyFocused.select();newlyFocused=null});
-document.addEventListener("input",event=>{const used=stepperIn(event),value=used&&typedNumber(event.target.value);if(value!=null&&used.find(used.stepper))changeStepper(used,value)});
+const takeTyped=(event,late)=>{const used=stepperIn(event),value=used&&Boolean(used.late)===late?typedNumber(event.target.value):null;if(value!=null&&used.find(used.stepper))changeStepper(used,value)};
+document.addEventListener("input",event=>takeTyped(event,false));
+document.addEventListener("focusout",event=>{if(event.target.matches?.(".amount-stepper input")&&event.target.value!==typedOver)takeTyped(event,true)});
 document.addEventListener("keydown",event=>{if(event.key==="Enter"&&event.target.matches?.(".amount-stepper input")){event.preventDefault();event.target.blur()}});
 const amountRowOf=stepper=>{const row=stepper.closest("[data-amount-row]"),box=row?.parentElement;return box?.amountRows?.[Number(row.dataset.amountRow)]};
 // What the bottom sheets (Quick Log, "What can I eat?") share: dragging them down to close, room for the keyboard,
@@ -6389,7 +6431,7 @@ function installSheet(panel,handles,{isOpen,close}){
  // Drag the grabber or header down to dismiss, as with native sheets.
  const dragStart=event=>{
   if(!isOpen()||event.isPrimary===false||(event.pointerType==="mouse"&&event.button!==0))return;
-  if(event.target instanceof Element&&event.target.closest("button,a,input,summary,.info-tip"))return;
+  if(event.target instanceof Element&&event.target.closest("button,a,input,label,summary,.info-tip"))return;
   drag={pointerId:event.pointerId,startY:event.clientY,lastY:event.clientY,lastTime:event.timeStamp,velocity:0,active:false};
   capturePointer(event.currentTarget,event.pointerId)
  };
@@ -6883,7 +6925,12 @@ function saveMealDraft(options={}){
 function saveMealAndLog(){if(!mealDraft)return;if(!(mealDraft.ingredients||[]).length){showToast("Add at least one ingredient before logging this meal.");return;}const unit=mealLogUnit,amount=mealLogAmountValue(document.getElementById("mealAmountEatenInput")?.value,unit);if(!amount){showToast("Enter an amount greater than zero.");document.getElementById("mealAmountEatenInput")?.focus();return;}if(!saveMealDraft({keepOpen:true}))return;const id=mealDraft.id;document.getElementById("mealEditorScreen").classList.add("hidden");mealDraft=null;mealDraftOriginal="";forgetQuickLogReturn();logSavedMeal(id,amount,unit);}
 function duplicateMealFromEditor(){if(!mealDraft)return;const id=mealDraft.id;if(!meals.some(x=>String(x.id)===String(id)))return;if(JSON.stringify(mealDraft)!==mealDraftOriginal&&!confirm("Duplicate the saved version? Unsaved changes to this meal will be discarded."))return;mealDraftOriginal=JSON.stringify(mealDraft);duplicateSavedMeal(id);}
 function deleteMealFromEditor(){if(!mealDraft)return;const id=mealDraft.id,meal=meals.find(x=>String(x.id)===String(id));if(!meal)return;if(!confirm(`Delete “${meal.name}” from My meals?`))return;setMeals(meals.filter(x=>String(x.id)!==String(id)));persist();document.getElementById("mealEditorScreen").classList.add("hidden");mealDraft=null;mealDraftOriginal="";renderMeals();renderMealsScreen();renderMyFoodViews();if(mealEditorReturnTo==="meals")openMealsScreen();else returnToQuickLog();}
-function removeMealIngredient(id){if(!mealDraft)return;mealDraft.ingredients=(mealDraft.ingredients||[]).filter(x=>String(x.id)!==String(id));renderMealEditor();}
+function removeMealIngredient(id){
+ const at=(mealDraft?.ingredients||[]).findIndex(x=>String(x.id)===String(id));if(at<0)return;
+ const gone=mealDraft.ingredients[at],draftId=mealDraft.id;
+ mealDraft.ingredients=(mealDraft.ingredients||[]).filter(x=>String(x.id)!==String(id));renderMealEditor();
+ showToast(`Removed ${gone.name||"ingredient"}.`,{actionLabel:"Undo",onAction(){if(mealDraft?.id!==draftId||mealDraft.ingredients.some(x=>x.id===gone.id))return;mealDraft.ingredients=mealDraft.ingredients.toSpliced(at,0,gone);renderMealEditor()}});
+}
 const mealNameInput=document.getElementById("mealNameInput");
 if(mealNameInput)mealNameInput.addEventListener("input",()=>{if(mealDraft)mealDraft.name=mealNameInput.value;});
 const mealDescriptionInput=document.getElementById("mealDescriptionInput");
@@ -7010,14 +7057,14 @@ function eatenRecipe({recipe,parts}){
 // The diary fields of what is eaten.
 function mealAmountsFields(amounts){
  const recipe=eatenRecipe(amounts),weight=mealServingWeightGrams(recipe);
- return amounts.unit==="gram"&&weight>0?loggedMealFields(recipe,amounts.servings*weight,"gram"):loggedMealFields(recipe,amounts.servings,"serving");
+ return amounts.unit==="gram"&&weight>0?loggedMealFields(recipe,Math.round(amounts.servings*weight*10)/10,"gram"):loggedMealFields(recipe,amounts.servings,"serving");
 }
 function mealAmountRows(amounts,wholeName="Amount"){
  const {parts,servings}=amounts,weight=amounts.unit==="gram"?mealServingWeightGrams(eatenRecipe(amounts)):0,used=parts.filter(part=>part.was>0);
  return [
   {name:wholeName,shown:weight>0?servings*weight:servings,word:weight>0?"g":"serving",set(value){if(!(value>0))return false;amounts.servings=weight>0?value/weight:Math.min(1000,value)}},
   // A meal of one ingredient has nothing to tell apart. 0 leaves an ingredient out, but not the last one.
-  ...(used.length>1?used:[]).map(part=>({name:String(part.record.name||"Ingredient"),shown:part.each*servings,word:part.portion.word,set(value){if(!(value>0)&&used.every(other=>other===part||!other.each))return false;part.each=value/servings}}))
+  ...(used.length>1?used:[]).map(part=>({name:String(part.record.name||"Ingredient"),shown:part.each*servings,word:part.portion.word,zero:used.some(other=>other!==part&&other.each>0),set(value){if(!(value>0)&&used.every(other=>other===part||!other.each))return false;part.each=value/servings}}))
  ];
 }
 // The arrow on a meal in the diary: opens the amount eaten and every ingredient in place, to change them quickly.
@@ -7055,6 +7102,12 @@ function toggleDiaryAmounts(button){
  if(open)opened.set(id,{entry,amounts:entryAmounts(entry)});else opened.delete(id);
  for(const box of boxesOf(id)){box.hidden=!open;box.previousElementSibling.setAttribute("aria-expanded",String(open));if(open)showAmountRows(box,mealAmountRows(opened.get(id).amounts))}
 }
+// The other phone changed it while it was open here: go on from that.
+function readAgain(id){
+ const state=opened.get(id),entry=foods.find(food=>String(food.id)===id);if(!state||state.entry===entry)return;
+ if(!entry||!canOpen(entry)){opened.delete(id);for(const box of boxesOf(id))box.amountRows=null;return}
+ opened.set(id,{entry,amounts:entryAmounts(entry)});for(const box of boxesOf(id))showAmountRows(box,mealAmountRows(opened.get(id).amounts));
+}
 function changeEntry(id){
  const state=opened.get(id);if(!state)return;
  const fields=mealAmountsFields(state.amounts),next={...state.entry,...fields,name:state.entry.name,updatedAt:new Date().toISOString()};
@@ -7077,7 +7130,7 @@ function saveDiaryAmounts(){
 for(const id of ["foodList","foodDiaryExpandedList"]){
  const root=document.getElementById(id);if(!root)continue;
  root.addEventListener("click",event=>{const button=event.target instanceof Element?event.target.closest("[data-diary-toggle]"):null;if(button){event.stopPropagation();toggleDiaryAmounts(button)}});
- root.steppers={find:amountRowOf,changed:stepper=>changeEntry(idOf(stepper))};
+ root.steppers={late:true,find(stepper){readAgain(idOf(stepper));return amountRowOf(stepper)},changed:stepper=>changeEntry(idOf(stepper))};
  // Typing is done: an empty field shows its amount again. The list follows a moment later, not under a finger that is
  // on its way to a button.
  root.addEventListener("focusout",event=>{if(!event.target.matches?.("[data-diary-amounts] input"))return;const id=idOf(event.target);setTimeout(()=>{const state=opened.get(id);if(state)for(const box of boxesOf(id))showAmountRows(box,mealAmountRows(state.amounts));saveSoon()},0)});
@@ -7090,8 +7143,9 @@ window.addEventListener("pointerdown",event=>{
 for(const type of ["pointerup","pointercancel"])window.addEventListener(type,()=>{holding=false},{passive:true,capture:true});
 // Saves what is still waiting, without drawing: the app is left, or a sync is about to merge.
 function keepDiaryAmounts(){if(unsaved)persist()}
-document.addEventListener("visibilitychange",()=>{if(document.hidden)keepDiaryAmounts()});
-window.addEventListener("pagehide",()=>keepDiaryAmounts());
+function leaveDiaryAmounts(){if(typingAmount())document.activeElement.blur();keepDiaryAmounts()}
+document.addEventListener("visibilitychange",()=>{if(document.hidden)leaveDiaryAmounts()});
+window.addEventListener("pagehide",leaveDiaryAmounts);
 // The diary entries of the active profile, and their daily totals.
 
 const STORAGE_KEY="macrotrack_food_v1";
@@ -7353,10 +7407,11 @@ function recordMyFoodUse(record,lastAmount=null,now=new Date().toISOString()){
  replaceMyFood(updated,record);myFoods=sortMyFoods(myFoods);
  return updated;
 }
-// Undo of a log: the food's last use is again what it was.
-function restoreMyFoodUse(record){
+// Undo of `times` uses logged at `at`: the food's last use is again what it was, unless it was used since.
+function restoreMyFoodUse(record,times,at){
  const now=myFoodById(record.id);if(!now)return;
- replaceMyFood({...now,lastUsed:record.lastUsed,useCounts:record.useCounts,useCount:record.useCount,lastAmount:record.lastAmount},now);myFoods=sortMyFoods(myFoods);
+ const device=myFoodsDeviceKey(),counts={...now.useCounts};counts[device]=(counts[device]||0)-times;if(!(counts[device]>0))delete counts[device];
+ replaceMyFood({...now,useCounts:counts,useCount:Object.values(counts).reduce((sum,n)=>sum+n,0),...(now.lastUsed===at?{lastUsed:record.lastUsed,lastAmount:record.lastAmount}:{})},now);myFoods=sortMyFoods(myFoods);
 }
 // My foods are shared by both profiles, so their deletions live in the shared space.
 function myFoodTombstoneHolder(){
@@ -7945,7 +8000,8 @@ function recordPortion(record){
  if(unit==="piece")return as(amount,singularizeUnit(base.unit||"piece"));
  if(portion){
   const [,count,word]=/^(\d+(?:[.,]\d+)?)\s+(.+)$/.exec(sourcePortionDisplayDescription(portion))||[,"1",sourcePortionDisplayDescription(portion)],each=Number(count.replace(",","."))||1;
-  return as(amount*each,singularizeUnit(word.replace(/\s*[(,].*$/,"")||"portion"),unit,each);
+  // The stored amount is rounded: 1.3333 of "3 crackers" is 4 of them.
+  return as(Math.round(amount*each*100)/100,singularizeUnit(word.replace(/\s*[(,].*$/,"")||"portion"),unit,each);
  }
  if(ONLY_A_SIZE.test(String(record.serving||"").trim())&&(inMl?base.ml:base.grams)>0)return as(amount*(inMl?base.ml:base.grams),...size);
  if(base.count>0&&base.unit&&!/^(?:servings?|g|grams?|ml)$/i.test(base.unit))return base.count===1?as(amount,singularizeUnit(base.unit)):as(amount*base.count,singularizeUnit(base.unit),"piece");
@@ -19968,6 +20024,8 @@ const QUICK_STARCH=words("ravioli|tortellini|gnocchi|noodle|ramen|mashed potato"
 const CEREAL=words("cereal|granola|muesli|cornflake|oat|oatmeal");
 const SIDE=words("bean|pea|chickpea|corn|kidney bean|edamame|vegetable");
 const NO_FOOD=words("beer|wine|red wine|white wine|cider|vodka|gin|rum|whiskey|gum|coffee bean|coffee pod|tea bag|vitamin|multivitamin|supplement|electrolyte|ice cube");
+// A name that ends in one of these is that itself: olive oil, peanut butter, green apple.
+const FLAVOR_END=new RegExp(`(?:${[TOP,SPREAD,FRUIT].map(kind=>kind.source).join("|")})$`);
 // Never a dish, however often it was logged by itself.
 const ONLY_TOP=/\b(?:oil|vinegar|butter|margarine|mayonnaise|mayo|ketchup|mustard|sugar|flour|salt|syrup|dressing|parmesan|pecorino|padano|cream)$/;
 const neverADish=key=>ONLY_TOP.test(key);
@@ -19975,16 +20033,33 @@ const noFood=key=>NO_FOOD.test(key);
 const SNACK=words("chip|crisp|cracker|nut|almond|cashew|pistachio|peanut|walnut|hazelnut|popcorn|pretzel|bar|cookie|biscuit|cake|wafer|waffle|doughnut|pie|candy|gummy|chocolate|snack|rice cake");
 const DRINK=words("milk|drink|shake|smoothie|kefir|buttermilk|juice|latte|cappuccino");
 
+// "Butter cookies" are cookies and "honey mustard chicken" is chicken: the last word says what it is, the words before it
+// which one. What comes after "with" or "in" is on or around it.
+const SWEET=/\b(?:ice cream|gelato|sorbet|popsicle|ice lolly|frozen yogurt|browny|brownie|muffin|cupcake|cheesecake|donut|doughnut|candy|pudding cup|peanut butter cup)s?$/;
+const CRUNCHY=/\b(?:cooky|cookie|biscuit|cracker|popcorn|pretzel|wafer|shortbread|chip|crisp|cake|pie|py|bar)s?$/;
+const MADE=/\b(?:sandwich|wrap|toast|pizza|burrito|taco|burger|curry|soup|stew|casserole|bowl|lasagna|risotto|omelet|omelette|roll|quesadilla|noodle|ramen|pasta|spaghetti|rice)$/;
+const SAVORY=/\b(?:pot|shepherd|shepherds|cottage|crab|fish|meat|salmon|potato|pancake)\b/;
 function kindOf(info,section,inMl){
  const {key,kind}=info,basic=Boolean(groceryBasic(key)),as=(part,work=0)=>({part,work,ready:!work,basic});
  if(kind==="home"||kind==="out"||NO_FOOD.test(key))return {part:"out",work:0,ready:false,basic};
- if(SPREAD.test(key))return as("spread");
- if(kind==="treat")return as("treat");
+ const main=key.split(/ (?:with|in|on|and) /)[0],last=main.split(" ").at(-1),named=!basic&&main.includes(" ")&&!FLAVOR_END.test(main),is=named?grocerySection(last):"";
+ if(named&&is!=="meat"&&section!=="meat"){
+  if(SWEET.test(main))return as("treat");
+  if(CRUNCHY.test(main)&&!SAVORY.test(main)&&!/\bfrozen\b/.test(key))return as("snack");
+ }
+ if(/\b(?:water|soda|seltzer|cola|lemonade|tea|coffee)$/.test(main))return as("drink");
+ // Then the butter, honey or apple in the name is only its taste.
+ const taste=named&&(["meat","bakery"].includes(is)||MADE.test(main));
+ if(taste&&is==="meat")section="meat";
+ if(taste&&is==="bakery")return as("bread");
+ if(taste&&MADE.test(main)&&(SPREAD.test(key)||TOP.test(key)||FRUIT.test(key)))return {part:"unknown",work:1,ready:false,basic};
+ if(!taste&&SPREAD.test(key))return as("spread");
+ if(kind==="treat")return as(section==="drinks"||["can","bottle"].includes(info.unit)?"drink":"treat"); // a can of soda goes with no protein drink
  if(DRINK.test(key)&&(inMl||["dairy","drinks"].includes(section))&&!TOP.test(key))return as("drink");
  if(QUICK_STARCH.test(key))return as("starch",1);
  if(POTATO.test(key))return as("starch",section==="produce"?2:1);
- if(TOP.test(key))return as("top");
- if(FRUIT.test(key)&&section!=="dairy"&&section!=="drinks")return as("fruit");
+ if(!taste&&TOP.test(key))return as("top");
+ if(!taste&&FRUIT.test(key)&&section!=="dairy"&&section!=="drinks")return as("fruit");
  if(section==="drinks")return as("drink");
  if(section==="dairy")return /\begg\b/.test(key)?as("main",1):/\b(?:yogurt|skyr|quark|pudding|mousse|dessert|cottage cheese)\b/.test(key)?as("cold"):/\bcream\b/.test(key)?as("top"):/\b(?:cheese|cheddar|mozzarella|gouda|brie|feta|halloumi|ricotta)\b/.test(key)||basic?as("cheese"):{part:"unknown",work:1,ready:false,basic};
  if(section==="meat")return NO_COOKING_MEAT.test(key)?as("deli"):as("main",QUICK_MAIN.test(key)?1:2);
@@ -20054,7 +20129,7 @@ function readEatingHabits(entries,date,person){
  if(read.parts.length===parts.length&&parts.every((part,index)=>part===read.parts[index]))return read.habits;
  const here=groceryCountryOf(zone),savedMeals=new Map(meals.map(meal=>[String(meal.id),meal])),about=new Map(),timed=[],eatenHere=new Set();
  for(const entry of entries){
-  if(!entry||!(entry.date<=date)||entry.source===QUICK_ESTIMATE_SOURCE||!String(entry.name||"").trim()||!(Number(entry.calories)>0))continue;
+  if(!entry||!validIsoDate(entry.date)||entry.date>date||entry.source===QUICK_ESTIMATE_SOURCE||!String(entry.name||"").trim()||!(Number(entry.calories)>0))continue;
   const isMeal=entry.source===LOGGED_MEAL_SOURCE,inCountry=groceryEntryCountry(entry,person)===here;
   if(inCountry)for(const food of isMeal?entry.recipe?.ingredients||[]:[entry])if(food?.name)eatenHere.add(eatKind(food).key);
   // A meal whose recipe was deleted is not suggested any more.
@@ -20166,9 +20241,10 @@ const ALONE=new Set(["dish","cold","fruit","snack","treat","drink","cheese","unk
 // Pasta, meat or bread by itself only when that is how they have it.
 const byItself=about=>ALONE.has(about.kind.part)||!["out","top","side"].includes(about.kind.part)&&about.sat>0&&about.alone/about.sat>=.5;
 
-function candidates(day,wide){
+function candidates(day,wide,withMeals){
  const {habits,left}=day,out=[],state=stateOf(day);
- const here=about=>about.here||(wide&&about.kind.part!=="meal"&&groceryEverywhere(about.kind.key))||(wide&&about.kind.part==="meal");
+ // Just off the plane: bananas and yogurt are sold everywhere, what was only ever eaten elsewhere is not.
+ const here=about=>about.here||(about.kind.part==="meal"?wide:groceryEverywhere(about.kind.key));
  const push=(items,more={})=>{const values=ideaValues(items);if(values.k>0)out.push({items,...values,...more})};
  const saved=habits.meals||=meals.filter(meal=>meal&&(meal.ingredients||[]).length).map(meal=>mealAbout(habits,meal));
  for(const about of saved){
@@ -20181,7 +20257,7 @@ function candidates(day,wide){
  }
  for(const about of habits.about.values()){
   if(!about.kind||!here(about))continue;
-  if(byItself(about)||(about.kind.part==="deli"&&state==="protein"))for(const item of amountsOf(about))push([item]);
+  if(byItself(about)||(!withMeals&&!["out","top"].includes(about.kind.part))||(about.kind.part==="deli"&&state==="protein"))for(const item of amountsOf(about))push([item]);
  }
  for(const plate of plates(habits)){
   if(!plate.items.every(({about})=>["top","side"].includes(about.kind.part)||here(about)))continue;
@@ -20206,15 +20282,23 @@ function candidates(day,wide){
 const leadOf=idea=>idea.lead||=[...idea.items].sort((a,b)=>LEAD.indexOf(partOf(a))-LEAD.indexOf(partOf(b)))[0];
 // The day that is left: nothing, only protein, only calories, or both.
 function stateOf({left}){const k=left.k<DONE_K,p=left.p<DONE_P;return k&&p?"done":k?"protein":p?"calories":"both"}
-// Calories per gram on the plate. A weight that isn't known counts as an ordinary dish.
-const weightOf=idea=>idea.items.some(item=>!item.per.g)?idea.k/2:idea.g;
+// Calories per gram on the plate. A food whose weight isn't known counts as an ordinary dish.
+const itemWeight=item=>(item.per.g||item.per.k/2)*item.shown,weightOf=idea=>idea.items.reduce((sum,item)=>sum+itemWeight(item),0);
 const density=idea=>idea.k/Math.max(1,weightOf(idea));
 function satiety(idea){
- const known=!idea.items.some(item=>!item.per.g),solid=known?idea.items.reduce((sum,item)=>sum+item.per.g*item.shown*(partOf(item)==="drink"?.35:1),0):weightOf(idea);
+ const solid=idea.items.reduce((sum,item)=>sum+itemWeight(item)*(item.per.g&&partOf(item)==="drink"?.35:1),0);
  return clamp(solid/idea.k/1.1,0,1)*.6+clamp(idea.p/idea.k/.12,0,1)*.25+clamp(idea.fib/idea.k/.02,0,1)*.15;
 }
+// Had it today already, coffee at night, much work late.
+function unfit(day,idea){
+ let minus=day.late?[0,.12,.45][workOf(idea)]:[0,.03,.12][workOf(idea)];
+ for(const item of plateOf(idea))if(day.today.has(item.about.kind.key))minus+=partOf(item)==="drink"?.25:.7;
+ if(day.minute>=1200&&idea.items.some(item=>/\b(?:coffee|espresso|energy drink)\b/i.test(item.about.kind.key+" "+(item.entry?.name||""))))minus+=.35;
+ return minus;
+}
+const workOf=idea=>Math.max(...idea.items.map(item=>item.about.kind.work)),plateOf=idea=>{const plate=idea.items.filter(item=>partOf(item)!=="top");return plate.length?plate:idea.items};
 function score(day,idea,state,want){
- const {k,p,items}=idea,{k:room,p:need}=day.left,lead=partOf(leadOf(idea)),work=Math.max(...items.map(item=>item.about.kind.work)),plate=items.filter(item=>partOf(item)!=="top"),had=(plate.length?plate:items).map(item=>item.about);
+ const {k,p,items}=idea,{k:room,p:need}=day.left,lead=partOf(leadOf(idea)),plate=plateOf(idea),had=plate.map(item=>item.about);
  let points=0;
  if(state==="protein"||state==="done"){
   if(k>(state==="done"?170:250))return -9;
@@ -20229,51 +20313,57 @@ function score(day,idea,state,want){
   if(state==="both"){
    const wanted=Math.min(need,55);points+=(.5+.8*clamp(need/(day.goal.p*.3),0,1))*Math.min(p,wanted)/wanted;
    // With little room left, protein has to come from food that has a lot of it.
-   if(need>15){if(lead==="treat")points-=idea.pair?.3:1.1;if(p/wanted<.25)points-=.4;if(lead==="cheese")points-=.3}
+   if(need>15){if(lead==="treat")points-=idea.pair?.3:.8;if(p/wanted<.25)points-=.4;if(lead==="cheese")points-=.3}
    if(k<room*.25&&k<200)points-=.3;
   }
  }
  points+=.45*Math.min(...had.map(about=>Math.log(1+about.weight)))/1.6; // what they really eat, and lately
  points-=.45*clamp((Math.max(...had.map(about=>about.last?dayDifference(about.last,day.date):12))-5)/12,0,1); // may be finished by now
  if(lead!=="meal"&&had.some(about=>about.times===1))points-=.15; // once is not a habit
- for(const item of plate)if(day.today.has(item.about.kind.key))points-=partOf(item)==="drink"?.25:.7;
  if(!had.every(about=>about.hours.length<2||about.hours.some(minute=>Math.abs(minute-day.minute)<=210)))points-=.3;
- if(day.minute>=1200&&items.some(item=>/\b(?:coffee|espresso|energy drink)\b/i.test(item.about.kind.key+" "+(item.entry?.name||""))))points-=.35;
+ points-=unfit(day,idea);
  if(plate.some(({about})=>about.parts?about.parts.filter(kind=>day.habits.bought.has(kind.key)).length>about.parts.length/2:day.habits.bought.has(about.kind.key)))points+=.2;
  if(had.some(about=>!about.here))points-=.4;
- points-=day.late?[0,.12,.45][work]:[0,.03,.12][work];
  if(state!=="protein"&&lead==="main"&&!items.some(item=>["side","bread","starch"].includes(partOf(item))))points-=.35; // meat with nothing beside it
  points-=.04*(items.length-1);if(idea.leftover)points+=day.late?.1:.5;
  if(state==="both"||state==="calories")points+=want.fill?1.5*satiety(idea)-.75:.42*clamp(density(idea),0,3.2)-.6+.25*clamp(k/600,0,1);
  return points;
 }
-function pick(day,want,count,wide){
+// The drink that comes with an idea, or that it is.
+const drinkOf=idea=>idea.pair?idea.items.at(-1).about.id:idea.items.length===1&&partOf(idea.items[0])==="drink"?idea.items[0].about.id:"";
+// Variety comes first, but a short list helps nobody: below ENOUGH these limits give way.
+const SAME_DRINK=2,ENOUGH=8;
+function pick(day,want,count,wide,shown){
  const state=stateOf(day),pool=[],deck=[],leads=new Map(),kinds=new Map();
- for(const idea of candidates(day,wide)){
+ for(const idea of candidates(day,wide,want.meals)){
+  // Without meals: only foods by themselves, no saved meals and nothing put together.
+  if(!want.meals&&(idea.items.length>1||idea.items[0].about.meal))continue;
   if(want.ready&&!idea.items.every(item=>item.about.kind.ready))continue;
   const points=score(day,idea,state,want);if(points<=-5)continue;
-  const lead=leadOf(idea);pool.push({idea,points,name:ideaName(idea),lead:lead.about.kind.key,part:partOf(lead),work:lead.about.kind.work,drink:idea.pair?idea.items.at(-1).about.id:idea.items.length===1?idea.items[0].about.id:""});
+  const lead=leadOf(idea);pool.push({idea,points,name:ideaName(idea),lead:lead.about.kind.key,part:partOf(lead),work:lead.about.kind.work,drink:drinkOf(idea)});
  }
  // The best one first; after that the best one that is something else.
  const names=new Set(),drinks=new Map();
- while(deck.length<count){
-  let best=null,top=deck.length?-.6:-9;
+ for(const idea of shown){const drink=drinkOf(idea);if(drink)drinks.set(drink,(drinks.get(drink)||0)+1)}
+ for(let easy=false;deck.length<(easy?Math.min(count,ENOUGH-shown.length):count);){
+  let best=null,top=!deck.length?-9:easy?-3:-.6;
   for(const one of pool){
-   if(names.has(one.name))continue;
+   if(names.has(one.name)||(!easy&&drinks.get(one.drink)>=SAME_DRINK))continue;
    const points=one.points-.9*(leads.get(one.lead)||0)-(one.part==="drink"?.5:.3)*(kinds.get(one.part)||0)-(deck.at(-1)?.work===one.work?.06:0)-(one.idea.pair?.35*(drinks.get(one.drink)||0):0);
    if(points>top){top=points;best=one}
   }
-  if(!best)break;
+  if(!best){if(easy)break;easy=true;continue}
   deck.push(best);names.add(best.name);leads.set(best.lead,(leads.get(best.lead)||0)+1);kinds.set(best.part,(kinds.get(best.part)||0)+1);if(best.drink)drinks.set(best.drink,(drinks.get(best.drink)||0)+1);
  }
  return deck.map(({idea,name})=>({...idea,id:idea.items.map(item=>`${item.about.id}=${item.shown}${item.word}`).join("+"),name}));
 }
 // day: {habits, date, minute, goal, left, today (keys of what was eaten), justAte, late}. want: {fill, ready}.
-function suggestEating(day,want,count){
- const deck=pick(day,want,count,false);
+// shown: the ideas that stay in the list.
+function suggestEating(day,want,count,shown=[]){
+ const deck=pick(day,want,count,false,shown);
  if(deck.length>=3||(deck.length&&stateOf(day)==="done"))return deck;
  // Just arrived somewhere, so the diary hardly knows this country: add foods they like that shops here have too.
- const more=pick(day,want,count,true);return more.length>deck.length?more:deck;
+ const more=pick(day,want,count,true,shown);return more.length>deck.length?more:deck;
 }
 
 // ---- Names ----
@@ -20292,11 +20382,12 @@ function ideaName(idea){
 // ---- The order in the sheet ----
 const SWITCH=.42;
 // How much of what is left it fills, calories and protein alike, with what goes over counted against it; and nearly as
-// much what the switch asks for: the most calories in the least food, or what fills you up.
+// much what the switch asks for: the most calories in the least food, or what fills you up. What fits the moment less goes down a little.
 function eatingRank(day,idea,want){
  const {k:room,p:need}=day.left,goals=(room>30)+(need>=1)||1,fit=((room>30?(Math.min(idea.k,room)-Math.max(0,idea.k-room))/room:-idea.k/2000)+(need>=1?Math.min(1,idea.p/need):0))/goals;
- if(room<=30&&!want.fill)return fit; // no calories wanted, so dense says nothing
- return (1-SWITCH)*fit+SWITCH*(want.fill?satiety(idea):clamp((density(idea)-.6)/2.6,0,1));
+ const minus=.3*unfit(day,idea);
+ if(room<=30&&!want.fill)return fit-minus; // no calories wanted, so dense says nothing
+ return (1-SWITCH)*fit+SWITCH*(want.fill?satiety(idea):clamp((density(idea)-.6)/2.6,0,1))-minus;
 }
 // "What can I eat?": the button in Home's summary card and the sheet it opens. The suggestions come from ideas.js.
 //
@@ -20313,12 +20404,14 @@ const eatProfile=()=>activeSharedProfile()?.id||"";
 function eatenOn(date){let k=0,p=0;for(const food of foods)if(food?.date===date){k+=Number(food.calories)||0;p+=Number(food.protein)||0}return {k,p}}
 // Met is what the numbers on screen say: 1,985 of 1,985, whatever is behind the decimals.
 const stillOpen=(eaten,goal)=>goal>0&&Math.round(eaten)<Math.round(goal);
+// After midnight the day before may still be going on.
+const eatingDay=date=>date===today()||date===addIsoDays(today(),-1);
 function renderEatButton(){
  const button=eatNode("eatButton");if(!button)return;
- const date=today(),eaten=eatenOn(date),left=[];
+ const date=selectedDate,eaten=eatenOn(date),left=[];
  if(stillOpen(eaten.k,goals.calories))left.push(fmtWhole(Math.round(goals.calories)-Math.round(eaten.k))+" kcal");
  if(stillOpen(eaten.p,goals.protein))left.push(fmtWhole(Math.round(goals.protein)-Math.round(eaten.p))+"g protein");
- button.hidden=!left.length||selectedDate!==date;
+ button.hidden=!left.length||!eatingDay(date);
  eatNode("eatLeft").textContent=left.join(" · ")+" left";
  refreshEat();
 }
@@ -20351,13 +20444,15 @@ function rowAmountRows(row){
  const several=row.parts.length>1;
  return row.parts.flatMap(part=>part.amounts
   ?mealAmountRows(part.amounts,several?itemName(part.item):"Amount")
-  :[{name:itemName(part.item),shown:part.shown,word:part.item.word,set(value){if(!(value>0)&&row.parts.every(other=>other===part||(!other.amounts&&!other.shown)))return false;part.shown=value}}]);
+  :[{name:several?itemName(part.item):"Amount",shown:part.shown,word:part.item.word,zero:row.parts.some(other=>other!==part&&(other.amounts||other.shown>0)),set(value){if(!(value>0)&&row.parts.every(other=>other===part||(!other.amounts&&!other.shown)))return false;part.shown=value}}]);
 }
+// A food by itself has its − amount + on the card. Only what holds several amounts opens.
+const isSingle=row=>row.parts.length===1&&!row.parts[0].amounts;
 function buildRow(row){
  const node=document.createElement("div"),meal=row.parts.length===1&&Boolean(row.parts[0].amounts);
- node.className="quick-log-recent-card eat-row eat-new"+(meal?" is-meal":"");
+ node.className="quick-log-recent-card eat-row eat-new"+(meal?" is-meal":"")+(isSingle(row)?" is-single":"");
  const mini=(key,color,name)=>`<span class="eat-mini${color}" data-value="${key}">${name}</span>`;
- node.innerHTML=`${rowAmountRows(row).length>1?`<button type="button" class="amounts-toggle eat-more" aria-label="Amounts">${EAT_CHEVRON}</button>`:""}<label class="eat-head"><input type="checkbox" class="meal-picker-check"><span class="eat-text"><span class="quick-log-recent-name"></span><span class="eat-what"></span><span class="eat-four">${mini("k","",'<strong></strong> kcal')}${mini("p"," macro-text-protein",'Protein <strong></strong>g')}${mini("c"," macro-text-carbs",'Carbs <strong></strong>g')}${mini("fat"," macro-text-fat",'Fat <strong></strong>g')}</span><span class="eat-minis" aria-hidden="true">${eatBar("var(--mt-accent)")}${eatBar("var(--macro-protein-color)")}</span></span></label><div class="eat-parts" hidden></div>`;
+ node.innerHTML=`${isSingle(row)?'<div class="eat-quick"></div>':""}<label class="eat-head"><input type="checkbox" class="meal-picker-check"><span class="eat-text"><span class="quick-log-recent-name"></span><span class="eat-what"></span><span class="eat-four">${mini("k","",'<strong></strong> kcal')}${mini("p"," macro-text-protein",'Protein <strong></strong>g')}${mini("c"," macro-text-carbs",'Carbs <strong></strong>g')}${mini("fat"," macro-text-fat",'Fat <strong></strong>g')}</span><span class="eat-minis" aria-hidden="true">${eatBar("var(--mt-accent)")}${eatBar("var(--macro-protein-color)")}</span></span></label>${isSingle(row)?"":`<button type="button" class="amounts-toggle eat-more">${EAT_CHEVRON}</button>`}<div class="eat-parts" hidden></div>`;
  node.eatRow=row;row.node=node;
 }
 const eatBar=color=>`<span class="eat-bar" style="--c:${color}"><i class="had"></i><i></i></span>`;
@@ -20369,15 +20464,18 @@ function paintRow(row,spare){
  if(!row.node)buildRow(row);
  const {node}=row,values=rowValues(row),{had,left,goal}=eat.day,find=name=>node.querySelector(name),base={k:had.k-(row.ticked?values.k:0),p:had.p-(row.ticked?values.p:0)};
  const name=rowName(row),what=rowAmounts(row);
- find(".quick-log-recent-name").textContent=name;find(".eat-what").textContent=what;
+ const cut=row.idea.pair?name.lastIndexOf(" + "):-1;
+ // The drink stays in sight when the name is too long.
+ find(".quick-log-recent-name").innerHTML=cut>0?`<span>${escapeHTML(name.slice(0,cut))}</span><span>${escapeHTML(name.slice(cut))}</span>`:`<span>${escapeHTML(name)}</span>`;find(".eat-what").textContent=what;
  for(const mini of node.querySelectorAll("[data-value]"))mini.querySelector("strong").textContent=fmtWhole(values[mini.dataset.value]);
  const [calories,protein]=node.querySelectorAll(".eat-bar");
  fillEatBar(calories,base.k,base.k+values.k,goal.k);fillEatBar(protein,base.p,base.p+values.p,goal.p);
- find("input").checked=row.ticked;find("input").setAttribute("aria-label",`${name}, ${what}`);
+ const check=find(".meal-picker-check");check.checked=row.ticked;check.setAttribute("aria-label",`${name}, ${what}, ${fmtWhole(values.k)} kcal, ${fmtWhole(values.p)} g protein`);find(".eat-more")?.setAttribute("aria-label",`Amounts in ${name}`);
  // It no longer fits the day, but stays where it was for as long as it is being looked at.
  node.classList.toggle("off",!row.ticked&&(spare||(rowKept(row)&&!row.open&&left.p<1&&values.k>Math.max(0,left.k)+100)));
  const parts=find(".eat-parts");parts.hidden=!row.open;find(".eat-more")?.setAttribute("aria-expanded",String(row.open));
  if(row.open)showAmountRows(parts,rowAmountRows(row));
+ if(isSingle(row))showAmountRows(find(".eat-quick"),rowAmountRows(row).map(one=>({...one,name})));
 }
 
 // ---- The sheet ----
@@ -20390,12 +20488,14 @@ function readEatDay(){
   const time=food?.date>=habits.date||food===foods.at(-1)?diaryEntryTimestamp(food):0;if(time&&now-time<JUST_ATE_MS&&now>=time)justAte+=entryValues(food).k;
  }
  for(const row of eat.rows)if(row.ticked){const values=rowValues(row);had.k+=values.k;had.p+=values.p;for(const {about} of rowItems(row))had2.add(about.kind.key)}
- eat.day={habits,date,minute:clock.minute,goal,eaten,had,left:{k:goal.k-had.k,p:goal.p-had.p},today:had2,justAte,late:clock.minute>=Math.min(habits.usualEnd-60,1500)||clock.minute>=1380};
+ // Yesterday is looked at from its end.
+ const minute=date<today()?Math.max(1440,clock.minute):clock.minute;
+ eat.day={habits,date,minute,goal,eaten,had,left:{k:goal.k-had.k,p:goal.p-had.p},today:had2,justAte,late:minute>=Math.min(habits.usualEnd-60,1500)||minute>=1380};
 }
 function placeRows(){
  const {day,want}=eat,kept=eat.rows.filter(rowKept),names=new Set(kept.map(row=>row.name));
  const same=new Map(eat.rows.filter(row=>!rowKept(row)).map(row=>[row.id,row]));
- const fresh=suggestEating(day,want,SHOWN+kept.length).filter(idea=>!names.has(idea.name)).map(idea=>[idea,eatingRank(day,idea,want)]).sort((a,b)=>b[1]-a[1]).map(([idea])=>same.get(idea.id)||newRow(idea));
+ const fresh=suggestEating(day,want,SHOWN+kept.length,kept.map(row=>row.idea)).filter(idea=>!names.has(idea.name)).map(idea=>[idea,eatingRank(day,idea,want)]).sort((a,b)=>b[1]-a[1]).map(([idea])=>same.get(idea.id)||newRow(idea));
  const lastKept=eat.rows.findLastIndex(rowKept),rows=[],spares=new Set(),free=eat.rows.filter(row=>!rowKept(row)&&!fresh.slice(0,SHOWN).includes(row));
  for(let index=0;index<SHOWN||index<=lastKept;index++){
   const old=eat.rows[index];
@@ -20407,29 +20507,32 @@ function placeRows(){
  for(const row of rows)row.name=rowName(row);
  eat.rows=rows;eat.spares=spares;
 }
+// While an amount is typed nothing changes place: moving its row would close the keyboard.
+const typingEat=()=>Boolean(document.activeElement?.matches?.("#eatList .amount-stepper input"));
 function renderEat({place=true}={}){
  clearTimeout(eatSettleTimer);
- readEatDay();if(place)placeRows();
+ readEatDay();if(place&&!typingEat())placeRows();
+ const context=eatNode("eatContext");context.hidden=eat.date===today();context.textContent=context.hidden?"":"Adding to yesterday";
  const {want,day,rows}=eat,list=eatNode("eatList"),ticked=rows.filter(row=>row.ticked);
  for(const [id,key,unit] of [["eatCalories","k",""],["eatProtein","p","g"]]){
   const line=eatNode(id);fillEatBar(line.querySelector(".eat-bar"),day.eaten[key],day.had[key],day.goal[key]);
   line.querySelector("strong").innerHTML=`${fmtWhole(day.had[key])}${unit}<span> / ${fmtWhole(day.goal[key])}${unit}</span>`;
  }
  for(const button of eatNode("eatWant").children)button.setAttribute("aria-checked",String(Boolean(button.dataset.fill)===want.fill));
- eatNode("eatReady").setAttribute("aria-pressed",String(want.ready));
+ eatNode("eatReady").setAttribute("aria-pressed",String(want.ready));eatNode("eatMeals").checked=want.meals;
  for(const row of rows)paintRow(row,eat.spares.has(row));
  // Only what changed is moved, so that a finger or the cursor stays on its row.
  const nodes=rows.map(row=>row.node);
  for(const node of [...list.children])if(!nodes.includes(node))node.remove();
  nodes.forEach((node,index)=>{if(list.children[index]!==node)list.insertBefore(node,list.children[index]||null)});
- if(!nodes.length)list.innerHTML=`<p class="eat-none">${want.ready?"Nothing ready to eat fits. Turn off No cooking for more.":day.habits.about.size?"Nothing you usually eat fits what’s left.":"No ideas yet. They come from what you log."}</p>`;
+ if(!nodes.length)list.innerHTML=`<p class="eat-none">${want.ready?"Nothing ready to eat fits. Turn off No cooking for more.":!want.meals&&day.habits.about.size?"No single food fits. Turn on Meals for more.":day.habits.about.size?"Nothing you usually eat fits what’s left.":"No ideas yet. They come from what you log."}</p>`;
  const add=eatNode("eatAdd");add.disabled=!ticked.length;
  add.textContent=ticked.length?`Add ${ticked.length} to diary · ${fmtWhole(ticked.reduce((sum,row)=>sum+rowValues(row).k,0))} kcal`:"Add to diary";
 }
 function openEat(){
  const overlay=eatNode("eat"),panel=eatNode("eatPanel"),chosen=readSetting(EAT_WANT_KEY)||{};if(!overlay||eat)return;
  clearTimeout(eatCloseTimer);
- eat={date:today(),profile:eatProfile(),want:{fill:chosen.fill===true,ready:chosen.ready===true},rows:[],spares:new Set(),hold:null,day:null};
+ eat={date:selectedDate,profile:eatProfile(),want:{fill:chosen.fill===true,ready:chosen.ready===true,meals:chosen.meals!==false},rows:[],spares:new Set(),hold:null,day:null};
  eatReturnFocus=eatNode("eatButton");eatNode("eatList").replaceChildren();renderEat();
  panel.classList.remove("is-dragging");panel.style.removeProperty("--quick-log-drag");
  overlay.hidden=false;overlay.removeAttribute("aria-hidden");eatNode("eatList").scrollTop=0;
@@ -20445,11 +20548,11 @@ function closeEat({immediate=false,restoreFocus=true}={}){
  if(immediate||quickLogReducedMotion())finish();else eatCloseTimer=setTimeout(finish,280);
  if(restoreFocus&&eatReturnFocus?.isConnected&&!eatReturnFocus.hidden)eatReturnFocus.focus({preventScroll:true});eatReturnFocus=null;
 }
-// With every render of the app: the other phone may have added something, or the app moved on to a new day.
+// With every render of the app: the other phone may have added something, or the app moved on to a new day,
+// which closes it: last night's ticks are not for this morning.
 function refreshEat(){
  if(!eat)return;
- if(eat.profile!==eatProfile()){closeEat({immediate:true,restoreFocus:false});return}
- if(selectedDate===today())eat.date=selectedDate;
+ if(eat.profile!==eatProfile()||eat.date!==selectedDate){closeEat({immediate:true,restoreFocus:false});return}
  renderEat();
 }
 
@@ -20467,22 +20570,29 @@ function eatEntries(now){
  }
  return added;
 }
+const dayIds=date=>foods.filter(food=>food?.date===date).map(food=>food.id).join();
 function addEaten(){
  const ticked=eat?.rows.filter(row=>row.ticked)||[];if(!ticked.length)return;
- const now=new Date().toISOString(),{date}=eat,status=getLoggingCompleteness(date),added=eatEntries(now),ids=new Set(added.map(entry=>entry.id)),used=new Map(),name=rowName(ticked[0]),profile=eat.profile;
+ const now=new Date().toISOString(),{date}=eat,status=getLoggingCompleteness(date),added=eatEntries(now),ids=new Set(added.map(entry=>entry.id)),before=dayIds(date),used=new Map(),name=rowName(ticked[0]),profile=eat.profile;
  for(const entry of added){
   // A food that was taken out of My foods stays out.
   const record=entry.source===LOGGED_MEAL_SOURCE?null:myFoodByIdentity(entry);if(!record)continue;
-  if(!used.has(record.id))used.set(record.id,record);
-  recordMyFoodUse(record,{amount:entry.portionAmount,unit:entry.portionUnit,label:entry.portionLabel,multiplier:entry.multiplier},now);
+  used.set(record.id,{record,times:1+(used.get(record.id)?.times||0),...(used.has(record.id)?{record:used.get(record.id).record}:{})});
+  // A saved food can have another serving by now than when it was logged.
+  recordMyFoodUse(record,lastAmountForServing({...entry,lastAmount:{amount:entry.portionAmount,unit:entry.portionUnit,label:entry.portionLabel,multiplier:entry.multiplier}},record),now);
  }
  setFoods([...foods,...added]);closeEat({restoreFocus:false});
  persist();autoUpdateLoggingCompleteness(date);recordDiagnostic("food_logged");render();
+ const statusNow=getLoggingCompleteness(date);
  window.scrollTo({top:0,behavior:quickLogReducedMotion()?"auto":"smooth"});
- showToast(`Added ${ticked.length>1?ticked.length+" choices":name} to ${date===today()?"today":formatShortDate(date)}.`,{actionLabel:"Undo",onAction(){
+ showToast(`Added ${ticked.length>1?ticked.length+" choices":name} to ${date===today()?"today":"yesterday"}.`,{actionLabel:"Undo",onAction(){
   if(eatProfile()!==profile)return;
-  setFoods(foods.filter(food=>!ids.has(food.id)));for(const record of used.values())restoreMyFoodUse(record);
-  persist();if(getLoggingCompleteness(date)!==status){appendLoggingQualityEvent(date,"completeness",{status});refreshHomeDayStatusIndicators()}render();
+  setFoods(foods.filter(food=>!ids.has(food.id)));for(const {record,times} of used.values())restoreMyFoodUse(record,times,now);
+  persist();
+  // The status goes back too, unless something else was logged or it was changed since.
+  if(dayIds(date)!==before||getLoggingCompleteness(date)!==statusNow)autoUpdateLoggingCompleteness(date);
+  else if(statusNow!==status){appendLoggingQualityEvent(date,"completeness",{status});refreshHomeDayStatusIndicators()}
+  render();
  }});
  promptYesterdayCompleteAfterFirstLog(date);
 }
@@ -20498,11 +20608,11 @@ function chooseWant(change){
  const button=eatNode("eatButton"),panel=eatNode("eatPanel"),list=eatNode("eatList");if(!button||!panel)return;
  // The button is inside the card that opens the nutrition details.
  button.addEventListener("click",event=>{event.stopPropagation();openEat()});
- button.addEventListener("keydown",event=>event.stopPropagation());
  eatNode("eat").addEventListener("click",event=>{if(event.target===event.currentTarget)closeEat()});
  eatNode("eatClose").addEventListener("click",()=>closeEat());
  eatNode("eatAdd").addEventListener("click",addEaten);
  eatNode("eatReady").addEventListener("click",()=>chooseWant({ready:!eat.want.ready}));
+ eatNode("eatMeals").addEventListener("change",event=>chooseWant({meals:event.target.checked}));
  eatNode("eatWant").addEventListener("click",event=>{const choice=event.target.closest("[data-fill]");if(choice&&Boolean(choice.dataset.fill)!==eat.want.fill)chooseWant({fill:Boolean(choice.dataset.fill)})});
  list.addEventListener("change",event=>{
   const row=event.target.matches(".meal-picker-check")?event.target.closest(".eat-row").eatRow:null;if(!row||!eat)return;
@@ -20518,7 +20628,7 @@ function chooseWant(change){
   const row=stepper.closest(".eat-row").eatRow;row.edited=true;row.values=null;eat.hold=row;renderEat({place:false});
   eatSettleTimer=setTimeout(()=>{if(eat)renderEat()},SETTLE_MS);
  }};
- list.addEventListener("focusout",event=>{if(event.target.matches(".amount-stepper input"))setTimeout(()=>{if(eat)renderEat({place:false})},0)});
+ list.addEventListener("focusout",event=>{if(event.target.matches(".amount-stepper input"))setTimeout(()=>{if(!eat)return;renderEat({place:false});eatSettleTimer=setTimeout(()=>{if(eat)renderEat()},2*SETTLE_MS)},0)});
  // The keyboard takes half of the list: the amount that is typed stays in view above it.
  window.visualViewport?.addEventListener("resize",()=>{const input=document.activeElement;if(eat&&input?.matches(".amount-stepper input"))requestAnimationFrame(()=>input.scrollIntoView({block:"nearest"}))},{passive:true});
  installSheet(panel,[eatNode("eatGrabber"),panel.querySelector(".quick-log-header")],{isOpen:()=>Boolean(eat),close:()=>closeEat()});
