@@ -103,7 +103,7 @@
       async function save(records,reason){
         const storage={};for(const [key,value] of records)storage[key]=typeof value==="string"?value:JSON.stringify(value);
         const createdAt=new Date().toISOString(),id=`${createdAt}-${Math.random().toString(36).slice(2,8)}`;
-        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.118",createdAt,storage}));
+        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.119",createdAt,storage}));
         const bytes=typeof CompressionStream==="function"?await through(text,new CompressionStream("gzip")):text;
         const about={id,reason,createdAt,size:bytes.length,fingerprint:await fingerprint(bytes),checked:false,days:0,lastDay:""};
         await run("readwrite",(info,data)=>{info.put(about,id);data.put(bytes,id)});
@@ -178,7 +178,7 @@
     async function upgradeRecords({records,note,write,reread}){
       const {upgrading,...settled}=note;let stopped=false;
       const putBack=async copy=>{
-        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.118"};
+        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.119"};
         const back=new Map(old);for(const key of now.keys())if(!old.has(key))back.set(key,undefined);
         await write(back,failed);
         return {records:old,note:failed,problem:"failed"};
@@ -191,7 +191,7 @@
       }
       if(Number(records.get(RECORDS_VERSION_KEY)||1)>=RECORDS_VERSION)return {records,note:settled,problem:""};
       // The same app version would only fail in the same way again.
-      if(settled.failed==="2.18.118")return {records,note:settled,problem:"failed"};
+      if(settled.failed==="2.18.119")return {records,note:settled,problem:"failed"};
       const steps=async()=>{
         const copy=await safetyCopies.save(records,"update");
         const earlier=(await safetyCopies.list()).filter(item=>item.reason==="update"&&item.id!==copy&&!item.used);
@@ -217,7 +217,7 @@
         const space=error?.name==="QuotaExceededError";
         if(stored?.get(RECORDS_VERSION_KEY)===String(RECORDS_VERSION)&&sameRecordsUpgraded(records,stored))return {records:stored,note:{...settled},problem:""};
         if(space)return {records,note:settled,problem:"space",error};
-        const failed={...settled,failed:"2.18.118"};
+        const failed={...settled,failed:"2.18.119"};
         await write(new Map(),failed).catch(()=>{/* tried again at the next launch */});
         return {records,note:failed,problem:"failed",error};
       }finally{clearTimeout(limit)}
@@ -5590,7 +5590,7 @@ img,video{max-width:100%;height:auto}
 
 <script type="text/macrotrack" id="macroTrackApp">
 // The app version. tools/build.py fills it in from app/version.json.
-const APP_VERSION="2.18.118";
+const APP_VERSION="2.18.119";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -13255,7 +13255,7 @@ function maintenanceDayDecision(date,foodsForProfile,eventsByDate,globalIntegrit
 // background Worker, read no app state and write nothing.
 
 const MAINTENANCE_MODEL_RULES=Object.freeze({
- version:"maintenance-logged-kcal-v2",
+ version:"maintenance-logged-kcal-v3",
  windowDays:730,
  showHalfWidth95Kcal:350,
  priorPal:1.6,priorLoggedFactor:0.9,priorSdKcal:500,priorSdWithoutProfileKcal:650,
@@ -13264,7 +13264,7 @@ const MAINTENANCE_MODEL_RULES=Object.freeze({
  studentNu:4,
  dayOfWeekPriorSdKg:0.3,
  scalePriorMean:1.15,scalePriorSd:0.2,
- multiplierPriors:{partial:[0.8,0.4],unconfirmed:[0.4,0.45],none:[1,0.25]},
+ multiplierPriors:{partial:[1,0.4],unconfirmed:[0.4,0.45],none:[1,0.25]},
  // Steps: a sustained change (last 7 days against the 4 weeks before) loosens the maintenance random walk.
  steps:{recentDays:7,minimumRecentDays:4,levelDays:28,minimumLevelDays:14,minimumLogSd:0.1,minimumZ:3,sustainedDays:3,minimumChangeSteps:1500,kcalPerStepPerKg:0.0004,looseningFactor:1.5,minimumExtraSdKcal:100,quietDays:35},
  // Cycle-aware switch: weigh-ins from 5 days before to 3 days after each period start get an extra
@@ -13272,6 +13272,7 @@ const MAINTENANCE_MODEL_RULES=Object.freeze({
  // they start from no bump (iud…Prior), because the usual size was measured without hormonal contraception.
  cycle:{daysBefore:5,daysAfter:3,extraNoiseSdKg:0.15,earlyShape:[0,0.25,0.5,0.75,1,0.67,0.33,0,0],lateShape:[0,0,0.2,0.4,0.7,1,0.75,0.45,0.15],earlyPrior:[0.15,0.25],latePrior:[0.25,0.25],iudEarlyPrior:[0,0.25],iudLatePrior:[0,0.3]},
  glycogenProcessSdKg:0.01,fluidProcessSdL:0.05,
+ minimumMacroKcalShare:0.7,
  bodyFatObservationSdFraction:0.025,
  predictionHorizonDays:14,predictionWindowDays:56,minimumPredictionChecks:14,misfitMeanZ2:2,inflationAllowance:0.5,maximumInflation:3
 });
@@ -13281,10 +13282,11 @@ function maintenanceModelHallTerms(){
 }
 // Daily derivative of [fat kg, lean kg, glycogen kg, extracellular fluid L, maintenance kcal] for one
 // day's inputs. Maintenance is in logged calories; `scale` converts logged to true calories.
+// Glycogen and fluid are level at `setup.usualKcal` with the usual carbohydrate share (see maintenanceModelTransition).
 function maintenanceModelDerivative(state,scale,intake,carbKcal,sodiumDeltaMg,setup,t){
  const [fat,lean,glycogen,fluid,maintenance]=state,p=t.forbesC/(t.forbesC+Math.max(fat,0.5)),q=p*t.etaL/t.rhoL+(1-p)*t.etaF/t.rhoF;
- const dG=(carbKcal-setup.kG*glycogen*Math.abs(glycogen))/t.rhoG;
- const dE=(sodiumDeltaMg-t.xiNa*(fluid-setup.fluid0)-t.xiCI*(1-carbKcal/setup.carbBaseKcal))/t.sodium;
+ const carbBaseKcal=setup.carbBaseFraction*setup.usualKcal,dG=(carbKcal-carbBaseKcal*glycogen*Math.abs(glycogen)/(t.glycogen0*t.glycogen0))/t.rhoG;
+ const dE=(sodiumDeltaMg-t.xiNa*(fluid-setup.fluid0)-t.xiCI*(1-carbKcal/carbBaseKcal))/t.sodium;
  const net=(scale*(1-t.beta)*(intake-maintenance)-t.rhoG*dG)/(1+q),dF=(1-p)*net/t.rhoF,dL=p*net/t.rhoL;
  const dBW=dF+dL+t.glycogenWater*dG+dE,dM=(t.gammaF*dF+t.gammaL*dL+setup.activityPerKg*dBW)/((1-t.beta)*Math.max(scale,0.3));
  return [dF,dL,dG,dE,dM];
@@ -13320,6 +13322,10 @@ function maintenanceModelLayout(days){
 // Transition for one day: mean, the Jacobian's physiological rows (other states are constant) and the
 // process noise of the physiological block.
 function maintenanceModelTransition(x,day,setup,layout,t,rules,randomWalkSd){
+ // The intake at which water is level: halfway between the starting guess and today's estimate, because a starting guess
+ // alone made anyone who eats less seem to lose water for weeks. It is a constant here, not part of the Jacobian: letting
+ // water swings teach the model maintenance made its ranges too narrow in the simulations.
+ setup={...setup,usualKcal:Math.max(500,(setup.priorMeanKcal+x[4])/2)};
  const intake=maintenanceModelIntake(day,x,layout),scale=x[5];
  const base=maintenanceModelStep([x[0],x[1],x[2],x[3],x[4]],scale,intake.mean,day.carbFraction,day.sodiumDeltaMg,setup,t);
  const next=Float64Array.from(x);for(let i=0;i<5;i++)next[i]=base[i];
@@ -13465,13 +13471,14 @@ function maintenanceModelEstimate(days,setup,options={}){
  return checkpoints.map(index=>maintenanceModelSummarize(runs,days,setup,index,rules,index===end&&options.historyFrom!==undefined?options.historyFrom:null));
 }
 // A day's sodium (mg) and carbohydrate share, only when the entries that carry them cover most of the
-// day's calories; otherwise the model uses the person's recent typical values.
-function maintenanceModelDayNutrients(rows,logged){
+// day's calories; otherwise the model uses the person's recent typical values. An entry carries carbohydrate only
+// when its macros explain most of its calories: an estimate with only protein filled in is not a no-carb meal.
+function maintenanceModelDayNutrients(rows,logged,rules){
  if(!(logged>0))return {carbFraction:null,sodiumMg:null};
  let macroKcal=0,carbKcal=0,sodiumKcal=0,sodiumMg=0;
  for(const entry of rows){
   const kcal=Math.max(0,Number(entry?.calories)||0),carbs=Math.max(0,Number(entry?.carbs)||0),fat=Math.max(0,Number(entry?.fat)||0),protein=Math.max(0,Number(entry?.protein)||0),sodium=Math.max(0,Number(entry?.sodium)||400*(Number(entry?.salt)||0));
-  if(carbs+fat+protein>0){macroKcal+=kcal;carbKcal+=4*carbs}
+  if(kcal>0&&4*carbs+9*fat+4*protein>=rules.minimumMacroKcalShare*kcal){macroKcal+=kcal;carbKcal+=4*carbs}
   // Salt counts as sodium, and a printed zero as known; a blank doesn't (see food/coverage.js).
   if(sodium>0||(Array.isArray(entry?.unreported)&&!entry.unreported.includes("sodium"))){sodiumKcal+=kcal;sodiumMg+=sodium}
  }
@@ -13550,7 +13557,7 @@ function maintenanceModelPrepare(profileData,endDate,rules=MAINTENANCE_MODEL_RUL
   if(decision.decision==="exclude"){kind="unused";counts.excluded++}
   else if(rows.length&&getLoggingEntryIntegrityFlags(date,rows).length){kind="unused";counts.integrity++}
   else{
-   logged=rows.reduce((sum,entry)=>sum+Math.max(0,Number(entry.calories)||0),0);nutrients=maintenanceModelDayNutrients(rows,logged);
+   logged=rows.reduce((sum,entry)=>sum+Math.max(0,Number(entry.calories)||0),0);nutrients=maintenanceModelDayNutrients(rows,logged,rules);
    kind=decision.status==="complete"?"complete":!rows.length?"none":decision.status==="partial"?"partial":"unconfirmed";
   }
   counts[kind]++;
@@ -13571,8 +13578,7 @@ function maintenanceModelPrepare(profileData,endDate,rules=MAINTENANCE_MODEL_RUL
   // The latest body-fat reading re-initialises composition: at the start, or on its date as an observation.
   if(config.initialBodyFatMeasurementDate<=start){fatFraction=config.initialBodyFatPercent/100;fatFractionSd=0.03}else{bodyFatDate=config.initialBodyFatMeasurementDate;bodyFatFraction=config.initialBodyFatPercent/100}
  }
- const firstMonth=raw.slice(0,28),carbBaseFraction=medianValue(firstMonth.filter(d=>d.kind==="complete"&&d.carbFraction!==null).map(d=>d.carbFraction))??config.baselineCarbohydrateEnergyFraction??0.5,sodiumBase=medianValue(firstMonth.filter(d=>d.sodiumMg!==null).map(d=>d.sodiumMg));
- const carbBaseKcal=Math.max(50,carbBaseFraction*priorMeanKcal);
+ const firstMonth=raw.slice(0,28),carbBaseFraction=medianValue(firstMonth.filter(d=>d.kind==="complete"&&d.carbFraction!==null).map(d=>d.carbFraction))??config.baselineCarbohydrateEnergyFraction??0.5,sodiumBase=medianValue(firstMonth.filter(d=>d.kind==="complete"&&d.sodiumMg!==null).map(d=>d.sodiumMg));
  const stepsByDate=new Map();for(const row of Array.isArray(source.dailyActivity)?source.dailyActivity:[]){const v=Number(row?.steps);if(validIsoDate(row?.date)&&row.date<=endDate&&row?.steps!==null&&row?.steps!==undefined&&Number.isFinite(v)&&v>=0)stepsByDate.set(row.date,v)}
  const steps=maintenanceModelStepsLoosening(stepsByDate,start,count,y0,rules);counts.stepChanges=steps.events;
  // With the Cycle-aware switch off, cycle records are not read at all.
@@ -13580,12 +13586,15 @@ function maintenanceModelPrepare(profileData,endDate,rules=MAINTENANCE_MODEL_RUL
  const cycle=maintenanceModelCycleWindows(starts,start,count,rules,periodStarts.filter(e=>e.longCycle).map(e=>e.date),source.cycleIud?{since:source.cycleIud.since||"",approx:periodStarts.filter(e=>e.approx).map(e=>e.date)}:null);counts.cycleStarts=starts.filter(d=>d>=start).length;counts.cycleWindowDays=cycle.used;counts.cycleWindowStarts=cycle.starts;
  result.days=raw.map((day,i)=>{
   const recent=raw.slice(Math.max(0,i-28),i),completeTotals=recent.filter(d=>d.kind==="complete"&&d.logged>0).map(d=>d.logged),typical=completeTotals.length>=4?medianValue(completeTotals):priorMeanKcal;
-  const recentCarb=recent.filter(d=>d.carbFraction!==null).map(d=>d.carbFraction),carbFraction=day.carbFraction??(recentCarb.length?medianValue(recentCarb):carbBaseFraction);
+  const recentCarb=recent.filter(d=>d.kind==="complete"&&d.carbFraction!==null).map(d=>d.carbFraction),usualCarb=recentCarb.length?medianValue(recentCarb):carbBaseFraction,gap=Math.max(typical-day.logged,0.15*typical);
+  // On an unfinished day the logged foods speak only for themselves: the missing food gets the usual carbohydrate share, and
+  // the salt is left at the usual level, because the salt of the missing food is unknown, not zero.
+  const missingKcal=day.kind==="complete"?0:(rules.multiplierPriors[day.kind]?.[0]??0)*gap,carbFraction=day.carbFraction===null?usualCarb:(day.carbFraction*day.logged+usualCarb*missingKcal)/(day.logged+missingKcal);
   const window=cycle.windows[i];
-  return {date:day.date,dow:day.dow,kind:day.kind,logged:day.logged,typical,gap:Math.max(typical-day.logged,0.15*typical),
-   extraWalkVariance:steps.variance[i],cycleWindow:!!window,cycleEarly:window?window.early:0,cycleLate:window?window.late:0,carbFraction:Math.max(0.02,carbFraction),sodiumDeltaMg:day.sodiumMg!==null&&sodiumBase!==null?Math.max(-6000,Math.min(6000,day.sodiumMg-sodiumBase)):0,weightKg:day.weightKg,bodyFatFraction:day.date===bodyFatDate?bodyFatFraction:null};
+  return {date:day.date,dow:day.dow,kind:day.kind,logged:day.logged,typical,gap,
+   extraWalkVariance:steps.variance[i],cycleWindow:!!window,cycleEarly:window?window.early:0,cycleLate:window?window.late:0,carbFraction:Math.max(0.02,carbFraction),sodiumDeltaMg:day.kind==="complete"&&day.sodiumMg!==null&&sodiumBase!==null?Math.max(-6000,Math.min(6000,day.sodiumMg-sodiumBase)):0,weightKg:day.weightKg,bodyFatFraction:day.date===bodyFatDate?bodyFatFraction:null};
  });
- result.setup={initialWeightKg:y0,fatFraction,fatFractionSd,glycogen0:HALL2011_CONSTANTS.initialGlycogenKg,fluid0,fluidSd,kG:carbBaseKcal/Math.pow(HALL2011_CONSTANTS.initialGlycogenKg,2),carbBaseKcal,activityPerKg:Math.max(0,((1-HALL2011_CONSTANTS.betaTEF)*rules.priorPal-1)*rmr/y0),priorMeanKcal,cycleIud:!!source.cycleIud,priorSdKcal:known?rules.priorSdKcal:rules.priorSdWithoutProfileKcal};
+ result.setup={initialWeightKg:y0,fatFraction,fatFractionSd,glycogen0:HALL2011_CONSTANTS.initialGlycogenKg,fluid0,fluidSd,carbBaseFraction,activityPerKg:Math.max(0,((1-HALL2011_CONSTANTS.betaTEF)*rules.priorPal-1)*rmr/y0),priorMeanKcal,cycleIud:!!source.cycleIud,priorSdKcal:known?rules.priorSdKcal:rules.priorSdWithoutProfileKcal};
  result.status="ready";result.start=start;
  return result;
 }
