@@ -103,7 +103,7 @@
       async function save(records,reason){
         const storage={};for(const [key,value] of records)storage[key]=typeof value==="string"?value:JSON.stringify(value);
         const createdAt=new Date().toISOString(),id=`${createdAt}-${Math.random().toString(36).slice(2,8)}`;
-        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.147",createdAt,storage}));
+        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.148",createdAt,storage}));
         const bytes=typeof CompressionStream==="function"?await through(text,new CompressionStream("gzip")):text;
         const about={id,reason,createdAt,size:bytes.length,fingerprint:await fingerprint(bytes),checked:false,days:0,lastDay:""};
         await run("readwrite",(info,data)=>{info.put(about,id);data.put(bytes,id)});
@@ -178,7 +178,7 @@
     async function upgradeRecords({records,note,write,reread}){
       const {upgrading,...settled}=note;let stopped=false;
       const putBack=async copy=>{
-        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.147"};
+        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.148"};
         const back=new Map(old);for(const key of now.keys())if(!old.has(key))back.set(key,undefined);
         await write(back,failed);
         return {records:old,note:failed,problem:"failed"};
@@ -191,7 +191,7 @@
       }
       if(Number(records.get(RECORDS_VERSION_KEY)||1)>=RECORDS_VERSION)return {records,note:settled,problem:""};
       // The same app version would only fail in the same way again.
-      if(settled.failed==="2.18.147")return {records,note:settled,problem:"failed"};
+      if(settled.failed==="2.18.148")return {records,note:settled,problem:"failed"};
       const steps=async()=>{
         const copy=await safetyCopies.save(records,"update");
         const earlier=(await safetyCopies.list()).filter(item=>item.reason==="update"&&item.id!==copy&&!item.used);
@@ -217,7 +217,7 @@
         const space=error?.name==="QuotaExceededError";
         if(stored?.get(RECORDS_VERSION_KEY)===String(RECORDS_VERSION)&&sameRecordsUpgraded(records,stored))return {records:stored,note:{...settled},problem:""};
         if(space)return {records,note:settled,problem:"space",error};
-        const failed={...settled,failed:"2.18.147"};
+        const failed={...settled,failed:"2.18.148"};
         await write(new Map(),failed).catch(()=>{/* tried again at the next launch */});
         return {records,note:failed,problem:"failed",error};
       }finally{clearTimeout(limit)}
@@ -4298,6 +4298,11 @@ img,video{max-width:100%;height:auto}
             <span class="label">Average fat</span><span class="value" id="analyticsOverviewFatValue" data-analytics-value-key="overview-fat">—</span><span class="analytics-card-trend"><span class="analytics-sparkline" id="analyticsOverviewFatSpark" aria-hidden="true"></span></span><span class="meta" id="analyticsOverviewFatMeta">Per food-logged day</span><span class="analytics-overview-card-action">View Nutrition →</span>
           </button>
           <button type="button" class="analytics-overview-remove" onclick="removeAnalyticsOverviewCard('fat')" aria-label="Remove this card from the Overview">×</button></div>
+          <div class="analytics-overview-slot" data-overview-card="scaleChange">
+          <button id="analyticsOverviewScaleChangeCard" type="button" class="tracking-stat analytics-overview-card analytics-overview-action" data-analytics-destination="weight" onclick="openAnalyticsOverviewDestination('weight')" aria-label="Open Weight analytics from the scale change">
+            <span class="label">Scale change</span><span class="value" id="analyticsOverviewScaleChangeValue" data-analytics-value-key="overview-scale-change">—</span><span class="analytics-card-trend"><span class="analytics-sparkline" id="analyticsOverviewScaleChangeSpark" aria-hidden="true"></span></span><span class="meta" style="white-space:pre-line" id="analyticsOverviewScaleChangeMeta">Needs two weigh-ins</span><span class="analytics-overview-card-action">View Weight →</span>
+          </button>
+          <button type="button" class="analytics-overview-remove" onclick="removeAnalyticsOverviewCard('scaleChange')" aria-label="Remove this card from the Overview">×</button></div>
           <div class="analytics-overview-slot" data-overview-card="weightRate">
           <button id="analyticsOverviewWeightRateCard" type="button" class="tracking-stat analytics-overview-card analytics-overview-action" data-analytics-destination="weight" onclick="openAnalyticsOverviewDestination('weight')" aria-label="Open Weight analytics from the weekly weight rate">
             <span class="label">Weekly weight rate</span><span class="value" id="analyticsOverviewWeightRateValue" data-analytics-value-key="overview-weight-rate">—</span><span class="analytics-card-trend"><span class="analytics-sparkline" id="analyticsOverviewWeightRateSpark" aria-hidden="true"></span></span><span class="meta" id="analyticsOverviewWeightRateMeta">Trend across weigh-ins</span><span class="analytics-overview-card-action">View Weight →</span>
@@ -5671,7 +5676,7 @@ img,video{max-width:100%;height:auto}
 
 <script type="text/macrotrack" id="macroTrackApp">
 // The app version. tools/build.py fills it in from app/version.json.
-const APP_VERSION="2.18.147";
+const APP_VERSION="2.18.148";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -15927,7 +15932,7 @@ function analyticsCompleteDayIntakeSummary(profileData,start,end){
  return {available,meanKcalPerDay:available?eligible.reduce((sum,item)=>sum+item.kcal,0)/eligible.length:null,medianKcalPerDay:available?medianValue(eligible.map(item=>item.kcal)):null,eligibleDays:eligible.length,completeDays,excludedDays,integrityBlockedDays,calendarDays,coveragePct:eligible.length/calendarDays*100,globalIntegrity};
 }
 function renderAnalyticsOverviewOptionalCards(start,end,profileData=analyticsCurrentProfileData(),current=null,unit="lb"){
- const valid=validIsoDate(start)&&validIsoDate(end)&&start<=end,names=["CompleteDayIntake","Steps","NearGoal","Carbs","Fat","WeightRate","ProteinPerWeight","Streak","Aerobic","CycleDay","NextPeriod","CycleLength","TopSymptom"];
+ const valid=validIsoDate(start)&&validIsoDate(end)&&start<=end,names=["CompleteDayIntake","Steps","NearGoal","Carbs","Fat","ScaleChange","WeightRate","ProteinPerWeight","Streak","Aerobic","CycleDay","NextPeriod","CycleLength","TopSymptom"];
  if(!valid){names.forEach(name=>analyticsOverviewSetCard(name,"—","Choose a valid date range"));applyAnalyticsOverviewLayout();return}
  const rows=analyticsDailyRows(start,end,profileData),foodRows=rows.filter(row=>row.hasFood),plural=(n,word)=>`${n} ${word}${n===1?"":"s"}`;
  // Descriptive arithmetic mean on explicitly Complete, eligible diary days only.
@@ -15957,6 +15962,9 @@ function renderAnalyticsOverviewOptionalCards(start,end,profileData=analyticsCur
  const weighIns=rows.filter(row=>Number.isFinite(row.weightKg)),trend=current?.weightTrend||analyticsWeightTrendChange(profileData?.weightEntries,start,end),perWeek=v=>analyticsFormatSigned(kgToWeight(v,unit),2);
  if(!trend)analyticsOverviewSetCard("WeightRate","—","Needs 5+ weigh-ins over 7+ days");
  else analyticsOverviewSetCard("WeightRate",`${perWeek(trend.perWeekKg)} ${weightUnitLabel(unit)}/wk`,`Likely ${perWeek(trend.loPerWeek)} to ${perWeek(trend.hiPerWeek)} · ${trend.count} weigh-ins`);
+ // Scale change: last reading minus the first, daily water swings included.
+ const scaleReady=current?.weightCount>=2,scaleFirst=scaleReady?kgToWeight(current.weightFirstKg,unit):null,scaleLast=scaleReady?kgToWeight(current.weightLastKg,unit):null;
+ analyticsOverviewSetCard("ScaleChange",scaleReady?analyticsFormatSigned(scaleLast-scaleFirst,1,` ${weightUnitLabel(unit)}`):"—",scaleReady?`${formatWeightDisplay(scaleFirst)} → ${formatWeightDisplay(scaleLast)} ${weightUnitLabel(unit)}\nFirst to last weigh-in`:"Needs two weigh-ins",scaleReady?analyticsSparklineMarkup(analyticsAggregateRows(rows,["weightKg"],start,end).rows.map(row=>({date:row.date,value:Number.isFinite(row.weightKg)?kgToWeight(row.weightKg,unit):null})),ANALYTICS_MACRO_COLORS.weight):"");
  // Protein per body weight (g per lb or kg, following the weight unit).
  let refKg=weighIns.length?weighIns.reduce((t,row)=>t+row.weightKg,0)/weighIns.length:null;
  if(refKg===null){const before=(Array.isArray(profileData?.weightEntries)?profileData.weightEntries:[]).filter(e=>validIsoDate(e?.date)&&e.date<=end&&Number(e.kg)>0).sort((a,b)=>a.date.localeCompare(b.date)).pop();refKg=before?Number(before.kg):null}
@@ -15993,6 +16001,7 @@ function renderAnalyticsOverview(start,end,profileData=analyticsCurrentProfileDa
  put("protein",shownProtein===null?"—":`${analyticsFormatNumber(shownProtein,1)} g`);put("proteinMeta",analyticsOverviewGoalMeta(shownProtein,current.foodDays,goals?.protein,"g"));
  put("coverage",`${current.foodDays}/${current.foodCalendarDays} days`);put("coverageMeta",`${analyticsFormatNumber(current.coveragePct)}% of calendar days`);
  put("weight",current.weightChangeKg===null?"—":analyticsFormatSigned(kgToWeight(current.weightChangeKg,unit),1,` ${weightUnitLabel(unit)}`));put("weightMeta",current.weightTrend?`Trend, ±${analyticsFormatNumber(kgToWeight(1.96*current.weightTrend.se,unit),1)} ${weightUnitLabel(unit)}\n${analyticsScaleChangeText(kgToWeight(current.weightFirstKg,unit),kgToWeight(current.weightLastKg,unit),weightUnitLabel(unit))}`:current.weightCount?`${current.weightCount} measurement${current.weightCount===1?"":"s"} in range`:"No weight measurements in this range");
+ const weightMeta=document.getElementById(ids.weightMeta);if(weightMeta)weightMeta.innerHTML=weightMeta.textContent.replace("Scale:",'<b style="font-weight:650">Scale:</b>');
  put("workouts",analyticsFormatNumber(current.workouts));put("workoutsMeta",`${current.workouts===1?"workout day":"workout days"} in range`);
  renderAnalyticsOverviewOptionalCards(start,end,profileData,shown,unit);
  renderAnalyticsOverviewHighlights(current,previous);renderAnalyticsOverviewTrends(start,end,current,previous,profileData,unit,previousRange);
@@ -16010,7 +16019,7 @@ const ANALYTICS_OVERVIEW_CARD_DEFS=Object.freeze([
  {key:"calories",name:"Average calories"},{key:"completeDayIntake",name:"Complete-day intake"},{key:"protein",name:"Average protein"},{key:"weight",name:"Weight change"},
  {key:"steps",name:"Steps & sleep",activity:true},{key:"coverage",name:"Food-logging coverage"},{key:"workouts",name:"Workout days"},
  {key:"nearGoal",name:"Near calorie goal"},{key:"carbs",name:"Average carbs"},{key:"fat",name:"Average fat"},
- {key:"weightRate",name:"Weekly weight rate"},{key:"proteinPerWeight",name:"Protein per body weight"},{key:"streak",name:"Logging streak"},
+ {key:"scaleChange",name:"Scale change"},{key:"weightRate",name:"Weekly weight rate"},{key:"proteinPerWeight",name:"Protein per body weight"},{key:"streak",name:"Logging streak"},
  {key:"aerobic",name:"Aerobic minutes",activity:true},
  {key:"cycleDay",name:"Cycle day",cycle:true},{key:"nextPeriod",name:"Next period",cycle:true},{key:"cycleLength",name:"Cycle length",cycle:true},{key:"topSymptom",name:"Most logged symptom",cycle:true}
 ]);
