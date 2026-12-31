@@ -103,7 +103,7 @@
       async function save(records,reason){
         const storage={};for(const [key,value] of records)storage[key]=typeof value==="string"?value:JSON.stringify(value);
         const createdAt=new Date().toISOString(),id=`${createdAt}-${Math.random().toString(36).slice(2,8)}`;
-        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.145",createdAt,storage}));
+        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.146",createdAt,storage}));
         const bytes=typeof CompressionStream==="function"?await through(text,new CompressionStream("gzip")):text;
         const about={id,reason,createdAt,size:bytes.length,fingerprint:await fingerprint(bytes),checked:false,days:0,lastDay:""};
         await run("readwrite",(info,data)=>{info.put(about,id);data.put(bytes,id)});
@@ -178,7 +178,7 @@
     async function upgradeRecords({records,note,write,reread}){
       const {upgrading,...settled}=note;let stopped=false;
       const putBack=async copy=>{
-        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.145"};
+        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.146"};
         const back=new Map(old);for(const key of now.keys())if(!old.has(key))back.set(key,undefined);
         await write(back,failed);
         return {records:old,note:failed,problem:"failed"};
@@ -191,7 +191,7 @@
       }
       if(Number(records.get(RECORDS_VERSION_KEY)||1)>=RECORDS_VERSION)return {records,note:settled,problem:""};
       // The same app version would only fail in the same way again.
-      if(settled.failed==="2.18.145")return {records,note:settled,problem:"failed"};
+      if(settled.failed==="2.18.146")return {records,note:settled,problem:"failed"};
       const steps=async()=>{
         const copy=await safetyCopies.save(records,"update");
         const earlier=(await safetyCopies.list()).filter(item=>item.reason==="update"&&item.id!==copy&&!item.used);
@@ -217,7 +217,7 @@
         const space=error?.name==="QuotaExceededError";
         if(stored?.get(RECORDS_VERSION_KEY)===String(RECORDS_VERSION)&&sameRecordsUpgraded(records,stored))return {records:stored,note:{...settled},problem:""};
         if(space)return {records,note:settled,problem:"space",error};
-        const failed={...settled,failed:"2.18.145"};
+        const failed={...settled,failed:"2.18.146"};
         await write(new Map(),failed).catch(()=>{/* tried again at the next launch */});
         return {records,note:failed,problem:"failed",error};
       }finally{clearTimeout(limit)}
@@ -4265,7 +4265,7 @@ img,video{max-width:100%;height:auto}
           <button type="button" class="analytics-overview-remove" onclick="removeAnalyticsOverviewCard('protein')" aria-label="Remove this card from the Overview">×</button></div>
           <div class="analytics-overview-slot" data-overview-card="weight">
           <button id="analyticsOverviewWeightCard" type="button" class="tracking-stat analytics-overview-card analytics-overview-action" data-analytics-destination="weight" onclick="openAnalyticsOverviewDestination('weight')" aria-label="Open Weight analytics">
-            <span class="label">Weight change</span><span class="value" id="analyticsOverviewWeightValue" data-analytics-value-key="overview-weight">—</span><span class="analytics-card-trend"><span class="analytics-sparkline" id="analyticsOverviewWeightSpark" aria-hidden="true"></span><span class="analytics-change-chip hidden" id="analyticsOverviewWeightChange"></span></span><span class="meta" id="analyticsOverviewWeightMeta">Requires two measurements</span><span class="analytics-overview-card-action">View Weight →</span>
+            <span class="label">Weight change</span><span class="value" id="analyticsOverviewWeightValue" data-analytics-value-key="overview-weight">—</span><span class="analytics-card-trend"><span class="analytics-sparkline" id="analyticsOverviewWeightSpark" aria-hidden="true"></span><span class="analytics-change-chip hidden" id="analyticsOverviewWeightChange"></span></span><span class="meta" style="white-space:pre-line" id="analyticsOverviewWeightMeta">Requires two measurements</span><span class="analytics-overview-card-action">View Weight →</span>
           </button>
           <button type="button" class="analytics-overview-remove" onclick="removeAnalyticsOverviewCard('weight')" aria-label="Remove this card from the Overview">×</button></div>
           <div class="analytics-overview-slot" data-overview-card="steps">
@@ -5671,7 +5671,7 @@ img,video{max-width:100%;height:auto}
 
 <script type="text/macrotrack" id="macroTrackApp">
 // The app version. tools/build.py fills it in from app/version.json.
-const APP_VERSION="2.18.145";
+const APP_VERSION="2.18.146";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -14555,7 +14555,7 @@ function analyticsDateRangeMetrics(start,end,profileData=analyticsCurrentProfile
  // Change in the weight trend, which daily water swings barely move; with too few weigh-ins, last minus first.
  const weightTrend=analyticsWeightTrendChange(profileWeights,start,end);
  const workoutDates=new Set(profileWorkouts.filter(entry=>validIsoDate(entry?.date)&&entry.date>=start&&entry.date<=end).map(entry=>entry.date));
- return {start,end,days,foodDays,foodCalendarDays,coveragePct:foodCalendarDays?Math.min(100,foodDays/foodCalendarDays*100):0,avgCalories:analyticsCentre(dayTotals.map(row=>row.calories)),avgProtein:analyticsCentre(dayTotals.map(row=>row.protein)),weightCount:rangedWeights.length,weightTrend,weightChangeKg:weightTrend?weightTrend.changeKg:rangedWeights.length>=2?Number(rangedWeights[rangedWeights.length-1].kg)-Number(rangedWeights[0].kg):null,workouts:workoutDates.size};
+ return {start,end,days,foodDays,foodCalendarDays,coveragePct:foodCalendarDays?Math.min(100,foodDays/foodCalendarDays*100):0,avgCalories:analyticsCentre(dayTotals.map(row=>row.calories)),avgProtein:analyticsCentre(dayTotals.map(row=>row.protein)),weightCount:rangedWeights.length,weightFirstKg:rangedWeights.length?Number(rangedWeights[0].kg):null,weightLastKg:rangedWeights.length?Number(rangedWeights[rangedWeights.length-1].kg):null,weightTrend,weightChangeKg:weightTrend?weightTrend.changeKg:rangedWeights.length>=2?Number(rangedWeights[rangedWeights.length-1].kg)-Number(rangedWeights[0].kg):null,workouts:workoutDates.size};
 }
 function analyticsFormatNumber(value,maximumFractionDigits=0){
  const number=Number(value);if(!Number.isFinite(number))return "—";
@@ -14567,6 +14567,10 @@ function analyticsFormatSigned(value,maximumFractionDigits=1,suffix=""){
  const number=Number(value);if(!Number.isFinite(number))return "—";
  const rounded=Number(number.toFixed(maximumFractionDigits)),sign=rounded>0?"+":rounded<0?"−":"";
  return `${sign}${analyticsFormatNumber(Math.abs(rounded),maximumFractionDigits)}${suffix}`;
+}
+// First and last scale reading, shown beside the trend change so the two are not confused.
+function analyticsScaleChangeText(first,last,unitLabel){
+ return `Scale: ${formatWeightDisplay(first)} → ${formatWeightDisplay(last)} (${analyticsFormatSigned(last-first,1,` ${unitLabel}`)})`;
 }
 function analyticsFormatDateRange(start,end){
  const format=value=>new Date(value+"T12:00:00").toLocaleDateString(undefined,{month:"short",day:"numeric",year:"numeric"});
@@ -15988,7 +15992,7 @@ function renderAnalyticsOverview(start,end,profileData=analyticsCurrentProfileDa
  put("calories",shownCalories===null?"—":`${analyticsFormatNumber(shownCalories)} kcal`);put("caloriesMeta",analyticsOverviewGoalMeta(shownCalories,current.foodDays,goals?.calories,"kcal"));
  put("protein",shownProtein===null?"—":`${analyticsFormatNumber(shownProtein,1)} g`);put("proteinMeta",analyticsOverviewGoalMeta(shownProtein,current.foodDays,goals?.protein,"g"));
  put("coverage",`${current.foodDays}/${current.foodCalendarDays} days`);put("coverageMeta",`${analyticsFormatNumber(current.coveragePct)}% of calendar days`);
- put("weight",current.weightChangeKg===null?"—":analyticsFormatSigned(kgToWeight(current.weightChangeKg,unit),1,` ${weightUnitLabel(unit)}`));put("weightMeta",current.weightTrend?`Trend, ±${analyticsFormatNumber(kgToWeight(1.96*current.weightTrend.se,unit),1)} ${weightUnitLabel(unit)} · ${current.weightCount} measurements`:current.weightCount?`${current.weightCount} measurement${current.weightCount===1?"":"s"} in range`:"No weight measurements in this range");
+ put("weight",current.weightChangeKg===null?"—":analyticsFormatSigned(kgToWeight(current.weightChangeKg,unit),1,` ${weightUnitLabel(unit)}`));put("weightMeta",current.weightTrend?`Trend, ±${analyticsFormatNumber(kgToWeight(1.96*current.weightTrend.se,unit),1)} ${weightUnitLabel(unit)}\n${analyticsScaleChangeText(kgToWeight(current.weightFirstKg,unit),kgToWeight(current.weightLastKg,unit),weightUnitLabel(unit))}`:current.weightCount?`${current.weightCount} measurement${current.weightCount===1?"":"s"} in range`:"No weight measurements in this range");
  put("workouts",analyticsFormatNumber(current.workouts));put("workoutsMeta",`${current.workouts===1?"workout day":"workout days"} in range`);
  renderAnalyticsOverviewOptionalCards(start,end,profileData,shown,unit);
  renderAnalyticsOverviewHighlights(current,previous);renderAnalyticsOverviewTrends(start,end,current,previous,profileData,unit,previousRange);
@@ -16226,8 +16230,9 @@ function renderAnalyticsWeightSummary(start,end,profileData=analyticsCurrentProf
  const preset=document.getElementById("analyticsRangePreset")?.value||"all",summary=analyticsWeightRangeSummary(profileData.weightEntries,start,end,unit);
  if(rangeLabel)rangeLabel.textContent=preset==="all"?"All recorded data":validIsoDate(start)&&validIsoDate(end)?analyticsFormatDateRange(start,end):"Selected date range";
  const latest=summary.latest?`${formatWeightDisplay(summary.latest.value)} ${weightUnitLabel(unit)}`:"—",trend=summary.trend,shownChange=trend?kgToWeight(trend.changeKg,unit):summary.change,change=shownChange===null?"—":analyticsFormatSigned(shownChange,1,` ${weightUnitLabel(unit)}`);
- const changeMeta=trend?`±${analyticsFormatNumber(kgToWeight(1.96*trend.se,unit),1)} · trend, ${formatShortDate(trend.first)} → ${formatShortDate(trend.last)}`:summary.count>=2?`${formatShortDate(summary.first.date)} → ${formatShortDate(summary.latest.date)}`:summary.count===1?"Add another measurement to calculate change":"Requires two measurements";
- host.innerHTML=`<div class="tracking-stat"><div class="label">Measurements</div><div class="value" data-analytics-value-key="weight-measurements">${summary.count}</div></div><div class="tracking-stat"><div class="label">Latest</div><div class="value" data-analytics-value-key="weight-latest">${latest}</div><div class="text-xs muted">${summary.latest?formatShortDate(summary.latest.date):"No measurement"}</div></div><div class="tracking-stat"><div class="label">Change</div><div class="value" data-analytics-value-key="weight-change">${change}</div><div class="text-xs muted">${changeMeta}</div></div>`;
+ const changeMeta=trend?`±${analyticsFormatNumber(kgToWeight(1.96*trend.se,unit),1)} ${weightUnitLabel(unit)}`:summary.count>=2?`${formatShortDate(summary.first.date)} → ${formatShortDate(summary.latest.date)}`:summary.count===1?"Add another measurement to calculate change":"Requires two measurements";
+ const scaleRow=trend?`<div class="tracking-stat" style="grid-column:1/-1"><div class="text-xs muted" data-analytics-value-key="weight-scale-change">${analyticsScaleChangeText(summary.first.value,summary.latest.value,weightUnitLabel(unit)).replace("Scale:",'<span class="label">Scale:</span>')} · ${formatShortDate(summary.first.date)} → ${formatShortDate(summary.latest.date)}</div></div>`:"";
+ host.innerHTML=`<div class="tracking-stat"><div class="label">Measurements</div><div class="value" data-analytics-value-key="weight-measurements">${summary.count}</div></div><div class="tracking-stat"><div class="label">Latest</div><div class="value" data-analytics-value-key="weight-latest">${latest}</div><div class="text-xs muted">${summary.latest?formatShortDate(summary.latest.date):"No measurement"}</div></div><div class="tracking-stat"><div class="label">${trend?"Trend change":"Change"}</div><div class="value" data-analytics-value-key="weight-change">${change}</div><div class="text-xs muted">${changeMeta}</div></div>${scaleRow}`;
 }
 function analyticsWeightMovingAveragePoints(entries,unit="lb",windowSize=7){
  const size=Math.max(2,Math.floor(Number(windowSize)||7)),sorted=(Array.isArray(entries)?entries:[]).filter(entry=>validIsoDate(entry?.date)&&Number.isFinite(Number(entry.kg))&&Number(entry.kg)>0).slice().sort((a,b)=>a.date.localeCompare(b.date));
