@@ -103,7 +103,7 @@
       async function save(records,reason){
         const storage={};for(const [key,value] of records)storage[key]=typeof value==="string"?value:JSON.stringify(value);
         const createdAt=new Date().toISOString(),id=`${createdAt}-${Math.random().toString(36).slice(2,8)}`;
-        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.140",createdAt,storage}));
+        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.141",createdAt,storage}));
         const bytes=typeof CompressionStream==="function"?await through(text,new CompressionStream("gzip")):text;
         const about={id,reason,createdAt,size:bytes.length,fingerprint:await fingerprint(bytes),checked:false,days:0,lastDay:""};
         await run("readwrite",(info,data)=>{info.put(about,id);data.put(bytes,id)});
@@ -178,7 +178,7 @@
     async function upgradeRecords({records,note,write,reread}){
       const {upgrading,...settled}=note;let stopped=false;
       const putBack=async copy=>{
-        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.140"};
+        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.141"};
         const back=new Map(old);for(const key of now.keys())if(!old.has(key))back.set(key,undefined);
         await write(back,failed);
         return {records:old,note:failed,problem:"failed"};
@@ -191,7 +191,7 @@
       }
       if(Number(records.get(RECORDS_VERSION_KEY)||1)>=RECORDS_VERSION)return {records,note:settled,problem:""};
       // The same app version would only fail in the same way again.
-      if(settled.failed==="2.18.140")return {records,note:settled,problem:"failed"};
+      if(settled.failed==="2.18.141")return {records,note:settled,problem:"failed"};
       const steps=async()=>{
         const copy=await safetyCopies.save(records,"update");
         const earlier=(await safetyCopies.list()).filter(item=>item.reason==="update"&&item.id!==copy&&!item.used);
@@ -217,7 +217,7 @@
         const space=error?.name==="QuotaExceededError";
         if(stored?.get(RECORDS_VERSION_KEY)===String(RECORDS_VERSION)&&sameRecordsUpgraded(records,stored))return {records:stored,note:{...settled},problem:""};
         if(space)return {records,note:settled,problem:"space",error};
-        const failed={...settled,failed:"2.18.140"};
+        const failed={...settled,failed:"2.18.141"};
         await write(new Map(),failed).catch(()=>{/* tried again at the next launch */});
         return {records,note:failed,problem:"failed",error};
       }finally{clearTimeout(limit)}
@@ -976,12 +976,13 @@
     body[data-profile-theme="pink"] .food-swipe-item--diary.is-meal{--mt-meal-card:linear-gradient(135deg,rgba(242,135,189,.21),rgba(242,135,189,.1))}
     body[data-color-mode="light"] .food-swipe-item--diary.is-meal{--mt-meal-card:linear-gradient(135deg,rgba(129,140,248,.17),rgba(129,140,248,.06))}
     body[data-color-mode="light"][data-profile-theme="pink"] .food-swipe-item--diary.is-meal{--mt-meal-card:linear-gradient(135deg,rgba(242,135,189,.24),rgba(242,135,189,.08))}
-    :is(#foodList,#foodDiaryExpandedList) .food-swipe-item--diary.is-meal>.food-swipe-front{background-image:var(--mt-meal-card);box-shadow:inset 0 0 0 1px var(--mt-meal-line)}
-    #foodDiaryExpandedList .food-swipe-item--diary.is-meal{margin:0 -16px}
-    #foodDiaryExpandedList .food-swipe-item--diary.is-meal>.food-swipe-front{padding:0 27px 0 16px}
-    #foodDiaryExpandedList .food-swipe-item--diary.is-meal .food-row{padding-top:14px;border-bottom:0}
-    #foodDiaryExpandedList .food-swipe-item--diary.is-meal+.food-swipe-item .food-row{padding-top:14px}
-    .home-diary-card:has(#foodList>.is-meal:first-child){padding-top:0}
+    /* Settings → Appearance can turn the tint off. */
+    body:not(.diary-meals-plain) :is(#foodList,#foodDiaryExpandedList) .food-swipe-item--diary.is-meal>.food-swipe-front{background-image:var(--mt-meal-card);box-shadow:inset 0 0 0 1px var(--mt-meal-line)}
+    body:not(.diary-meals-plain) #foodDiaryExpandedList .food-swipe-item--diary.is-meal{margin:0 -16px}
+    body:not(.diary-meals-plain) #foodDiaryExpandedList .food-swipe-item--diary.is-meal>.food-swipe-front{padding:0 27px 0 16px}
+    body:not(.diary-meals-plain) #foodDiaryExpandedList .food-swipe-item--diary.is-meal .food-row{padding-top:14px;border-bottom:0}
+    body:not(.diary-meals-plain) #foodDiaryExpandedList .food-swipe-item--diary.is-meal+.food-swipe-item .food-row{padding-top:14px}
+    body:not(.diary-meals-plain) .home-diary-card:has(#foodList>.is-meal:first-child){padding-top:0}
     .ql-meal-main{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:11px;text-align:left;color:inherit;background:none;padding:0}
     .ql-meal-icon{flex:0 0 auto;display:grid;place-items:center;width:42px;height:42px;border-radius:13px;background:rgba(129,140,248,.25);color:#818cf8}
     .ql-meal-icon svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
@@ -5346,6 +5347,7 @@ img,video{max-width:100%;height:auto}
                 <option value="diary">Panel below diary</option>
               </select></label>
             <label class="settings-row" for="dayStatusCalendarColors"><span class="settings-row-text"><span class="settings-row-title">Color dates by day status</span><span class="settings-row-sub">In the week strip and calendar</span></span><input id="dayStatusCalendarColors" type="checkbox" class="settings-switch" role="switch"></label>
+            <label class="settings-row" for="diaryMealTintEnabled"><span class="settings-row-text"><span class="settings-row-title">Color meals in the food diary</span></span><input id="diaryMealTintEnabled" type="checkbox" class="settings-switch" role="switch"></label>
             <label class="settings-row" for="diaryEntryAnimationEnabled"><span class="settings-row-text"><span class="settings-row-title">Highlight new diary entries</span></span><input id="diaryEntryAnimationEnabled" type="checkbox" class="settings-switch" role="switch"></label>
             <label class="settings-row" for="quickAddIconPlain"><span class="settings-row-text"><span class="settings-row-title">Plain ⊕ for the Quick add bubble</span></span><input id="quickAddIconPlain" type="checkbox" class="settings-switch" role="switch"></label>
           </div>
@@ -5668,7 +5670,7 @@ img,video{max-width:100%;height:auto}
 
 <script type="text/macrotrack" id="macroTrackApp">
 // The app version. tools/build.py fills it in from app/version.json.
-const APP_VERSION="2.18.140";
+const APP_VERSION="2.18.141";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -14407,6 +14409,7 @@ function openSettings(options={}){
  document.getElementById("homeDateEdgeSwipeEnabled").checked=homeDateEdgeSwipeEnabled();
  Object.entries(ANALYTICS_CHART_GESTURE_INPUTS).forEach(([name,id])=>{const input=document.getElementById(id);if(input)input.checked=analyticsChartGestureEnabled(name)});
  document.getElementById("diaryEntryAnimationEnabled").checked=diaryEntryAnimationEnabled();
+ document.getElementById("diaryMealTintEnabled").checked=diaryMealTintEnabled();
  document.getElementById("dayStatusPlacement").value=dayStatusPlacement();
  document.getElementById("dayStatusCalendarColors").checked=dayStatusCalendarColorsEnabled();
  document.getElementById("goalMode").value=goals.macroMode==="percent"?"percent":"grams";
@@ -14483,6 +14486,7 @@ function saveSettings(){
   deviceStore.setItem(QUICK_ADD_ICON_KEY,document.getElementById("quickAddIconPlain")?.checked?"plain":"speed");
   deviceStore.setItem(HOME_DATE_EDGE_SWIPE_KEY,document.getElementById("homeDateEdgeSwipeEnabled").checked?"true":"false");
   Object.entries(ANALYTICS_CHART_GESTURE_INPUTS).forEach(([name,id])=>{const input=document.getElementById(id);if(input)deviceStore.setItem(ANALYTICS_CHART_GESTURE_KEYS[name],input.checked?"true":"false")});
+  deviceStore.setItem(DIARY_MEAL_TINT_KEY,document.getElementById("diaryMealTintEnabled").checked?"true":"false");
   deviceStore.setItem(DIARY_ENTRY_ANIMATION_KEY,document.getElementById("diaryEntryAnimationEnabled").checked?"true":"false");
   deviceStore.setItem(DAY_STATUS_PLACEMENT_KEY,document.getElementById("dayStatusPlacement").value==="diary"?"diary":"pill");
   deviceStore.setItem(DAY_STATUS_CALENDAR_COLORS_KEY,document.getElementById("dayStatusCalendarColors").checked?"true":"false");
@@ -14498,7 +14502,7 @@ function saveSettings(){
   deviceStore.removeItem("macrotrack_online_search_cache_v5");
  }catch(e){recordDiagnostic("settings_storage_error",{message:e.message})}
  {const activitySetting=document.getElementById("activityTrackingSetting");if(activitySetting)setActivityTrackingEnabled(activitySetting.checked);const mark=document.getElementById("cardioCalendarMarkSetting");if(mark)deviceStore.setItem(CARDIO_CALENDAR_MARK_KEY,mark.checked?"true":"false");const markStyle=document.getElementById("cardioCalendarMarkStyle");if(markStyle)deviceStore.setItem(CARDIO_CALENDAR_MARK_STYLE_KEY,markStyle.value==="dot"?"dot":"icon");refreshWorkoutCalendarIndicators();}
- persist();saveHomeCheckinSetting({show:document.getElementById("homeCheckinShow")?.checked!==false,placement:document.getElementById("homeCheckinPlacement")?.value});saveCheckinReminderSettings();applyQuickAddIconSetting();applyHomeProfileSwipeSetting();applyHomeDateEdgeSwipeSetting();closeSettings(true);render();showToast("Settings saved.");
+ persist();saveHomeCheckinSetting({show:document.getElementById("homeCheckinShow")?.checked!==false,placement:document.getElementById("homeCheckinPlacement")?.value});saveCheckinReminderSettings();applyQuickAddIconSetting();applyDiaryMealTintSetting();applyHomeProfileSwipeSetting();applyHomeDateEdgeSwipeSetting();closeSettings(true);render();showToast("Settings saved.");
 }
 // Daily rows and averages every card reads.
 
@@ -19413,6 +19417,10 @@ function saveQuickLogRecentsOfBoth(both){deviceStore.setItem(QUICK_LOG_RECENTS_K
 const QUICK_ADD_ICON_KEY="macrotrack_device_quick_add_icon_v1";
 function quickAddIconPlain(){return deviceStore.getItem(QUICK_ADD_ICON_KEY)==="plain"}
 function applyQuickAddIconSetting(){document.body?.classList.toggle("quick-add-icon-plain",quickAddIconPlain())}
+// Meals in the food diary have the meal tint unless it is turned off in Settings.
+const DIARY_MEAL_TINT_KEY="macrotrack_device_diary_meal_tint_v1";
+function diaryMealTintEnabled(){return deviceStore.getItem(DIARY_MEAL_TINT_KEY)!=="false"}
+function applyDiaryMealTintSetting(){document.body?.classList.toggle("diary-meals-plain",!diaryMealTintEnabled())}
 function homeProfileSwipeEnabled(){return deviceStore.getItem(HOME_PROFILE_SWIPE_KEY)==="true"}
 function applyHomeProfileSwipeSetting(){document.getElementById("homeScreen")?.classList.toggle("home-profile-swipe-enabled",homeProfileSwipeEnabled())}
 function homeDateEdgeSwipeEnabled(){return deviceStore.getItem(HOME_DATE_EDGE_SWIPE_KEY)==="true"}
@@ -25000,6 +25008,7 @@ initSharedWorkspace().catch(error=>{recordDiagnostic("shared_workspace_init_fail
 
 applyAllAnalyticsSectionOrders();
 applyQuickAddIconSetting();
+applyDiaryMealTintSetting();
 applyHomeProfileSwipeSetting();
 applyHomeDateEdgeSwipeSetting();
 render();
