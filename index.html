@@ -103,7 +103,7 @@
       async function save(records,reason){
         const storage={};for(const [key,value] of records)storage[key]=typeof value==="string"?value:JSON.stringify(value);
         const createdAt=new Date().toISOString(),id=`${createdAt}-${Math.random().toString(36).slice(2,8)}`;
-        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.136",createdAt,storage}));
+        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.137",createdAt,storage}));
         const bytes=typeof CompressionStream==="function"?await through(text,new CompressionStream("gzip")):text;
         const about={id,reason,createdAt,size:bytes.length,fingerprint:await fingerprint(bytes),checked:false,days:0,lastDay:""};
         await run("readwrite",(info,data)=>{info.put(about,id);data.put(bytes,id)});
@@ -178,7 +178,7 @@
     async function upgradeRecords({records,note,write,reread}){
       const {upgrading,...settled}=note;let stopped=false;
       const putBack=async copy=>{
-        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.136"};
+        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.137"};
         const back=new Map(old);for(const key of now.keys())if(!old.has(key))back.set(key,undefined);
         await write(back,failed);
         return {records:old,note:failed,problem:"failed"};
@@ -191,7 +191,7 @@
       }
       if(Number(records.get(RECORDS_VERSION_KEY)||1)>=RECORDS_VERSION)return {records,note:settled,problem:""};
       // The same app version would only fail in the same way again.
-      if(settled.failed==="2.18.136")return {records,note:settled,problem:"failed"};
+      if(settled.failed==="2.18.137")return {records,note:settled,problem:"failed"};
       const steps=async()=>{
         const copy=await safetyCopies.save(records,"update");
         const earlier=(await safetyCopies.list()).filter(item=>item.reason==="update"&&item.id!==copy&&!item.used);
@@ -217,7 +217,7 @@
         const space=error?.name==="QuotaExceededError";
         if(stored?.get(RECORDS_VERSION_KEY)===String(RECORDS_VERSION)&&sameRecordsUpgraded(records,stored))return {records:stored,note:{...settled},problem:""};
         if(space)return {records,note:settled,problem:"space",error};
-        const failed={...settled,failed:"2.18.136"};
+        const failed={...settled,failed:"2.18.137"};
         await write(new Map(),failed).catch(()=>{/* tried again at the next launch */});
         return {records,note:failed,problem:"failed",error};
       }finally{clearTimeout(limit)}
@@ -679,6 +679,16 @@
     .food-twin-title{font-size:13px;font-weight:700;color:var(--mt-muted)}
     .food-twin-name{margin:2px 0;font-size:16px;font-weight:700;overflow-wrap:anywhere}
     #foodTwinModal .modal-content button{min-height:48px;overflow-wrap:anywhere}
+    /* The one list in Settings that names the pieces of a package */
+    #pieceNamesModal{z-index:110}
+    #pieceNamesModal .modal-content{display:flex;flex-direction:column;overflow:hidden}
+    #pieceNamesList{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+    .piece-name-row{padding:12px 0;border-top:1px solid var(--mt-line)}
+    .piece-name-food{display:flex;align-items:flex-start;gap:10px;min-height:28px;font-size:15px;font-weight:600;overflow-wrap:anywhere}
+    .piece-name-food input{flex:none;width:20px;height:20px;margin-top:1px}
+    .piece-name-fields{display:grid;grid-template-columns:88px minmax(0,1fr);gap:8px;margin:8px 0 0 30px}
+    .piece-names-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding-top:14px;border-top:1px solid var(--mt-line)}
+    .piece-names-actions button{min-height:48px}
     /* Home quick actions stay above the scrolling Home content but below every expanded screen/modal. */
     .home-action-dock{position:fixed;right:max(18px,calc((100vw - 576px)/2 + 20px));bottom:calc(env(safe-area-inset-bottom,0px) + 22px);z-index:44;width:62px;height:62px;opacity:1;transform:translate3d(0,0,0);transition:none;will-change:opacity,transform;-webkit-tap-highlight-color:transparent}
     .home-action-dock.is-scroll-hidden{pointer-events:none}
@@ -4852,14 +4862,17 @@ img,video{max-width:100%;height:auto}
               <input id="piecesServing" type="hidden">
             </div>
           </div>
-          <div class="grid grid-cols-2 gap-2">
+          <div class="flex flex-col gap-2">
             <div class="min-w-0">
               <label class="compact-label" for="packageWeightG"><span id="packageWeightLabel">Package weight (g)</span> <span class="muted optional-field-marker">optional</span></label>
               <input id="packageWeightG" class="field" type="number" min="0" max="5000" step="any" inputmode="decimal" placeholder="e.g. 300">
             </div>
             <div class="min-w-0">
               <label class="compact-label" for="packagePieceCount">Pieces per package <span class="muted optional-field-marker">optional</span></label>
-              <input id="packagePieceCount" class="field" type="number" min="0" max="500" step="1" inputmode="numeric" placeholder="e.g. 7">
+              <div class="grid grid-cols-2 gap-2">
+                <input id="packagePieceCount" class="field" type="number" min="0" max="500" step="1" inputmode="numeric" placeholder="How many?">
+                <input id="packagePieceName" class="field" type="text" maxlength="30" autocomplete="off" autocapitalize="none" placeholder="pieces" aria-label="What the pieces are called">
+              </div>
             </div>
           </div>
         </div>
@@ -5440,6 +5453,10 @@ img,video{max-width:100%;height:auto}
             <button type="button" class="settings-row settings-action-row" onclick="testGeminiWorker()">Test Cloud AI connection</button>
           </div>
           <p id="geminiConnectionStatus" class="settings-group-note" aria-live="polite"></p>
+          <h3 class="settings-group-title">My foods</h3>
+          <div class="settings-group">
+            <button type="button" onclick="openPieceNames()" class="settings-row settings-action-row">Name the pieces</button>
+          </div>
         </div>
       </section>
 
@@ -5590,6 +5607,17 @@ img,video{max-width:100%;height:auto}
     </div>
   </div>
 </div>
+<div id="pieceNamesModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="pieceNamesTitle">
+  <div class="modal-content">
+    <h2 id="pieceNamesTitle" class="text-lg font-bold">Name the pieces</h2>
+    <p class="text-sm muted mt-2">Check the number per package and the word. Unticked foods stay as they are, and your diary doesn't change.</p>
+    <div id="pieceNamesList" class="mt-3"></div>
+    <div class="piece-names-actions">
+      <button type="button" class="secondary rounded-xl" onclick="closePieceNames()">Cancel</button>
+      <button type="button" id="pieceNamesSave" class="primary rounded-xl" onclick="savePieceNames()">Save</button>
+    </div>
+  </div>
+</div>
 <div id="settingsUnsavedConfirm" class="modal settings-confirm-modal hidden" role="dialog" aria-modal="true" aria-labelledby="settingsUnsavedTitle">
   <div class="modal-content settings-confirm-content">
     <h2 id="settingsUnsavedTitle" class="text-lg font-bold">Unsaved changes</h2>
@@ -5651,7 +5679,7 @@ img,video{max-width:100%;height:auto}
 
 <script type="text/macrotrack" id="macroTrackApp">
 // The app version. tools/build.py fills it in from app/version.json.
-const APP_VERSION="2.18.136";
+const APP_VERSION="2.18.137";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -7465,8 +7493,9 @@ function myFoodOriginForData(data,scan=false){
  return !source||["manual entry","your food history","saved meal","quick estimate"].includes(source)?"custom":"database";
 }
 function myFoodPrunable(food){return !food.starred&&(food.origin==="database"||food.origin==="scan")}
-// When the food was last logged or saved. A food saved without logging is recent too.
-function myFoodRecency(food){return Math.max(myFoodStamp(food.lastUsed),myFoodStamp(food.updatedAt))||myFoodStamp(food.createdAt)}
+// When the food was last logged. One that never was counts from when it was added, so that it can be found; correcting a
+// food doesn't move it.
+function myFoodRecency(food){return myFoodStamp(food.lastUsed)||myFoodStamp(food.createdAt)||myFoodStamp(food.updatedAt)}
 function myFoodAliveStamp(food){return Math.max(myFoodStamp(food.updatedAt),myFoodStamp(food.lastUsed),myFoodStamp(food.starredAt),myFoodStamp(food.createdAt))}
 function normalizeMyFoodAmount(value){
  if(!value||typeof value!=="object")return null;
@@ -7481,6 +7510,7 @@ function normalizeMyFood(row){
  food.id=String(row.id||"")||myFoodNewId();
  const aliases=[...new Set((Array.isArray(row.aliases)?row.aliases:[]).map(String).filter(id=>id&&id!==food.id))].sort();
  if(aliases.length)food.aliases=aliases;
+ if(!food.packagePieceName)delete food.packagePieceName;
  food.origin=MY_FOOD_ORIGINS.includes(row.origin)?row.origin:"custom";
  food.starred=row.starred===true;
  food.starredAt=String(row.starredAt||"");
@@ -7509,7 +7539,7 @@ function mergeMyFoodRecords(a,b){
  for(const [key,n] of Object.entries(b.useCounts||{}))counts[key]=Math.max(counts[key]||0,n);
  const usedA=myFoodStamp(a.lastUsed),usedB=myFoodStamp(b.lastUsed),amountText=food=>JSON.stringify(food.lastAmount||null);
  // Used at the same moment is one use, of which the serving may have changed since: the amount goes with the values.
- const sameValues=myFoodDefinitionKey(a)===myFoodDefinitionKey(b),usageWinner=usedB!==usedA?(usedB>usedA?b:a):sameValues?(amountText(b)>amountText(a)?b:a):defWinner;
+ const sameValues=myFoodDefinitionKey(a)===myFoodDefinitionKey(b),usageWinner=usedB!==usedA?(usedB>usedA?b:a):sameValues&&stampA===stampB?(amountText(b)>amountText(a)?b:a):defWinner;
  const created=[a.createdAt,b.createdAt].filter(myFoodStamp).sort()[0]||"";
  const merged={...myFoodDefinition(defWinner),id:keep,origin:defWinner.origin,starred,starredAt:starA>=starB?a.starredAt:b.starredAt,
   lastUsed:usageWinner.lastUsed,useCounts:counts,useCount:Object.values(counts).reduce((sum,n)=>sum+n,0),lastAmount:usageWinner.lastAmount||a.lastAmount||b.lastAmount||null,
@@ -7646,7 +7676,7 @@ function saveMyFoodDefinition(base,{id=null,origin="custom",definitionChanged=tr
   return myFoodById(record.id);
  }
  let record=existing;
- if(definitionChanged)record=normalizeMyFood({...existing,...myFoodDefinition(base),name:base.name,brand:base.brand||"",id:existing.id,origin,lastAmount:lastAmountForServing(existing,base),updatedAt:now});
+ if(definitionChanged)record=normalizeMyFood({...existing,...myFoodDefinition(base),packagePieceName:base.packagePieceName||"",name:base.name,brand:base.brand||"",id:existing.id,origin,lastAmount:lastAmountForServing(existing,base),updatedAt:now});
  replaceMyFood(record,existing);
  // Renaming a food onto another food's name and brand joins the two records.
  if(sameName&&byId&&sameName!==byId){
@@ -7665,6 +7695,12 @@ function joinMyFoods(first,second,now=new Date().toISOString()){
  myFoods=sortMyFoods([joined,...myFoods.filter(food=>food!==kept&&food!==other)]);
  groceryFoodRenamed(other,joined);
  return joined;
+}
+// The amount to start with next time, without a use.
+function keepMyFoodAmount(record,lastAmount){
+ const amount=normalizeMyFoodAmount(lastAmount);if(!record||!amount)return record;
+ const updated={...record,lastAmount:amount};replaceMyFood(updated,record);
+ return updated;
 }
 function recordMyFoodUse(record,lastAmount=null,now=new Date().toISOString()){
  if(!record)return null;
@@ -7760,7 +7796,7 @@ let foodModalPortionSession=0;
 let foodPortionControlsTouched=false;
 // One session per opened food form, so a late answer for an earlier food is ignored.
 function startFoodPortionSession(data){
- foodModalPortionSession++;portionSetAside=null;
+ foodModalPortionSession++;portionSetAside=null;portionSeen=null;
  activeFoodModalFdcId=String(data?._usdaFdcId||"");
  activeFoodModalData=data||null;
  foodPortionControlsTouched=false;
@@ -8175,13 +8211,39 @@ function packagePiecesCount(){
  const field=document.getElementById("packagePieceCount"),value=field?.value?.trim()===""?0:Number(field?.value);
  return Number.isInteger(value)&&value>0&&value<=500?value:0;
 }
+// ---- What the pieces of a package are called ----
+const NOT_A_PIECE=/^(?:servings?|portions?|porties?|g|gr|grams?|ml|cups?|tbsps?|tablespoons?|tsps?|teaspoons?|oz|ounces?|scoops?|rounded scoops?)$/i;
+const isPieceUnit=unit=>Boolean(unit)&&!NOT_A_PIECE.test(unit)&&!volumeUnitKey(unit);
+// "10 Nuggets" and "nuggets" are both nuggets; plain "pieces" is what a food without a word has.
+function cleanPieceName(text){
+ const name=String(text||"").replace(/^[\d\s.,/×x]+(?=\p{L})/u,"").replace(/[^\p{L}\p{N}\s'’/-]+/gu," ").replace(/\s+/g," ").trim().toLowerCase().slice(0,30).trim();
+ return /^(?:pieces?|pcs?|stuks?)$/.test(name)?"":name;
+}
+const pieceWordOf=name=>singularizeUnit(cleanPieceName(name)||"piece");
+const piecesText=(name,count)=>pluralizeUnit(pieceWordOf(name),count);
+function packagePieceName(){return cleanPieceName(document.getElementById("packagePieceName")?.value)}
+const near=(a,b)=>Math.abs(a-b)<=Math.max(.001,b*.005);
+// Fills in the pieces of the package from the serving: "2 cookies (25 g)" in 250 g is 20 cookies. A number that isn't
+// whole stays open, with the word next to it. What the person typed, or what the food was saved with, always stays.
+function fillPackagePieces(){
+ const count=document.getElementById("packagePieceCount"),name=document.getElementById("packagePieceName");if(!count||!name)return;
+ const base=servingBase(),size=packageInMl(base)?base.ml:base.grams,whole=packageSize(),named=base.count>0&&isPieceUnit(base.unit);
+ const pieces=named&&size>0&&whole>0?whole/(size/base.count):0,round=Math.round(pieces);
+ if(count.dataset.own!=="1")count.value=round>=1&&round<=500&&Math.abs(pieces-round)<=.01*round&&Math.abs(pieces-round)<.05?String(round):"";
+ // A saved number that belongs to something else than the serving gets no word from it.
+ const fits=named&&(count.dataset.own!=="1"||!packagePiecesCount()||!pieces||near(pieces,packagePiecesCount()));
+ if(name.dataset.own!=="1")name.value=fits?pluralizeUnit(singularizeUnit(base.unit),Number(count.value)||2):"";
+}
 function refreshPortionUnits(preferredValue){
  const select=document.getElementById("portionUnit"),previous=preferredValue||select.value;
  const base=servingBase(),{grams,ml,count,unit:unitName}=base,options=[];
  const wholePackage=packageSize(),packagePieceCount=packagePiecesCount(),inMl=packageInMl(base),measure=inMl?"ml":"g",size=inMl?ml:grams;
  const packageLabel=document.getElementById("packageWeightLabel");if(packageLabel)packageLabel.textContent=inMl?"Package (ml)":"Package weight (g)";
- if(wholePackage>0&&size>0&&Math.abs(wholePackage-size)>0.0001)options.push({value:"packageWeight",label:`1 package (${fmt(wholePackage)} ${measure})`});
- if(wholePackage>0&&packagePieceCount>0&&size>0&&!(count>0&&unitName))options.push({value:"packagePiece",label:`1 piece (${fmt(wholePackage/packagePieceCount)} ${measure})`});
+ const named=count>0&&unitName,name=packagePieceName(),word=pieceWordOf(name),each=wholePackage/packagePieceCount;
+ // The same pieces as those of the serving are listed once, and so is a package that is one bottle.
+ const samePiece=named&&(!name||word===singularizeUnit(unitName).toLowerCase()&&near(each,size/count)),oneThing=packagePieceCount===1&&name;
+ if(wholePackage>0&&size>0&&Math.abs(wholePackage-size)>0.0001&&!oneThing)options.push({value:"packageWeight",label:`1 package (${fmt(wholePackage)} ${measure})`});
+ if(wholePackage>0&&packagePieceCount>0&&size>0&&!samePiece)options.push({value:"packagePiece",label:`1 ${word} (${fmt(each)} ${measure})`});
  // "1 cup (240 ml)" is the serving itself, so it is listed once.
  const servingText=servingDisplayText(),pieces=count>0&&unitName&&!(count===1&&/^1\b/.test(servingText));
  if(pieces)options.push({value:"piece",label:`1 ${singularizeUnit(unitName)}${size>0?` (${fmt(size/count)} ${measure})`:""}`});
@@ -8200,18 +8262,46 @@ function refreshPortionUnits(preferredValue){
  const fallback=pieces?"piece":"serving";
  select.value=options.some(o=>o.value===previous)?previous:fallback;
 }
-// The unit chosen for the portion stays chosen while the serving size is typed. Halfway ("2 pastries (9") it may not
-// exist: then one serving is shown, and the choice comes back with the unit, unless the amount was changed meanwhile.
-let portionSetAside=null;
+// The amount stays the same food while the serving or the package is typed: 6 pieces become 6 nuggets, and a package that
+// is one bottle becomes 1 bottle. Halfway ("2 pastries (9") the unit may not exist: then one serving is shown, and the
+// choice comes back with the unit, unless the amount was changed meanwhile.
+let portionSetAside=null,portionSeen=null;
+const portionFields=()=>[document.getElementById("portionUnit"),document.getElementById("portionAmount")];
+// Noted after every change, because an edit of the serving is seen only once the old one is gone.
+function notePortion(){
+ const [unit,amount]=portionFields(),base=servingBase(),servings=getMultiplier();
+ portionSeen={unit:unit.value,amount:amount.value,grams:servings*base.grams,ml:servings*base.ml};
+}
+// The unit in which an amount of {grams, ml} is a whole or a half number, else its weight. False when that is unknown.
+function pickSamePortion({grams,ml}){
+ const [unit,amount]=portionFields(),base=servingBase(),servings=base.grams>0&&grams>0?grams/base.grams:base.ml>0&&ml>0?ml/base.ml:0;if(!servings)return false;
+ const has=value=>[...unit.options].some(option=>option.value===value),before=[unit.value,amount.value];
+ for(const value of ["packagePiece","piece","serving","packageWeight"]){
+  if(!has(value))continue;
+  unit.value=value;amount.value="1";
+  const each=getMultiplier(),halves=Math.round(servings/each*2);
+  if(each>0&&halves>0&&near(servings/each,halves/2)){amount.value=String(halves/2);return true}
+ }
+ const size=base.grams>0&&grams>0?["gram",grams]:["ml",ml];
+ if(has(size[0])){unit.value=size[0];amount.value=String(Math.round(size[1]*10)/10);return true}
+ [unit.value,amount.value]=before;return false;
+}
+function updatePortionUnits(){
+ const [unit,amount]=portionFields(),seen=portionSeen&&portionSeen.unit===unit.value&&portionSeen.amount===amount.value?portionSeen:{};
+ const wanted=portionSetAside&&unit.value===portionSetAside.shown[0]&&amount.value===portionSetAside.shown[1]?portionSetAside:{...seen,unit:unit.value,amount:amount.value};
+ fillPackagePieces();refreshPortionUnits(wanted.unit);
+ if(unit.value===wanted.unit){amount.value=wanted.amount;portionSetAside=null}
+ else{
+  if(!pickSamePortion(wanted))amount.value="1";
+  portionSetAside={...wanted,shown:[unit.value,amount.value]};
+ }
+ updatePreview();
+}
 function updateServingDefinition(){
- const unit=document.getElementById("portionUnit"),amount=document.getElementById("portionAmount");
- const wanted=portionSetAside&&unit.value===portionSetAside.shown&&amount.value==="1"?portionSetAside:{unit:unit.value,amount:amount.value};
  const meta=parseServingMeta(document.getElementById("servingSize").value);
  document.getElementById("gramsServing").value=meta.grams||"";
  document.getElementById("piecesServing").value=meta.pieces&&meta.unit?`${meta.pieces} ${meta.unit}`:"";
- refreshPortionUnits(wanted.unit);
- const kept=unit.value===wanted.unit;amount.value=kept?wanted.amount:"1";portionSetAside=kept?null:{...wanted,shown:unit.value};
- updatePreview();
+ updatePortionUnits();
 }
 function getMultiplier(){
  const amount=number("portionAmount"),unit=document.getElementById("portionUnit").value,base=servingBase();
@@ -8226,10 +8316,10 @@ function getMultiplier(){
  return amount;
 }
 // The label of an amount. `food` says what one serving is: {base, inMl, whole (package size), pieces, portion, text}.
-function portionLabelText(amount,unit,{base,inMl,whole,pieces,portion,text,counted}){
+function portionLabelText(amount,unit,{base,inMl,whole,pieces,name,portion,text,counted}){
  const measure=inMl?"ml":"g";
  if(unit==="packageWeight")return counted?`${fmt(amount)} ${pluralizeUnit("package",amount)} (${fmt(amount*whole)} ${measure})`:`${fmt(amount*whole)} ${measure}`;
- if(unit==="packagePiece")return `${fmt(amount)} ${pluralizeUnit("piece",amount)}${whole>0&&pieces>0?` (${fmt(amount*whole/pieces)} ${measure})`:""}`;
+ if(unit==="packagePiece")return `${fmt(amount)} ${piecesText(name,amount)}${whole>0&&pieces>0?` (${fmt(amount*whole/pieces)} ${measure})`:""}`;
  if(unit==="piece"){
   const perPiece=base.count>0?(inMl?base.ml:base.grams)/base.count:0;
   return `${fmt(amount)} ${pluralizeUnit(singularizeUnit(base.unit),amount)}${perPiece>0?` (${fmt(amount*perPiece)} ${measure})`:""}`;
@@ -8245,7 +8335,7 @@ function portionLabelText(amount,unit,{base,inMl,whole,pieces,portion,text,count
 }
 function getPortionLabel(){
  const unit=document.getElementById("portionUnit").value,base=servingBase();
- return portionLabelText(number("portionAmount"),unit,{base,inMl:packageInMl(base),whole:packageSize(),pieces:packagePiecesCount(),portion:getActiveSourcePortionOption(unit),text:servingDisplayText()});
+ return portionLabelText(number("portionAmount"),unit,{base,inMl:packageInMl(base),whole:packageSize(),pieces:packagePiecesCount(),name:packagePieceName(),portion:getActiveSourcePortionOption(unit),text:servingDisplayText()});
 }
 
 // ---- Amounts of a diary entry or a meal ingredient, without the food form ----
@@ -8254,7 +8344,7 @@ function recordServing(record,unit){
  const parsed=parseServingMeta(record.serving||""),counted=parseUnitServing(record.piecesPerServingText||record.piecesPerServing);
  const base={grams:Number(record.servingGrams)||Number(parsed.grams)||0,ml:Number(parsed.ml)||0,count:counted.unit?counted.count:Number(parsed.pieces)||0,unit:String(counted.unit||parsed.unit||"").replace(/\s*[(,].*$/,"")};
  const id=String(unit).startsWith("sourcePortion:")?unit.slice(14):"";
- return {base,inMl:packageInMl(base),whole:Number(record.packageWeightG)||Number(record.packageMl)||0,pieces:Number(record.packagePieceCount)||0,portion:id?(record.sourceServingOptions||[]).find(option=>String(option?.id)===id):null,text:String(record.serving||"").trim()||(base.grams>0?`${fmt(base.grams)} g`:"label serving")};
+ return {base,inMl:packageInMl(base),whole:Number(record.packageWeightG)||Number(record.packageMl)||0,pieces:Number(record.packagePieceCount)||0,name:record.packagePieceName||"",portion:id?(record.sourceServingOptions||[]).find(option=>String(option?.id)===id):null,text:String(record.serving||"").trim()||(base.grams>0?`${fmt(base.grams)} g`:"label serving")};
 }
 const SHORT_UNITS={gram:"g",ounce:"oz",ml:"ml",floz:"fl oz",tsp:"tsp",tbsp:"tbsp",cup:"cup"},ONLY_A_SIZE=/^[\d.,\s/]+(?:g|gr|grams?|ml|millilit(?:er|re)s?)\.?$/i;
 // The amount as a person counts it: 80 g, 2 cookies, 1 bottle. {shown, word, unit, each}: `unit` is what a changed
@@ -8264,7 +8354,7 @@ function recordPortion(record){
  const as=(shown,word,to=unit,each=1)=>({shown,word,unit:to,each}),size=inMl?["ml","ml"]:["g","gram"];
  if(SHORT_UNITS[unit])return as(amount,SHORT_UNITS[unit]);
  if(unit==="packageWeight"&&whole>0)return as(amount*whole,...size);
- if(unit==="packagePiece")return as(amount,"piece");
+ if(unit==="packagePiece")return as(amount,pieceWordOf(record.packagePieceName));
  if(unit==="piece")return as(amount,singularizeUnit(base.unit||"piece"));
  if(portion){
   // "1/2 cup" is half a cup, and "COOKIE" on a label is a cookie.
@@ -8276,15 +8366,18 @@ function recordPortion(record){
  if(base.count>0&&base.unit&&!/^(?:servings?|g|grams?|ml)$/i.test(base.unit))return base.count===1?as(amount,singularizeUnit(base.unit)):as(amount*base.count,singularizeUnit(base.unit),"piece");
  return as(amount,"serving");
 }
+const amountLabel=(record,unit,amount)=>portionLabelText(amount,unit,recordServing(record,unit));
+const servingNamesPieces=record=>{const {base}=recordServing(record,"serving");return base.count>0&&isPieceUnit(base.unit)&&cleanPieceName(base.unit)!==""};
 // The same amount in pieces, servings or packages where the food has them, also when it was weighed: {...recordPortion,
 // size: what one of them weighs, measure}. `single` says that its package is one portion, as a bottle is.
-const NOT_A_PIECE=/^(?:servings?|portions?|porties?|g|gr|grams?|ml|cups?|tbsps?|tablespoons?|tsps?|teaspoons?|oz|ounces?|scoops?|rounded scoops?)$/i;
 function countedPortion(record,single=false){
  const portion=recordPortion(record),{base,inMl,whole,pieces}=recordServing(record,"serving"),measure=inMl?"ml":"g",each=inMl?base.ml:base.grams;
  const weighs=each>0?(Number(record.multiplier)||0)*each:0,as=(size,word,unit)=>({shown:Math.round(weighs/size*1000)/1000,word,unit,each:1,size,measure});
- if(weighs>0&&/^(?:g|ml|oz|fl oz)$/.test(portion.word)){
-  if(whole>0&&pieces>0)return as(whole/pieces,"piece","packagePiece");
-  if(base.count>0&&base.unit&&!NOT_A_PIECE.test(base.unit))return as(each/base.count,singularizeUnit(base.unit),"piece");
+ const named=cleanPieceName(record.packagePieceName);
+ if(weighs>0&&(/^(?:g|ml|oz|fl oz)$/.test(portion.word)||named&&/^(?:piece|serving|package)$/.test(portion.word))){
+  // The word they chose comes first, then the one of the serving ("6 nuggets").
+  if(whole>0&&pieces>0&&(named||!(base.count>0&&isPieceUnit(base.unit))))return as(whole/pieces,pieceWordOf(named),"packagePiece");
+  if(base.count>0&&isPieceUnit(base.unit))return as(each/base.count,singularizeUnit(base.unit),"piece");
   if(single&&whole>0)return as(whole,"package","packageWeight");
  }
  return {...portion,size:weighs>0?weighs/portion.shown:0,measure};
@@ -8377,7 +8470,7 @@ function mostRecentLoggedPortionForFood(food){
  }
  if(!latest)return null;
  const selection=resolveDiaryPortionSelection(latest),amount=Number(selection?.amount);
- return selection&&Number.isFinite(amount)&&amount>0?{unit:String(selection.unit||""),amount}:null;
+ return selection&&Number.isFinite(amount)&&amount>0?{unit:String(selection.unit||""),amount,servings:last?last.multiplier:0}:null;
 }
 // What was written next to a photo before its label could be read: "35 g", "2 cookies", "half a pack". Puts it in the
 // amount and the unit when this food can be measured that way, and tells whether it did.
@@ -8401,7 +8494,9 @@ function applyMostRecentLoggedPortionDefaults(food){
  if(!selection)return false;
  const unit=document.getElementById("portionUnit"),amount=document.getElementById("portionAmount");
  if(selection.unit==="piece"&&unit&&servingBase().count===1)selection.unit=[...unit.options].some(option=>option.value==="piece")?"piece":"serving";
- if(!unit||![...unit.options].some(option=>option.value===selection.unit))return false;
+ if(!unit)return false;
+ // Its unit got another name since: the same amount in the new one.
+ if(![...unit.options].some(option=>option.value===selection.unit)){const base=servingBase();return selection.servings>0&&pickSamePortion({grams:selection.servings*base.grams,ml:selection.servings*base.ml})}
  unit.value=selection.unit;
  if(amount)amount.value=String(selection.amount);
  return true;
@@ -8537,7 +8632,7 @@ function openFoodModal(manual,data=null){
  const given=value=>value!=null&&value!=="",hasSalt=given(data?.salt)&&!(Number(data.salt)===0&&Number(data?.sodium)>0),hasSodium=given(data?.sodium)&&!(Number(data.sodium)===0&&Number(data?.salt)>0);
  const initialSalt=hasSalt?Number(data.salt):hasSodium?Math.round(Number(data.sodium)/400*1000)/1000:"";
  const initialSodium=hasSodium?Number(data.sodium):hasSalt?Math.round(Number(data.salt)*400*10)/10:"";
- const fields={foodName:data?.name||"",foodBrand:data?.brand||data?.brandName||data?.brandOwner||"",servingSize:servingDescription,foodCalories:data?.calories??"",foodProtein:data?.protein??"",foodCarbs:data?.carbs??"",foodFat:data?.fat??"",foodSalt:initialSalt,foodSodium:initialSodium,foodFiber:data?.fiber??"",foodSugar:data?.sugar??"",foodSatFat:data?.satFat??"",foodCholesterol:data?.cholesterol??"",foodAddedSugar:data?.addedSugar??"",foodPotassium:data?.potassium??"",foodPolyFat:data?.polyFat??"",foodMonoFat:data?.monoFat??"",foodTransFat:data?.transFat??"",foodVitaminA:data?.vitaminA??"",foodVitaminC:data?.vitaminC??"",foodCalcium:data?.calcium??"",foodIron:data?.iron??"",portionAmount:1,gramsServing:data?.servingGrams??servingMeta.grams??"",piecesServing:savedPieces,packageWeightG:data?.packageWeightG||data?.packageMl||data?.package_weight_g||"",packagePieceCount:data?.packagePieceCount??data?.package_piece_count??""};
+ const fields={foodName:data?.name||"",foodBrand:data?.brand||data?.brandName||data?.brandOwner||"",servingSize:servingDescription,foodCalories:data?.calories??"",foodProtein:data?.protein??"",foodCarbs:data?.carbs??"",foodFat:data?.fat??"",foodSalt:initialSalt,foodSodium:initialSodium,foodFiber:data?.fiber??"",foodSugar:data?.sugar??"",foodSatFat:data?.satFat??"",foodCholesterol:data?.cholesterol??"",foodAddedSugar:data?.addedSugar??"",foodPotassium:data?.potassium??"",foodPolyFat:data?.polyFat??"",foodMonoFat:data?.monoFat??"",foodTransFat:data?.transFat??"",foodVitaminA:data?.vitaminA??"",foodVitaminC:data?.vitaminC??"",foodCalcium:data?.calcium??"",foodIron:data?.iron??"",portionAmount:1,gramsServing:data?.servingGrams??servingMeta.grams??"",piecesServing:savedPieces,packageWeightG:data?.packageWeightG||data?.packageMl||data?.package_weight_g||"",packagePieceCount:Number(data?.packagePieceCount??data?.package_piece_count)||"",packagePieceName:Number(data?.packagePieceCount)>0?data?.packagePieceName||"":""};
  if(Array.isArray(data?.unreported))for(const key of data.unreported)for(const id of nutrientCoverageFieldIds(key))if(id in fields)fields[id]="";
  // An entry from before the list of reported nutrients: its zeros may be blanks, so they stay unknown.
  else if(data?.id)for(const key of NUTRIENT_COVERAGE_KEYS)if(!nutrientReported(data,key))for(const id of nutrientCoverageFieldIds(key))if(id in fields)fields[id]="";
@@ -8550,6 +8645,8 @@ function openFoodModal(manual,data=null){
  const estimatedSwitch=document.getElementById("foodEstimated");if(estimatedSwitch)estimatedSwitch.checked=data?.estimated===true||(foodEstimatedAuto&&foodEditorLooksLikeQuickAdd());
  scannedNutritionBaseline=review?Object.fromEntries(SCANNED_NUTRITION_FIELD_IDS.map(id=>[id,fields[id]??""])):null;
  scannedFoodName=review?fields.foodName:null;
+ for(const id of ["packagePieceCount","packagePieceName"])document.getElementById(id).dataset.own=fields[id]?"1":"";
+ fillPackagePieces();
  formatFoodEditorNutritionValues();
  const resetScannedButton=document.getElementById("resetScannedNutritionButton");if(resetScannedButton)resetScannedButton.classList.toggle("hidden",!scannedNutritionBaseline);
  document.getElementById("portionUnit").value="";
@@ -8603,7 +8700,7 @@ function rescanFoodForm(food){
  // A name that was typed or that the food had already wins from what is printed on the package.
  const keepName=before.name&&(known||before.name!==scannedFoodName);
  openFoodModal(false,{...food,name:keepName?before.name:food.name||before.name,brand:keepName?before.brand||food.brand:food.brand||before.brand,
-  packageWeightG:food.packageWeightG||before.packageWeightG||"",packagePieceCount:food.packagePieceCount||before.packagePieceCount||"",
+  packageWeightG:food.packageWeightG||before.packageWeightG||"",...(food.packagePieceCount?{}:{packagePieceCount:before.packagePieceCount||"",packagePieceName:before.packagePieceName||""}),
   _labelReview:{...food._labelReview,before:known&&hadValues?`Before: ${was("calories")} kcal, ${was("carbs")} carbs, ${was("fat")} fat, ${was("protein")} protein per ${(same?food:before).serving||"serving"}.`:""}});
  if(!known)return;
  document.getElementById("foodEstimated").checked=estimated;
@@ -8638,6 +8735,7 @@ function focusFoodCalories(){
  try{input.focus({preventScroll:false})}catch{input.focus()}
 }
 function updatePreview(){
+ notePortion();
  const m=getMultiplier(),c=foodNutritionNumber("foodCalories")*m,p=foodNutritionNumber("foodProtein")*m,carbs=foodNutritionNumber("foodCarbs")*m,f=foodNutritionNumber("foodFat")*m;
  document.getElementById("previewCalories").textContent=fmtWhole(c)+" kcal";
  document.getElementById("previewProtein").textContent=fmtWhole(p)+"g";
@@ -8648,9 +8746,9 @@ function updatePreview(){
 
 ["foodCalories","foodProtein","foodCarbs","foodFat"].forEach(id=>document.getElementById(id).addEventListener("input",updatePreview));
 document.getElementById("servingSize").addEventListener("change",updateServingDefinition);
-["packageWeightG","packagePieceCount"].forEach(id=>{
+["packageWeightG","packagePieceCount","packagePieceName"].forEach(id=>{
  const field=document.getElementById(id);
- if(field)field.addEventListener("input",()=>{refreshPortionUnits();updatePreview();});
+ if(field)field.addEventListener("input",()=>{if(id!=="packageWeightG")field.dataset.own="1";updatePortionUnits();});
 });
 function syncSaltSodium(changed){
  const saltEl=document.getElementById("foodSalt"),sodiumEl=document.getElementById("foodSodium");
@@ -8663,7 +8761,7 @@ function currentBaseFood(){
  const saltText=document.getElementById("foodSalt").value.trim(),sodiumText=document.getElementById("foodSodium").value.trim();
  const saltValue=saltText!==""?foodNutritionNumber("foodSalt"):(sodiumText!==""?Math.max(0,foodNutritionNumber("foodSodium")/400):0);
  const sodiumValue=sodiumText!==""?foodNutritionNumber("foodSodium"):Math.round(saltValue*400*10)/10;
- return {name:document.getElementById("foodName").value.trim(),brand:document.getElementById("foodBrand").value.trim(),serving:document.getElementById("servingSize").value.trim(),servingGrams:number("gramsServing")||parseServingMeta(document.getElementById("servingSize").value).grams||0,piecesPerServing:parseUnitServing(document.getElementById("piecesServing").value).count||parseServingMeta(document.getElementById("servingSize").value).pieces||0,piecesPerServingText:document.getElementById("piecesServing").value.trim(),piecesPerServingEstimated:false,sourceServingOptions:activeSourcePortionOptions.map(option=>({...option,sourceIds:[...(option.sourceIds||[])]})),packageWeightG:packageWeightGrams(),...(packageMillilitres()?{packageMl:packageMillilitres()}:{}),packagePieceCount:packagePiecesCount(),calories:foodNutritionNumber("foodCalories"),protein:foodNutritionNumber("foodProtein"),carbs:foodNutritionNumber("foodCarbs"),fat:foodNutritionNumber("foodFat"),salt:saltValue,sodium:sodiumValue,fiber:foodNutritionNumber("foodFiber"),sugar:foodNutritionNumber("foodSugar"),satFat:foodNutritionNumber("foodSatFat"),cholesterol:foodNutritionNumber("foodCholesterol"),addedSugar:foodNutritionNumber("foodAddedSugar"),potassium:foodNutritionNumber("foodPotassium"),polyFat:foodNutritionNumber("foodPolyFat"),monoFat:foodNutritionNumber("foodMonoFat"),transFat:foodNutritionNumber("foodTransFat"),vitaminA:foodNutritionNumber("foodVitaminA"),vitaminC:foodNutritionNumber("foodVitaminC"),calcium:foodNutritionNumber("foodCalcium"),iron:foodNutritionNumber("foodIron"),unreported:foodEditorUnreportedKeys(),source:document.getElementById("foodSource")?.value||"Manual entry"};
+ return {name:document.getElementById("foodName").value.trim(),brand:document.getElementById("foodBrand").value.trim(),serving:document.getElementById("servingSize").value.trim(),servingGrams:number("gramsServing")||parseServingMeta(document.getElementById("servingSize").value).grams||0,piecesPerServing:parseUnitServing(document.getElementById("piecesServing").value).count||parseServingMeta(document.getElementById("servingSize").value).pieces||0,piecesPerServingText:document.getElementById("piecesServing").value.trim(),piecesPerServingEstimated:false,sourceServingOptions:activeSourcePortionOptions.map(option=>({...option,sourceIds:[...(option.sourceIds||[])]})),packageWeightG:packageWeightGrams(),...(packageMillilitres()?{packageMl:packageMillilitres()}:{}),packagePieceCount:packagePiecesCount(),...(packagePiecesCount()&&packagePieceName()?{packagePieceName:packagePieceName()}:{}),calories:foodNutritionNumber("foodCalories"),protein:foodNutritionNumber("foodProtein"),carbs:foodNutritionNumber("foodCarbs"),fat:foodNutritionNumber("foodFat"),salt:saltValue,sodium:sodiumValue,fiber:foodNutritionNumber("foodFiber"),sugar:foodNutritionNumber("foodSugar"),satFat:foodNutritionNumber("foodSatFat"),cholesterol:foodNutritionNumber("foodCholesterol"),addedSugar:foodNutritionNumber("foodAddedSugar"),potassium:foodNutritionNumber("foodPotassium"),polyFat:foodNutritionNumber("foodPolyFat"),monoFat:foodNutritionNumber("foodMonoFat"),transFat:foodNutritionNumber("foodTransFat"),vitaminA:foodNutritionNumber("foodVitaminA"),vitaminC:foodNutritionNumber("foodVitaminC"),calcium:foodNutritionNumber("foodCalcium"),iron:foodNutritionNumber("foodIron"),unreported:foodEditorUnreportedKeys(),source:document.getElementById("foodSource")?.value||"Manual entry"};
 }
 function foodIdentityKey(food){return `${foodSearchNorm(food.name)}|${foodSearchNorm(food.brand||"")}`}
 // ---------------- LOG SCREEN AND MY FOODS ----------------
@@ -8724,9 +8822,11 @@ function saveDiaryEntryAndFood(){
 function saveFoodWithoutLogging(){
  const base=currentBaseFood();
  if(!base.name){showToast("Enter a food name before saving.");return}
- // Saved again counts as recent, also when nothing changed.
+ // The amount in the form is the one to start with next time, as if it was logged.
+ const servings=getMultiplier(),amount=servings>0&&Number.isFinite(servings)?{amount:number("portionAmount"),unit:document.getElementById("portionUnit").value,label:getPortionLabel(),multiplier:servings}:null;
  saveFormFood(base,(food,how)=>{
-  if(!saveEditorFoodDefinition(food,undefined,{...how,saved:true}))return;
+  const record=saveEditorFoodDefinition(food,undefined,{...how,saved:true});if(!record)return;
+  if(amount)keepMyFoodAmount(record,how.keep?lastAmountForServing({...base,lastAmount:amount},record):amount);
   myFoodsChanged();
   showToast("Saved to My foods. Past diary entries are unchanged.");
  },true);
@@ -8753,7 +8853,7 @@ function commitFoodLog(base,how={}){
   if(multiplier<=0||!Number.isFinite(multiplier)){showToast("Enter a valid portion size.");return;}
   openLabelUsed();
   const now=new Date().toISOString();
-  const entry={id:editingId||(crypto.randomUUID?crypto.randomUUID():String(Date.now())),date:(editingId&&foods.find(f=>f.id===editingId)?.date)||selectedDate,name:base.name,brand:base.brand||"",serving:base.serving,portionLabel:getPortionLabel(),portionUnit:document.getElementById("portionUnit")?.value||"serving",portionAmount:number("portionAmount"),servingGrams:base.servingGrams,piecesPerServing:base.piecesPerServing,piecesPerServingText:base.piecesPerServingText,piecesPerServingEstimated:Boolean(base.piecesPerServingEstimated),sourceServingOptions:base.sourceServingOptions||[],packageWeightG:base.packageWeightG||0,...(base.packageMl?{packageMl:base.packageMl}:{}),packagePieceCount:base.packagePieceCount||0,source:base.source,multiplier,calories:base.calories*multiplier,protein:base.protein*multiplier,carbs:base.carbs*multiplier,fat:base.fat*multiplier,salt:base.salt*multiplier,sodium:base.sodium*multiplier,fiber:base.fiber*multiplier,sugar:base.sugar*multiplier,satFat:base.satFat*multiplier,cholesterol:base.cholesterol*multiplier,addedSugar:base.addedSugar*multiplier,potassium:base.potassium*multiplier,polyFat:base.polyFat*multiplier,monoFat:base.monoFat*multiplier,transFat:base.transFat*multiplier,vitaminA:base.vitaminA*multiplier,vitaminC:base.vitaminC*multiplier,calcium:base.calcium*multiplier,iron:base.iron*multiplier,timestamp:now,updatedAt:now,...diaryEntryZone(editingId?foods.find(f=>f.id===editingId)||{}:null),...foodEntryQualityFields(base,document.getElementById("foodEstimated")?.checked===true)};
+  const entry={id:editingId||(crypto.randomUUID?crypto.randomUUID():String(Date.now())),date:(editingId&&foods.find(f=>f.id===editingId)?.date)||selectedDate,name:base.name,brand:base.brand||"",serving:base.serving,portionLabel:getPortionLabel(),portionUnit:document.getElementById("portionUnit")?.value||"serving",portionAmount:number("portionAmount"),servingGrams:base.servingGrams,piecesPerServing:base.piecesPerServing,piecesPerServingText:base.piecesPerServingText,piecesPerServingEstimated:Boolean(base.piecesPerServingEstimated),sourceServingOptions:base.sourceServingOptions||[],packageWeightG:base.packageWeightG||0,...(base.packageMl?{packageMl:base.packageMl}:{}),packagePieceCount:base.packagePieceCount||0,...(base.packagePieceName?{packagePieceName:base.packagePieceName}:{}),source:base.source,multiplier,calories:base.calories*multiplier,protein:base.protein*multiplier,carbs:base.carbs*multiplier,fat:base.fat*multiplier,salt:base.salt*multiplier,sodium:base.sodium*multiplier,fiber:base.fiber*multiplier,sugar:base.sugar*multiplier,satFat:base.satFat*multiplier,cholesterol:base.cholesterol*multiplier,addedSugar:base.addedSugar*multiplier,potassium:base.potassium*multiplier,polyFat:base.polyFat*multiplier,monoFat:base.monoFat*multiplier,transFat:base.transFat*multiplier,vitaminA:base.vitaminA*multiplier,vitaminC:base.vitaminC*multiplier,calcium:base.calcium*multiplier,iron:base.iron*multiplier,timestamp:now,updatedAt:now,...diaryEntryZone(editingId?foods.find(f=>f.id===editingId)||{}:null),...foodEntryQualityFields(base,document.getElementById("foodEstimated")?.checked===true)};
   const editingEntry=Boolean(editingId);
   // The entry is gone when the other phone deleted it meanwhile: this later change brings it back.
   if(editingEntry&&foods.some(f=>f.id===editingId))setFoods(foods.map(f=>f.id===editingId?entry:f));else foods.push(entry);
@@ -9339,6 +9439,66 @@ document.addEventListener("keydown",event=>{
  if(!open||event.target!==open)return;
  event.preventDefault();openMyFood(decodeURIComponent(open.dataset.myFoodOpen||""),open.dataset.myFoodContext||"");
 });
+// Settings > Food search & AI > "Name the pieces": a list of the foods whose pieces have no name yet, with a word for
+// each to check, so that "1 piece" becomes "1 bottle". Nothing changes before the person saves it. Diary entries, calories
+// and the order of Recents stay as they are.
+
+// Words in a name that say what one of it is. The last one in the name counts: "chocolate chip cookies" are cookies.
+const NAMED_AFTER=[["cookie","cookies?|koek(?:je|jes|en)?|biscuits?|speculoos"],["waffle","waffles?|wafels?|gaufres?"],["bar","bars?|re(?:ep|pen)"],["slice","slices?|sliced|plak(?:ken|jes)?|sneetjes?|tranches?"],
+ ["nugget","nuggets?"],["schnitzel","\\p{L}*schnitzels?"],["egg","eggs?|eieren"],["meatball","meatballs?|gehaktbal(?:len|letjes)?"],["sausage","sausages?|\\p{L}*worst(?:en|jes)?|bratwursts?|hot dogs?"],["burger","\\p{L}*burgers?"],
+ ["stick","sticks?|fish fingers?"],["skewer","skewers?|brochettes?"],["roll","rolls?|broodjes?"],["bun","buns?"],["bagel","bagels?"],["croissant","croissants?"],["muffin","muffins?"],["donut","donuts?|doughnuts?"],["pancake","pancakes?|pannenkoek(?:en)?"],
+ ["tortilla","tortillas?"],["wrap","wraps?"],["cracker","crackers?"],["rice cake","rice cakes?"],["candy","cand(?:y|ies)|gummies|gummy|gums?|gummi\\p{L}*|jell(?:y|ies)|sour bears|snoepjes?"],["praline","pralin(?:es?|en)|bonbons?"],["truffle","truffles?"],["dumpling","dumplings?|gyozas?"],["fillet","fillets?|filets?"],
+ ["croquette","croquettes?|kroket(?:ten)?"],["pizza","pizzas?"],["sandwich","\\p{L}*sandwich(?:es)?"],["capsule","capsules?"],["tablet","tablets?"],["bottle","bottles?|fles(?:sen|jes)?"],["can","cans?|blik(?:jes)?"]]
+ .map(([word,names])=>[word,new RegExp(`(?<!\\p{L})(?:${names})(?!\\p{L})`,"giu")]);
+function wordFromName(name){
+ const text=String(name||"").replace(/\b(?:with|met|avec)\b.*$/i,"");let last=-1,found="";
+ for(const [word,names] of NAMED_AFTER)for(const match of text.matchAll(names)){const end=match.index+match[0].length;if(end>last){last=end;found=word}}
+ return found;
+}
+const BOTTLE=500; // g or ml: a larger package is a carton or a family pack
+// The word to suggest and how many are in the package, or null for a food that has a name or no pieces.
+function suggestedPieces(food){
+ if(food.packagePieceName||servingNamesPieces(food))return null;
+ const count=Number(food.packagePieceCount)||0,size=Number(food.packageWeightG)||Number(food.packageMl)||0;if(!(size>0))return null;
+ const kind=eatKind(food).part,bottle=count<=1&&size<=BOTTLE&&kind==="drink";
+ return bottle?{count:1,word:"bottle"}:count>0?{count,word:count>=5&&(kind==="deli"||kind==="cheese")?"slice":wordFromName(food.name)}:null;
+}
+let pieceRows=[];
+function openPieceNames(){
+ pieceRows=myFoods.map(food=>({food,...suggestedPieces(food)})).filter(row=>row.count);
+ document.getElementById("pieceNamesList").innerHTML=pieceRows.map(({food,count,word},index)=>{
+  const name=escapeHTML(food.name),size=Number(food.packageWeightG)?`${food.packageWeightG} g`:`${food.packageMl} ml`;
+  return `<div class="piece-name-row"><label class="piece-name-food"><input type="checkbox" data-piece-use="${index}" ${word?"checked":""}><span>${name}${food.brand?` <span class="muted">· ${escapeHTML(food.brand)}</span>`:""} <span class="muted">· ${escapeHTML(size)}</span></span></label><div class="piece-name-fields"><input type="number" class="field" min="1" max="500" step="1" inputmode="numeric" value="${count}" data-piece-count="${index}" aria-label="Pieces per package of ${name}"><input type="text" class="field" maxlength="30" autocomplete="off" autocapitalize="none" value="${escapeHTML(word?piecesText(word,count):"")}" placeholder="pieces" data-piece-name="${index}" aria-label="What the pieces of ${name} are called"></div></div>`;
+ }).join("")||'<p class="muted text-sm">Every food with pieces has a name.</p>';
+ showPieceNamesCount();
+ document.getElementById("pieceNamesModal").classList.remove("hidden");
+}
+function closePieceNames(){document.getElementById("pieceNamesModal").classList.add("hidden");pieceRows=[]}
+const pieceField=(kind,index)=>document.querySelector(`#pieceNamesList [data-piece-${kind}="${index}"]`);
+// What is ticked and complete. A food without a word stays "pieces".
+const pickedPieceNames=()=>pieceRows.map((row,index)=>({id:row.food.id,use:pieceField("use",index).checked,count:Number(pieceField("count",index).value),name:cleanPieceName(pieceField("name",index).value)})).filter(row=>row.use&&row.name&&Number.isInteger(row.count)&&row.count>0&&row.count<=500);
+function showPieceNamesCount(){
+ const n=pickedPieceNames().length,button=document.getElementById("pieceNamesSave");
+ button.textContent=n?`Save ${n} ${n===1?"food":"foods"}`:"Save";button.disabled=!n;
+}
+document.getElementById("pieceNamesList").addEventListener("input",event=>{
+ // Typing a word means that they want it.
+ const typed=event.target.dataset.pieceName;if(typed)pieceField("use",typed).checked=Boolean(cleanPieceName(event.target.value));
+ showPieceNamesCount();
+});
+function savePieceNames(){
+ const picked=pickedPieceNames();
+ for(const {id,count,name} of picked){
+  const food=myFoodById(id);if(!food)continue;
+  const record=saveMyFoodDefinition({...myFoodDefinition(food),packagePieceCount:count,packagePieceName:name},{id,origin:food.origin}),last=record.lastAmount;
+  // "Last 1 package" reads "Last 1 bottle"; the amount itself stays.
+  const unit=last?.unit==="packagePiece"||last?.unit==="packageWeight"&&count===1?"packagePiece":"",size=Number(food.servingGrams)>0?food.packageWeightG/food.servingGrams:0;
+  if(unit&&(last.unit==="packageWeight"||count===Number(food.packagePieceCount)||!size))keepMyFoodAmount(record,{...last,unit,label:amountLabel(record,unit,last.amount)});
+  else if(unit)keepMyFoodAmount(record,{...last,unit:"gram",amount:Math.round(last.multiplier*food.servingGrams*10)/10,label:`${Math.round(last.multiplier*food.servingGrams*10)/10} g`});
+ }
+ closePieceNames();myFoodsChanged();
+ showToast(`Saved for ${picked.length} ${picked.length===1?"food":"foods"}. Your diary is unchanged.`);
+}
 // Text matching for foods: words, spelling, brands and aliases.
 // 2.18.59: the food-search source choice moved under the macrotrack_ prefix so backups include it.
 
@@ -20399,7 +20559,7 @@ function myFoodShownPortion(food){
  return {label:last?(last.label||`${fmt(last.amount)} ${last.unit==="serving"?(last.amount===1?"serving":"servings"):last.unit}`):(food?.serving||"1 serving"),nutrition:scaled,logged:Boolean(last)};
 }
 // "Your foods" is one list that grows while it is scrolled, never a list to scroll inside another.
-// Recents holds foods and meals, the last logged or saved first; Meals holds every saved meal.
+// Recents holds foods and meals, the last logged first (or added, for what was never logged); Meals holds every saved meal.
 // Tapping one opens it at the amount last logged, so nothing is logged without review.
 const QUICK_LOG_STEP=6;
 let quickLogTab="recents",quickLogRecentItems=[],quickLogMealItems=[];
@@ -20437,14 +20597,14 @@ function showQuickLogWho(){document.getElementById("quickLogRecentWho").classLis
 // Whose recents: with two profiles, those of the one on screen until "Both" is chosen.
 const recentsOfOne=()=>(sharedWorkspaceState?.profiles.length||0)>1&&!quickLogRecentsOfBoth()?activeSharedProfile():null;
 function setQuickLogRecentsOfBoth(both){saveQuickLogRecentsOfBoth(both);renderQuickLogRecent();showQuickLogListTop();growQuickLogList()}
-// My foods is one list for both. A food is this person's when they logged it, or saved it on their own phone.
+// My foods is one list for both. A food is this person's when they logged it, or added it and nobody logged it yet.
 const savedBy=(row,person)=>Boolean(row.by)&&row.by===String(person.id).slice(-8);
 function recentFoodTimes(person){
  if(!person)return myFoodRecency;
  const logged=new Map();
  // Foods that were grouped into a meal in the diary were logged by themselves.
  for(const entry of foods.flatMap(entry=>entry.grouped?[entry,...entry.grouped]:[entry])){const key=myFoodIdentity(entry),time=myFoodStamp(entry.timestamp||entry.updatedAt);if(time>(logged.get(key)||0))logged.set(key,time)}
- return food=>Math.max(logged.get(myFoodIdentity(food))||0,savedBy(food,person)?myFoodStamp(food.updatedAt)||myFoodStamp(food.createdAt):0);
+ return food=>logged.get(myFoodIdentity(food))||(savedBy(food,person)&&!food.lastUsed?myFoodRecency(food):0);
 }
 function recentMealItems(person){
  const lastLog=new Map();
@@ -21112,9 +21272,11 @@ function asSavedNow(entry,record){
  return now;
 }
 // The saved meals that the other person has logged. Only that they did is used, not when or how much.
-// Pieces and package that were filled in later, in My foods, count for what was logged before.
-const PACK_FIELDS=["packageWeightG","packageMl","packagePieceCount","piecesPerServing","piecesPerServingText"];
+// Pieces and package that were filled in later, in My foods, count for what was logged before. What My foods says about
+// the pieces of the package, their name too, is always the latest.
+const PACK_FIELDS=["packageWeightG","packageMl","packagePieceCount","piecesPerServing","piecesPerServingText"],PIECE_FIELDS=["packageWeightG","packageMl","packagePieceCount","packagePieceName"];
 function withPieces(entry,record){
+ if(record?.packagePieceName&&Number(record.packagePieceCount)>0)return {...entry,...Object.fromEntries(PIECE_FIELDS.map(key=>[key,record[key]]))};
  const more=record?PACK_FIELDS.filter(key=>!entry[key]&&record[key]):[];
  return more.length?{...entry,...Object.fromEntries(more.map(key=>[key,record[key]]))}:entry;
 }
