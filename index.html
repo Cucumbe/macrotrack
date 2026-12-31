@@ -103,7 +103,7 @@
       async function save(records,reason){
         const storage={};for(const [key,value] of records)storage[key]=typeof value==="string"?value:JSON.stringify(value);
         const createdAt=new Date().toISOString(),id=`${createdAt}-${Math.random().toString(36).slice(2,8)}`;
-        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.148",createdAt,storage}));
+        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.149",createdAt,storage}));
         const bytes=typeof CompressionStream==="function"?await through(text,new CompressionStream("gzip")):text;
         const about={id,reason,createdAt,size:bytes.length,fingerprint:await fingerprint(bytes),checked:false,days:0,lastDay:""};
         await run("readwrite",(info,data)=>{info.put(about,id);data.put(bytes,id)});
@@ -178,7 +178,7 @@
     async function upgradeRecords({records,note,write,reread}){
       const {upgrading,...settled}=note;let stopped=false;
       const putBack=async copy=>{
-        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.148"};
+        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.149"};
         const back=new Map(old);for(const key of now.keys())if(!old.has(key))back.set(key,undefined);
         await write(back,failed);
         return {records:old,note:failed,problem:"failed"};
@@ -191,7 +191,7 @@
       }
       if(Number(records.get(RECORDS_VERSION_KEY)||1)>=RECORDS_VERSION)return {records,note:settled,problem:""};
       // The same app version would only fail in the same way again.
-      if(settled.failed==="2.18.148")return {records,note:settled,problem:"failed"};
+      if(settled.failed==="2.18.149")return {records,note:settled,problem:"failed"};
       const steps=async()=>{
         const copy=await safetyCopies.save(records,"update");
         const earlier=(await safetyCopies.list()).filter(item=>item.reason==="update"&&item.id!==copy&&!item.used);
@@ -217,7 +217,7 @@
         const space=error?.name==="QuotaExceededError";
         if(stored?.get(RECORDS_VERSION_KEY)===String(RECORDS_VERSION)&&sameRecordsUpgraded(records,stored))return {records:stored,note:{...settled},problem:""};
         if(space)return {records,note:settled,problem:"space",error};
-        const failed={...settled,failed:"2.18.148"};
+        const failed={...settled,failed:"2.18.149"};
         await write(new Map(),failed).catch(()=>{/* tried again at the next launch */});
         return {records,note:failed,problem:"failed",error};
       }finally{clearTimeout(limit)}
@@ -1711,6 +1711,8 @@
     body[data-color-mode="light"][data-profile-theme] .tracking-chart circle:is([stroke="#0b1320"],[stroke="#0f172a"]){stroke:#fff}
     .analytics-small-multiples{display:grid;gap:6px}
     .analytics-small-multiple-title{font-size:12.5px;font-weight:750}
+    .analytics-small-multiple-note{float:right;font-size:12px;font-weight:400}
+    .analytics-small-multiple-note b{font-weight:650}
     .analytics-series-dot{display:inline-block;width:9px;height:9px;margin-right:6px;border-radius:50%}
     .analytics-heatmap{margin-top:12px}
     .analytics-heatmap-scroll{overflow-x:auto;scrollbar-width:none;touch-action:pan-x pan-y}
@@ -5676,7 +5678,7 @@ img,video{max-width:100%;height:auto}
 
 <script type="text/macrotrack" id="macroTrackApp">
 // The app version. tools/build.py fills it in from app/version.json.
-const APP_VERSION="2.18.148";
+const APP_VERSION="2.18.149";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -14787,7 +14789,7 @@ function renderAnalyticsSeriesChart(hostId,legendId,rows,chartKey,series,unit,op
  if(options.smallMultiples&&active.length>1){
   // Mixed units: one compact chart per measure, all sharing the same date axis; the date labels come from every shown measure, and each scale fits its own data (not forced to start at 0).
   const sharedTickDates=rows.filter(r=>active.some(s=>Number.isFinite(r[s.key]))).map(r=>r.date);
-  host.innerHTML=`<div class="analytics-small-multiples">${active.map(s=>{const own=rows.filter(r=>Number.isFinite(r[s.key]));if(!own.length)return `<div class="analytics-small-multiple"><div class="analytics-small-multiple-title"><i class="analytics-series-dot" style="background:${s.color}"></i>${escapeHTML(s.label)}</div><div class="analytics-empty-state">No ${escapeHTML(s.label.toLowerCase())} recorded in this range.</div></div>`;return `<div class="analytics-small-multiple"><div class="analytics-small-multiple-title"><i class="analytics-series-dot" style="background:${s.color}"></i>${escapeHTML(s.label)} <span class="muted">${escapeHTML(s.unit||"")}</span></div>${analyticsSeriesSvg(rows,[s],s.unit||"",{...options,tightScale:true,tickDates:sharedTickDates,height:160,endLabels:false,unitLabel:"",goals:(options.goals||[]).filter(g=>g.seriesKey===s.key),ariaLabel:`${s.label} over time`})}</div>`}).join("")}</div>`;
+  host.innerHTML=`<div class="analytics-small-multiples">${active.map(s=>{const own=rows.filter(r=>Number.isFinite(r[s.key]));if(!own.length)return `<div class="analytics-small-multiple"><div class="analytics-small-multiple-title"><i class="analytics-series-dot" style="background:${s.color}"></i>${escapeHTML(s.label)}</div><div class="analytics-empty-state">No ${escapeHTML(s.label.toLowerCase())} recorded in this range.</div></div>`;return `<div class="analytics-small-multiple"><div class="analytics-small-multiple-title"><i class="analytics-series-dot" style="background:${s.color}"></i>${escapeHTML(s.label)} <span class="muted">${escapeHTML(s.unit||"")}</span>${s.noteMarkup?`<span class="analytics-small-multiple-note muted">${s.noteMarkup}</span>`:""}</div>${analyticsSeriesSvg(rows,[s],s.unit||"",{...options,tightScale:true,tickDates:sharedTickDates,height:160,endLabels:false,unitLabel:"",goals:(options.goals||[]).filter(g=>g.seriesKey===s.key),ariaLabel:`${s.label} over time`})}</div>`}).join("")}</div>`;
  }else host.innerHTML=analyticsSeriesSvg(rows,active,unit,{...options,goals:(options.goals||[]).filter(g=>!g.seriesKey||active.some(s=>s.key===g.seriesKey)),ariaLabel:options.ariaLabel||`${chartKey} over time`});
  legend.innerHTML=analyticsCompareLegendMarkup(chartKey,series);
  attachAnalyticsChartInteractions(host);animateAnalyticsChartElements(host);
@@ -16243,6 +16245,13 @@ function renderAnalyticsWeightSummary(start,end,profileData=analyticsCurrentProf
  const scaleRow=trend?`<div class="tracking-stat" style="grid-column:1/-1"><div class="label">Scale change</div><div class="value" data-analytics-value-key="weight-scale-change">${analyticsFormatSigned(summary.change,1,` ${weightUnitLabel(unit)}`)}</div><div class="text-xs muted">${formatWeightDisplay(summary.first.value)} → ${latest} · ${formatShortDate(summary.first.date)} → ${formatShortDate(summary.latest.date)}</div></div>`:"";
  host.innerHTML=`<div class="tracking-stat"><div class="label">Measurements</div><div class="value" data-analytics-value-key="weight-measurements">${summary.count}</div></div><div class="tracking-stat"><div class="label">Latest</div><div class="value" data-analytics-value-key="weight-latest">${latest}</div><div class="text-xs muted">${summary.latest?formatShortDate(summary.latest.date):"No measurement"}</div></div><div class="tracking-stat"><div class="label">${trend?"Trend change":"Change"}</div><div class="value" data-analytics-value-key="weight-change">${change}</div><div class="text-xs muted">${changeMeta}</div></div>${scaleRow}`;
 }
+// Trend and scale change in one line, for the Weight chart in Compare trends. Holds markup.
+function analyticsWeightChangeNote(entries,start,end,unit="lb"){
+ const summary=analyticsWeightRangeSummary(entries,start,end,unit),label=weightUnitLabel(unit),parts=[];
+ if(summary.trend)parts.push(`<b>Trend</b> ${analyticsFormatSigned(kgToWeight(summary.trend.changeKg,unit),1,` ${label}`)} (±${analyticsFormatNumber(kgToWeight(1.96*summary.trend.se,unit),1)})`);
+ if(summary.change!==null)parts.push(`<b>Scale</b> ${analyticsFormatSigned(summary.change,1,` ${label}`)}`);
+ return parts.join(" · ");
+}
 function analyticsWeightMovingAveragePoints(entries,unit="lb",windowSize=7){
  const size=Math.max(2,Math.floor(Number(windowSize)||7)),sorted=(Array.isArray(entries)?entries:[]).filter(entry=>validIsoDate(entry?.date)&&Number.isFinite(Number(entry.kg))&&Number(entry.kg)>0).slice().sort((a,b)=>a.date.localeCompare(b.date));
  const points=[];for(let i=size-1;i<sorted.length;i++){const window=sorted.slice(i-size+1,i+1),meanKg=analyticsCentre(window.map(entry=>Number(entry.kg)));points.push({date:sorted[i].date,value:kgToWeight(meanKg,unit),measurements:size})}
@@ -16820,7 +16829,8 @@ function renderAnalyticsScreen(){
  if(description&&smallMultiples)description.textContent="These measures use different units, so each has its own chart. All charts share the same dates.";
  const compareAgg=analyticsAggregateRows(rows,[...new Set(compareDefs.map(d=>d.source))],start,end),compareRows=analyticsBuildCompareRows(compareAgg.rows.map(r=>Number.isFinite(r.weightKg)?{...r,weightKg:kgToWeight(r.weightKg,compareWeightUnit)}:r),compareDefs,smallMultiples?"raw":compareUnit);
  const weeklyCompare=compareAgg.bucket==="week",goalFor={idx_calories:goals?.calories,idx_protein:goals?.protein,idx_carbs:goals?.carbs,idx_fat:goals?.fat};
- const compareSeries=compareDefs.map(d=>({...d,maxGapDays:d.source==="weightKg"?14:weeklyCompare?8:1}));
+ const weightNote=rangeInvalid?"":analyticsWeightChangeNote(profileData.weightEntries,start,end,compareWeightUnit);
+ const compareSeries=compareDefs.map(d=>({...d,noteMarkup:d.source==="weightKg"?weightNote:"",maxGapDays:d.source==="weightKg"?14:weeklyCompare?8:1}));
  const compareGoals=compareUnit==="index"&&!smallMultiples?[]:compareDefs.filter(d=>Number(goalFor[d.key])>0).map(d=>({seriesKey:d.key,value:Number(goalFor[d.key]),color:d.color,label:`${d.label} goal`,short:`${d.label} goal`}));
  renderAnalyticsSeriesChart("analyticsCompareChart","analyticsCompareLegend",compareRows,"compare",compareSeries,compareUnit,{smallMultiples,goals:compareGoals,bucket:compareAgg.bucket,emptyText:"Nothing logged in this date range yet. Log food or weight, or choose a longer range."});
  renderAnalyticsNutritionSummary(start,end,profileData,rangeInvalid);
