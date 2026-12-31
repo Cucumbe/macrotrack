@@ -103,7 +103,7 @@
       async function save(records,reason){
         const storage={};for(const [key,value] of records)storage[key]=typeof value==="string"?value:JSON.stringify(value);
         const createdAt=new Date().toISOString(),id=`${createdAt}-${Math.random().toString(36).slice(2,8)}`;
-        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.138",createdAt,storage}));
+        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.139",createdAt,storage}));
         const bytes=typeof CompressionStream==="function"?await through(text,new CompressionStream("gzip")):text;
         const about={id,reason,createdAt,size:bytes.length,fingerprint:await fingerprint(bytes),checked:false,days:0,lastDay:""};
         await run("readwrite",(info,data)=>{info.put(about,id);data.put(bytes,id)});
@@ -178,7 +178,7 @@
     async function upgradeRecords({records,note,write,reread}){
       const {upgrading,...settled}=note;let stopped=false;
       const putBack=async copy=>{
-        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.138"};
+        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.139"};
         const back=new Map(old);for(const key of now.keys())if(!old.has(key))back.set(key,undefined);
         await write(back,failed);
         return {records:old,note:failed,problem:"failed"};
@@ -191,7 +191,7 @@
       }
       if(Number(records.get(RECORDS_VERSION_KEY)||1)>=RECORDS_VERSION)return {records,note:settled,problem:""};
       // The same app version would only fail in the same way again.
-      if(settled.failed==="2.18.138")return {records,note:settled,problem:"failed"};
+      if(settled.failed==="2.18.139")return {records,note:settled,problem:"failed"};
       const steps=async()=>{
         const copy=await safetyCopies.save(records,"update");
         const earlier=(await safetyCopies.list()).filter(item=>item.reason==="update"&&item.id!==copy&&!item.used);
@@ -217,7 +217,7 @@
         const space=error?.name==="QuotaExceededError";
         if(stored?.get(RECORDS_VERSION_KEY)===String(RECORDS_VERSION)&&sameRecordsUpgraded(records,stored))return {records:stored,note:{...settled},problem:""};
         if(space)return {records,note:settled,problem:"space",error};
-        const failed={...settled,failed:"2.18.138"};
+        const failed={...settled,failed:"2.18.139"};
         await write(new Map(),failed).catch(()=>{/* tried again at the next launch */});
         return {records,note:failed,problem:"failed",error};
       }finally{clearTimeout(limit)}
@@ -5654,7 +5654,7 @@ img,video{max-width:100%;height:auto}
 
 <script type="text/macrotrack" id="macroTrackApp">
 // The app version. tools/build.py fills it in from app/version.json.
-const APP_VERSION="2.18.138";
+const APP_VERSION="2.18.139";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -7445,7 +7445,7 @@ const MY_FOODS_LIMIT=300;
 // Read once by the migration below, then removed from the device.
 const LEGACY_FOOD_KEYS=["macrotrack_saved_foods_v1","macrotrack_recent_foods_v1","macrotrack_recent_food_tombstones_v1"];
 const MY_FOOD_ORIGINS=["custom","edited","database","scan"];
-const MY_FOOD_META_FIELDS=new Set(["id","by","aliases","starred","starredAt","lastUsed","useCount","useCounts","lastAmount","origin","createdAt","updatedAt","savedAt","timestamp","date","multiplier","portionLabel","portionUnit","portionAmount","estimated","estimateLevel","mealId"]);
+const MY_FOOD_META_FIELDS=new Set(["id","by","addedBy","aliases","starred","starredAt","lastUsed","useCount","useCounts","lastAmount","origin","createdAt","updatedAt","savedAt","timestamp","date","multiplier","portionLabel","portionUnit","portionAmount","estimated","estimateLevel","mealId"]);
 let myFoods=loadMyFoods();
 function setMyFoods(value){return myFoods=value}
 // ---------------- MY FOODS ----------------
@@ -7497,6 +7497,7 @@ function normalizeMyFood(row){
  food.useCounts=counts;
  food.useCount=Object.values(counts).reduce((sum,n)=>sum+n,0);
  food.lastAmount=normalizeMyFoodAmount(row.lastAmount);
+ if(typeof row.addedBy==="string"&&row.addedBy)food.addedBy=row.addedBy.slice(0,16);
  food.createdAt=String(row.createdAt||"");
  food.updatedAt=String(row.updatedAt||row.createdAt||"");
  return Object.assign(food,keptAuthor(row));
@@ -7519,6 +7520,7 @@ function mergeMyFoodRecords(a,b){
  const merged={...myFoodDefinition(defWinner),id:keep,origin:defWinner.origin,starred,starredAt:starA>=starB?a.starredAt:b.starredAt,
   lastUsed:usageWinner.lastUsed,useCounts:counts,useCount:Object.values(counts).reduce((sum,n)=>sum+n,0),lastAmount:usageWinner.lastAmount||a.lastAmount||b.lastAmount||null,
   createdAt:created,updatedAt:defWinner.updatedAt,...keptAuthor(defWinner)};
+ const added=[a.addedBy,b.addedBy].filter(Boolean).sort()[0];if(added)merged.addedBy=added;
  if(ids.length>1)merged.aliases=ids.slice(1);
  return merged;
 }
@@ -7646,12 +7648,13 @@ function saveMyFoodDefinition(base,{id=null,origin="custom",definitionChanged=tr
  const byId=id!=null?myFoodById(id):null,sameName=myFoodByIdentity(base);
  const existing=byId||sameName;
  if(!existing){
-  const record=normalizeMyFood({...myFoodDefinition(base),id:myFoodNewId(),origin,createdAt:now,updatedAt:now});
+  const record=normalizeMyFood({...myFoodDefinition(base),id:myFoodNewId(),origin,addedBy:sharedAuthor(),createdAt:now,updatedAt:now});
   myFoods.unshift(record);myFoods=pruneMyFoods(sortMyFoods(myFoods),MY_FOODS_LIMIT,record.id);
   return myFoodById(record.id);
  }
  let record=existing;
- if(definitionChanged)record=normalizeMyFood({...existing,...myFoodDefinition(base),packagePieceName:base.packagePieceName||"",name:base.name,brand:base.brand||"",id:existing.id,origin,lastAmount:lastAmountForServing(existing,base),updatedAt:now});
+ // Who added it, and when, stay as they were ("-": nobody knows): Recents goes by them for a food that was never logged.
+ if(definitionChanged)record=normalizeMyFood({...existing,...myFoodDefinition(base),packagePieceName:base.packagePieceName||"",name:base.name,brand:base.brand||"",id:existing.id,origin,lastAmount:lastAmountForServing(existing,base),addedBy:existing.addedBy||existing.by||"-",createdAt:existing.createdAt||existing.updatedAt||now,updatedAt:now});
  replaceMyFood(record,existing);
  // Renaming a food onto another food's name and brand joins the two records.
  if(sameName&&byId&&sameName!==byId){
@@ -20511,7 +20514,7 @@ function showQuickLogWho(){document.getElementById("quickLogRecentWho").classLis
 const recentsOfOne=()=>(sharedWorkspaceState?.profiles.length||0)>1&&!quickLogRecentsOfBoth()?activeSharedProfile():null;
 function setQuickLogRecentsOfBoth(both){saveQuickLogRecentsOfBoth(both);renderQuickLogRecent();showQuickLogListTop();growQuickLogList()}
 // My foods is one list for both. A food is this person's when they logged it, or added it and nobody logged it yet.
-const savedBy=(row,person)=>Boolean(row.by)&&row.by===String(person.id).slice(-8);
+const savedBy=(row,person)=>(row.addedBy||row.by)===String(person.id).slice(-8);
 function recentFoodTimes(person){
  if(!person)return myFoodRecency;
  const logged=new Map();
