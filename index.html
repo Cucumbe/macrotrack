@@ -103,7 +103,7 @@
       async function save(records,reason){
         const storage={};for(const [key,value] of records)storage[key]=typeof value==="string"?value:JSON.stringify(value);
         const createdAt=new Date().toISOString(),id=`${createdAt}-${Math.random().toString(36).slice(2,8)}`;
-        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.139",createdAt,storage}));
+        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.140",createdAt,storage}));
         const bytes=typeof CompressionStream==="function"?await through(text,new CompressionStream("gzip")):text;
         const about={id,reason,createdAt,size:bytes.length,fingerprint:await fingerprint(bytes),checked:false,days:0,lastDay:""};
         await run("readwrite",(info,data)=>{info.put(about,id);data.put(bytes,id)});
@@ -178,7 +178,7 @@
     async function upgradeRecords({records,note,write,reread}){
       const {upgrading,...settled}=note;let stopped=false;
       const putBack=async copy=>{
-        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.139"};
+        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.140"};
         const back=new Map(old);for(const key of now.keys())if(!old.has(key))back.set(key,undefined);
         await write(back,failed);
         return {records:old,note:failed,problem:"failed"};
@@ -191,7 +191,7 @@
       }
       if(Number(records.get(RECORDS_VERSION_KEY)||1)>=RECORDS_VERSION)return {records,note:settled,problem:""};
       // The same app version would only fail in the same way again.
-      if(settled.failed==="2.18.139")return {records,note:settled,problem:"failed"};
+      if(settled.failed==="2.18.140")return {records,note:settled,problem:"failed"};
       const steps=async()=>{
         const copy=await safetyCopies.save(records,"update");
         const earlier=(await safetyCopies.list()).filter(item=>item.reason==="update"&&item.id!==copy&&!item.used);
@@ -217,7 +217,7 @@
         const space=error?.name==="QuotaExceededError";
         if(stored?.get(RECORDS_VERSION_KEY)===String(RECORDS_VERSION)&&sameRecordsUpgraded(records,stored))return {records:stored,note:{...settled},problem:""};
         if(space)return {records,note:settled,problem:"space",error};
-        const failed={...settled,failed:"2.18.139"};
+        const failed={...settled,failed:"2.18.140"};
         await write(new Map(),failed).catch(()=>{/* tried again at the next launch */});
         return {records,note:failed,problem:"failed",error};
       }finally{clearTimeout(limit)}
@@ -765,6 +765,7 @@
     #foodList .food-swipe-item+.food-swipe-item{border-top:1px solid var(--mt-line)}
     #foodList .food-swipe-item .food-swipe-front{padding-right:0;background:var(--food-swipe-row-bg,#131c2b)}
     body[data-profile-theme="pink"] #foodList .food-swipe-item .food-swipe-front{--food-swipe-row-bg:#211722}
+    body[data-color-mode="dark"][data-profile-theme="pink"] #foodList .food-swipe-item .food-swipe-front{--food-swipe-row-bg:#2a1b27}
     body[data-color-mode="light"] #foodList .food-swipe-item .food-swipe-front{--food-swipe-row-bg:#fff}
     .home-diary-row{display:flex;align-items:center;gap:14px;min-height:66px;padding:12px 18px;cursor:pointer;outline:none;transition:background-color .14s ease}
     .home-diary-row:active{background:var(--mt-inset)}
@@ -968,6 +969,19 @@
     body[data-color-mode="light"]{--mt-meal-card:linear-gradient(135deg,rgba(129,140,248,.21),rgba(129,140,248,.08));--mt-meal-line:rgba(129,140,248,.32)}
     body[data-color-mode="light"][data-profile-theme="pink"]{--mt-meal-card:linear-gradient(135deg,rgba(242,135,189,.29),rgba(242,135,189,.12));--mt-meal-line:rgba(242,135,189,.4)}
     .ql-meal-card,.quick-log-recent-card.is-meal{background:var(--mt-meal-card);box-shadow:inset 0 0 0 1px var(--mt-meal-line)}
+    /* In the diary, foods lie on the lighter panel instead of on darker cards. The tint is stronger there on dark screens
+       and softer on light ones, so that a meal stands out from the foods much as in Recents, with its small text still readable. It lies over the
+       row's own solid color, which hides the delete button until a swipe. */
+    .food-swipe-item--diary.is-meal{--mt-meal-card:linear-gradient(135deg,rgba(129,140,248,.22),rgba(129,140,248,.1))}
+    body[data-profile-theme="pink"] .food-swipe-item--diary.is-meal{--mt-meal-card:linear-gradient(135deg,rgba(242,135,189,.21),rgba(242,135,189,.1))}
+    body[data-color-mode="light"] .food-swipe-item--diary.is-meal{--mt-meal-card:linear-gradient(135deg,rgba(129,140,248,.17),rgba(129,140,248,.06))}
+    body[data-color-mode="light"][data-profile-theme="pink"] .food-swipe-item--diary.is-meal{--mt-meal-card:linear-gradient(135deg,rgba(242,135,189,.24),rgba(242,135,189,.08))}
+    :is(#foodList,#foodDiaryExpandedList) .food-swipe-item--diary.is-meal>.food-swipe-front{background-image:var(--mt-meal-card);box-shadow:inset 0 0 0 1px var(--mt-meal-line)}
+    #foodDiaryExpandedList .food-swipe-item--diary.is-meal{margin:0 -16px}
+    #foodDiaryExpandedList .food-swipe-item--diary.is-meal>.food-swipe-front{padding:0 27px 0 16px}
+    #foodDiaryExpandedList .food-swipe-item--diary.is-meal .food-row{padding-top:14px;border-bottom:0}
+    #foodDiaryExpandedList .food-swipe-item--diary.is-meal+.food-swipe-item .food-row{padding-top:14px}
+    .home-diary-card:has(#foodList>.is-meal:first-child){padding-top:0}
     .ql-meal-main{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:11px;text-align:left;color:inherit;background:none;padding:0}
     .ql-meal-icon{flex:0 0 auto;display:grid;place-items:center;width:42px;height:42px;border-radius:13px;background:rgba(129,140,248,.25);color:#818cf8}
     .ql-meal-icon svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
@@ -5654,7 +5668,7 @@ img,video{max-width:100%;height:auto}
 
 <script type="text/macrotrack" id="macroTrackApp">
 // The app version. tools/build.py fills it in from app/version.json.
-const APP_VERSION="2.18.139";
+const APP_VERSION="2.18.140";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -9099,7 +9113,7 @@ function foodSwipeRow(food,kind,innerHtml,plain=false){
  const type=kind==="diary"?"diary":"my";
  const id=String(food?.id??""),identity=foodIdentityKey(food),name=String(food?.name||"Unnamed food");
  const label=type==="diary"?"food diary":"My foods";
- const diaryClass=type==="diary"?" food-swipe-item--diary":"";
+ const diaryClass=type==="diary"?" food-swipe-item--diary"+(isLoggedMeal(food)?" is-meal":""):"";
  const collectionClass=type==="my"?" food-swipe-item--saved-food":"";
  return `<div class="food-swipe-item${plain?" food-swipe-item--plain":""}${diaryClass}${collectionClass}" data-food-swipe data-food-kind="${type}" data-food-id="${escapeHTML(encodeURIComponent(id))}" data-food-identity="${escapeHTML(encodeURIComponent(identity))}" data-food-name="${escapeHTML(encodeURIComponent(name))}"><button type="button" class="food-swipe-delete" data-food-swipe-delete tabindex="-1" aria-label="Remove ${escapeHTML(name)} from ${label}">${SWIPE_TRASH}</button><div class="food-swipe-front">${innerHtml}</div></div>`;
 }
