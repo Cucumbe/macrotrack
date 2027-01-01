@@ -103,7 +103,7 @@
       async function save(records,reason){
         const storage={};for(const [key,value] of records)storage[key]=typeof value==="string"?value:JSON.stringify(value);
         const createdAt=new Date().toISOString(),id=`${createdAt}-${Math.random().toString(36).slice(2,8)}`;
-        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.155",createdAt,storage}));
+        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.156",createdAt,storage}));
         const bytes=typeof CompressionStream==="function"?await through(text,new CompressionStream("gzip")):text;
         const about={id,reason,createdAt,size:bytes.length,fingerprint:await fingerprint(bytes),checked:false,days:0,lastDay:""};
         await run("readwrite",(info,data)=>{info.put(about,id);data.put(bytes,id)});
@@ -178,7 +178,7 @@
     async function upgradeRecords({records,note,write,reread}){
       const {upgrading,...settled}=note;let stopped=false;
       const putBack=async copy=>{
-        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.155"};
+        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.156"};
         const back=new Map(old);for(const key of now.keys())if(!old.has(key))back.set(key,undefined);
         await write(back,failed);
         return {records:old,note:failed,problem:"failed"};
@@ -191,7 +191,7 @@
       }
       if(Number(records.get(RECORDS_VERSION_KEY)||1)>=RECORDS_VERSION)return {records,note:settled,problem:""};
       // The same app version would only fail in the same way again.
-      if(settled.failed==="2.18.155")return {records,note:settled,problem:"failed"};
+      if(settled.failed==="2.18.156")return {records,note:settled,problem:"failed"};
       const steps=async()=>{
         const copy=await safetyCopies.save(records,"update");
         const earlier=(await safetyCopies.list()).filter(item=>item.reason==="update"&&item.id!==copy&&!item.used);
@@ -217,7 +217,7 @@
         const space=error?.name==="QuotaExceededError";
         if(stored?.get(RECORDS_VERSION_KEY)===String(RECORDS_VERSION)&&sameRecordsUpgraded(records,stored))return {records:stored,note:{...settled},problem:""};
         if(space)return {records,note:settled,problem:"space",error};
-        const failed={...settled,failed:"2.18.155"};
+        const failed={...settled,failed:"2.18.156"};
         await write(new Map(),failed).catch(()=>{/* tried again at the next launch */});
         return {records,note:failed,problem:"failed",error};
       }finally{clearTimeout(limit)}
@@ -4262,14 +4262,14 @@ img,video{max-width:100%;height:auto}
       <div id="analyticsRangeChips" class="analytics-range-row" role="group" aria-label="Date range presets">
         <div id="analyticsRangeTrack" class="analytics-range-track">
           <button id="analyticsRangeToggle" type="button" class="analytics-range-knob" aria-expanded="false" aria-controls="analyticsRangePeriods" aria-label="Show time spans" onclick="toggleAnalyticsRangePicker()"><svg viewBox="0 0 12 16" aria-hidden="true" focusable="false"><path d="M3 3.5 8.5 8 3 12.5"/></svg></button>
-          <div id="analyticsRangePeriods" class="analytics-range-periods"><button type="button" class="analytics-range-chip analytics-range-placeholder" onclick="toggleAnalyticsRangePicker()">Select…</button><button type="button" class="analytics-range-chip" data-range-preset="1week" aria-pressed="false" onclick="tapAnalyticsRangeChip('1week')">1W</button><button type="button" class="analytics-range-chip" data-range-preset="1month" aria-pressed="false" onclick="tapAnalyticsRangeChip('1month')">1M</button><button type="button" class="analytics-range-chip" data-range-preset="2months" aria-pressed="false" onclick="tapAnalyticsRangeChip('2months')">2M</button><button type="button" class="analytics-range-chip" data-range-preset="3months" aria-pressed="false" onclick="tapAnalyticsRangeChip('3months')">3M</button><button type="button" class="analytics-range-chip" data-range-preset="6months" aria-pressed="false" onclick="tapAnalyticsRangeChip('6months')">6M</button><button type="button" class="analytics-range-chip" data-range-preset="1year" aria-pressed="false" onclick="tapAnalyticsRangeChip('1year')">1Y</button></div>
+          <div id="analyticsRangePeriods" class="analytics-range-periods"><button type="button" class="analytics-range-chip analytics-range-placeholder" onclick="toggleAnalyticsRangePicker()">Select…</button><button type="button" class="analytics-range-chip" data-range-preset="1week" aria-pressed="false" onclick="tapAnalyticsRangeChip('1week')">1W</button><button type="button" class="analytics-range-chip" data-range-preset="2weeks" aria-pressed="false" onclick="tapAnalyticsRangeChip('2weeks')">2W</button><button type="button" class="analytics-range-chip" data-range-preset="1month" aria-pressed="false" onclick="tapAnalyticsRangeChip('1month')">1M</button><button type="button" class="analytics-range-chip" data-range-preset="3months" aria-pressed="false" onclick="tapAnalyticsRangeChip('3months')">3M</button><button type="button" class="analytics-range-chip" data-range-preset="6months" aria-pressed="false" onclick="tapAnalyticsRangeChip('6months')">6M</button><button type="button" class="analytics-range-chip" data-range-preset="1year" aria-pressed="false" onclick="tapAnalyticsRangeChip('1year')">1Y</button></div>
         </div>
         <button type="button" class="analytics-range-chip analytics-range-extra" data-range-preset="sinceStartingWeight" aria-pressed="false" onclick="tapAnalyticsRangeChip('sinceStartingWeight')">Since start weight</button><button type="button" class="analytics-range-chip analytics-range-extra" data-range-preset="all" aria-pressed="false" onclick="tapAnalyticsRangeChip('all')">All</button><button type="button" class="analytics-range-chip analytics-range-extra" data-range-preset="custom" aria-pressed="false" onclick="tapAnalyticsRangeChip('custom')">Custom</button>
       </div>
       <select id="analyticsRangePreset" class="analytics-range-select-proxy" aria-hidden="true" tabindex="-1" onchange="handleAnalyticsRangePresetChange()">
           <option value="1week">1 week</option>
+          <option value="2weeks">2 weeks</option>
           <option value="1month">1 month</option>
-          <option value="2months">2 months</option>
           <option value="3months">3 months</option>
           <option value="6months">6 months</option>
           <option value="1year">1 year</option>
@@ -5761,7 +5761,7 @@ img,video{max-width:100%;height:auto}
 
 <script type="text/macrotrack" id="macroTrackApp">
 // The app version. tools/build.py fills it in from app/version.json.
-const APP_VERSION="2.18.155";
+const APP_VERSION="2.18.156";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -16211,7 +16211,7 @@ function analyticsSummaryWeightTimeline(ctx){
  const rd=Math.max(Math.abs(lo),Math.abs(hi))<1?2:1,kcalDay=Math.abs(c.perWeekKg)/7*KCAL_PER_KG_TISSUE,dir=!c.clear?"flat":c.changeKg>0?"up":"down";
  const text=dir==="flat"?analyticsSummaryLine(["No clear change",`between ${analyticsFormatSigned(lo,rd)} and ${analyticsFormatSigned(hi,rd)} ${u}/week`]):analyticsSummaryLine([`${dir==="down"?"Down":"Up"} ${fmt(Math.abs(rate),rd)} ${u}/week (${fmt(Math.abs(pct),pct<1&&pct>-1?2:1)}% of body weight)`,`likely ${fmt(Math.min(Math.abs(lo),Math.abs(hi)),rd)}–${fmt(Math.max(Math.abs(lo),Math.abs(hi)),rd)}`]);
  const details=[how,
-  `Your data: ${analyticsSummaryPlural(n,"weigh-in")} over ${analyticsSummaryPlural(span,"day")}. The trend moved ${analyticsFormatSigned(W(c.changeKg),1,` ${u}`)} from ${formatShortDate(c.first)} to ${formatShortDate(c.last)}, or ${analyticsFormatSigned(rate,2,` ${u}`)} a week (95% range ${analyticsFormatSigned(lo,2)} to ${analyticsFormatSigned(hi,2)})${dir==="flat"?", which includes no change":""}. Two weigh-ins a day apart can differ by up to about ${fmt(apart(1),1)} ${u}, and a week apart by ${fmt(apart(7),1)} ${u}, without any real change. The label at the end of the green line is the latest rate, which can differ from this average over the whole range.`,
+  `Your data: ${analyticsSummaryPlural(n,"weigh-in")} over ${analyticsSummaryPlural(span,"day")}. The trend moved ${analyticsFormatSigned(W(c.changeKg),1,` ${u}`)} from ${formatShortDate(c.first)} to ${formatShortDate(c.last)}, or ${analyticsFormatSigned(rate,2,` ${u}`)} a week (95% range ${analyticsFormatSigned(lo,2)} to ${analyticsFormatSigned(hi,2)})${dir==="flat"?", which includes no change":""}. Two weigh-ins a day apart can differ by up to about ${fmt(apart(1),1)} ${u}, and a week apart by ${fmt(apart(7),1)} ${u}, without any real change.`,
   dir==="flat"?"Science: day-to-day weight moves with water, salt, glycogen and gut contents, so small real changes take several weeks of weigh-ins to show.":`Science: ${dir==="down"?"losing about 0.5–1% of body weight a week is a commonly advised pace that limits muscle loss; faster loss tends to cost more lean tissue. ":""}By the 7,700 kcal/kg rule of thumb this rate matches roughly ${fmt(Math.round(kcalDay/10)*10)} kcal a day ${dir==="down"?"below":"above"} balance, but early and short-term changes are partly water and glycogen, so treat that as a rough guide.`,
   `Method: a local linear trend with a Kalman smoother, which weighs every reading by how noisy your scale readings are and widens the range across gaps. Water held for several weeks can still look like real change. Sources: ${ANALYTICS_SUMMARY_SOURCES.smoothing}; ${dir==="down"?ANALYTICS_SUMMARY_SOURCES.pace+"; ":""}${ANALYTICS_SUMMARY_SOURCES.hall}.`];
  return {kind:"takeaway",text,details};
@@ -16364,7 +16364,7 @@ let analyticsRangePickerOpen=false,analyticsRangePickerCloseTimer=null,analytics
 const analyticsChartRangeZoomStack=[],analyticsChartRangeRedoStack=[];
 function setAnalyticsCustomDatesEditing(value){return analyticsCustomDatesEditing=value}
 function clearAnalyticsChartRangeHistory(){analyticsChartRangeZoomStack.length=0;analyticsChartRangeRedoStack.length=0}
-const ANALYTICS_RANGE_PRESETS=new Set(["1week","1month","2months","3months","6months","1year","sinceStartingWeight","all","custom"]);
+const ANALYTICS_RANGE_PRESETS=new Set(["1week","2weeks","1month","3months","6months","1year","sinceStartingWeight","all","custom"]);
 function analyticsAllDates(profileData=analyticsCurrentProfileData()){
  const profileFoods=Array.isArray(profileData?.foods)?profileData.foods:[],profileWeights=Array.isArray(profileData?.weightEntries)?profileData.weightEntries:[],profileCycles=Array.isArray(profileData?.cycleEntries)?profileData.cycleEntries:[],profileWorkouts=Array.isArray(profileData?.workoutEntries)?profileData.workoutEntries:[];
  return [...new Set([...profileFoods,...profileWeights,...profileCycles,...profileWorkouts].map(e=>e.date).filter(validIsoDate))].sort();
@@ -16380,8 +16380,8 @@ function analyticsRangeForPreset(preset,dates,weights,referenceDate=today()){
  const orderedDates=(Array.isArray(dates)?dates:[]).filter(validIsoDate).sort(),end=referenceDate;
  if(preset==="all")return {start:orderedDates[0]||referenceDate,end:orderedDates[orderedDates.length-1]||referenceDate};
  if(preset==="1week")return {start:addIsoDays(referenceDate,-6),end};
+ if(preset==="2weeks")return {start:addIsoDays(referenceDate,-13),end};
  if(preset==="1month")return {start:subtractIsoMonths(referenceDate,1),end};
- if(preset==="2months")return {start:subtractIsoMonths(referenceDate,2),end};
  if(preset==="3months")return {start:subtractIsoMonths(referenceDate,3),end};
  if(preset==="6months")return {start:subtractIsoMonths(referenceDate,6),end};
  if(preset==="1year")return {start:subtractIsoMonths(referenceDate,12),end};
@@ -16398,8 +16398,8 @@ function renderAnalyticsRangePresetAvailability(){
  syncAnalyticsRangeChips();
 }
 const ANALYTICS_LONG_DATE_FORMAT=iso=>{const [y,m,d]=String(iso).split("-").map(Number);return new Date(Date.UTC(y,m-1,d)).toLocaleDateString(undefined,{month:"long",day:"numeric",year:"numeric",timeZone:"UTC"})};
-const ANALYTICS_RANGE_TOGGLE_LABELS=Object.freeze({"1week":"1 week","1month":"1 month","2months":"2 months","3months":"3 months","6months":"6 months","1year":"1 year",sinceStartingWeight:"Since starting weight",all:"All",custom:"Custom"});
-const ANALYTICS_RANGE_PERIOD_PRESETS=Object.freeze(["1week","1month","2months","3months","6months","1year"]);
+const ANALYTICS_RANGE_TOGGLE_LABELS=Object.freeze({"1week":"1 week","2weeks":"2 weeks","1month":"1 month","3months":"3 months","6months":"6 months","1year":"1 year",sinceStartingWeight:"Since starting weight",all:"All",custom:"Custom"});
+const ANALYTICS_RANGE_PERIOD_PRESETS=Object.freeze(["1week","2weeks","1month","3months","6months","1year"]);
 function syncAnalyticsRangeChips(){
  const select=document.getElementById("analyticsRangePreset");if(!select)return;
  const periodSelected=ANALYTICS_RANGE_PERIOD_PRESETS.includes(select.value);let order=0;
@@ -17211,7 +17211,7 @@ function renderAnalyticsWeightTimeline(host,legend,rows,entries,unit,profileData
  // median absolute residual within ±14 days). It shows day-to-day scale variation, not a
  // confidence interval for the trend, and is computed for display only.
  const spread=trendPoints.length?analyticsWeightTrendSpread(trendPoints,analyticsWeightTrendModel(trendSource),unit):[],bandSegments=analyticsSplitWeightSeries(spread,14).filter(segment=>segment.length>1),band=bandSegments.map(segment=>`<polygon class="analytics-weight-band" points="${segment.map(p=>`${xDay(p.date)},${yVal(p.value+p.spread)}`).join(" ")} ${segment.slice().reverse().map(p=>`${xDay(p.date)},${yVal(p.value-p.spread)}`).join(" ")}" style="fill:var(--mt-trend)" opacity=".13"><title>Typical day-to-day scale variation around the trend</title></polygon>`).join("");
- const lastTrend=trendPoints[trendPoints.length-1],endLabel=lastTrend?`<text class="analytics-end-label" x="${W-R}" y="17" text-anchor="end" style="fill:var(--mt-trend)">Trend ${formatWeightDisplay(lastTrend.value)} ${unit}${Number.isFinite(lastTrend.slopeKgPerWeek)?` · ${analyticsFormatSigned(kgToWeight(lastTrend.slopeKgPerWeek,unit),1,` ${unit}/wk`)}`:""}</text>`:"";
+ const lastTrend=trendPoints[trendPoints.length-1],rangeTrend=lastTrend?analyticsWeightTrendChange(trendSource,start,end):null,endLabel=lastTrend?`<text class="analytics-end-label" x="${W-R}" y="17" text-anchor="end" style="fill:var(--mt-trend)">Trend ${formatWeightDisplay(lastTrend.value)} ${unit}${Number.isFinite(rangeTrend?.perWeekKg)?` · ${analyticsFormatSigned(kgToWeight(rangeTrend.perWeekKg,unit),1,` ${unit}/wk`)}`:""}</text>`:"";
  host.innerHTML=`<svg class="tracking-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Observed weight measurements and weight trend${periodDates.length?" with recorded period-start markers":""}"${analyticsRangeBrushAttributes(minD,span,L,W-R,"round")}${chartPlotAttributes(T,H-B)}>${band}${grid}${periodMarkers}${rawDots}${trendLine}${trendDots}${movingLine}${movingDots}${endLabel}${ticks}<text x="${L}" y="17">${unit}</text></svg>`;
  legend.innerHTML=series.map(item=>analyticsLegendButton("weightCycle",item)).join("")+(trend.length?'<span class="tracking-legend-item tracking-legend-note"><i class="tracking-legend-swatch" style="background:var(--mt-trend);opacity:.25"></i>Shaded: typical day-to-day variation · trend breaks over 14-day gaps</span>':'<span class="tracking-legend-item tracking-legend-note">The trend appears after 5 weigh-ins within 28 days</span>')+(movingPoints.length?`<span class="tracking-legend-item"><i class="tracking-legend-swatch" style="background:#f59e0b"></i>7-measurement moving ${analyticsUseMedian?"median":"avg"}</span>`:"");
  attachAnalyticsChartInteractions(host);animateAnalyticsChartElements(host);
