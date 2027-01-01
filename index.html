@@ -103,7 +103,7 @@
       async function save(records,reason){
         const storage={};for(const [key,value] of records)storage[key]=typeof value==="string"?value:JSON.stringify(value);
         const createdAt=new Date().toISOString(),id=`${createdAt}-${Math.random().toString(36).slice(2,8)}`;
-        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.153",createdAt,storage}));
+        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.154",createdAt,storage}));
         const bytes=typeof CompressionStream==="function"?await through(text,new CompressionStream("gzip")):text;
         const about={id,reason,createdAt,size:bytes.length,fingerprint:await fingerprint(bytes),checked:false,days:0,lastDay:""};
         await run("readwrite",(info,data)=>{info.put(about,id);data.put(bytes,id)});
@@ -178,7 +178,7 @@
     async function upgradeRecords({records,note,write,reread}){
       const {upgrading,...settled}=note;let stopped=false;
       const putBack=async copy=>{
-        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.153"};
+        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.154"};
         const back=new Map(old);for(const key of now.keys())if(!old.has(key))back.set(key,undefined);
         await write(back,failed);
         return {records:old,note:failed,problem:"failed"};
@@ -191,7 +191,7 @@
       }
       if(Number(records.get(RECORDS_VERSION_KEY)||1)>=RECORDS_VERSION)return {records,note:settled,problem:""};
       // The same app version would only fail in the same way again.
-      if(settled.failed==="2.18.153")return {records,note:settled,problem:"failed"};
+      if(settled.failed==="2.18.154")return {records,note:settled,problem:"failed"};
       const steps=async()=>{
         const copy=await safetyCopies.save(records,"update");
         const earlier=(await safetyCopies.list()).filter(item=>item.reason==="update"&&item.id!==copy&&!item.used);
@@ -217,7 +217,7 @@
         const space=error?.name==="QuotaExceededError";
         if(stored?.get(RECORDS_VERSION_KEY)===String(RECORDS_VERSION)&&sameRecordsUpgraded(records,stored))return {records:stored,note:{...settled},problem:""};
         if(space)return {records,note:settled,problem:"space",error};
-        const failed={...settled,failed:"2.18.153"};
+        const failed={...settled,failed:"2.18.154"};
         await write(new Map(),failed).catch(()=>{/* tried again at the next launch */});
         return {records,note:failed,problem:"failed",error};
       }finally{clearTimeout(limit)}
@@ -3788,7 +3788,6 @@ img,video{max-width:100%;height:auto}
 .flex{display:flex}
 .table{display:table}
 .grid{display:grid}
-.contents{display:contents}
 .hidden{display:none}
 .h-12{height:3rem}
 .h-4{height:1rem}
@@ -5761,7 +5760,7 @@ img,video{max-width:100%;height:auto}
 
 <script type="text/macrotrack" id="macroTrackApp">
 // The app version. tools/build.py fills it in from app/version.json.
-const APP_VERSION="2.18.153";
+const APP_VERSION="2.18.154";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -12344,14 +12343,14 @@ function cycleSameDayMarkup(same,unit){
 }
 // Why the latest weigh-in may be high: only within the days compared above, and only after a rise since the last one.
 function cycleWeighInLines(profileData,model,date,change){
- if(!(change>0))return {lines:[],known:false};
+ if(!(change>=0.2))return {lines:[],known:false};
  const noun=model.iud?"bleed":"period",[from,to]=CYCLE_WEIGHT.near,unit=document.getElementById("weightChartUnit")?.value==="kg"?"kg":"lb",lines=[];
  const close=model.starts.some(s=>!s.approx&&dayDifference(s.date,date)>=0&&dayDifference(s.date,date)<=to)||(!model.iud&&model.next&&!model.next.overdue&&date>=addIsoDays(model.next.date,from)&&date<=addIsoDays(model.next.date,to));
  const bloated=model.entries.some(e=>dayDifference(e.date,date)>=0&&dayDifference(e.date,date)<=1&&(e.symptoms||[]).some(s=>/bloat/i.test(String(s))));
  const around=close?cycleWeightAround(profileData,model):null,known=!!around?.clear&&around.mean>0;
  if(known)lines.push(`Your weight ran about ${formatWeightDisplay(kgToWeight(around.mean,unit))} ${weightUnitLabel(unit)} higher around your last ${around.n} ${noun}s, then fell back. This may be the same.`);
- else if(around&&around.n>=2)lines.push(`Weight was up around ${around.up} of your last ${around.n} ${noun}s, not yet a clear pattern.`);
- if(bloated)lines.push("You logged bloating, which fits water.");
+ else if(around&&around.n>=2&&around.up>0)lines.push(`Weight was up around ${around.up} of your last ${around.n} ${noun}s, though it isn't a clear pattern yet.`);
+ if(bloated)lines.push("You logged bloating, which may mean extra water.");
  return {lines,known};
 }
 // The cards on the Cycle tab.
@@ -13560,32 +13559,80 @@ function dayIntakeTotals(date){
 function weighInExplanation(){
  const sorted=[...weightEntries].filter(w=>validIsoDate(w?.date)&&Number(w.kg)>0&&w.date<=today()).sort((a,b)=>a.date.localeCompare(b.date));
  if(sorted.length<2)return null;
- const latest=sorted[sorted.length-1],previous=sorted[sorted.length-2];
- if(dayDifference(previous.date,latest.date)>10)return null;
- const change=Number(latest.kg)-Number(previous.kg),dayBefore=addIsoDays(latest.date,-1),lines=[];
+ const latest=sorted[sorted.length-1],previous=sorted[sorted.length-2],gap=dayDifference(previous.date,latest.date);
+ if(gap>10)return null;
+ const change=Number(latest.kg)-Number(previous.kg),dayBefore=addIsoDays(latest.date,-1),unit=lifeWeightUnit(),lines=[];
+ const ranges=[...new Set([...dateRangesForDate(latest.date),...dateRangesForDate(dayBefore)].map(r=>r.label))];
+ if(Math.abs(change)<0.2){
+  lines.push("About the same as last time.");
+  if(ranges.length)lines.push(`During ${ranges.join(" and ")}.`);
+  return {latest,previous,change,lines};
+ }
  // How far apart two weigh-ins this many days apart usually land with no real change, from the weight trend model.
  const model=analyticsWeightTrendModel(sorted);
- if(model&&sorted.length>=10){const usual=1.96*Math.sqrt(2*model.noise**2+dayDifference(previous.date,latest.date)*model.drift**2),range=`±${formatWeightDisplay(kgToWeight(usual,lifeWeightUnit()))} ${weightUnitLabel(lifeWeightUnit())}`;lines.push(Math.abs(change)<=usual?`Within your usual scatter (${range}), so it says little by itself.`:`Bigger than your usual scatter (${range}).`)}
- const before=dayIntakeTotals(dayBefore),usualRows=[];
- for(let i=2;i<=15;i++){const t=dayIntakeTotals(addIsoDays(latest.date,-i));if(t)usualRows.push(t)}
- if(before&&usualRows.length>=4){
-  const avg=key=>usualRows.reduce((n,t)=>n+t[key],0)/usualRows.length;
-  const carbDiff=before.carbs-avg("carbs"),kcalDiff=before.calories-avg("calories");
-  if(Math.abs(carbDiff)>=50)lines.push(`Carbs the day before were about ${fmtWhole(Math.abs(carbDiff))} g ${carbDiff>0?"above":"below"} your usual. Stored carbohydrate holds water, so the scale tends to move the same way.`);
-  const goodSodium=before.sodiumCoverage!=null&&before.sodiumCoverage>=0.8&&usualRows.every(t=>t.sodiumCoverage!=null&&t.sodiumCoverage>=0.8);
-  if(goodSodium){const sodiumDiff=before.sodium-avg("sodium");if(Math.abs(sodiumDiff)>=1000)lines.push(`Sodium the day before was about ${fmtWhole(Math.abs(sodiumDiff))} mg ${sodiumDiff>0?"above":"below"} usual. Extra salt can hold a little water for a day or two; in a controlled feeding trial the effect on weight was small.`)}
-  if(Math.abs(kcalDiff)>=500)lines.push(`You ate about ${fmtWhole(Math.abs(kcalDiff))} kcal ${kcalDiff>0?"more":"less"} than usual the day before, so there was ${kcalDiff>0?"more":"less"} food still in the gut.`);
- }else if(!before)lines.push("No food logged the day before, so intake can’t be compared.");
- if(isPinkProfileActive()){
+ let bigger=false;
+ if(model&&sorted.length>=10){
+  const usual=1.96*Math.sqrt(2*model.noise**2+gap*model.drift**2),range=`${formatWeightDisplay(kgToWeight(usual,unit))} ${weightUnitLabel(unit)}`;
+  bigger=Math.abs(change)>usual;
+  lines.push(bigger
+   ?`A bigger change than usual for you. Yours usually moves by up to ${range}${gap>1?` over ${gap} days`:""}.`
+   :gap>1
+    ?`A normal change between weigh-ins. Yours usually moves by up to ${range} over ${gap} days.`
+    :`A normal day-to-day change. Yours usually moves by up to ${range} either way.`);
+ }
+ const dir=change>0?1:-1,reasons=[];
+ let generalCycle="";
+ if(isPinkProfileActive()&&change>=0.2){
   // Not with a hormonal IUD and no monthly rhythm, where bleeding is no guide to the hormone changes behind the bloating.
   const cycle=getCycleEstimateModel(),estimate=cycle.iud?null:getCycleEstimateForDate(latest.date,cycle),due=estimate?.isProjected&&cycle.next&&!cycle.next.overdue&&latest.date>=addIsoDays(cycle.next.date,-5),own=cycleWeighInLines(analyticsCurrentProfileData(),cycle,latest.date,change);
   // The person's own repeated rise says more than the general line, and logged dates are enough for it with an IUD too.
-  lines.push(...own.lines);
-  if(!own.known&&estimate&&((estimate.part==="period"&&estimate.cycleDay<=3)||(estimate.cycleLength&&estimate.cycleDay>estimate.cycleLength-5)||due))lines.push(`Cycle day ${estimate.cycleDay}: bloating is most often reported just before and on the first day of a period.`);
+  reasons.push(...own.lines);
+  if(!own.known&&estimate&&((estimate.part==="period"&&estimate.cycleDay<=3)||(estimate.cycleLength&&estimate.cycleDay>estimate.cycleLength-5)||due))generalCycle=`Cycle day ${estimate.cycleDay}: water retention and bloating may pick up just before or at the start of a period.`;
  }
- const ranges=[...new Set([...dateRangesForDate(latest.date),...dateRangesForDate(dayBefore)].map(r=>r.label))];
+ const status=getLoggingCompletenessMap(),before=dayIntakeTotals(dayBefore),beforeStatus=status.get(dayBefore)||"not_confirmed";
+ const usualRows=[];
+ if(before&&beforeStatus==="complete"){
+  for(let i=2;i<=15;i++){const d=addIsoDays(latest.date,-i);if(status.get(d)!=="complete")continue;const t=dayIntakeTotals(d);if(t)usualRows.push(t)}
+ }
+ let saltReason="";
+ if(before&&beforeStatus==="complete"&&usualRows.length>=4){
+  const prevDay=addIsoDays(previous.date,-1),prev=status.get(prevDay)==="complete"?dayIntakeTotals(prevDay):null;
+  const avg=key=>usualRows.reduce((n,t)=>n+t[key],0)/usualRows.length;
+  const fits=(key,limit,prevOk=true)=>{const diff=before[key]-avg(key);return diff*dir>=limit&&(!prev||!prevOk||(before[key]-prev[key])*dir>=limit/2)};
+  const carbFits=fits("carbs",50),kcalFits=fits("calories",500),carbDiff=Math.abs(before.carbs-avg("carbs"));
+  if(carbFits&&kcalFits){
+   reasons.push(dir>0
+    ?`You ate more than usual the day before, including about ${fmtWhole(carbDiff)} g more carbs. That may mean extra water and food in your gut.`
+    :`You ate less than usual the day before, including about ${fmtWhole(carbDiff)} g fewer carbs. That may mean less water and food in your gut.`);
+  }else if(carbFits){
+   reasons.push(dir>0
+    ?`You had about ${fmtWhole(carbDiff)} g more carbs than usual the day before, which may mean extra water.`
+    :`You had about ${fmtWhole(carbDiff)} g fewer carbs than usual the day before, which may mean less water.`);
+  }else if(kcalFits){
+   reasons.push(dir>0
+    ?"You ate more than usual the day before, which may mean extra food in your gut."
+    :"You ate less than usual the day before, which may mean less food in your gut.");
+  }
+  const goodSodium=before.sodiumCoverage!=null&&before.sodiumCoverage>=0.8&&usualRows.every(t=>t.sodiumCoverage!=null&&t.sodiumCoverage>=0.8);
+  const prevGoodSodium=!!(prev&&prev.sodiumCoverage!=null&&prev.sodiumCoverage>=0.8);
+  if(goodSodium&&fits("sodium",1000,prevGoodSodium)){
+   saltReason=dir>0
+    ?"You had more salt than usual the day before, which may hold a little water."
+    :"You had less salt than usual the day before, which may mean a little less water.";
+  }
+ }
+ if(generalCycle)reasons.push(generalCycle);
+ if(saltReason)reasons.push(saltReason);
+ if(reasons.length)lines.push(...reasons.slice(0,2));
+ else{
+  const dayLabel=formatShortDate(dayBefore);
+  if(!before)lines.push(`No food was logged on ${dayLabel}, so food can't help explain it.`);
+  else if(beforeStatus==="partial")lines.push(`${dayLabel} was only partly logged, so food can't help explain it.`);
+  else if(beforeStatus!=="complete")lines.push(`${dayLabel} isn't marked complete, so food can't help explain it.`);
+  else if(usualRows.length<4)lines.push("Not enough complete days yet to compare your food.");
+  else lines.push(bigger?"Nothing in your food log clearly explains it. Changes like this are often water. See if it lasts over the next few weigh-ins.":"Nothing in your food log clearly explains it. Changes like this are often water.");
+ }
  if(ranges.length)lines.push(`During ${ranges.join(" and ")}.`);
- if(lines.length<=(model&&sorted.length>=10?1:0))lines.push("Nothing stands out in carbs, salt or calories the day before. Small day-to-day changes are mostly water and gut contents; the trend over weeks is what counts.");
  return {latest,previous,change,lines};
 }
 function renderWeighInExplanation(){
