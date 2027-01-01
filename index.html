@@ -103,7 +103,7 @@
       async function save(records,reason){
         const storage={};for(const [key,value] of records)storage[key]=typeof value==="string"?value:JSON.stringify(value);
         const createdAt=new Date().toISOString(),id=`${createdAt}-${Math.random().toString(36).slice(2,8)}`;
-        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.150",createdAt,storage}));
+        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.151",createdAt,storage}));
         const bytes=typeof CompressionStream==="function"?await through(text,new CompressionStream("gzip")):text;
         const about={id,reason,createdAt,size:bytes.length,fingerprint:await fingerprint(bytes),checked:false,days:0,lastDay:""};
         await run("readwrite",(info,data)=>{info.put(about,id);data.put(bytes,id)});
@@ -178,7 +178,7 @@
     async function upgradeRecords({records,note,write,reread}){
       const {upgrading,...settled}=note;let stopped=false;
       const putBack=async copy=>{
-        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.150"};
+        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.151"};
         const back=new Map(old);for(const key of now.keys())if(!old.has(key))back.set(key,undefined);
         await write(back,failed);
         return {records:old,note:failed,problem:"failed"};
@@ -191,7 +191,7 @@
       }
       if(Number(records.get(RECORDS_VERSION_KEY)||1)>=RECORDS_VERSION)return {records,note:settled,problem:""};
       // The same app version would only fail in the same way again.
-      if(settled.failed==="2.18.150")return {records,note:settled,problem:"failed"};
+      if(settled.failed==="2.18.151")return {records,note:settled,problem:"failed"};
       const steps=async()=>{
         const copy=await safetyCopies.save(records,"update");
         const earlier=(await safetyCopies.list()).filter(item=>item.reason==="update"&&item.id!==copy&&!item.used);
@@ -217,7 +217,7 @@
         const space=error?.name==="QuotaExceededError";
         if(stored?.get(RECORDS_VERSION_KEY)===String(RECORDS_VERSION)&&sameRecordsUpgraded(records,stored))return {records:stored,note:{...settled},problem:""};
         if(space)return {records,note:settled,problem:"space",error};
-        const failed={...settled,failed:"2.18.150"};
+        const failed={...settled,failed:"2.18.151"};
         await write(new Map(),failed).catch(()=>{/* tried again at the next launch */});
         return {records,note:failed,problem:"failed",error};
       }finally{clearTimeout(limit)}
@@ -4317,6 +4317,11 @@ img,video{max-width:100%;height:auto}
             <span class="label">Weekly weight rate</span><span class="value" id="analyticsOverviewWeightRateValue" data-analytics-value-key="overview-weight-rate">—</span><span class="analytics-card-trend"><span class="analytics-sparkline" id="analyticsOverviewWeightRateSpark" aria-hidden="true"></span></span><span class="meta" id="analyticsOverviewWeightRateMeta">Trend across weigh-ins</span><span class="analytics-overview-card-action">View Weight →</span>
           </button>
           <button type="button" class="analytics-overview-remove" onclick="removeAnalyticsOverviewCard('weightRate')" aria-label="Remove this card from the Overview">×</button></div>
+          <div class="analytics-overview-slot" data-overview-card="weightGoal">
+          <button id="analyticsOverviewWeightGoalCard" type="button" class="tracking-stat analytics-overview-card analytics-overview-action" data-analytics-destination="weight" onclick="openAnalyticsOverviewDestination('weight')" aria-label="Open Weight analytics from the weight goal">
+            <span class="label">Weight goal</span><span class="value" id="analyticsOverviewWeightGoalValue" data-analytics-value-key="overview-weight-goal">—</span><span class="meta" id="analyticsOverviewWeightGoalMeta">Set a goal weight</span><span class="analytics-overview-card-action">View Weight →</span>
+          </button>
+          <button type="button" class="analytics-overview-remove" onclick="removeAnalyticsOverviewCard('weightGoal')" aria-label="Remove this card from the Overview">×</button></div>
           <div class="analytics-overview-slot" data-overview-card="proteinPerWeight">
           <button id="analyticsOverviewProteinPerWeightCard" type="button" class="tracking-stat analytics-overview-card analytics-overview-action" data-analytics-destination="nutrition" onclick="openAnalyticsOverviewDestination('nutrition')" aria-label="Open Nutrition analytics from protein per body weight">
             <span class="label">Protein per body weight</span><span class="value" id="analyticsOverviewProteinPerWeightValue" data-analytics-value-key="overview-protein-per-weight">—</span><span class="analytics-card-trend"><span class="analytics-sparkline" id="analyticsOverviewProteinPerWeightSpark" aria-hidden="true"></span></span><span class="meta" id="analyticsOverviewProteinPerWeightMeta">Average protein ÷ average weight</span><span class="analytics-overview-card-action">View Nutrition →</span>
@@ -4359,7 +4364,7 @@ img,video{max-width:100%;height:auto}
           <div id="analyticsOverviewAddList" class="analytics-overview-add-list" role="group" aria-label="Cards you can add"></div>
           <button type="button" class="analytics-overview-reset" onclick="resetAnalyticsOverviewCards()">Reset to default</button>
         </div>
-        <p class="text-xs muted mt-3" data-info-note>Calorie and protein averages use food-logged days and are compared with your daily goals. Complete-day intake is a separate arithmetic mean of recorded calories on explicitly Complete, eligible days; excluded, Partial, unconfirmed and integrity-blocked days are not treated as zero. It includes an explicitly Complete day with no food entries as zero, and its value is withheld when profile-wide diary integrity issues exist. It is descriptive intake, not expenditure or energy balance. The Median switch (under the date range) shows the middle day instead of the average, here and on every other tab, including Complete-day intake. Today's food counts once today is marked Complete; with Complete days only, only Complete days count. Coverage uses calendar days, counting today only once it is Complete. Weight change is the change in your weight trend across the range, with a 95% range after the ±; with fewer than 5 weigh-ins over 7 days it is simply the last measurement minus the first. An outlined change pill means the difference is within your normal day-to-day variation; tap it for the likely range. Tap Edit to add, remove or reorder cards. Near calorie goal counts food-logged days within 10% of the calorie goal. Weekly weight rate is that trend change per week. Protein per body weight divides average protein by the average weigh-in in the range (or the latest one before it). Aerobic minutes count moderate minutes once and hard minutes twice (WHO 2020); easy minutes are not counted.</p>
+        <p class="text-xs muted mt-3" data-info-note>Calorie and protein averages use food-logged days and are compared with your daily goals. Complete-day intake is a separate arithmetic mean of recorded calories on explicitly Complete, eligible days; excluded, Partial, unconfirmed and integrity-blocked days are not treated as zero. It includes an explicitly Complete day with no food entries as zero, and its value is withheld when profile-wide diary integrity issues exist. It is descriptive intake, not expenditure or energy balance. The Median switch (under the date range) shows the middle day instead of the average, here and on every other tab, including Complete-day intake. Today's food counts once today is marked Complete; with Complete days only, only Complete days count. Coverage uses calendar days, counting today only once it is Complete. Weight change is the change in your weight trend across the range, with a 95% range after the ±; with fewer than 5 weigh-ins over 7 days it is simply the last measurement minus the first. An outlined change pill means the difference is within your normal day-to-day variation; tap it for the likely range. Tap Edit to add, remove or reorder cards. Near calorie goal counts food-logged days within 10% of the calorie goal. Weekly weight rate is that trend change per week. Weight goal shows how much is left and your recent pace from Analytics › Weight. Protein per body weight divides average protein by the average weigh-in in the range (or the latest one before it). Aerobic minutes count moderate minutes once and hard minutes twice (WHO 2020); easy minutes are not counted.</p>
       </section>
       <section class="panel p-4 mb-4" aria-label="Detected patterns">
         <div class="flex items-center justify-between gap-2 mb-2"><h3 class="font-semibold">Detected patterns</h3><span id="analyticsPatternsMeta" class="text-xs muted"></span></div>
@@ -5138,7 +5143,7 @@ img,video{max-width:100%;height:auto}
           <h3 class="settings-group-title">Weight</h3>
           <div class="settings-group">
             <div class="settings-row">
-              <label class="settings-row-text" for="goalWeightInput"><span class="settings-row-title">Goal weight</span><span class="settings-row-sub">For Analytics › Weight · this device</span></label>
+              <label class="settings-row-text" for="goalWeightInput"><span class="settings-row-title">Goal weight</span><span class="settings-row-sub">For Analytics › Weight</span></label>
               <span class="goal-weight-field"><input id="goalWeightInput" type="number" min="1" step="0.1" inputmode="decimal" class="field" placeholder="—" autocomplete="off" oninput="updateGoalWeightPreview()"><span id="goalWeightUnit" aria-hidden="true">lb</span></span>
             </div>
             <div class="settings-row">
@@ -5690,7 +5695,7 @@ img,video{max-width:100%;height:auto}
 
 <script type="text/macrotrack" id="macroTrackApp">
 // The app version. tools/build.py fills it in from app/version.json.
-const APP_VERSION="2.18.150";
+const APP_VERSION="2.18.151";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -11022,32 +11027,95 @@ function analyticsWeightDetrended(profileData){
  return out;
 }
 // The goal weight and when the trend reaches it.
-// ---- Goal weight projection (2.18.29) ----
-// The goal is a per-profile setting on this device (no synced or stored-record schema change). The
-// projection carries the weight trend model forward (weightTrendForecast): it starts from the latest trend
-// weight and rate, lets the rate fade as the body adapts, and shows an 80% forecast band.
+// ---- Goal weight projection (2.18.29; synced per profile via macrotrack_weight_goal_v1) ----
+// Stored per profile in WEIGHT_GOAL_KEY ({goalKg, since, targetDate}) so the goal and dates sync
+// together. Clearing saves all-null fields so an older goal cannot return. Legacy device-only keys
+// (GOAL_WEIGHT_KEY, GOAL_PLAN_KEY) stay untouched as a safety copy and are copied once per profile
+// when no new value exists. The projection carries the weight trend model forward (weightTrendForecast):
+// it starts from the latest trend weight and rate, lets the rate fade as the body adapts, and shows an 80% forecast band.
 
+const WEIGHT_GOAL_KEY="macrotrack_weight_goal_v1";
 const GOAL_WEIGHT_KEY="macrotrack_device_goal_weight_v1";
 const GOAL_PLAN_KEY="macrotrack_device_goal_plan_v1";
-function goalWeightStore(){return readRecordObject(GOAL_WEIGHT_KEY)||{}}
-function goalPlanStore(){return readRecordObject(GOAL_PLAN_KEY)||{}}
-function loadGoalWeightKg(){const kg=Number(goalWeightStore()[analyticsCurrentProfileData().profileId]);return kg>0?kg:null}
+const WEIGHT_GOAL_MIN_KG=20,WEIGHT_GOAL_MAX_KG=350;
+const EMPTY_WEIGHT_GOAL=Object.freeze({goalKg:null,since:null,targetDate:null});
+function normalizeWeightGoal(raw){
+ if(!raw||typeof raw!=="object"||Array.isArray(raw)||!Object.prototype.hasOwnProperty.call(raw,"goalKg"))return null;
+ if(raw.goalKg===null){
+  if((raw.since!==null&&raw.since!==undefined)||(raw.targetDate!==null&&raw.targetDate!==undefined))return null;
+  return {goalKg:null,since:null,targetDate:null};
+ }
+ if(typeof raw.goalKg!=="number"||!Number.isFinite(raw.goalKg)||raw.goalKg<WEIGHT_GOAL_MIN_KG||raw.goalKg>WEIGHT_GOAL_MAX_KG)return null;
+ const sinceOk=raw.since===null||raw.since===undefined||validIsoDate(raw.since);
+ const dateOk=raw.targetDate===null||raw.targetDate===undefined||validIsoDate(raw.targetDate);
+ if(!sinceOk||!dateOk)return null;
+ return {goalKg:Math.round(raw.goalKg*1000)/1000,since:validIsoDate(raw.since)?raw.since:null,targetDate:validIsoDate(raw.targetDate)?raw.targetDate:null};
+}
+function parseWeightGoalStorage(text){
+ if(typeof text!=="string"||!text)return null;
+ try{return normalizeWeightGoal(JSON.parse(text))}catch{return null}
+}
+function readLegacyWeightGoal(profileId){
+ const weights=readSetting(GOAL_WEIGHT_KEY),rawKg=weights?.[profileId],kg=rawKg===null||rawKg===undefined||rawKg===""?NaN:Number(rawKg);
+ if(!Number.isFinite(kg)||kg<WEIGHT_GOAL_MIN_KG||kg>WEIGHT_GOAL_MAX_KG)return {...EMPTY_WEIGHT_GOAL};
+ const rawPlan=readSetting(GOAL_PLAN_KEY)?.[profileId];
+ const validPlan=rawPlan&&typeof rawPlan==="object"&&!Array.isArray(rawPlan)?rawPlan:null;
+ return {goalKg:Math.round(kg*1000)/1000,since:validIsoDate(validPlan?.since)?validPlan.since:null,targetDate:validIsoDate(validPlan?.targetDate)?validPlan.targetDate:null};
+}
+function loadWeightGoal(profileId=analyticsCurrentProfileData().profileId){
+ const activeId=analyticsCurrentProfileData().profileId;
+ if(profileId===activeId){
+  const raw=deviceStore.getItem(WEIGHT_GOAL_KEY);
+  if(raw!==null)return parseWeightGoalStorage(raw)||{...EMPTY_WEIGHT_GOAL};
+  return readLegacyWeightGoal(profileId);
+ }
+ const profile=sharedProfileById(profileId);
+ if(profile&&Object.prototype.hasOwnProperty.call(profile.storage||{},WEIGHT_GOAL_KEY)){
+  return parseWeightGoalStorage(profile.storage[WEIGHT_GOAL_KEY])||{...EMPTY_WEIGHT_GOAL};
+ }
+ return readLegacyWeightGoal(profileId);
+}
+function loadGoalWeightKg(profileId=analyticsCurrentProfileData().profileId){return loadWeightGoal(profileId).goalKg}
 function loadGoalPlan(profileId=analyticsCurrentProfileData().profileId){
- const raw=goalPlanStore()[profileId];
- if(!raw||typeof raw!=="object"||Array.isArray(raw))return {since:null,targetDate:null};
- return {since:validIsoDate(raw.since)?raw.since:null,targetDate:validIsoDate(raw.targetDate)?raw.targetDate:null};
+ const {since,targetDate}=loadWeightGoal(profileId);
+ return {since,targetDate};
 }
-function saveGoalPlan(plan,profileId=analyticsCurrentProfileData().profileId){
- const plans=goalPlanStore(),since=validIsoDate(plan?.since)?plan.since:null,targetDate=validIsoDate(plan?.targetDate)?plan.targetDate:null;
- if(!since&&!targetDate)delete plans[profileId];else plans[profileId]={since,targetDate};
- saveRecord(GOAL_PLAN_KEY,plans);
+function saveWeightGoal(value,{sync=true}={}){
+ const next=normalizeWeightGoal(value)||{...EMPTY_WEIGHT_GOAL};
+ saveRecord(WEIGHT_GOAL_KEY,next);
+ if(sync)persist();
+ return next;
 }
-function saveGoalWeightKg(kg){
- const store=goalWeightStore(),id=analyticsCurrentProfileData().profileId,prev=Number(store[id])>0?Number(store[id]):null,next=kg>0?Math.round(kg*1000)/1000:null;
- if(next){if(!prev||Math.abs(next-prev)>=0.04)store[id]=next}else delete store[id];
- saveRecord(GOAL_WEIGHT_KEY,store);
- if(!next){saveGoalPlan(null,id);return}
- if(!prev||Math.abs(next-prev)>=0.04)saveGoalPlan({since:today(),targetDate:loadGoalPlan(id).targetDate},id);
+function saveGoalWeightKg(kg,{targetDate,sync=true}={}){
+ const cur=loadWeightGoal(),prev=cur.goalKg;
+ const next=typeof kg==="number"&&Number.isFinite(kg)&&kg>=WEIGHT_GOAL_MIN_KG&&kg<=WEIGHT_GOAL_MAX_KG?Math.round(kg*1000)/1000:null;
+ if(!next)return saveWeightGoal(EMPTY_WEIGHT_GOAL,{sync});
+ const changed=!prev||Math.abs(next-prev)>=0.04;
+ const nextDate=targetDate!==undefined?(validIsoDate(targetDate)?targetDate:null):cur.targetDate;
+ return saveWeightGoal({goalKg:changed?next:prev,since:changed?today():cur.since,targetDate:nextDate},{sync});
+}
+// Copies the legacy device-only goal once when there is no shared space.
+function migrateLocalWeightGoal(){
+ if(sharedWorkspaceState||deviceStore.getItem(SHARED_WORKSPACE_KEY)!==null)return false;
+ if(deviceStore.getItem(WEIGHT_GOAL_KEY)!==null)return false;
+ const legacy=readLegacyWeightGoal("local");
+ if(!legacy.goalKg)return false;
+ saveRecord(WEIGHT_GOAL_KEY,legacy);
+ return true;
+}
+// With a shared space, runs only after a successful sync and only for this phone's own profile.
+function migrateSharedWeightGoal(){
+ const profile=sharedDeviceToken&&sharedDeviceProfileId?sharedProfileById(sharedDeviceProfileId):null;
+ if(!profile)return false;
+ if(Object.prototype.hasOwnProperty.call(profile.storage||{},WEIGHT_GOAL_KEY))return false;
+ const legacy=readLegacyWeightGoal(profile.id);
+ if(!legacy.goalKg)return false;
+ const text=JSON.stringify(legacy);
+ profile.storage={...(profile.storage||{}),[WEIGHT_GOAL_KEY]:text};
+ stampProfileValue(profile,WEIGHT_GOAL_KEY);
+ if(activeSharedProfile()?.id===profile.id)saveRecord(WEIGHT_GOAL_KEY,text);
+ persistSharedWorkspaceLocal();
+ return true;
 }
 function goalDurationText(loWeeks,hiWeeks){
  if(hiWeeks<2)return "1–2 weeks";
@@ -11254,36 +11322,82 @@ function openAnalyticsGoalWeightSettings(focusDate=false){
 function goalFormatDate(iso){
  return iso.slice(0,4)===today().slice(0,4)?formatShortDate(iso):new Date(iso+"T12:00:00").toLocaleDateString(undefined,{month:"short",day:"numeric",year:"numeric"});
 }
+function analyticsGoalState(profileData,range=null,{planOverride=null,tissuePaceOverride=null,matchRangeCache=false}={}){
+ const rawProfile=profileData?.analyticsView?.raw||profileData,profileId=rawProfile?.profileId||analyticsCurrentProfileData().profileId;
+ const saved=loadWeightGoal(profileId),goalKg=saved.goalKg;
+ if(!(goalKg>0))return {rawProfile,goalKg:null,plan:{since:null,targetDate:null},asOf:today(),workerStart:"",workerEnd:today(),workerSig:"",failed:false,p:null};
+ const plan=planOverride??{since:saved.since,targetDate:saved.targetDate};
+ const asOf=today(),hasTodayRange=Boolean(range&&validIsoDate(range.start)&&validIsoDate(range.end)&&analyticsMaintenanceAsOf(range.end)===asOf);
+ const workerStart=matchRangeCache&&hasTodayRange?range.start:"",workerEnd=workerStart?range.end:asOf;
+ const workerSig=analyticsMaintenanceSignature(rawProfile,workerStart,workerEnd);
+ const altSig=hasTodayRange?analyticsMaintenanceSignature(rawProfile,workerStart?"":range.start,workerStart?asOf:range.end):"";
+ const cached=analyticsMaintenanceResultsCache.get(workerSig)||(altSig?analyticsMaintenanceResultsCache.get(altSig):null)||null;
+ const failed=goalWorkerFailed.has(workerSig)||(Boolean(altSig)&&goalWorkerFailed.has(altSig));
+ const tissueInput=tissuePaceOverride!==null?tissuePaceOverride:cached?(cached.tissuePace||{unavailable:true}):failed?{unavailable:true}:null;
+ const p=analyticsGoalProjection(rawProfile,goalKg,range,plan,tissueInput);
+ return {rawProfile,goalKg,plan,asOf,workerStart,workerEnd,workerSig,failed,p};
+}
+function analyticsGoalPaceLabel(p){
+ return `${p.verdict?.label||"About level"}${p.earlyEstimate?" · early estimate":""}`;
+}
+function scheduleAnalyticsGoalWorker(state,isStillActive,rerender){
+ const {rawProfile,goalKg,plan,workerStart,workerEnd,workerSig}=state;
+ const expectedProfile=rawProfile.profileId,expectedPlan=JSON.stringify(plan);
+ const stillCurrent=()=>{
+  if(!isStillActive()||today()!==state.asOf)return false;
+  const curRaw=analyticsCurrentProfileData();
+  if(curRaw.profileId!==expectedProfile||loadGoalWeightKg(curRaw.profileId)!==goalKg)return false;
+  if(JSON.stringify(loadGoalPlan(curRaw.profileId))!==expectedPlan)return false;
+  return analyticsMaintenanceSignature(curRaw,workerStart,workerStart?workerEnd:today())===workerSig;
+ };
+ analyticsMaintenanceResultAsync(rawProfile,workerStart,workerEnd).then(()=>{if(stillCurrent())rerender()}).catch(()=>{
+  if(goalWorkerFailed.size>=8)goalWorkerFailed.clear();
+  goalWorkerFailed.add(workerSig);if(stillCurrent())rerender();
+ });
+}
+function analyticsGoalOverviewCard(profileData=analyticsCurrentProfileData(),unit="lb",range=null,options={}){
+ const state=analyticsGoalState(profileData,range,options),{p}=state;
+ if(!p)return {state,value:"—",meta:"Set a goal weight"};
+ if(p.status==="noData")return {state,value:"—",meta:p.ranged?"No weigh-ins in this date range":"Log a few weigh-ins to track your goal"};
+ if(p.status==="needsData")return {state,value:"—",meta:"Needs 6 weigh-ins over 14+ days"};
+ if(p.status==="stale")return {state,value:"—",meta:`Log a few new weigh-ins (last ${formatShortDate(p.last)})`};
+ const u=weightUnitLabel(unit),w=kg=>analyticsFormatNumber(kgToWeight(kg,unit),1);
+ if(p.status==="atGoal"){
+  const pct=p.pace?analyticsFormatSigned(p.pace.pctPerWeek,Math.abs(p.pace.pctPerWeek)<0.5?2:1,"%/wk"):"";
+  return {state,value:"At goal",meta:pct?`Trend ${w(p.level)} ${u} · ${pct}`:`Trend ${w(p.level)} ${u}`};
+ }
+ if(p.status==="holding")return {state,value:"At goal",meta:analyticsGoalPaceLabel(p)};
+ const left=`${w(Math.abs(p.delta))} ${u} left`;
+ if(p.status==="earlyWater")return {state,value:left,meta:"Early changes are often water"};
+ return {state,value:left,meta:analyticsGoalPaceLabel(p)};
+}
+function refreshAnalyticsWeightGoal(){
+ const screen=document.getElementById("analyticsScreen");if(!screen||screen.classList.contains("hidden"))return;
+ const start=document.getElementById("analyticsStartDate")?.value||"",end=document.getElementById("analyticsEndDate")?.value||"";
+ const valid=validIsoDate(start)&&validIsoDate(end)&&start<=end,unit=document.getElementById("weightChartUnit")?.value||"lb";
+ const rawProfile=analyticsCurrentProfileData();
+ if(analyticsActiveTab==="weight")renderAnalyticsGoalProjection(analyticsViewProfileData(rawProfile),unit,valid?{start,end}:null);
+ else if(analyticsActiveTab==="overview")renderAnalyticsOverviewWeightGoal(start,end,rawProfile,unit);
+}
 function renderAnalyticsGoalProjection(profileData=analyticsCurrentProfileData(),unit="lb",range=null,planOverride=null,tissuePaceOverride=null){
  const panel=document.getElementById("analyticsGoalProjectionPanel"),summary=document.getElementById("analyticsGoalProjectionSummary"),chart=document.getElementById("analyticsGoalProjectionChart"),meta=document.getElementById("analyticsGoalProjectionMeta"),editBtn=document.getElementById("analyticsGoalEditButton"),setBtn=document.getElementById("analyticsGoalSetButton");if(!panel)return;
- const rawProfile=profileData?.analyticsView?.raw||profileData,goalKg=loadGoalWeightKg();
- if(!(goalKg>0)){
+ const state=analyticsGoalState(profileData,range,{planOverride,tissuePaceOverride}),{p,failed}=state;
+ if(!p){
   panel.classList.remove("hidden");panel.classList.add("is-empty");
   if(meta)meta.textContent="";editBtn?.classList.add("hidden");setBtn?.classList.remove("hidden");
   if(summary)summary.innerHTML="";if(chart)chart.innerHTML="";return;
  }
  panel.classList.remove("hidden","is-empty");editBtn?.classList.remove("hidden");setBtn?.classList.add("hidden");
- const plan=planOverride??(rawProfile?.profileId?loadGoalPlan(rawProfile.profileId):{since:null,targetDate:null});
- const asOf=today(),workerSig=analyticsMaintenanceSignature(rawProfile,"",asOf),cached=analyticsMaintenanceResultsCache.get(workerSig)||null;
- const failed=goalWorkerFailed.has(workerSig);
- const tissueInput=tissuePaceOverride!==null?tissuePaceOverride:cached?(cached.tissuePace||{unavailable:true}):failed?{unavailable:true}:null;
- const p=analyticsGoalProjection(rawProfile,goalKg,range,plan,tissueInput);if(!p)return;
  if(p.needsWorker&&tissuePaceOverride===null){
-  const expectedProfile=rawProfile.profileId,expectedGoal=goalKg,expectedPlan=JSON.stringify(plan),expectedRange=range?`${range.start}|${range.end}`:"";
-  const stillCurrent=()=>{
+  const expectedRange=range?`${range.start}|${range.end}`:"";
+  scheduleAnalyticsGoalWorker(state,()=>{
    if(analyticsActiveTab!=="weight")return false;
-   const curRaw=analyticsCurrentProfileData();
-   if(curRaw.profileId!==expectedProfile||loadGoalWeightKg()!==expectedGoal)return false;
-   if(JSON.stringify(loadGoalPlan(curRaw.profileId))!==expectedPlan)return false;
-   if(analyticsMaintenanceSignature(curRaw,"",today())!==workerSig)return false;
    const s=document.getElementById("analyticsStartDate")?.value||"",e=document.getElementById("analyticsEndDate")?.value||"";
    const curRange=s&&e&&s<=e?`${s}|${e}`:"";
    return !expectedRange||curRange===expectedRange;
-  };
-  const rerender=()=>{const curRaw=analyticsCurrentProfileData(),s=document.getElementById("analyticsStartDate")?.value||"",e=document.getElementById("analyticsEndDate")?.value||"";renderAnalyticsGoalProjection(analyticsViewProfileData(curRaw),document.getElementById("weightChartUnit")?.value||"lb",s&&e&&s<=e?{start:s,end:e}:null)};
-  analyticsMaintenanceResultAsync(rawProfile,"",asOf).then(()=>{if(stillCurrent())rerender()}).catch(()=>{
-   if(goalWorkerFailed.size>=8)goalWorkerFailed.clear();
-   goalWorkerFailed.add(workerSig);if(stillCurrent())rerender();
+  },()=>{
+   const curRaw=analyticsCurrentProfileData(),s=document.getElementById("analyticsStartDate")?.value||"",e=document.getElementById("analyticsEndDate")?.value||"";
+   renderAnalyticsGoalProjection(analyticsViewProfileData(curRaw),document.getElementById("weightChartUnit")?.value||"lb",s&&e&&s<=e?{start:s,end:e}:null);
   });
  }
  const u=weightUnitLabel(unit),w=kg=>analyticsFormatNumber(kgToWeight(kg,unit),1),goalText=`${w(p.goalKg)} ${u}`,date=n=>goalFormatDate(addIsoDays(p.last,Math.round(n))),horizon=GOAL_PROJECTION_HORIZON_DAYS;
@@ -14682,7 +14796,7 @@ const SETTINGS_EDGE_ZONE=32,SETTINGS_EDGE_DISTANCE=76;
 })();
 // Opening, saving and discarding Settings.
 
-let settingsInitialSnapshot=null,settingsGoalsAtOpen="",settingsInputsAtOpen="";
+let settingsInitialSnapshot=null,settingsGoalsAtOpen="",settingsInputsAtOpen="",settingsWeightGoalAtOpen="";
 // The goals in the form, or null (with a message) when another nutrient's target isn't valid.
 function readGoalFields(){
  const calories=goalNumber("goalCalories"),carbs=goalNumber("goalCarbs"),fat=goalNumber("goalFat"),protein=goalNumber("goalProtein"),grams=goalEditorLastSource==="grams";
@@ -14690,6 +14804,12 @@ function readGoalFields(){
  const otherNutrients=readOtherNutrientGoalFields();if(!otherNutrients)return null;
  return {calories:grams?Math.round(macroCalories(carbs,fat,protein)):calories,carbs,fat,protein,macroMode:grams?"grams":"percent",macroPercent,otherNutrients};
 }
+function readWeightGoalSetting(){
+ const raw=String(document.getElementById("goalWeightInput")?.value||"").trim(),unit=document.getElementById("weightChartUnit")?.value||"lb";
+ const kg=raw?weightToKg(Number(raw),unit):null,date=String(document.getElementById("goalTargetDateInput")?.value||"").trim();
+ return {raw,unit,kg:kg>0?Math.round(kg*1000)/1000:null,date:date||null};
+}
+const weightGoalSnapshot=w=>JSON.stringify({kg:w.kg,date:w.kg?w.date:null});
 const sameFields=(value,text)=>JSON.stringify({...value,updatedAt:null})===text;
 
 function getSettingsFormSnapshot(){
@@ -14763,6 +14883,7 @@ function openSettings(options={}){
  refreshSettingsSummaries();renderNutrientBarsPage();
  renderSharedSettings();
  settingsGoalsAtOpen=JSON.stringify({...readGoalFields(),updatedAt:null});settingsInputsAtOpen=JSON.stringify({...readEnergyModelInputFields(),updatedAt:null});
+ settingsWeightGoalAtOpen=weightGoalSnapshot(readWeightGoalSetting());
  settingsInitialSnapshot=getSettingsFormSnapshot();updateSettingsSaveBar();
  renderPasskeyBackupStatus();renderSafetyCopies();
 }
@@ -14797,13 +14918,11 @@ function saveSettings(){
   }catch{showToast("Enter your Cloudflare Worker URL before enabling Gemini.");return}
   if(appToken.length<16&&!sharedDeviceToken){showToast("Enter the private app access code (at least 16 characters), or join the shared space first.");return}
  }
- const goalWeightRaw=String(document.getElementById("goalWeightInput")?.value||"").trim(),goalWeightUnit=document.getElementById("weightChartUnit")?.value||"lb",goalWeightKg=goalWeightRaw?weightToKg(Number(goalWeightRaw),goalWeightUnit):null;
- if(goalWeightRaw&&!(goalWeightKg>=20&&goalWeightKg<=350)){showToast(`Enter a goal weight between ${goalWeightUnit==="lb"?"44 and 770 lb":"20 and 350 kg"}, or leave it blank.`);return}
- const goalTargetDateRaw=String(document.getElementById("goalTargetDateInput")?.value||"").trim();
- if(goalTargetDateRaw&&!validIsoDate(goalTargetDateRaw)){showToast("Enter a valid target date, or leave it blank.");return}
- saveGoalWeightKg(goalWeightKg);
- if(goalWeightKg)saveGoalPlan({since:loadGoalPlan().since,targetDate:goalTargetDateRaw||null});
+ const nextWeightGoal=readWeightGoalSetting(),weightGoalChanged=weightGoalSnapshot(nextWeightGoal)!==settingsWeightGoalAtOpen;
+ if(nextWeightGoal.raw&&!(nextWeightGoal.kg>=20&&nextWeightGoal.kg<=350)){showToast(`Enter a goal weight between ${nextWeightGoal.unit==="lb"?"44 and 770 lb":"20 and 350 kg"}, or leave it blank.`);return}
+ if(nextWeightGoal.date&&!validIsoDate(nextWeightGoal.date)){showToast("Enter a valid target date, or leave it blank.");return}
  // Only what was changed here: the goals shown may be older than those another phone saved meanwhile.
+ if(weightGoalChanged)saveGoalWeightKg(nextWeightGoal.kg,{targetDate:nextWeightGoal.kg?nextWeightGoal.date:null,sync:false});
  if(!sameFields(v,settingsGoalsAtOpen))setGoals(v);
  if(!sameFields(nextEnergyModelInputs,settingsInputsAtOpen))setEnergyModelInputs(nextEnergyModelInputs);
  try{
@@ -16252,8 +16371,24 @@ function analyticsCompleteDayIntakeSummary(profileData,start,end){
  const available=globalIntegrity.total===0&&eligible.length>0;
  return {available,meanKcalPerDay:available?eligible.reduce((sum,item)=>sum+item.kcal,0)/eligible.length:null,medianKcalPerDay:available?medianValue(eligible.map(item=>item.kcal)):null,eligibleDays:eligible.length,completeDays,excludedDays,integrityBlockedDays,calendarDays,coveragePct:eligible.length/calendarDays*100,globalIntegrity};
 }
+function renderAnalyticsOverviewWeightGoal(start,end,profileData=analyticsCurrentProfileData(),unit=document.getElementById("weightChartUnit")?.value||"lb"){
+ const valid=validIsoDate(start)&&validIsoDate(end)&&start<=end;
+ if(!valid){analyticsOverviewSetCard("WeightGoal","—","Choose a valid date range");return}
+ const range={start,end},card=analyticsGoalOverviewCard(profileData,unit,range,{matchRangeCache:true});
+ analyticsOverviewSetCard("WeightGoal",card.value,card.meta);
+ const screen=document.getElementById("analyticsScreen"),shown=analyticsActiveTab==="overview"&&screen&&!screen.classList.contains("hidden")&&analyticsOverviewCardShown("weightGoal");
+ if(shown&&card.state.p?.needsWorker){
+  scheduleAnalyticsGoalWorker(card.state,()=>{
+   const s=document.getElementById("analyticsStartDate")?.value||"",e=document.getElementById("analyticsEndDate")?.value||"";
+   return analyticsActiveTab==="overview"&&!document.getElementById("analyticsScreen")?.classList.contains("hidden")&&analyticsOverviewCardShown("weightGoal")&&s===start&&e===end;
+  },()=>{
+   const s=document.getElementById("analyticsStartDate")?.value||"",e=document.getElementById("analyticsEndDate")?.value||"";
+   renderAnalyticsOverviewWeightGoal(s,e,analyticsCurrentProfileData(),document.getElementById("weightChartUnit")?.value||"lb");
+  });
+ }
+}
 function renderAnalyticsOverviewOptionalCards(start,end,profileData=analyticsCurrentProfileData(),current=null,unit="lb"){
- const valid=validIsoDate(start)&&validIsoDate(end)&&start<=end,names=["CompleteDayIntake","Steps","NearGoal","Carbs","Fat","ScaleChange","WeightRate","ProteinPerWeight","Streak","Aerobic","CycleDay","NextPeriod","CycleLength","TopSymptom"];
+ const valid=validIsoDate(start)&&validIsoDate(end)&&start<=end,names=["CompleteDayIntake","Steps","NearGoal","Carbs","Fat","ScaleChange","WeightRate","WeightGoal","ProteinPerWeight","Streak","Aerobic","CycleDay","NextPeriod","CycleLength","TopSymptom"];
  if(!valid){names.forEach(name=>analyticsOverviewSetCard(name,"—","Choose a valid date range"));applyAnalyticsOverviewLayout();return}
  const rows=analyticsDailyRows(start,end,profileData),foodRows=rows.filter(row=>row.hasFood),plural=(n,word)=>`${n} ${word}${n===1?"":"s"}`;
  // Descriptive arithmetic mean on explicitly Complete, eligible diary days only.
@@ -16286,6 +16421,8 @@ function renderAnalyticsOverviewOptionalCards(start,end,profileData=analyticsCur
  // Scale change: last reading minus the first, daily water swings included.
  const scaleReady=current?.weightCount>=2,scaleFirst=scaleReady?kgToWeight(current.weightFirstKg,unit):null,scaleLast=scaleReady?kgToWeight(current.weightLastKg,unit):null;
  analyticsOverviewSetCard("ScaleChange",scaleReady?analyticsFormatSigned(scaleLast-scaleFirst,1,` ${weightUnitLabel(unit)}`):"—",scaleReady?`${formatWeightDisplay(scaleFirst)} → ${formatWeightDisplay(scaleLast)} ${weightUnitLabel(unit)}\nFirst to last weigh-in`:"Needs two weigh-ins",scaleReady?analyticsSparklineMarkup(analyticsAggregateRows(rows,["weightKg"],start,end).rows.map(row=>({date:row.date,value:Number.isFinite(row.weightKg)?kgToWeight(row.weightKg,unit):null})),ANALYTICS_MACRO_COLORS.weight):"");
+ // Weight goal: how much is left and the same pace wording as Analytics > Weight.
+ renderAnalyticsOverviewWeightGoal(start,end,profileData,unit);
  // Protein per body weight (g per lb or kg, following the weight unit).
  let refKg=weighIns.length?weighIns.reduce((t,row)=>t+row.weightKg,0)/weighIns.length:null;
  if(refKg===null){const before=(Array.isArray(profileData?.weightEntries)?profileData.weightEntries:[]).filter(e=>validIsoDate(e?.date)&&e.date<=end&&Number(e.kg)>0).sort((a,b)=>a.date.localeCompare(b.date)).pop();refKg=before?Number(before.kg):null}
@@ -16340,7 +16477,7 @@ const ANALYTICS_OVERVIEW_CARD_DEFS=Object.freeze([
  {key:"calories",name:"Average calories"},{key:"completeDayIntake",name:"Complete-day intake"},{key:"protein",name:"Average protein"},{key:"weight",name:"Weight change"},
  {key:"steps",name:"Steps & sleep",activity:true},{key:"coverage",name:"Food-logging coverage"},{key:"workouts",name:"Workout days"},
  {key:"nearGoal",name:"Near calorie goal"},{key:"carbs",name:"Average carbs"},{key:"fat",name:"Average fat"},
- {key:"scaleChange",name:"Scale change"},{key:"weightRate",name:"Weekly weight rate"},{key:"proteinPerWeight",name:"Protein per body weight"},{key:"streak",name:"Logging streak"},
+ {key:"scaleChange",name:"Scale change"},{key:"weightRate",name:"Weekly weight rate"},{key:"weightGoal",name:"Weight goal"},{key:"proteinPerWeight",name:"Protein per body weight"},{key:"streak",name:"Logging streak"},
  {key:"aerobic",name:"Aerobic minutes",activity:true},
  {key:"cycleDay",name:"Cycle day",cycle:true},{key:"nextPeriod",name:"Next period",cycle:true},{key:"cycleLength",name:"Cycle length",cycle:true},{key:"topSymptom",name:"Most logged symptom",cycle:true}
 ]);
@@ -16364,6 +16501,7 @@ function saveAnalyticsOverviewCards(list){
  saveSetting(ANALYTICS_OVERVIEW_CARDS_KEY,store)
 }
 function analyticsOverviewCardOrder(){return analyticsOverviewSavedCards()??analyticsOverviewDefaultCards()}
+function analyticsOverviewCardShown(key){return analyticsOverviewCardAvailable(key)&&analyticsOverviewCardOrder().includes(key)}
 function analyticsOverviewGrid(){return document.querySelector("#analyticsOverviewTab .analytics-overview-grid")}
 function analyticsOverviewVisibleSlots(grid=analyticsOverviewGrid()){return grid?[...grid.querySelectorAll(".analytics-overview-slot:not([hidden])")]:[]}
 function markAnalyticsOverviewWide(grid=analyticsOverviewGrid()){const slots=analyticsOverviewVisibleSlots(grid);slots.forEach((slot,i)=>slot.classList.toggle("is-wide",slots.length%2===1&&i===slots.length-1))}
@@ -16392,7 +16530,7 @@ function removeAnalyticsOverviewCard(key){
  const keys=analyticsOverviewVisibleKeys(),index=keys.indexOf(key);if(index<0)return;keys.splice(index,1);setAnalyticsOverviewOrder(keys);
  const next=analyticsOverviewVisibleSlots()[Math.min(index,keys.length-1)];(next?.querySelector(".analytics-overview-remove")||document.getElementById("analyticsOverviewEditButton"))?.focus();
 }
-function addAnalyticsOverviewCard(key){if(!analyticsOverviewCardAvailable(key))return;const keys=analyticsOverviewVisibleKeys();if(!keys.includes(key))keys.push(key);setAnalyticsOverviewOrder(keys)}
+function addAnalyticsOverviewCard(key){if(!analyticsOverviewCardAvailable(key))return;const keys=analyticsOverviewVisibleKeys();if(!keys.includes(key))keys.push(key);setAnalyticsOverviewOrder(keys);if(key==="weightGoal")renderAnalyticsOverviewWeightGoal(document.getElementById("analyticsStartDate")?.value||"",document.getElementById("analyticsEndDate")?.value||"")}
 function moveAnalyticsOverviewCard(key,delta){
  const keys=analyticsOverviewVisibleKeys(),from=keys.indexOf(key),to=from+delta;if(from<0||to<0||to>=keys.length)return;
  keys.splice(to,0,keys.splice(from,1)[0]);setAnalyticsOverviewOrder(keys);
@@ -22665,7 +22803,7 @@ const SHARED_RESTORE_KEY = "macrotrack_shared_restore_v1";
 // same light/dark choice on a given installation. My foods, meals and groceries are shared by
 // both profiles and live at the top of the shared space (sharedMyFoods, sharedMeals, sharedGroceries).
 const SHARED_PROFILE_KEYS = [
- STORAGE_KEY, GOAL_KEY, WEIGHT_KEY, CYCLE_KEY, WORKOUT_TYPES_KEY, WORKOUT_ENTRIES_KEY, LOGGING_QUALITY_KEY, ENERGY_MODEL_INPUTS_KEY, LIFE_CONTEXT_KEY, DAILY_ACTIVITY_KEY, DAILY_RATINGS_KEY,
+ STORAGE_KEY, GOAL_KEY, WEIGHT_KEY, WEIGHT_GOAL_KEY, CYCLE_KEY, WORKOUT_TYPES_KEY, WORKOUT_ENTRIES_KEY, LOGGING_QUALITY_KEY, ENERGY_MODEL_INPUTS_KEY, LIFE_CONTEXT_KEY, DAILY_ACTIVITY_KEY, DAILY_RATINGS_KEY,
  "macrotrack_weight_unit_v1", "macrotrack_cycle_estimate_refreshed_at_v1",
  "macrotrack_gemini_enabled_v1", "macrotrack_gemini_worker_url_v1",
  ANALYTICS_FILTERS_KEY, NUTRIENT_BARS_KEY, EAT_WANT_KEY
@@ -22799,7 +22937,11 @@ function openSharedProfileSettings(){
 }
 function getProfileStorageSnapshot() {
   const out={};
-  for(const key of SHARED_PROFILE_KEYS){const value=deviceStore.getItem(key);if(value!==null)out[key]=value;}
+  for(const key of SHARED_PROFILE_KEYS){
+    const value=deviceStore.getItem(key);if(value===null)continue;
+    if(key===WEIGHT_GOAL_KEY){const parsed=parseWeightGoalStorage(value);if(parsed)out[key]=JSON.stringify(parsed);continue;}
+    out[key]=value;
+  }
   if(!out[GOAL_KEY])out[GOAL_KEY]=JSON.stringify({...defaultGoals});
   for(const key of [STORAGE_KEY,WEIGHT_KEY,CYCLE_KEY,WORKOUT_ENTRIES_KEY,LOGGING_QUALITY_KEY])if(!out[key])out[key]="[]";
   if(!out[WORKOUT_TYPES_KEY])out[WORKOUT_TYPES_KEY]=JSON.stringify(defaultWorkoutTypes());
@@ -23056,7 +23198,12 @@ function mergeSharedProfiles(a,b){
   const at=sharedStampMs(a.updatedAt),bt=sharedStampMs(b.updatedAt),newest=bt>at||(bt===at&&about(b)>about(a))?b:a;
   const tombstones=mergeSharedTombstones(a.tombstones,b.tombstones),storage={},storageUpdatedAt={},storageUpdatedBy={};
   for(const key of new Set([...SHARED_PROFILE_KEYS,...Object.keys(a.storage),...Object.keys(b.storage)])){
-    const av=a.storage[key],bv=b.storage[key],as=sharedStorageKeyTimestamp(a,key),bs=sharedStorageKeyTimestamp(b,key);
+    let av=a.storage[key],bv=b.storage[key],as=sharedStorageKeyTimestamp(a,key),bs=sharedStorageKeyTimestamp(b,key);
+    if(key===WEIGHT_GOAL_KEY){
+      const ap=av!==undefined?parseWeightGoalStorage(av):null,bp=bv!==undefined?parseWeightGoalStorage(bv):null;
+      av=ap?JSON.stringify(ap):undefined;if(!ap)as=0;
+      bv=bp?JSON.stringify(bp):undefined;if(!bp)bs=0;
+    }
     if(av===undefined&&bv===undefined&&!as&&!bs)continue;
     let winner=null;
     // Usually most lists are the same on both sides; only the ones that differ are read.
@@ -23065,9 +23212,11 @@ function mergeSharedProfiles(a,b){
     // A newer diary edit must not make an older goal win: each value has its own time. The profile's
     // time only decides for values saved before they had one.
     else if(as!==bs)winner=bs>as?b:a;
+    else if(key===WEIGHT_GOAL_KEY&&(av!==undefined)!==(bv!==undefined))winner=bv!==undefined?b:a;
     else if(!as&&at!==bt)winner=bt>at?b:a;
     else winner=String(bv??"")>String(av??"")?b:a;
-    if(winner&&winner.storage[key]!==undefined)storage[key]=winner.storage[key];
+    const chosen=winner===a?av:winner===b?bv:undefined;
+    if(chosen!==undefined)storage[key]=chosen;
     if(as||bs)storageUpdatedAt[key]=new Date(Math.max(as,bs)).toISOString();
     const by=(winner||(bs>as?b:a)).storageUpdatedBy?.[key];if(by)storageUpdatedBy[key]=by;
   }
@@ -23692,6 +23841,7 @@ async function checkSharedWorkspaceRevision(){
   // Changes are still waiting because the last sync failed: try again.
   if(sharedSyncHasPriority())return sharedSyncLive&&Date.now()-sharedSyncFailedAt<LIVE_RETRY_MS?false:syncSharedWorkspaceNow(false);
   setSharedRevisionCheckBusy(true);
+  let migrated=false;
   try{
     const startedAt=Date.now(),remote=await sharedRequest("/shared/revision",{method:"GET"});
     noteSharedServerTime(remote.serverTime,startedAt);
@@ -23700,11 +23850,14 @@ async function checkSharedWorkspaceRevision(){
     if(document.hidden||sharedSyncHasPriority()||sharedSyncBusy)return false;
     const revision=Number(remote.revision);
     if(Number.isSafeInteger(revision)&&revision!==sharedRevision)return await syncSharedWorkspaceNow(false);
-    return true;
+    migrated=migrateSharedWeightGoal();
+    if(!migrated)return true;
   }catch(error){
     recordDiagnostic("shared_revision_check_failed",{message:error?.message||String(error)});
     return false;
   }finally{setSharedRevisionCheckBusy(false)}
+  if(migrated)return await syncSharedWorkspaceNow(false);
+  return true;
 }
 function startSharedRevisionPolling(){
   if(sharedRevisionPollTimer)clearInterval(sharedRevisionPollTimer);
@@ -23718,12 +23871,14 @@ function applyMergedSharedState(merged){
   setSharedWorkspaceState(merged);persistSharedWorkspaceLocal();
   syncSharedMealsFromState();syncSharedFoodsFromState();syncSharedGroceriesFromState();
   const current=activeSharedProfile(),newDay=followToday();
- if(current&&!sameSharedValue(storageOf(previous,activeId),current.storage||{})){setProfileStorageSnapshot(current.storage||{});syncSharedMealsFromState();render();}
- else if(beforeMeals!==JSON.stringify(meals)||beforeFoods!==JSON.stringify(myFoods)||profileIds.some(id=>(storageOf(previous,id)[STORAGE_KEY]||"[]")!==(storageOf(merged,id)[STORAGE_KEY]||"[]"))){render();if(typeof renderMyFoodViews==="function")renderMyFoodViews();}
- else if(newDay)render();
- if(newDay)refreshAnalyticsForActiveProfile();
- if(beforeGroceries!==JSON.stringify(groceries)){joinSameGroceries();renderGroceriesWhenFree()}
- renderSharedProfilePicker();
+  const activeStorageChanged=Boolean(current&&!sameSharedValue(storageOf(previous,activeId),current.storage||{}));
+  if(activeStorageChanged){setProfileStorageSnapshot(current.storage||{});syncSharedMealsFromState();render();}
+  else if(beforeMeals!==JSON.stringify(meals)||beforeFoods!==JSON.stringify(myFoods)||profileIds.some(id=>(storageOf(previous,id)[STORAGE_KEY]||"[]")!==(storageOf(merged,id)[STORAGE_KEY]||"[]"))){render();if(typeof renderMyFoodViews==="function")renderMyFoodViews();}
+  else if(newDay)render();
+  if(newDay)refreshAnalyticsForActiveProfile();
+  else if(activeStorageChanged&&storageOf(previous,activeId)[WEIGHT_GOAL_KEY]!==current.storage?.[WEIGHT_GOAL_KEY])refreshAnalyticsWeightGoal();
+  if(beforeGroceries!==JSON.stringify(groceries)){joinSameGroceries();renderGroceriesWhenFree()}
+  renderSharedProfilePicker();
 }
 // One exchange: read the space, merge it with this phone's records, write what the space doesn't have yet.
 // Returns false when the other phone saved at the same moment and it has to be done again.
@@ -23754,6 +23909,9 @@ async function syncSharedWorkspaceNow(manual=false){
   try{
     captureActiveProfileToWorkspace();noteOwnTimeZone();
     for(let attempt=1;!await exchangeSharedState();attempt++)if(attempt>=4)throw new Error("The other phone keeps saving at the same moment. MacroTrack tries again shortly.");
+    if(migrateSharedWeightGoal()){
+      for(let attempt=1;!await exchangeSharedState();attempt++)if(attempt>=4)throw new Error("The other phone keeps saving at the same moment. MacroTrack tries again shortly.");
+    }
     persistSharedWorkspaceLocal();syncSucceeded=true;sharedSyncFailedAt=0;
     if(!sharedSyncPending&&!sharedSyncTimer){
       setSharedSyncNeedsPriority(false);
@@ -23995,7 +24153,7 @@ function spaceAfterJoining(remote,joined){
   // makes way for the values a new phone starts with, and what this phone has only fills what was never chosen.
   const untouched=createEmptySharedProfile(joined.profileId,joined.profileName,"pink").storage,same=(a,b)=>a===b||canonicalStored(a)===canonicalStored(b);
   const brings=key=>preJoinStorage[key]&&!same(preJoinStorage[key],untouched[key])&&(migrated[key]===undefined||same(migrated[key],untouched[key]));
-  if(!joined.isAdditionalDevice)for(const key of [GOAL_KEY,NUTRIENT_BARS_KEY,EAT_WANT_KEY,"macrotrack_weight_unit_v1","macrotrack_cycle_estimate_refreshed_at_v1"])if(brings(key)){migrated[key]=preJoinStorage[key];times[key]=now}
+  if(!joined.isAdditionalDevice)for(const key of [GOAL_KEY,NUTRIENT_BARS_KEY,EAT_WANT_KEY,WEIGHT_GOAL_KEY,"macrotrack_weight_unit_v1","macrotrack_cycle_estimate_refreshed_at_v1"])if(brings(key)){migrated[key]=preJoinStorage[key];times[key]=now}
   if(brings(ENERGY_MODEL_INPUTS_KEY))migrateJoiningProfileEnergyModelInputs(migrated,times,preJoinStorage,joined.isAdditionalDevice,now);
   Object.assign(profile,{storage:migrated,storageUpdatedAt:times,updatedAt:now});
   // The joining partner's diary, goals, weight, workout and cycle history stay in
@@ -24261,6 +24419,7 @@ function validateBackupSnapshot(backup,options={}){
  if(storage[LOGGING_QUALITY_KEY]!==undefined){const rows=JSON.parse(storage[LOGGING_QUALITY_KEY]),ids=new Set();if(rows.length>100000)throw new Error("The backup contains too many logging-quality events.");for(const row of rows){if(!loggingQualityEventIsValid(row)||ids.has(row.id))throw new Error("The backup contains an invalid or duplicate logging-quality event.");ids.add(row.id)}}
  if(storage[ENERGY_MODEL_INPUTS_KEY]!==undefined){const value=parseBackupJson(storage,ENERGY_MODEL_INPUTS_KEY,"energy-model inputs");if(!energyModelInputsStorageIsValid(value))throw new Error("The backup contains invalid energy-model inputs.");storage[ENERGY_MODEL_INPUTS_KEY]=JSON.stringify(upgradeEnergyModelInputs(value))}
  if(storage[GOAL_KEY]!==undefined){const value=parseBackupJson(storage,GOAL_KEY,"goals");if(!value||typeof value!=="object"||Array.isArray(value))throw new Error("The backup contains invalid goals.")}
+ if(storage[WEIGHT_GOAL_KEY]!==undefined){const parsed=parseWeightGoalStorage(storage[WEIGHT_GOAL_KEY]);storage[WEIGHT_GOAL_KEY]=JSON.stringify(parsed||EMPTY_WEIGHT_GOAL)}
  const workoutTypeIds=new Set();
  if(storage[WORKOUT_TYPES_KEY]!==undefined){const rows=JSON.parse(storage[WORKOUT_TYPES_KEY]);for(const row of rows){if(!row||typeof row.id!=="string"||!row.id||row.id.length>100||typeof row.name!=="string"||!row.name.trim()||row.name.length>32||workoutTypeIds.has(row.id))throw new Error("The backup contains an invalid workout type.");if(!WORKOUT_ICON_OPTIONS.includes(row.icon))row.icon=(row.id==="leg_day"&&row.name.trim().toLowerCase()==="leg day")?"sketch-barbell-squat":"activity";workoutTypeIds.add(row.id)}storage[WORKOUT_TYPES_KEY]=JSON.stringify(rows)}
  if(storage[WORKOUT_ENTRIES_KEY]!==undefined){const rows=JSON.parse(storage[WORKOUT_ENTRIES_KEY]),dates=new Set();for(const row of rows){if(!row||typeof row.typeId!=="string"||!validIsoDate(row.date)||row.id!==row.date||dates.has(row.date)||!workoutTypeIds.has(row.typeId))throw new Error("The backup contains an invalid workout history entry.");dates.add(row.date)}}
@@ -24268,6 +24427,14 @@ function validateBackupSnapshot(backup,options={}){
  if(storage[SHARED_WORKSPACE_KEY]!==undefined){
   const workspace=parseBackupJson(storage,SHARED_WORKSPACE_KEY,"shared profiles");
   if(!workspace||typeof workspace!=="object"||!Array.isArray(workspace.profiles)||!workspace.profiles.length||workspace.profiles.some(profile=>!profile?.id||typeof profile.storage!=="object"))throw new Error("The backup contains invalid shared profiles.");
+  let cleaned=false;
+  for(const profile of workspace.profiles){
+   if(!profile.storage||!Object.prototype.hasOwnProperty.call(profile.storage,WEIGHT_GOAL_KEY))continue;
+   const parsed=parseWeightGoalStorage(profile.storage[WEIGHT_GOAL_KEY]),next=JSON.stringify(parsed||EMPTY_WEIGHT_GOAL);
+   if(profile.storage[WEIGHT_GOAL_KEY]!==next){profile.storage[WEIGHT_GOAL_KEY]=next;cleaned=true}
+   if(!parsed&&profile.storageUpdatedAt&&Object.prototype.hasOwnProperty.call(profile.storageUpdatedAt,WEIGHT_GOAL_KEY)){delete profile.storageUpdatedAt[WEIGHT_GOAL_KEY];cleaned=true}
+  }
+  if(cleaned)storage[SHARED_WORKSPACE_KEY]=JSON.stringify(workspace);
   workspaceId=String(workspace.workspaceId||"");
  }
  return {storage,count:Object.keys(storage).length,totalChars,workspaceId,appVersion:String(backup.appVersion||"unknown"),createdAt:String(backup.createdAt||"")};
@@ -25348,6 +25515,7 @@ applyAppearanceMode(getSavedAppearanceMode());
 initAppearanceModeListener();
 // Run local initialization synchronously; network synchronization is started after the page renders.
 renderSharedProfileStartup();
+migrateLocalWeightGoal();
 initSharedWorkspace().catch(error=>{recordDiagnostic("shared_workspace_init_failed",{message:error?.message||String(error)});setSharedWorkspaceMessage(error.message||"Shared workspace initialization failed.",true)});
 
 applyAllAnalyticsSectionOrders();
