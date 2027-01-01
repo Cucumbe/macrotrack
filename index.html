@@ -103,7 +103,7 @@
       async function save(records,reason){
         const storage={};for(const [key,value] of records)storage[key]=typeof value==="string"?value:JSON.stringify(value);
         const createdAt=new Date().toISOString(),id=`${createdAt}-${Math.random().toString(36).slice(2,8)}`;
-        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.151",createdAt,storage}));
+        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.152",createdAt,storage}));
         const bytes=typeof CompressionStream==="function"?await through(text,new CompressionStream("gzip")):text;
         const about={id,reason,createdAt,size:bytes.length,fingerprint:await fingerprint(bytes),checked:false,days:0,lastDay:""};
         await run("readwrite",(info,data)=>{info.put(about,id);data.put(bytes,id)});
@@ -178,7 +178,7 @@
     async function upgradeRecords({records,note,write,reread}){
       const {upgrading,...settled}=note;let stopped=false;
       const putBack=async copy=>{
-        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.151"};
+        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.152"};
         const back=new Map(old);for(const key of now.keys())if(!old.has(key))back.set(key,undefined);
         await write(back,failed);
         return {records:old,note:failed,problem:"failed"};
@@ -191,7 +191,7 @@
       }
       if(Number(records.get(RECORDS_VERSION_KEY)||1)>=RECORDS_VERSION)return {records,note:settled,problem:""};
       // The same app version would only fail in the same way again.
-      if(settled.failed==="2.18.151")return {records,note:settled,problem:"failed"};
+      if(settled.failed==="2.18.152")return {records,note:settled,problem:"failed"};
       const steps=async()=>{
         const copy=await safetyCopies.save(records,"update");
         const earlier=(await safetyCopies.list()).filter(item=>item.reason==="update"&&item.id!==copy&&!item.used);
@@ -217,7 +217,7 @@
         const space=error?.name==="QuotaExceededError";
         if(stored?.get(RECORDS_VERSION_KEY)===String(RECORDS_VERSION)&&sameRecordsUpgraded(records,stored))return {records:stored,note:{...settled},problem:""};
         if(space)return {records,note:settled,problem:"space",error};
-        const failed={...settled,failed:"2.18.151"};
+        const failed={...settled,failed:"2.18.152"};
         await write(new Map(),failed).catch(()=>{/* tried again at the next launch */});
         return {records,note:failed,problem:"failed",error};
       }finally{clearTimeout(limit)}
@@ -1837,9 +1837,19 @@
     body[data-color-mode="light"] .goal-projection-summary strong{filter:none;color:#182338}
     .goal-line{margin:0 0 3px}
     .goal-line:last-child{margin-bottom:0}
+    .goal-line-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px}
+    .goal-badge{display:inline-flex;align-items:center;padding:1px 7px;border-radius:999px;background:rgba(148,163,184,.16);color:var(--mt-muted);font-size:11px;font-weight:650;line-height:1.4;white-space:nowrap}
+    body[data-color-mode="light"] .goal-badge{background:rgba(15,23,42,.08)}
     .goal-note-calm{font-size:12px;color:var(--mt-muted)}
     .goal-inline-link{padding:0;border:0;background:none;color:var(--mt-accent-text);font:inherit;font-weight:650;text-decoration:underline;cursor:pointer}
     #analyticsGoalProjectionPanel.is-empty .goal-panel-head{margin-bottom:0}
+    #analyticsGoalProjectionLegend:empty{display:none}
+    .analytics-legend-static i.goal-legend-line{width:14px;height:2.5px;border-radius:2px}
+    .analytics-legend-static i.goal-legend-band{width:14px;height:9px;border-radius:3px;opacity:.32}
+    #analyticsGoalInfoNote>p{margin:0}
+    #analyticsGoalInfoNote>p+p{margin-top:7px}
+    #analyticsGoalInfoNumbers:empty{display:none}
+    #analyticsGoalInfoNumbers{color:var(--mt-muted);font-size:11.5px;border-top:1px solid rgba(148,163,184,.22);padding-top:7px}
     .goal-projection-chart{width:100%;height:auto;touch-action:pan-y;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;cursor:crosshair}
     .goal-projection-chart:focus-visible{outline:2px solid var(--mt-accent-text,#93c5fd);outline-offset:2px;border-radius:6px}
     .goal-weight-field{display:inline-flex;align-items:center;gap:6px;color:var(--mt-muted);font-size:14px}
@@ -3240,7 +3250,27 @@ body[data-color-mode="light"][data-profile-theme="pink"] .nutrient-option[aria-p
 .nutrient-option[aria-pressed="true"] svg{opacity:1}
 .nutrient-option:focus-visible{outline:3px solid var(--mt-accent-text);outline-offset:2px}
 body.plain-bars .nutrient-dot{display:none}
-@media(prefers-reduced-motion:reduce){#settingsModal,#settingsModal .settings-sheet,#settingsModal.is-closing .settings-sheet,.settings-flash{animation:none!important}.settings-save-bar,.settings-switch,.settings-switch::before,.settings-chip{transition:none!important}}
+.goal-target-date-controls{display:flex;align-items:center;gap:8px;flex:0 1 auto;min-width:0}
+.goal-clear-date-btn{min-height:36px;padding:0 6px;border:0;background:transparent;color:var(--mt-accent-text);font-size:13px;font-weight:600;white-space:nowrap;cursor:pointer}
+.goal-clear-date-btn:active{opacity:.6}
+.goal-clear-date-btn:focus-visible{outline:2px solid var(--mt-accent);outline-offset:2px;border-radius:6px}
+.goal-suggested-dates{position:relative;padding:10px 14px 12px}
+.goal-suggested-dates::before{content:"";position:absolute;top:0;left:14px;right:0;height:1px;background:var(--set-line);pointer-events:none}
+.goal-suggested-head{display:flex;align-items:center;gap:6px;margin-bottom:8px}
+.goal-suggested-title{color:var(--mt-muted);font-size:12.5px;font-weight:650;line-height:1.3}
+.goal-suggested-grid{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px}
+.goal-suggested-btn{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;min-width:0;min-height:64px;padding:8px 9px;border:1px solid var(--set-line);border-radius:12px;background:transparent;color:inherit;text-align:left;cursor:pointer;transition:background-color .15s,border-color .15s,transform .12s}
+.goal-suggested-btn:active{transform:scale(.97)}
+.goal-suggested-btn:focus-visible{outline:3px solid var(--mt-accent);outline-offset:2px}
+.goal-suggested-btn[aria-pressed="true"]{border-color:#3b82f6;background:#1d3a6e}
+body[data-profile-theme="pink"] .goal-suggested-btn[aria-pressed="true"]{border-color:#e985b2;background:#6b2a4a}
+body[data-color-mode="light"] .goal-suggested-btn[aria-pressed="true"]{border-color:#1a73d9;background:#e1eeff}
+body[data-color-mode="light"][data-profile-theme="pink"] .goal-suggested-btn[aria-pressed="true"]{border-color:#db2777;background:#fde4ef}
+.goal-suggested-name{font-size:12px;font-weight:650;color:var(--mt-muted);line-height:1.2}
+.goal-suggested-btn[aria-pressed="true"] .goal-suggested-name{color:var(--mt-accent-text)}
+.goal-suggested-date{font-size:13.5px;font-weight:750;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.goal-suggested-pace{font-size:11.5px;color:var(--mt-muted);line-height:1.25}
+@media(prefers-reduced-motion:reduce){#settingsModal,#settingsModal .settings-sheet,#settingsModal.is-closing .settings-sheet,.settings-flash{animation:none!important}.settings-save-bar,.settings-switch,.settings-switch::before,.settings-chip,.goal-suggested-btn{transition:none!important}}
     /* Groceries */
     body{--grocery-meal:#c9dcfb;--grocery-ring:#53647f;--grocery-done:#7f8ea6}
     body[data-profile-theme="pink"]{--grocery-meal:#f8d3e3;--grocery-ring:#84627a;--grocery-done:#a88a9a}
@@ -4606,7 +4636,15 @@ img,video{max-width:100%;height:auto}
       <div class="goal-panel-head flex items-center justify-between gap-2 mb-2"><h3 id="analyticsGoalProjectionTitle" class="font-semibold">Weight goal</h3><div class="flex items-center gap-2 shrink-0"><span id="analyticsGoalProjectionMeta" class="text-xs muted"></span><button type="button" id="analyticsGoalEditButton" class="analytics-overview-edit hidden" onclick="openAnalyticsGoalWeightSettings()">Edit</button><button type="button" id="analyticsGoalSetButton" class="analytics-overview-edit" onclick="openAnalyticsGoalWeightSettings()">Set goal ›</button></div></div>
       <div id="analyticsGoalProjectionSummary" class="goal-projection-summary"></div>
       <div id="analyticsGoalProjectionChart"></div>
-      <p data-info-note>Shows whether your recent pace is within the usual range and when your trend might reach your goal. Always works from today unless the selected date range ends in the past. Early changes in the first couple of weeks are often water, so early estimates combine your food logs and weigh-ins once enough days are logged; once settled, pace comes from the last 28 days of your weight trend and arrival lets the rate fade slowly as your body adapts (Hall et al. 2011). The 80% range shows where the true pace or arrival date should usually fall if habits stay steady, and widens with uncertainty. Scale weight cannot separate fat from muscle or water. This is general guidance, not medical advice — signs such as ongoing fatigue, feeling unusually cold, or missed periods during fast loss are reasons to talk to a healthcare professional. Edit your goal weight or target date in Settings › Nutrition goals.</p>
+      <div id="analyticsGoalProjectionLegend" class="analytics-legend"></div>
+      <div id="analyticsGoalInfoNote" data-info-note>
+        <p>This card looks at your smoothed weight over the last few weeks to show how fast your weight is changing and roughly when you might reach your goal. It always looks at today unless you picked a date range that ended in the past.</p>
+        <p>In the first couple of weeks after a change, shifts on the scale are mostly water rather than body fat. Early estimates combine your food logs and weigh-ins once enough days are logged.</p>
+        <p>Arrival dates are a range because day-to-day weight jumps around and weight change slows down over time as your body adapts. The range widens when your recent weigh-ins are more up and down.</p>
+        <p>A scale can only show total body weight — it can't tell fat apart from muscle or water.</p>
+        <p>This is general guidance, not medical advice. Ongoing fatigue, feeling unusually cold, or missed periods during fast weight loss are reasons to talk to a healthcare professional. You can edit your goal weight or target date in Settings › Nutrition goals.</p>
+        <p id="analyticsGoalInfoNumbers"></p>
+      </div>
     </section>
     <section class="panel p-4 mb-4" aria-label="Calories and weight change">
       <div class="flex items-center justify-between gap-2 mb-2"><h3 class="font-semibold">Calories and weight change</h3><div class="flex items-center gap-2"><button type="button" class="analytics-expand-button" onclick="expandAnalyticsChart('analyticsEnergyScatter','Calories and weight change','analyticsEnergyScatterLegend')" aria-label="Expand calories and weight change chart">Expand</button></div></div>
@@ -5146,9 +5184,26 @@ img,video{max-width:100%;height:auto}
               <label class="settings-row-text" for="goalWeightInput"><span class="settings-row-title">Goal weight</span><span class="settings-row-sub">For Analytics › Weight</span></label>
               <span class="goal-weight-field"><input id="goalWeightInput" type="number" min="1" step="0.1" inputmode="decimal" class="field" placeholder="—" autocomplete="off" oninput="updateGoalWeightPreview()"><span id="goalWeightUnit" aria-hidden="true">lb</span></span>
             </div>
-            <div class="settings-row">
+            <div class="settings-row goal-target-date-row">
               <label class="settings-row-text" for="goalTargetDateInput"><span class="settings-row-title">Target date</span><span class="settings-row-sub">Optional</span></label>
-              <input id="goalTargetDateInput" type="date" class="field goal-target-date-field" oninput="updateGoalWeightPreview()" onchange="updateGoalWeightPreview()">
+              <div class="goal-target-date-controls">
+                <button type="button" id="goalTargetDateClear" class="goal-clear-date-btn hidden" onclick="clearGoalTargetDate()">Clear date</button>
+                <input id="goalTargetDateInput" type="date" class="field goal-target-date-field" oninput="updateGoalWeightPreview()" onchange="updateGoalWeightPreview()">
+              </div>
+            </div>
+            <div id="goalSuggestedDates" class="goal-suggested-dates hidden">
+              <div class="goal-suggested-head">
+                <span class="goal-suggested-title">Suggested dates</span>
+                <details class="info-tip info-tip-right">
+                  <summary aria-label="About suggested dates" title="Information">i</summary>
+                  <div class="info-tip-popover">
+                    <p>These dates use the weekly pace usually advised for adults. If you're already lean, the gentler dates are usually the better choice; people with more weight to lose can often go faster at first.</p>
+                    <p>Real progress is rarely even, and early changes are often water.</p>
+                    <p>This is not medical advice. Talk to a professional first if you are pregnant or breastfeeding, have a medical condition or a history of an eating disorder, or take medicine that affects weight.</p>
+                  </div>
+                </details>
+              </div>
+              <div id="goalSuggestedDatesButtons" class="goal-suggested-grid" role="group" aria-label="Suggested target dates"></div>
             </div>
           </div>
           <p id="goalWeightPreview" class="settings-group-note" aria-live="polite"></p>
@@ -5206,8 +5261,8 @@ img,video{max-width:100%;height:auto}
           </div>
           <div id="energyModelInputsDisclosure" class="settings-group settings-card space-y-3">
             <div class="grid grid-cols-2 gap-2">
-              <div><label class="text-xs muted block mb-1" for="energyModelAgeYears">Age (years)</label><input id="energyModelAgeYears" type="number" min="18" max="120" step="1" inputmode="numeric" class="field" placeholder="Optional"></div>
-              <div><label class="text-xs muted block mb-1" for="energyModelHeightCm">Height (cm)</label><input id="energyModelHeightCm" type="number" min="100" max="250" step="0.1" inputmode="decimal" class="field" placeholder="Optional"></div>
+              <div><label class="text-xs muted block mb-1" for="energyModelAgeYears">Age (years)</label><input id="energyModelAgeYears" type="number" min="18" max="120" step="1" inputmode="numeric" class="field" placeholder="Optional" oninput="updateGoalWeightPreview()"></div>
+              <div><label class="text-xs muted block mb-1" for="energyModelHeightCm">Height (cm)</label><input id="energyModelHeightCm" type="number" min="100" max="250" step="0.1" inputmode="decimal" class="field" placeholder="Optional" oninput="updateGoalWeightPreview()"></div>
               <div class="col-span-2">
                 <div class="flex items-center gap-2 mb-1"><label class="text-xs muted" for="energyModelSexParameterization">Equation sex parameterization</label><details class="info-tip info-tip-centered"><summary aria-label="Equation sex parameterization information" title="Information">i</summary><div class="info-tip-popover">The published model's initialization equations provide male and female parameterizations. This selects an equation, not gender identity. It is never inferred from profile theme or menstrual tracking. If neither is appropriate, leave it blank; the estimate then starts with a wider range.</div></details></div>
                 <select id="energyModelSexParameterization" class="field"><option value="">Not specified</option><option value="male">Male equation parameterization</option><option value="female">Female equation parameterization</option></select>
@@ -5695,7 +5750,7 @@ img,video{max-width:100%;height:auto}
 
 <script type="text/macrotrack" id="macroTrackApp">
 // The app version. tools/build.py fills it in from app/version.json.
-const APP_VERSION="2.18.151";
+const APP_VERSION="2.18.152";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -11118,39 +11173,153 @@ function migrateSharedWeightGoal(){
  return true;
 }
 function goalDurationText(loWeeks,hiWeeks){
+ if(hiWeeks<1.5)return "1 week";
  if(hiWeeks<2)return "1–2 weeks";
  if(hiWeeks<=26){const a=Math.max(1,Math.round(loWeeks)),b=Math.max(a,Math.round(hiWeeks));return a===b?`${a} week${a===1?"":"s"}`:`${a}–${b} weeks`}
  const a=Math.max(1,Math.round(loWeeks/4.345)),b=Math.max(a,Math.round(hiWeeks/4.345));return a===b?`${a} month${a===1?"":"s"}`:`${a}–${b} months`;
 }
+function goalFormatPaceNum(v,decimals=null){
+ if(decimals!==null)return analyticsFormatNumber(v,decimals);
+ if(v>=0.92&&Math.abs(v-Math.round(v))<=0.08)return String(Math.round(v));
+ return analyticsFormatNumber(v,v<0.2?2:1);
+}
+function goalFormatPaceRange(loKg,hiKg,unit){
+ const u=weightUnitLabel(unit),lo=kgToWeight(loKg,unit),hi=kgToWeight(hiKg,unit);
+ const dec=lo<0.2?2:null,a=goalFormatPaceNum(lo,dec),b=goalFormatPaceNum(hi,dec);
+ return a===b?`about ${a} ${u} a week`:`${a}–${b} ${u} a week`;
+}
+function goalWeeklyAmountText(kgPerWeek,unit){
+ const u=weightUnitLabel(unit),val=Math.abs(kgToWeight(kgPerWeek,unit));
+ if(!(val>=0.05))return null;
+ return `${analyticsFormatNumber(val,1)} ${u}`;
+}
+const GOAL_PROJECTION_HORIZON_DAYS=366,GOAL_PROJECTION_STALE_DAYS=35;
+const GOAL_LOSS_RATES=[{id:"gentle",label:"Gentle",rate:0.005},{id:"moderate",label:"Moderate",rate:0.0075},{id:"faster",label:"Faster",rate:0.01}];
+const GOAL_GAIN_RATES=[{id:"gentle",label:"Gentle",rate:0.0015},{id:"moderate",label:"Moderate",rate:0.0025},{id:"faster",label:"Faster",rate:0.0035}];
+// Shared time-to-goal calculation used by Settings suggested dates, the Settings preview, and the Weight goal card.
+// Loss: weekly drop shrinks with body weight as min(rate * weight, 1.5 kg); gain: fixed rate * currentKg per week.
+function goalTargetDurationWeeks(currentKg,goalKg,rate){
+ if(!(currentKg>0)||!(goalKg>0)||!(rate>0))return null;
+ const diffKg=goalKg-currentKg,absKg=Math.abs(diffKg);
+ if(absKg<0.25)return 0;
+ if(diffKg<0){
+  const capKg=1.5/rate;
+  if(goalKg>=capKg)return absKg/1.5;
+  if(currentKg>capKg)return (currentKg-capKg)/1.5+Math.log(capKg/goalKg)/-Math.log(1-rate);
+  return Math.log(currentKg/goalKg)/-Math.log(1-rate);
+ }
+ return absKg/(currentKg*rate);
+}
+function goalSuggestedDateOptions(currentKg,goalKg,unit="lb",fromDate=today()){
+ if(!(currentKg>0)||!(goalKg>0)||Math.abs(goalKg-currentKg)<0.25)return null;
+ const losing=goalKg<currentKg,tiers=losing?GOAL_LOSS_RATES:GOAL_GAIN_RATES,u=weightUnitLabel(unit);
+ const all=tiers.map(tier=>{
+  const weeks=goalTargetDurationWeeks(currentKg,goalKg,tier.rate);
+  const days=Math.max(1,Math.ceil(weeks*7)),date=addIsoDays(fromDate,days);
+  const startKg=losing?Math.min(1.5,currentKg*tier.rate):currentKg*tier.rate;
+  const endKg=losing?Math.min(1.5,goalKg*tier.rate):startKg;
+  const startUnit=kgToWeight(startKg,unit),endUnit=kgToWeight(endKg,unit);
+  const dec=startUnit<0.2?2:1,startStr=analyticsFormatNumber(startUnit,dec),endStr=analyticsFormatNumber(endUnit,dec);
+  const paceText=losing&&startStr!==endStr?`about ${startStr} ${u} a week at first`:`about ${startStr} ${u} a week`;
+  return {id:tier.id,label:tier.label,rate:tier.rate,weeks,days,date,dateLabel:goalFormatDate(date),startKg,endKg,paceText};
+ });
+ const seen=new Set(),options=[];
+ for(const item of all){if(!seen.has(item.date)){seen.add(item.date);options.push(item)}}
+ return {losing,options,fasterDate:all[all.length-1].date,loWeeks:all[all.length-1].weeks,hiWeeks:all[0].weeks};
+}
+function goalReferenceRange(currentKg,goalKg){
+ const diffKg=goalKg-currentKg,absKg=Math.abs(diffKg);
+ if(!(currentKg>0)||!(absKg>=0.25))return null;
+ if(diffKg<0){
+  const fastKg=Math.min(1.5,currentKg*0.01),slowKg=Math.min(1.5,currentKg*0.005);
+  return {losing:true,slowKg,fastKg,loWeeks:goalTargetDurationWeeks(currentKg,goalKg,0.01),hiWeeks:goalTargetDurationWeeks(currentKg,goalKg,0.005)};
+ }
+ const fastKg=currentKg*0.0035,slowKg=currentKg*0.0015;
+ return {losing:false,slowKg,fastKg,loWeeks:goalTargetDurationWeeks(currentKg,goalKg,0.0035),hiWeeks:goalTargetDurationWeeks(currentKg,goalKg,0.0015)};
+}
+function goalReferenceSentence(currentKg,goalKg,unit,past=false){
+ const ref=goalReferenceRange(currentKg,goalKg);if(!ref)return "";
+ const verb=ref.losing?"Losing":"Gaining",range=goalFormatPaceRange(ref.slowKg,ref.fastKg,unit),dur=goalDurationText(ref.loWeeks,ref.hiWeeks);
+ return past?`${verb} ${range} would take about ${dur}.`:`${verb} ${range} would get you there in about ${dur}.`;
+}
+function goalSuggestionsBlocked(currentKg,goalKg,profileData){
+ if(!(goalKg<currentKg))return false;
+ const saved=normalizeEnergyModelInputs(profileData?.energyModelInputs);
+ const modal=document.getElementById("settingsModal"),open=Boolean(modal&&!modal.classList.contains("hidden"));
+ const readNum=(id,fallback)=>{
+  if(!open)return fallback;
+  const raw=String(document.getElementById(id)?.value??"").trim();
+  if(!raw)return null;
+  const n=Number(raw);return Number.isFinite(n)?n:null;
+ };
+ const ageYears=readNum("energyModelAgeYears",saved.ageYears),heightCm=readNum("energyModelHeightCm",saved.heightCm);
+ if(Number.isFinite(ageYears)&&ageYears>0&&ageYears<18)return true;
+ if(Number.isFinite(heightCm)&&heightCm>=100&&heightCm<=250){
+  const h2=(heightCm/100)*(heightCm/100);
+  if(currentKg/h2<18.5||goalKg/h2<18.5)return true;
+ }
+ return false;
+}
+function pickSuggestedGoalDate(iso){
+ const input=document.getElementById("goalTargetDateInput");
+ if(!input||!validIsoDate(iso))return;
+ input.value=iso;
+ input.dispatchEvent(new Event("input",{bubbles:true}));
+ input.dispatchEvent(new Event("change",{bubbles:true}));
+ updateSettingsSaveBar();
+}
+function clearGoalTargetDate(){
+ const input=document.getElementById("goalTargetDateInput");
+ if(!input||!input.value)return;
+ input.value="";
+ input.dispatchEvent(new Event("input",{bubbles:true}));
+ input.dispatchEvent(new Event("change",{bubbles:true}));
+ updateSettingsSaveBar();
+}
 function updateGoalWeightPreview(){
- const out=document.getElementById("goalWeightPreview");if(!out)return;
+ const out=document.getElementById("goalWeightPreview"),box=document.getElementById("goalSuggestedDates"),grid=document.getElementById("goalSuggestedDatesButtons"),clearBtn=document.getElementById("goalTargetDateClear");
  const unit=document.getElementById("weightChartUnit")?.value||"lb",u=weightUnitLabel(unit);
+ const unitEl=document.getElementById("goalWeightUnit");if(unitEl)unitEl.textContent=u;
  const raw=String(document.getElementById("goalWeightInput")?.value||"").trim(),goalKg=raw?weightToKg(Number(raw),unit):null;
  const targetDate=String(document.getElementById("goalTargetDateInput")?.value||"").trim();
- if(!raw||!(goalKg>=20&&goalKg<=350)){out.textContent="";return}
- const model=analyticsWeightTrendModel((analyticsCurrentProfileData().weightEntries||[]).filter(e=>validIsoDate(e?.date)&&Number(e.kg)>0&&e.date<=today()));
- const currentKg=model?model.level[model.n-1]:null;
- if(!(currentKg>0)){out.textContent="";return}
+ if(clearBtn)clearBtn.classList.toggle("hidden",!targetDate);
+ const hideSuggestions=()=>{if(box)box.classList.add("hidden");if(grid)grid.innerHTML=""};
+ if(!out)return;
+ if(!raw||!(goalKg>=20&&goalKg<=350)){hideSuggestions();out.textContent="";return}
+ const profileData=analyticsCurrentProfileData(),now=today();
+ const model=analyticsWeightTrendModel((profileData.weightEntries||[]).filter(e=>validIsoDate(e?.date)&&Number(e.kg)>0&&e.date<=now));
+ const currentKg=model?model.level[model.n-1]:null,latestDate=model?model.dates[model.dates.length-1]:null;
+ if(!(currentKg>0)||!latestDate||dayDifference(latestDate,now)>GOAL_PROJECTION_STALE_DAYS){hideSuggestions();out.textContent="Log a weigh-in to see suggested dates.";return}
  const diffKg=goalKg-currentKg,absKg=Math.abs(diffKg);
- if(absKg<0.25){out.textContent="Right near your current trend weight.";return}
- if(targetDate&&validIsoDate(targetDate)){
-  const days=dayDifference(today(),targetDate);
-  if(days<=0){out.textContent="That target date has passed — pick a future date or leave it blank.";return}
-  const weeks=days/7,pctWk=absKg/currentKg*100/weeks,unitWk=kgToWeight(absKg/weeks,unit);
+ if(absKg<0.25){hideSuggestions();out.textContent="You're already right near this weight.";return}
+ const plan=goalSuggestedDateOptions(currentKg,goalKg,unit,now);
+ const manualDateText=()=>{
+  if(!targetDate||!validIsoDate(targetDate))return "";
+  const days=dayDifference(now,targetDate);
+  if(days<=0)return "That target date has passed — pick a future date or leave it blank.";
+  const weeks=days/7,kgWk=absKg/weeks,unitWk=kgToWeight(kgWk,unit);
   const span=days<14?`${days} day${days===1?"":"s"}`:`${Math.round(weeks)} week${Math.round(weeks)===1?"":"s"}`;
-  out.textContent=`Needs about ${analyticsFormatNumber(pctWk,2)}%/wk (${analyticsFormatNumber(unitWk,1)} ${u}/wk) over ${span}.`;
+  const verb=diffKg<0?"lose":"gain",tooFast=Boolean(plan&&targetDate<plan.fasterDate);
+  const pace=unitWk<0.05?`less than 0.1 ${u}`:`about ${analyticsFormatNumber(unitWk,unitWk<0.2?2:1)} ${u}`;
+  return `You'd need to ${verb} ${pace} a week for ${span}.${tooFast?" That's faster than usually advised.":""}`;
+ };
+ if(goalSuggestionsBlocked(currentKg,goalKg,profileData)){
+  hideSuggestions();
+  const manual=manualDateText();
+  out.textContent=manual?`${manual} No suggested dates for this goal. A health professional can help you plan.`:"No suggested dates for this goal. A health professional can help you plan.";
   return;
  }
- if(diffKg<0){
-  const fast=Math.min(1.5,currentKg*0.01),slow=Math.min(1.5,currentKg*0.005),capped=currentKg*0.01>1.5;
-  out.textContent=`Usually ${goalDurationText(absKg/fast,absKg/slow)} at 0.5–1%/wk${capped?` (up to ${analyticsFormatNumber(kgToWeight(1.5,unit),1)} ${u}/wk)`:""}.`;
- }else{
-  out.textContent=`Usually ${goalDurationText(absKg/(currentKg*0.0035),absKg/(currentKg*0.0015))} at 0.15–0.35%/wk.`;
- }
+ if(box&&grid&&plan?.options?.length){
+  box.classList.remove("hidden");
+  grid.innerHTML=plan.options.map(opt=>{
+   const selected=validIsoDate(targetDate)&&targetDate===opt.date;
+   return `<button type="button" class="goal-suggested-btn" data-goal-suggested-tier="${opt.id}" data-goal-suggested-date="${opt.date}" aria-pressed="${selected?"true":"false"}" onclick="pickSuggestedGoalDate('${opt.date}')"><span class="goal-suggested-name">${escapeHTML(opt.label)}</span><span class="goal-suggested-date">${escapeHTML(opt.dateLabel)}</span><span class="goal-suggested-pace">${escapeHTML(opt.paceText)}</span></button>`;
+  }).join("");
+ }else hideSuggestions();
+ out.textContent=manualDateText();
 }
 // Always works from today regardless of the selected date range, except when the selected range ends in the past
 // (then keeps the historical projection as it stood at that range's end).
-const GOAL_PROJECTION_HORIZON_DAYS=366,GOAL_PROJECTION_STALE_DAYS=35;
 const GOAL_EARLY_DAYS=42,GOAL_PACE_CHANGE_T=2.576,GOAL_EARLY_TREND_MARGIN_KG=0.4;
 const GOAL_TISSUE_MIN_FOOD_DAYS14=10,GOAL_TISSUE_MIN_DAYS_SINCE_FOOD=21,GOAL_TISSUE_MAX_HALF80=0.6;
 // Days to reach goalKg from startKg at dailyRateKg as the rate fades with WEIGHT_FORECAST_TAU_DAYS.
@@ -11170,26 +11339,29 @@ function analyticsGoalPaceFromContrast(model,startIdx,endIdx,refKg){
  return {pctPerWeek,lower80:pctPerWeek-halfWidth80,upper80:pctPerWeek+halfWidth80,halfWidth80,kgPerWeek,kgLower80:kgPerWeek-kgHalf,kgUpper80:kgPerWeek+kgHalf,spanDays:span};
 }
 function analyticsGoalClassifyPace(pace,goalKg,level){
- const delta=goalKg-level,sign=Math.sign(delta);
- if(Math.abs(delta)<0.25)return {category:"atGoal",label:"You're at your goal",clear:false};
+ const delta=goalKg-level,sign=Math.sign(delta),losing=sign<0;
+ if(Math.abs(delta)<0.25)return {category:"atGoal",label:"You've reached your goal",clear:false,losing};
  if(!pace||!Number.isFinite(pace.pctPerWeek))return null;
  const clear=pace.lower80>0||pace.upper80<0,nearBand=Math.max(1,0.015*goalKg);
- if(clear&&Math.sign(pace.pctPerWeek)===-sign)return {category:"away",label:"Moving away from your goal",clear:true};
- if(!clear&&Math.abs(delta)<=nearBand)return {category:"holding",label:"Holding near your goal",clear:false};
- if(!clear)return {category:"level",label:"About level",clear:false};
- if(sign<0){
+ if(clear&&Math.sign(pace.pctPerWeek)===-sign)return {category:"away",label:"You're moving away from your goal",clear:true,losing};
+ if(!clear&&Math.abs(delta)<=nearBand)return {category:"holding",label:"You're staying close to your goal",clear:false,losing};
+ if(!clear){
+  const steadyLevel=Math.abs(pace.lower80)<=0.25&&Math.abs(pace.upper80)<=0.25;
+  return {category:"level",label:steadyLevel?"Your weight is holding steady":"No clear change yet",clear:false,losing,steadyLevel};
+ }
+ if(losing){
   const loss=-pace.pctPerWeek,minLoss=-pace.upper80,minLossKg=-pace.kgUpper80;
-  if(minLoss>1.5||minLossKg>1.5)return {category:"muchFaster",label:"Much faster than usually advised",clear:true,fastWarning:true};
-  if(minLoss>1)return {category:"faster",label:"Faster than usually advised",clear:true,fastWarning:true};
-  if(loss>1)return {category:"nearTop",label:"Near the top of the usual range",clear:true};
-  if(loss>=0.5)return {category:"steady",label:"Steady pace",clear:true};
-  return {category:"gradual",label:"Gradual pace",clear:true};
+  if(minLoss>1.5||minLossKg>1.5)return {category:"muchFaster",label:"You're losing weight much faster than usually advised",clear:true,fastWarning:true,losing};
+  if(minLoss>1)return {category:"faster",label:"You're losing weight faster than usually advised",clear:true,fastWarning:true,losing};
+  if(loss>1)return {category:"nearTop",label:"You're losing weight fairly quickly",clear:true,losing};
+  if(loss>=0.5)return {category:"steady",label:"You're losing weight at a steady pace",clear:true,losing};
+  return {category:"gradual",label:"You're losing weight slowly",clear:true,losing};
  }
  const gain=pace.pctPerWeek,minGain=pace.lower80;
- if(minGain>0.5)return {category:"faster",label:"Faster than usually advised",clear:true,fastWarning:false};
- if(gain>0.35)return {category:"nearTop",label:"Near the top of the usual range",clear:true};
- if(gain>=0.15)return {category:"steady",label:"Steady pace",clear:true};
- return {category:"gradual",label:"Gradual pace",clear:true};
+ if(minGain>0.5)return {category:"faster",label:"You're gaining weight faster than usually advised",clear:true,fastWarning:false,losing};
+ if(gain>0.35)return {category:"nearTop",label:"You're gaining weight fairly quickly",clear:true,losing};
+ if(gain>=0.15)return {category:"steady",label:"You're gaining weight at a steady pace",clear:true,losing};
+ return {category:"gradual",label:"You're gaining weight slowly",clear:true,losing};
 }
 // Causal check using only weigh-ins on or before `since`, so a diet started on `since` can't smooth backwards.
 function analyticsGoalAlreadyMovingBefore(usable,since,goalSign){
@@ -11337,8 +11509,31 @@ function analyticsGoalState(profileData,range=null,{planOverride=null,tissuePace
  const p=analyticsGoalProjection(rawProfile,goalKg,range,plan,tissueInput);
  return {rawProfile,goalKg,plan,asOf,workerStart,workerEnd,workerSig,failed,p};
 }
-function analyticsGoalPaceLabel(p){
- return `${p.verdict?.label||"About level"}${p.earlyEstimate?" · early estimate":""}`;
+function analyticsGoalHeadline(p){
+ const v=p.verdict;
+ if(!p.ranged)return v?.label||"No clear change yet";
+ if(p.status==="atGoal"||v?.category==="atGoal")return "You had reached your goal";
+ if(v?.category==="holding")return "You were staying close to your goal";
+ if(v?.category==="away")return "You were moving away from your goal";
+ if(v?.category==="level")return v.steadyLevel?"Your weight was holding steady":"No clear change";
+ const dir=v?.losing?"losing":"gaining";
+ if(v?.category==="muchFaster")return `You were ${dir} weight much faster than usually advised`;
+ if(v?.category==="faster")return `You were ${dir} weight faster than usually advised`;
+ if(v?.category==="nearTop")return `You were ${dir} weight fairly quickly`;
+ if(v?.category==="steady")return `You were ${dir} weight at a steady pace`;
+ if(v?.category==="gradual")return `You were ${dir} weight slowly`;
+ return "No clear change";
+}
+function analyticsGoalOverviewPace(p,unit){
+ const early=p.earlyEstimate?" · early estimate":"";
+ const cat=p.verdict?.category;
+ if(cat==="holding")return `Staying close${early}`;
+ if(cat==="away")return `Moving away${early}`;
+ if(cat==="level")return `${p.verdict.steadyLevel?"Holding steady":"No clear change yet"}${early}`;
+ if(cat==="muchFaster")return `Much faster than advised${early}`;
+ if(cat==="faster")return `Faster than advised${early}`;
+ const amt=p.pace?goalWeeklyAmountText(p.pace.kgPerWeek,unit):null;
+ return `${amt?`About ${amt} a week`:"No clear change"}${early}`;
 }
 function scheduleAnalyticsGoalWorker(state,isStillActive,rerender){
  const {rawProfile,goalKg,plan,workerStart,workerEnd,workerSig}=state;
@@ -11358,18 +11553,14 @@ function scheduleAnalyticsGoalWorker(state,isStillActive,rerender){
 function analyticsGoalOverviewCard(profileData=analyticsCurrentProfileData(),unit="lb",range=null,options={}){
  const state=analyticsGoalState(profileData,range,options),{p}=state;
  if(!p)return {state,value:"—",meta:"Set a goal weight"};
- if(p.status==="noData")return {state,value:"—",meta:p.ranged?"No weigh-ins in this date range":"Log a few weigh-ins to track your goal"};
- if(p.status==="needsData")return {state,value:"—",meta:"Needs 6 weigh-ins over 14+ days"};
- if(p.status==="stale")return {state,value:"—",meta:`Log a few new weigh-ins (last ${formatShortDate(p.last)})`};
+ if(p.status==="noData")return {state,value:"—",meta:p.ranged?"No weigh-ins in this range":"Log a few weigh-ins to start"};
+ if(p.status==="needsData")return {state,value:"—",meta:"Weigh in a few more times"};
+ if(p.status==="stale")return {state,value:"—",meta:"Log a new weigh-in"};
  const u=weightUnitLabel(unit),w=kg=>analyticsFormatNumber(kgToWeight(kg,unit),1);
- if(p.status==="atGoal"){
-  const pct=p.pace?analyticsFormatSigned(p.pace.pctPerWeek,Math.abs(p.pace.pctPerWeek)<0.5?2:1,"%/wk"):"";
-  return {state,value:"At goal",meta:pct?`Trend ${w(p.level)} ${u} · ${pct}`:`Trend ${w(p.level)} ${u}`};
- }
- if(p.status==="holding")return {state,value:"At goal",meta:analyticsGoalPaceLabel(p)};
- const left=`${w(Math.abs(p.delta))} ${u} left`;
- if(p.status==="earlyWater")return {state,value:left,meta:"Early changes are often water"};
- return {state,value:left,meta:analyticsGoalPaceLabel(p)};
+ if(p.status==="atGoal")return {state,value:"At goal",meta:`About ${w(p.level)} ${u}`};
+ const toGo=`${w(Math.abs(p.delta))} ${u} to go`;
+ if(p.status==="earlyWater")return {state,value:toGo,meta:"Just getting started"};
+ return {state,value:toGo,meta:analyticsGoalOverviewPace(p,unit)};
 }
 function refreshAnalyticsWeightGoal(){
  const screen=document.getElementById("analyticsScreen");if(!screen||screen.classList.contains("hidden"))return;
@@ -11380,12 +11571,12 @@ function refreshAnalyticsWeightGoal(){
  else if(analyticsActiveTab==="overview")renderAnalyticsOverviewWeightGoal(start,end,rawProfile,unit);
 }
 function renderAnalyticsGoalProjection(profileData=analyticsCurrentProfileData(),unit="lb",range=null,planOverride=null,tissuePaceOverride=null){
- const panel=document.getElementById("analyticsGoalProjectionPanel"),summary=document.getElementById("analyticsGoalProjectionSummary"),chart=document.getElementById("analyticsGoalProjectionChart"),meta=document.getElementById("analyticsGoalProjectionMeta"),editBtn=document.getElementById("analyticsGoalEditButton"),setBtn=document.getElementById("analyticsGoalSetButton");if(!panel)return;
+ const panel=document.getElementById("analyticsGoalProjectionPanel"),summary=document.getElementById("analyticsGoalProjectionSummary"),chart=document.getElementById("analyticsGoalProjectionChart"),legend=document.getElementById("analyticsGoalProjectionLegend"),infoNumbers=document.getElementById("analyticsGoalInfoNumbers"),meta=document.getElementById("analyticsGoalProjectionMeta"),editBtn=document.getElementById("analyticsGoalEditButton"),setBtn=document.getElementById("analyticsGoalSetButton");if(!panel)return;
  const state=analyticsGoalState(profileData,range,{planOverride,tissuePaceOverride}),{p,failed}=state;
  if(!p){
   panel.classList.remove("hidden");panel.classList.add("is-empty");
   if(meta)meta.textContent="";editBtn?.classList.add("hidden");setBtn?.classList.remove("hidden");
-  if(summary)summary.innerHTML="";if(chart)chart.innerHTML="";return;
+  if(summary)summary.innerHTML="";if(chart)chart.innerHTML="";if(legend)legend.innerHTML="";if(infoNumbers)infoNumbers.textContent="";return;
  }
  panel.classList.remove("hidden","is-empty");editBtn?.classList.remove("hidden");setBtn?.classList.add("hidden");
  if(p.needsWorker&&tissuePaceOverride===null){
@@ -11401,64 +11592,133 @@ function renderAnalyticsGoalProjection(profileData=analyticsCurrentProfileData()
   });
  }
  const u=weightUnitLabel(unit),w=kg=>analyticsFormatNumber(kgToWeight(kg,unit),1),goalText=`${w(p.goalKg)} ${u}`,date=n=>goalFormatDate(addIsoDays(p.last,Math.round(n))),horizon=GOAL_PROJECTION_HORIZON_DAYS;
- const pctFmt=v=>analyticsFormatSigned(v,Math.abs(v)<0.5?2:1,"%/wk"),unitFmt=kg=>analyticsFormatSigned(kgToWeight(kg,unit),unit==="kg"&&Math.abs(kg)<0.5?2:1,` ${u}/wk`);
- const paceText=pace=>`${pctFmt(pace.pctPerWeek)} (${unitFmt(pace.kgPerWeek)})`,paceRange=pace=>{const dp=Math.max(Math.abs(pace.lower80),Math.abs(pace.upper80))<0.5?2:1;return `${analyticsFormatSigned(pace.lower80,dp)} to ${analyticsFormatSigned(pace.upper80,dp,"%/wk")}`};
+ const pctFmt=v=>analyticsFormatSigned(v,Math.abs(v)<0.5?2:1,"%/wk");
+ const paceRange=pace=>{const dp=Math.max(Math.abs(pace.lower80),Math.abs(pace.upper80))<0.5?2:1;return `${analyticsFormatSigned(pace.lower80,dp)} to ${analyticsFormatSigned(pace.upper80,dp,"%/wk")}`};
  if(meta)meta.textContent=`Goal ${goalText}`;
- if(p.status==="noData"||p.status==="needsData"){summary.innerHTML=`<p class="goal-line">${escapeHTML(p.status==="noData"?(p.ranged?"No weigh-ins in this date range. Pick a longer range.":"Log a few weigh-ins to track your goal."):`Needs 6 weigh-ins over at least 14 days ${p.ranged?"in this date range":"in the last 5 weeks"} (now ${p.count} over ${p.span} days).`)}</p>`;chart.innerHTML="";return}
- if(p.status==="stale"){summary.innerHTML=`<p class="goal-line">Your last weigh-in was ${escapeHTML(formatShortDate(p.last))}. Log a few new ones to update pace and arrival.</p>`;chart.innerHTML="";return}
- const lines=[];
+ if(infoNumbers){
+  if(p.pace){
+   const source=p.ranged?`over ${p.pace.spanDays} days ending ${goalFormatDate(p.last)} in your selected date range`
+    :p.earlyEstimate?"combining your food logs and weigh-ins"
+    :p.phase==="earlyTrend"?`over ${p.pace.spanDays} days after the first 10 days`
+    :`over the last ${p.pace.spanDays} days`;
+   infoNumbers.textContent=`The numbers behind this: ${pctFmt(p.pace.pctPerWeek)} (80% likely range: ${paceRange(p.pace)}), ${source}.`;
+  }else infoNumbers.textContent="";
+ }
+ if(p.status==="noData"){
+  summary.innerHTML=`<p class="goal-line goal-line-head"><strong>${escapeHTML(p.ranged?"No weigh-ins in this date range":"Log a few weigh-ins to start")}</strong></p><p class="goal-line">${escapeHTML(p.ranged?"Pick a longer date range to see your goal progress.":"You need 6 weigh-ins over 2 weeks to see your pace.")}</p>`;
+  chart.innerHTML="";if(legend)legend.innerHTML="";return;
+ }
+ if(p.status==="needsData"){
+  const daysLeft=Math.max(1,14-p.span);
+  const detail=p.ranged?`You need 6 weigh-ins over 2 weeks in this range. There ${p.count===1?"is":"are"} ${p.count} over ${p.span} day${p.span===1?"":"s"}.`
+   :p.count<6?`You need 6 weigh-ins over 2 weeks. You have ${p.count} so far.`
+   :`You need 6 weigh-ins over 2 weeks. Keep going for ${daysLeft} more day${daysLeft===1?"":"s"}.`;
+  summary.innerHTML=`<p class="goal-line goal-line-head"><strong>${escapeHTML(p.ranged?"Not enough weigh-ins in this range":"Weigh in a few more times")}</strong></p><p class="goal-line">${escapeHTML(detail)}</p>`;
+  chart.innerHTML="";if(legend)legend.innerHTML="";return;
+ }
+ if(p.status==="stale"){
+  summary.innerHTML=`<p class="goal-line goal-line-head"><strong>Your last weigh-in was ${escapeHTML(goalFormatDate(p.last))}</strong></p><p class="goal-line">Weigh in a few times to see how you're doing now.</p>`;
+  chart.innerHTML="";if(legend)legend.innerHTML="";return;
+ }
+ const badge=p.ranged?`As of ${goalFormatDate(p.last)}`:p.earlyEstimate?"Early estimate":"";
+ const head=text=>`<p class="goal-line goal-line-head"><strong>${escapeHTML(text)}</strong>${badge?`<span class="goal-badge">${escapeHTML(badge)}</span>`:""}</p>`;
+ const lines=[],periodNote="Water around your period can hide progress for a few days.";
  if(p.status==="earlyWater"){
-  const moved=p.startKg!==null&&p.since&&p.since<p.last?` · ${escapeHTML(analyticsFormatSigned(kgToWeight(p.level-p.startKg,unit),1,` ${u}`))} since ${escapeHTML(formatShortDate(p.since))}`:"";
-  lines.push(`<p class="goal-line"><strong>Trend ${w(p.level)} ${u}</strong>${moved} · ${w(Math.abs(p.delta))} ${u} to go</p>`);
-  const waterMsg=p.needsWorker&&!failed?"Early changes are often water. Checking food logs for an early pace…":p.earlyDays<14?"Early changes are often water.":"Early changes are often water. Pace appears with regular food logs or at day 28.";
-  lines.push(`<p class="goal-line">${escapeHTML(waterMsg)}</p>`);
+  lines.push(head("You're just getting started"));
+  let line2=`${w(Math.abs(p.delta))} ${u} to go to ${goalText}.`;
+  if(p.startKg!==null&&p.since&&p.since<p.last){
+   const diff=p.level-p.startKg,moved=goalWeeklyAmountText(diff,unit);
+   line2=moved?`${diff<0?"Down":"Up"} ${moved} since ${goalFormatDate(p.since)}. ${w(Math.abs(p.delta))} ${u} to go.`:`About the same since ${goalFormatDate(p.since)}. ${w(Math.abs(p.delta))} ${u} to go.`;
+  }
+  lines.push(`<p class="goal-line">${escapeHTML(line2)}</p>`);
+  const line3=p.needsWorker&&!failed?"Early changes are often water. Checking your food logs for an early estimate…"
+   :p.earlyDays<14?"Early changes are often water, so it's too soon to judge your pace."
+   :"Early changes are often water. Your pace will show after 4 weeks, or sooner with daily food logs.";
+  lines.push(`<p class="goal-line">${escapeHTML(line3)}</p>`);
+  if(p.cycleWater)lines.push(`<p class="goal-line goal-note-calm">${periodNote}</p>`);
  }else if(p.status==="atGoal"){
-  lines.push(`<p class="goal-line"><strong>You're at your goal.</strong> Trend ${w(p.level)} ${u}${p.pace?` · ${escapeHTML(paceText(p.pace))}`:""}</p>`);
+  lines.push(head(analyticsGoalHeadline(p)));
+  lines.push(`<p class="goal-line">${p.ranged?"You were":"You're"} at about ${w(p.level)} ${u}.</p>`);
+  if(p.cycleWater)lines.push(`<p class="goal-line goal-note-calm">${periodNote}</p>`);
+ }else if(p.verdict?.category==="holding"){
+  lines.push(head(analyticsGoalHeadline(p)));
+  lines.push(`<p class="goal-line">Within ${w(Math.max(1,0.015*p.goalKg))} ${u} of ${escapeHTML(goalText)}.</p>`);
+  if(p.cycleWater)lines.push(`<p class="goal-line goal-note-calm">${periodNote}</p>`);
  }else{
-  const earlyTag=p.earlyEstimate?" · early estimate":"";
-  const paceLine=p.verdict?.category==="holding"
-   ?`<strong>${escapeHTML(p.verdict.label)}</strong> · Trend ${w(p.level)} ${u} · ${escapeHTML(paceText(p.pace))}${earlyTag}`
-   :`<strong>${escapeHTML(p.verdict?.label||"About level")}</strong> · ${escapeHTML(paceText(p.pace))}${earlyTag}`;
-  lines.push(`<p class="goal-line">${paceLine}</p>`);
-  if(p.verdict?.fastWarning)lines.push('<p class="goal-line goal-note-calm">Slowing down a little can help protect your muscle and energy.</p>');
-  if(p.phase==="earlyTissue")lines.push('<p class="goal-line">No arrival date yet — early range starts at day 21.</p>');
-  else if(p.phase==="earlyTrend")lines.push(`<p class="goal-line">${p.needsWorker&&!failed?"Checking food logs for an early arrival range…":"No arrival date yet while your pace settles."}</p>`);
-  else if(p.status==="holding")lines.push(`<p class="goal-line">Within ${w(Math.max(1,0.015*p.goalKg))} ${u} of your goal.</p>`);
-  else if(p.status==="level"||p.status==="away"||p.status==="paceOnly")lines.push('<p class="goal-line">No arrival date at this pace.</p>');
-  else if(p.status==="settles")lines.push(`<p class="goal-line"><strong>This pace would level off near ${w(p.settleKg)} ${u}</strong>${earlyTag}</p>`);
-  else if(p.days>horizon)lines.push(`<p class="goal-line"><strong>More than a year away</strong>${earlyTag}</p>`);
-  else if(p.earlyEstimate)lines.push(`<p class="goal-line"><strong>Likely ${escapeHTML(date(p.daysEarliest))} to ${p.daysLatest>horizon?"over a year":escapeHTML(date(p.daysLatest))}</strong> · early estimate</p>`);
-  else lines.push(`<p class="goal-line"><strong>Around ${escapeHTML(date(p.days))}</strong> · likely ${escapeHTML(date(p.daysEarliest))} to ${p.daysLatest>horizon?"over a year":escapeHTML(date(p.daysLatest))}</p>`);
-  // Target date comparison: only when settled (never during early phase or a past date range).
+  lines.push(head(analyticsGoalHeadline(p)));
+  const cat=p.verdict?.category,amt=p.pace?goalWeeklyAmountText(p.pace.kgPerWeek,unit):null;
+  // Build target-date note only when settled (never during early phase or a past date range).
+  let targetHtml="";
   if(!p.early&&!p.ranged&&p.targetDate){
    const tLabel=goalFormatDate(p.targetDate);
    if(p.targetDate<today()){
-    lines.push(`<p class="goal-line">Target date (${escapeHTML(tLabel)}) has passed. <button type="button" class="goal-inline-link" onclick="openAnalyticsGoalWeightSettings(true)">Edit date</button></p>`);
+    targetHtml=`Your target date, ${escapeHTML(tLabel)}, has passed. <button type="button" class="goal-inline-link" onclick="openAnalyticsGoalWeightSettings(true)">Move the date</button>`;
    }else if(p.status==="ok"||p.status==="settles"){
     const daysToTarget=dayDifference(p.last,p.targetDate);
     if(daysToTarget<p.daysEarliest){
      if(!p.cycleWater){
-      const canMove=p.verdict?.category==="gradual"||p.verdict?.category==="steady";
-      lines.push(`<p class="goal-line">Unlikely by ${escapeHTML(tLabel)} at this pace.${canMove?' You can <button type="button" class="goal-inline-link" onclick="openAnalyticsGoalWeightSettings(true)">move the target date</button>.':""}</p>`);
+      const canMove=cat==="gradual"||cat==="steady";
+      targetHtml=`${escapeHTML(tLabel)} looks too soon at this pace.${canMove?' <button type="button" class="goal-inline-link" onclick="openAnalyticsGoalWeightSettings(true)">Move the date</button>':""}`;
      }
-    }else if(daysToTarget<=p.daysLatest)lines.push(`<p class="goal-line">${escapeHTML(tLabel)} is within reach.</p>`);
-    else lines.push(`<p class="goal-line">Likely before ${escapeHTML(tLabel)}.</p>`);
+    }else if(daysToTarget<=p.daysLatest)targetHtml=`You could reach it by your target date, ${escapeHTML(tLabel)}.`;
+    else targetHtml=`You'll likely get there before ${escapeHTML(tLabel)}.`;
+   }
+  }
+  const refLine=goalReferenceSentence(p.level,p.goalKg,unit,p.ranged);
+  if(cat==="level"){
+   const spanText=p.ranged?`in the ${p.pace.spanDays>=25&&p.pace.spanDays<=31?"4 weeks":`${p.pace.spanDays} days`} before ${goalFormatDate(p.last)}`
+    :p.earlyEstimate?"lately"
+    :p.pace?.spanDays>=25&&p.pace.spanDays<=31?"in the last 4 weeks"
+    :p.pace?.spanDays?`in the last ${p.pace.spanDays} days`:"lately";
+   const detail=p.verdict.steadyLevel?`No clear change ${spanText}.`:p.ranged?"Your weight was moving around too much to tell.":"Your weight is moving around too much to tell.";
+   lines.push(`<p class="goal-line">${w(Math.abs(p.delta))} ${u} to go to ${escapeHTML(goalText)}. ${escapeHTML(detail)}</p>`);
+   if(refLine)lines.push(`<p class="goal-line">${escapeHTML(refLine)}</p>`);
+   const noteParts=[targetHtml,p.cycleWater?periodNote:""].filter(Boolean);
+   if(noteParts.length)lines.push(`<p class="goal-line goal-note-calm">${noteParts.join(" ")}</p>`);
+  }else if(cat==="away"){
+   const dirWord=p.pace.kgPerWeek>0?"Up":"Down";
+   lines.push(`<p class="goal-line">${escapeHTML(amt?`${dirWord} about ${amt} a week. `:"")}${w(Math.abs(p.delta))} ${u} to go to ${escapeHTML(goalText)}.</p>`);
+   if(refLine)lines.push(`<p class="goal-line">${escapeHTML(refLine)}</p>`);
+   const noteParts=[targetHtml,p.cycleWater?periodNote:""].filter(Boolean);
+   if(noteParts.length)lines.push(`<p class="goal-line goal-note-calm">${noteParts.join(" ")}</p>`);
+  }else{
+   let arrivalText="";
+   if(p.phase==="earlyTissue")arrivalText="An arrival date will appear after about 3 weeks.";
+   else if(p.phase==="earlyTrend")arrivalText="Too soon for an arrival date.";
+   else if(p.status==="paceOnly")arrivalText="Too soon for an arrival date.";
+   else if(p.status==="settles")arrivalText=p.ranged?`At that pace you would have leveled off near ${w(p.settleKg)} ${u}, before your goal.`:`At this pace you'd level off near ${w(p.settleKg)} ${u}, before your goal.`;
+   else if(p.days>horizon)arrivalText=p.ranged?"At that pace it would have taken more than a year.":"At this pace it would take more than a year.";
+   else if(p.daysLatest>horizon)arrivalText=p.ranged?`At that pace you'd likely have reached ${goalText} after ${date(p.daysEarliest)}, or in more than a year.`:`You'll likely reach ${goalText} after ${date(p.daysEarliest)}, but it could take more than a year.`;
+   else{
+    const loD=date(p.daysEarliest),hiD=date(p.daysLatest);
+    arrivalText=p.ranged
+     ?(loD===hiD?`At that pace you'd likely have reached ${goalText} around ${loD}.`:`At that pace you'd likely have reached ${goalText} between ${loD} and ${hiD}.`)
+     :(loD===hiD?`You'll likely reach ${goalText} around ${loD}.`:`You'll likely reach ${goalText} between ${loD} and ${hiD}.`);
+   }
+   if(p.verdict?.fastWarning){
+    const maxUsual=goalWeeklyAmountText(Math.min(1.5,p.level*0.01),unit);
+    lines.push(`<p class="goal-line">${escapeHTML(amt?`About ${amt} a week. `:"")}Up to about ${escapeHTML(maxUsual)} a week is the usual advice at your weight.</p>`);
+    lines.push('<p class="goal-line">Slowing down a little can help protect your muscle and energy.</p>');
+    const noteParts=[escapeHTML(arrivalText),targetHtml,p.cycleWater?periodNote:""].filter(Boolean);
+    if(noteParts.length)lines.push(`<p class="goal-line goal-note-calm">${noteParts.join(" ")}</p>`);
+   }else{
+    lines.push(`<p class="goal-line">${escapeHTML(amt?`About ${amt} a week.`:"No clear change.")} ${w(Math.abs(p.delta))} ${u} to go.</p>`);
+    if(targetHtml&&p.cycleWater){
+     lines.push(`<p class="goal-line">${escapeHTML(arrivalText)} ${targetHtml}</p>`);
+     lines.push(`<p class="goal-line goal-note-calm">${periodNote}</p>`);
+    }else{
+     lines.push(`<p class="goal-line">${escapeHTML(arrivalText)}</p>`);
+     if(targetHtml)lines.push(`<p class="goal-line goal-note-calm">${targetHtml}</p>`);
+     else if(p.cycleWater)lines.push(`<p class="goal-line goal-note-calm">${periodNote}</p>`);
+    }
    }
   }
  }
- if(p.cycleWater)lines.push('<p class="goal-line goal-note-calm">Water around your period can hide progress for a few days.</p>');
- const basis=p.pace
-  ?p.ranged?`80% pace range ${paceRange(p.pace)} · latest in selected date range (${formatShortDate(p.last)})`
-   :p.earlyEstimate?`80% pace range ${paceRange(p.pace)} · food logs and trend`
-   :p.phase==="earlyTrend"?`80% pace range ${paceRange(p.pace)} · after day 10 (${p.pace.spanDays} days)`
-   :`80% pace range ${paceRange(p.pace)} · last ${p.pace.spanDays} days`
-  :`From your trend on ${formatShortDate(p.last)}`;
- lines.push(`<span class="goal-projection-basis">${escapeHTML(basis)}</span>`);
  summary.innerHTML=lines.join("");
- // Chart: recent weigh-ins, the trend, and the goal line. Forecast line and band appear only when settled,
- // so the chart never contradicts early-phase text.
- const showForecast=!p.early;
- const W=640,H=270,L=CHART_LEFT,R=W-14,T=18,B=H-54,endDays=showForecast?(p.status==="ok"&&p.days<=horizon?Math.min(horizon,Math.max(21,Math.ceil(Math.min(p.daysLatest,p.days*1.4)))):p.status==="ok"||p.status==="settles"?168:42):0;
+ // Chart: recent weigh-ins, the average direction, and the goal line. Forecast line and shaded area
+ // appear only when settled and clearly moving toward the goal; otherwise use full width for recent weigh-ins.
+ const showForecast=!p.early&&!!p.rateClear&&(p.status==="ok"||p.status==="settles");
+ const W=640,H=270,L=CHART_LEFT,R=W-14,T=18,B=H-54,endDays=showForecast?(p.status==="ok"&&p.days<=horizon?Math.min(horizon,Math.max(21,Math.ceil(Math.min(p.daysLatest,p.days*1.4)))):168):0;
  const first=p.history[0].date,lastX=dayDifference(first,p.last),maxX=Math.max(1,lastX+endDays),X=d=>L+d/maxX*(R-L);
  const offset=dayDifference(p.model.start,first),trendKg=Array.from({length:lastX+1},(_,d)=>Math.round(p.model.level[offset+d]*1000)/1000),steps=[];
  if(showForecast){for(let h=0;h<endDays;h+=Math.max(1,Math.ceil(endDays/60)))steps.push(h);steps.push(endDays)}
@@ -11472,17 +11732,27 @@ function renderAnalyticsGoalProjection(profileData=analyticsCurrentProfileData()
  const dots=p.history.map(h=>`<circle class="goal-projection-dot" cx="${X(dayDifference(first,h.date)).toFixed(1)}" cy="${Y(h.kg).toFixed(1)}" r="3.2" fill="#60a5fa" stroke="#0f172a" stroke-width="1"/>`).join("");
  const arrivalX=showForecast&&p.status==="ok"&&p.rateClear&&p.days<=endDays?X(lastX+p.days):null;
  const arrival=arrivalX!==null?`<line x1="${arrivalX.toFixed(1)}" x2="${arrivalX.toFixed(1)}" y1="${Y(p.goalKg).toFixed(1)}" y2="${B}" stroke="#22c55e" stroke-dasharray="2 3"/><text class="goal-projection-arrival" x="${Math.max(L+30,Math.min(R-30,arrivalX)).toFixed(1)}" y="${B+45}" text-anchor="middle" font-weight="700" fill="#22c55e">${escapeHTML(date(p.days))}</text>`:"";
- // Date axis: weekly, fortnightly, monthly or quarterly ticks with faint verticals, plus a marker at the latest weigh-in.
- const dateTicks=analyticsGoalProjectionDateTicks(first,maxX);let lastTickX=-Infinity;
- const xAxis=dateTicks.map(t=>{const tx=X(t.day);if(tx<L+26||tx>R-26||tx-lastTickX<76)return "";lastTickX=tx;return `<line class="goal-projection-vgrid" x1="${tx.toFixed(1)}" x2="${tx.toFixed(1)}" y1="${T}" y2="${B}" stroke="#334155" stroke-opacity=".28"/><line x1="${tx.toFixed(1)}" x2="${tx.toFixed(1)}" y1="${B}" y2="${B+4}" stroke="#64748b"/><text class="goal-projection-tick" x="${tx.toFixed(1)}" y="${B+22}" text-anchor="middle">${escapeHTML(t.label)}</text>`}).join("");
- const latestX=X(lastX),latestLabelX=Math.max(L+60,Math.min(R-60,latestX));
- const axis=`<line x1="${L}" x2="${R}" y1="${B}" y2="${B}" stroke="#475569"/>${xAxis}<line x1="${latestX.toFixed(1)}" x2="${latestX.toFixed(1)}" y1="${T}" y2="${B}" stroke="#94a3b8" stroke-opacity=".5" stroke-dasharray="1 3"/>${arrivalX!==null&&Math.abs(arrivalX-latestX)<110?"":`<text class="goal-projection-latest" x="${latestLabelX.toFixed(1)}" y="${B+45}" text-anchor="middle">Latest ${escapeHTML(formatShortDate(p.last))}</text>`}`;
+ // Date axis: weekly, fortnightly, monthly or quarterly ticks with faint verticals.
+ const dateTicks=analyticsGoalProjectionDateTicks(first,maxX);let lastTickX=-Infinity;const shownTicks=[];
+ const xAxis=dateTicks.map(t=>{const tx=X(t.day);if(tx<L+26||tx>R-26||tx-lastTickX<76)return "";lastTickX=tx;shownTicks.push({day:t.day,x:tx,label:t.label});return `<line class="goal-projection-vgrid" x1="${tx.toFixed(1)}" x2="${tx.toFixed(1)}" y1="${T}" y2="${B}" stroke="#334155" stroke-opacity=".28"/><line x1="${tx.toFixed(1)}" x2="${tx.toFixed(1)}" y1="${B}" y2="${B+4}" stroke="#64748b"/><text class="goal-projection-tick" x="${tx.toFixed(1)}" y="${B+22}" text-anchor="middle">${escapeHTML(t.label)}</text>`}).join("");
+ const latestX=X(lastX),latestLabelX=Math.max(L+60,Math.min(R-60,latestX)),latestText=formatShortDate(p.last);
+ const axisHasLatest=shownTicks.some(t=>t.label===latestText||(Math.abs(t.day-lastX)<=2&&Math.abs(t.x-latestX)<55));
+ const hideLatest=axisHasLatest||(arrivalX!==null&&Math.abs(arrivalX-latestX)<110);
+ const latestLine=showForecast?`<line x1="${latestX.toFixed(1)}" x2="${latestX.toFixed(1)}" y1="${T}" y2="${B}" stroke="#94a3b8" stroke-opacity=".5" stroke-dasharray="1 3"/>`:"";
+ const latestMarkup=hideLatest?"":`<text class="goal-projection-latest" x="${latestLabelX.toFixed(1)}" y="${B+45}" text-anchor="middle">Latest ${escapeHTML(latestText)}</text>`;
+ const svgH=arrival||latestMarkup?H:B+30;
+ const axis=`<line x1="${L}" x2="${R}" y1="${B}" y2="${B}" stroke="#475569"/>${xAxis}${latestLine}${latestMarkup}`;
  const goalLabelY=Y(p.goalKg)<T+16?Y(p.goalKg)+14:Y(p.goalKg)-6;
  chart.dataset.goalProjection=JSON.stringify({first,lastX,maxX,trend:trendKg,state:p.state,unit,L,R,T,B,yLo:lo,yHi:hi,weighIns:Object.fromEntries(p.history.map(h=>[h.date,h.kg]))});
  const forecastMarkup=showForecast?`<polygon class="goal-projection-band" points="${band}" style="fill:var(--mt-trend)" fill-opacity=".16"/><polyline points="${trend}" fill="none" style="stroke:var(--mt-trend)" stroke-width="2.5" stroke-linecap="round"/><polyline points="${proj}" fill="none" style="stroke:var(--mt-trend)" stroke-width="2.2" stroke-dasharray="7 5" stroke-linecap="round"/>`:`<polyline points="${trend}" fill="none" style="stroke:var(--mt-trend)" stroke-width="2.5" stroke-linecap="round"/>`;
- chart.innerHTML=`<svg class="tracking-chart goal-projection-chart" viewBox="0 0 ${W} ${H}" role="img" tabindex="0" aria-label="${escapeHTML(summary.textContent)} Tap or drag along the chart to read values by date.">${grid}
+ chart.innerHTML=`<svg class="tracking-chart goal-projection-chart" viewBox="0 0 ${W} ${svgH}" role="img" tabindex="0" aria-label="${escapeHTML(summary.textContent)} Tap or drag along the chart to read values by date.">${grid}
  <line x1="${L}" x2="${R}" y1="${Y(p.goalKg).toFixed(1)}" y2="${Y(p.goalKg).toFixed(1)}" stroke="#22c55e" stroke-dasharray="6 4"/><text x="${L+4}" y="${goalLabelY.toFixed(1)}" font-weight="700" fill="#22c55e">Goal ${escapeHTML(goalText)}</text>
  ${forecastMarkup}${dots}${arrival}${axis}</svg>`;
+ if(legend){
+  const items=['<span class="analytics-legend-static"><i style="background:#60a5fa"></i>Weigh-ins</span>','<span class="analytics-legend-static"><i class="goal-legend-line" style="background:var(--mt-trend)"></i>Average direction</span>'];
+  if(showForecast)items.push('<span class="analytics-legend-static"><i class="goal-legend-band" style="background:var(--mt-trend)"></i>Likely range</span>');
+  legend.innerHTML=items.join("");
+ }
  attachAnalyticsChartInteractions(chart);
 }
 function analyticsGoalProjectionDateTicks(first,maxX){
@@ -11492,15 +11762,15 @@ function analyticsGoalProjectionDateTicks(first,maxX){
  for(let i=1;i<40;i++){const total=m0-1+i;if(total%every)continue;const y=y0+Math.floor(total/12),m=total%12,iso=`${y}-${String(m+1).padStart(2,"0")}-01`,day=dayDifference(first,iso);if(day>maxX)break;out.push({day,label:m===0?`Jan ’${String(y).slice(2)}`:month[m]})}
  return out;
 }
-// Reading the goal projection: tap, or drag along the chart, to see the trend (up to the latest
-// weigh-in) or the projection with its likely range (after it) for that date, and any weigh-in.
+// Reading the goal chart: tap, or drag along the chart, to see the average (up to the latest
+// weigh-in) or expected weight with its likely range (after it) for that date, and any weigh-in.
 function analyticsGoalProjectionReadout(info,day){
  const d=Math.max(0,Math.min(info.maxX,Math.round(day))),date=addIsoDays(info.first,d),u=weightUnitLabel(info.unit),fm=kg=>`${analyticsFormatNumber(kgToWeight(kg,info.unit),1)} ${u}`;
- const parts=[date],weighIn=info.weighIns?.[date];
+ const parts=[goalFormatDate(date)],weighIn=info.weighIns?.[date];
  if(Number.isFinite(weighIn))parts.push(`Weigh-in ${fm(weighIn)}`);
  let value=null;
- if(d>info.lastX){const f=weightTrendForecast(info.state,d-info.lastX),low=analyticsFormatNumber(kgToWeight(f.kg-f.half,info.unit),1),high=analyticsFormatNumber(kgToWeight(f.kg+f.half,info.unit),1);value=f.kg;parts.push(`Projected ${fm(value)}`+(low!==high?` (likely ${low}–${high} ${u})`:""))}
- else{value=info.trend[d];parts.push(`Trend ${fm(value)}`)}
+ if(d>info.lastX){const f=weightTrendForecast(info.state,d-info.lastX),low=analyticsFormatNumber(kgToWeight(f.kg-f.half,info.unit),1),high=analyticsFormatNumber(kgToWeight(f.kg+f.half,info.unit),1);value=f.kg;parts.push(`Expected ${fm(value)}`+(low!==high?` (likely ${low}–${high} ${u})`:""))}
+ else{value=info.trend[d];parts.push(`Average ${fm(value)}`)}
  return {day:d,date,value,text:parts.join(" · ")};
 }
 function showAnalyticsGoalProjectionAt(svg,day,clientX=null,clientY=null){
@@ -11551,6 +11821,7 @@ function setWeightManagementView(open){weightManagementOpen=!!open;document.getE
 function toggleWeightManagement(){setWeightManagementView(!weightManagementOpen);if(!weightManagementOpen)renderAnalyticsScreen()}
 function openWeightScreen(){resetWeightForm();openAnalyticsScreen("weight",{management:true})}
 function setWeightChartUnit(unit){const next=unit==="kg"?"kg":"lb";const control=document.getElementById("weightChartUnit");if(control)control.value=next;saveSetting("macrotrack_weight_chart_unit_v1",next);document.getElementById("analyticsUnitToggle")?.setAttribute("aria-checked",String(next==="lb"));renderWeightScreen();
+ if(!document.getElementById("settingsModal")?.classList.contains("hidden"))updateGoalWeightPreview();
  // The unit switch sits above every Analytics tab; renderWeightScreen already refreshes the Weight tab.
  if(!document.getElementById("analyticsScreen")?.classList.contains("hidden")&&analyticsActiveTab!=="weight")renderAnalyticsScreen()}
 function resetWeightForm(){editingWeightId=null;document.getElementById("weightDate").value=selectedDate;document.getElementById("weightValue").value="";document.getElementById("weightEntryUnit").value=deviceStore.getItem("macrotrack_weight_unit_v1")||"lb";const chartUnit=document.getElementById("weightChartUnit"),preferred=deviceStore.getItem("macrotrack_weight_chart_unit_v1");if(chartUnit)chartUnit.value=preferred==="kg"?"kg":preferred==="lb"?"lb":document.getElementById("weightEntryUnit").value;document.getElementById("weightNote").value="";document.getElementById("weightFormTitle").textContent="Log weight";document.getElementById("saveWeightButton").textContent="Save weight"}
@@ -14922,7 +15193,9 @@ function saveSettings(){
  if(nextWeightGoal.raw&&!(nextWeightGoal.kg>=20&&nextWeightGoal.kg<=350)){showToast(`Enter a goal weight between ${nextWeightGoal.unit==="lb"?"44 and 770 lb":"20 and 350 kg"}, or leave it blank.`);return}
  if(nextWeightGoal.date&&!validIsoDate(nextWeightGoal.date)){showToast("Enter a valid target date, or leave it blank.");return}
  // Only what was changed here: the goals shown may be older than those another phone saved meanwhile.
- if(weightGoalChanged)saveGoalWeightKg(nextWeightGoal.kg,{targetDate:nextWeightGoal.kg?nextWeightGoal.date:null,sync:false});
+ const openedWeightGoal=JSON.parse(settingsWeightGoalAtOpen||"{}");
+ const keepSavedKg=nextWeightGoal.kg!==null&&nextWeightGoal.kg===openedWeightGoal.kg&&loadGoalWeightKg()!==null;
+ if(weightGoalChanged)saveGoalWeightKg(keepSavedKg?loadGoalWeightKg():nextWeightGoal.kg,{targetDate:nextWeightGoal.kg?nextWeightGoal.date:null,sync:false});
  if(!sameFields(v,settingsGoalsAtOpen))setGoals(v);
  if(!sameFields(nextEnergyModelInputs,settingsInputsAtOpen))setEnergyModelInputs(nextEnergyModelInputs);
  try{
