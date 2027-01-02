@@ -103,7 +103,7 @@
       async function save(records,reason){
         const storage={};for(const [key,value] of records)storage[key]=typeof value==="string"?value:JSON.stringify(value);
         const createdAt=new Date().toISOString(),id=`${createdAt}-${Math.random().toString(36).slice(2,8)}`;
-        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.160",createdAt,storage}));
+        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.161",createdAt,storage}));
         const bytes=typeof CompressionStream==="function"?await through(text,new CompressionStream("gzip")):text;
         const about={id,reason,createdAt,size:bytes.length,fingerprint:await fingerprint(bytes),checked:false,days:0,lastDay:""};
         await run("readwrite",(info,data)=>{info.put(about,id);data.put(bytes,id)});
@@ -178,7 +178,7 @@
     async function upgradeRecords({records,note,write,reread}){
       const {upgrading,...settled}=note;let stopped=false;
       const putBack=async copy=>{
-        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.160"};
+        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.161"};
         const back=new Map(old);for(const key of now.keys())if(!old.has(key))back.set(key,undefined);
         await write(back,failed);
         return {records:old,note:failed,problem:"failed"};
@@ -191,7 +191,7 @@
       }
       if(Number(records.get(RECORDS_VERSION_KEY)||1)>=RECORDS_VERSION)return {records,note:settled,problem:""};
       // The same app version would only fail in the same way again.
-      if(settled.failed==="2.18.160")return {records,note:settled,problem:"failed"};
+      if(settled.failed==="2.18.161")return {records,note:settled,problem:"failed"};
       const steps=async()=>{
         const copy=await safetyCopies.save(records,"update");
         const earlier=(await safetyCopies.list()).filter(item=>item.reason==="update"&&item.id!==copy&&!item.used);
@@ -217,7 +217,7 @@
         const space=error?.name==="QuotaExceededError";
         if(stored?.get(RECORDS_VERSION_KEY)===String(RECORDS_VERSION)&&sameRecordsUpgraded(records,stored))return {records:stored,note:{...settled},problem:""};
         if(space)return {records,note:settled,problem:"space",error};
-        const failed={...settled,failed:"2.18.160"};
+        const failed={...settled,failed:"2.18.161"};
         await write(new Map(),failed).catch(()=>{/* tried again at the next launch */});
         return {records,note:failed,problem:"failed",error};
       }finally{clearTimeout(limit)}
@@ -4650,8 +4650,9 @@ img,video{max-width:100%;height:auto}
         <p>This card looks at your smoothed weight over the last few weeks to show how fast your weight is changing and roughly when you might reach your goal. It always looks at today unless you picked a date range that ended in the past.</p>
         <p>On the chart, the dashed line shows where your weight is heading if your habits stay the same, and the shaded area is where it will likely be. The dotted line is the steady path to your target date, not a prediction.</p>
         <p>In the first couple of weeks after a change, shifts on the scale are mostly water rather than body fat. Early estimates combine your food logs and weigh-ins once enough days are logged.</p>
-        <p>Arrival dates are a range because day-to-day weight jumps around and weight change slows down over time as your body adapts. The range widens when your recent weigh-ins are more up and down.</p>
-        <p>The forecast expects your pace to slow down gradually, so dates are later than simple division would give.</p>
+        <p>Arrival dates are a range because day-to-day weight jumps around and weight change slows down over time. The range widens when your recent weigh-ins are more up and down.</p>
+        <p>Dates are later than simple division gives, because a lighter body burns less and a heavier one more. How fast that slows you down is estimated from your weight, height, age and sex, and your body fat if you entered it. Your activity isn't known, so the range allows for it.</p>
+        <p>The forecast assumes you keep eating and moving the same. In studies, weight loss often stalls earlier, around 6 to 12 months, mostly because eating slowly creeps back up.</p>
         <p>A scale can only show total body weight — it can't tell fat apart from muscle or water.</p>
         <p>This is general guidance, not medical advice. Ongoing fatigue, feeling unusually cold, or missed periods during fast weight loss are reasons to talk to a healthcare professional. You can edit your goal weight or target date in Settings › Nutrition goals.</p>
         <p id="analyticsGoalInfoNumbers"></p>
@@ -5761,7 +5762,7 @@ img,video{max-width:100%;height:auto}
 
 <script type="text/macrotrack" id="macroTrackApp">
 // The app version. tools/build.py fills it in from app/version.json.
-const APP_VERSION="2.18.160";
+const APP_VERSION="2.18.161";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -11074,15 +11075,15 @@ function analyticsWeightTrendChange(entries,start="",end=""){
  const terms=[[i1,1],[i0,-1]],{est,se}=weightTrendContrast(model,terms);
  return {model,terms,count,spanDays,first:addIsoDays(model.start,i0),last:addIsoDays(model.start,i1),fromKg:model.level[i0],toKg:model.level[i1],changeKg:est,se,lo:est-1.96*se,hi:est+1.96*se,clear:Math.abs(est)>1.96*se,perWeekKg:est/spanDays*7,loPerWeek:(est-1.96*se)/spanDays*7,hiPerWeek:(est+1.96*se)/spanDays*7,p:statTwoSidedNormalP(est/se)};
 }
-// Forecast h days past the last weigh-in, assuming the same eating and activity. The rate then fades as the body
-// adapts to its new weight: about half of the eventual change happens in the first year (Hall et al. 2011,
-// Lancet), so the rate decays with a time constant of about 450 days. The band widens with the uncertainty in
-// today's level and rate and with how much both have wandered so far. Past turns include deliberate ones, such as
-// starting a diet, which a forecast for unchanged habits should not repeat in full, so they count for a third.
-const WEIGHT_FORECAST_TAU_DAYS=450,WEIGHT_FORECAST_Z80=1.2816;
+// Forecast h days past the last weigh-in, assuming the same eating and activity. The rate then fades, because a lighter
+// body burns less and a heavier one more: `state.tau` is the person's own time constant (hall2011FadeTime) and
+// `state.tauSd` how uncertain it is. The band widens with the uncertainty in today's level and rate, in the fading, and
+// with how much level and rate have wandered so far. Past turns include deliberate ones, such as starting a diet, which
+// a forecast for unchanged habits should not repeat in full, so they count for a third.
+const WEIGHT_FORECAST_Z80=1.2816;
 function weightTrendForecast(state,h){
- const tau=WEIGHT_FORECAST_TAU_DAYS,g=tau*(1-Math.exp(-h/tau)),v=state.a+2*g*state.b+g*g*state.c+h*state.drift**2+state.turn**2/3*tau*tau*(h-2*g+tau/2*(1-Math.exp(-2*h/tau)));
- return {kg:state.level+state.rate*g,half:WEIGHT_FORECAST_Z80*WEIGHT_TREND_SE_SCALE*Math.sqrt(Math.max(0,v))};
+ const tau=state.tau,left=Math.exp(-h/tau),g=tau*(1-left),fade=state.rate*(1-left*(1+h/tau))*state.tauSd,v=state.a+2*g*state.b+g*g*state.c+h*state.drift**2+state.turn**2/3*tau*tau*(h-2*g+tau/2*(1-left*left));
+ return {kg:state.level+state.rate*g,half:WEIGHT_FORECAST_Z80*Math.sqrt(Math.max(0,WEIGHT_TREND_SE_SCALE**2*v+fade*fade))};
 }
 
 // Weight minus the median of measurements within ±14 days: removes slower trends (dieting, gain)
@@ -11354,14 +11355,14 @@ function updateGoalWeightPreview(){
 // (then keeps the historical projection as it stood at that range's end).
 const GOAL_EARLY_DAYS=42,GOAL_PACE_CHANGE_T=2.576,GOAL_EARLY_TREND_MARGIN_KG=0.4;
 const GOAL_TISSUE_MIN_FOOD_DAYS14=10,GOAL_TISSUE_MIN_DAYS_SINCE_FOOD=21,GOAL_TISSUE_MAX_HALF80=0.6;
-// Days to reach goalKg from startKg at dailyRateKg as the rate fades with WEIGHT_FORECAST_TAU_DAYS.
-function analyticsGoalFadingDays(startKg,dailyRateKg,goalKg,sign){
+// Days to reach goalKg from startKg at dailyRateKg as the rate fades with a time constant of tau days.
+function analyticsGoalFadingDays(startKg,dailyRateKg,goalKg,sign,tau){
  const need=goalKg-startKg;
  if(sign*need<=0)return 1;
  if(sign*dailyRateKg<=1e-4)return Infinity;
- const reach=dailyRateKg*WEIGHT_FORECAST_TAU_DAYS;
+ const reach=dailyRateKg*tau;
  if(Math.abs(need)>=Math.abs(reach)*0.98)return Infinity;
- return Math.max(1,-WEIGHT_FORECAST_TAU_DAYS*Math.log(1-need/reach));
+ return Math.max(1,-tau*Math.log(1-need/reach));
 }
 function analyticsGoalPaceFromContrast(model,startIdx,endIdx,refKg){
  const span=endIdx-startIdx;if(span<7||!(refKg>0))return null;
@@ -11429,20 +11430,22 @@ function analyticsGoalProjection(profileData=analyticsCurrentProfileData(),goalK
  const pastRange=ranged&&range.end<now,until=pastRange?range.end:now;
  const usable=(raw.weightEntries||[]).filter(e=>validIsoDate(e?.date)&&Number(e.kg)>0&&e.date<=until),model=analyticsWeightTrendModel(usable),latest=model?.dates[model.dates.length-1];
  if(!model||(pastRange&&latest<range.start))return {goalKg,status:"noData",ranged:pastRange};
- const last=latest,from=pastRange?range.start:addIsoDays(last,-34),recent=model.dates.filter(d=>d>=from),count=recent.length,span=count?dayDifference(recent[0],last):0;
+ // Six weigh-ins in the last 5 weeks, or in the last 9 for someone who weighs in about once a week.
+ const last=latest,fiveWeeks=addIsoDays(last,-34),lately=model.dates.filter(d=>d>=fiveWeeks).length,from=pastRange?range.start:lately>=3&&lately<6?addIsoDays(last,-62):fiveWeeks,recent=model.dates.filter(d=>d>=from),count=recent.length,span=count?dayDifference(recent[0],last):0;
  const histFrom=pastRange?from:addIsoDays(last,-62),history=model.dates.map((date,i)=>({date,kg:model.kg[i]})).filter(h=>h.date>=histFrom);
  // With no weigh-in in the last 5 weeks the current rate is unknown. An older date range, with later weigh-ins after it,
  // still shows the projection as it stood then.
  const stale={goalKg,status:"stale",history,last,ranged:pastRange},newest=(raw.weightEntries||[]).every(e=>!(validIsoDate(e?.date)&&Number(e.kg)>0&&e.date>last&&e.date<=now)),age=dayDifference(last,now);
  if(newest&&age>GOAL_PROJECTION_STALE_DAYS)return stale;
  if(count<6||span<14)return {goalKg,status:"needsData",count,span,history,last,ranged:pastRange};
- const end=model.n-1,state={level:model.level[end],rate:model.rate[end],a:model.a[end],b:model.b[end],c:model.c[end],drift:model.drift,turn:model.turn},level=state.level,delta=goalKg-level,sign=Math.sign(delta);
+ const end=model.n-1,state={level:model.level[end],rate:model.rate[end],a:model.a[end],b:model.b[end],c:model.c[end],drift:model.drift,turn:model.turn},fade=hall2011FadeTime(raw.energyModelInputs,state.level,last),level=state.level,delta=goalKg-level,sign=Math.sign(delta);
+ state.tau=fade.days;state.tauSd=fade.sd;
  const goalPlan=plan??(raw.profileId?loadGoalPlan(raw.profileId):{since:null,targetDate:null});
  const goalSince=validIsoDate(goalPlan?.since)?goalPlan.since:null,targetDate=validIsoDate(goalPlan?.targetDate)?goalPlan.targetDate:null;
  const rateSe=WEIGHT_TREND_SE_SCALE*Math.sqrt(state.c),moved=weightTrendContrast(model,[[end,1],[Math.max(0,dayDifference(model.start,recent[0]),end-GOAL_PROJECTION_STALE_DAYS),-1]]);
  const rateClear=Math.abs(state.rate)>WEIGHT_FORECAST_Z80*rateSe||moved.est*state.rate>0&&Math.abs(moved.est)>WEIGHT_FORECAST_Z80*moved.se;
  const cycleWater=!pastRange&&analyticsGoalInCycleWaterWindow(raw,now);
- const base={goalKg,status:"ok",phase:"settled",early:false,earlyEstimate:false,state,from:recent[0],last,level,rate:state.rate,rateClear,delta,history,count,ranged:pastRange,model,since:goalSince,targetDate,cycleWater,pace:null,verdict:null,needsWorker:false,startKg:null};
+ const base={goalKg,status:"ok",phase:"settled",early:false,earlyEstimate:false,state,from:recent[0],last,level,rate:state.rate,rateClear,delta,history,count,ranged:pastRange,model,since:goalSince,targetDate,cycleWater,profileMissing:fade.missing,pace:null,verdict:null,needsWorker:false,startKg:null};
  if(Math.abs(delta)<0.25){
   const pace=analyticsGoalPaceFromContrast(model,Math.max(0,end-28),end,level);
   return {...base,status:"atGoal",pace,verdict:analyticsGoalClassifyPace(pace,goalKg,level)};
@@ -11478,10 +11481,10 @@ function analyticsGoalProjection(profileData=analyticsCurrentProfileData(),goalK
    // (c) From day 21: fading-rate arrival range from tissue pace range and trend weight +/- 0.4 kg.
    const fastPct=sign<0?tp.lower80:tp.upper80,slowPct=sign<0?tp.upper80:tp.lower80;
    const nearW=level+sign*GOAL_EARLY_TREND_MARGIN_KG,farW=level-sign*GOAL_EARLY_TREND_MARGIN_KG;
-   const pointRate=tp.pctPerWeek*level/700,days=analyticsGoalFadingDays(level,pointRate,goalKg,sign);
-   const daysEarliest=analyticsGoalFadingDays(nearW,fastPct*level/700,goalKg,sign);
-   const daysLatest=analyticsGoalFadingDays(farW,slowPct*level/700,goalKg,sign);
-   if(!Number.isFinite(days))return {...out,status:"settles",settleKg:level+pointRate*WEIGHT_FORECAST_TAU_DAYS,days:Infinity,daysEarliest,daysLatest};
+   const pointRate=tp.pctPerWeek*level/700,days=analyticsGoalFadingDays(level,pointRate,goalKg,sign,state.tau);
+   const daysEarliest=analyticsGoalFadingDays(nearW,fastPct*level/700,goalKg,sign,state.tau+WEIGHT_FORECAST_Z80*state.tauSd);
+   const daysLatest=analyticsGoalFadingDays(farW,slowPct*level/700,goalKg,sign,Math.max(90,state.tau-WEIGHT_FORECAST_Z80*state.tauSd));
+   if(!Number.isFinite(days))return {...out,status:"settles",settleKg:level+pointRate*state.tau,days:Infinity,daysEarliest,daysLatest};
    return {...out,status:"ok",days,daysEarliest,daysLatest};
   }
   const needsWorker=!tissuePace;
@@ -11511,8 +11514,8 @@ function analyticsGoalProjection(profileData=analyticsCurrentProfileData(),goalK
  // First day each edge of the 80% band reaches the goal.
  let daysEarliest=Infinity,daysLatest=Infinity;for(let h=1;h<=2*GOAL_PROJECTION_HORIZON_DAYS;h++){const f=weightTrendForecast(state,h);if(daysEarliest===Infinity&&sign*(f.kg+sign*f.half-goalKg)>=0)daysEarliest=h;if(sign*(f.kg-sign*f.half-goalKg)>=0){daysLatest=h;break}}
  // The change still to come at this pace is finite, because the rate fades; a goal past it is not reached.
- const reach=state.rate*WEIGHT_FORECAST_TAU_DAYS;if(Math.abs(delta)>=Math.abs(reach)*.98)return {...settledBase,status:"settles",settleKg:state.level+reach,days:Infinity,daysEarliest,daysLatest};
- const days=Math.max(1,-WEIGHT_FORECAST_TAU_DAYS*Math.log(1-delta/reach));
+ const reach=state.rate*state.tau;if(Math.abs(delta)>=Math.abs(reach)*.98)return {...settledBase,status:"settles",settleKg:state.level+reach,days:Infinity,daysEarliest,daysLatest};
+ const days=Math.max(1,-state.tau*Math.log(1-delta/reach));
  return newest&&days<age?stale:{...settledBase,days,daysEarliest,daysLatest};
 }
 const goalWorkerFailed=new Set();
@@ -11639,7 +11642,7 @@ function renderAnalyticsGoalProjection(profileData=analyticsCurrentProfileData()
     :p.earlyEstimate?"combining your food logs and weigh-ins"
     :p.phase==="earlyTrend"?`over ${p.pace.spanDays} days after the first 10 days`
     :`over the last ${p.pace.spanDays} days`;
-   infoNumbers.textContent=`The numbers behind this: ${pctFmt(p.pace.pctPerWeek)} (80% likely range: ${paceRange(p.pace)}), ${source}.`;
+   infoNumbers.textContent=`The numbers behind this: ${pctFmt(p.pace.pctPerWeek)} (80% likely range: ${paceRange(p.pace)}), ${source}.${p.profileMissing?" Add your height, age and sex in Settings › Energy model to fit the forecast to you.":""}`;
   }else infoNumbers.textContent="";
  }
  if(p.status==="noData"){
@@ -14181,6 +14184,33 @@ function hall2011InitialComposition(config,initialWeightKg){
   throw new Error("The initial body-composition estimates are not physically admissible for these inputs. Supply a measured body-fat value or review the inputs; no compartment will be clipped.");
  }
  return {fatMassKg,leanMassKg,glycogenKg,extracellularFluidL,bodyFatPercent,bodyFatSource};
+}
+// How quickly a weight change fades at constant eating and activity, in days: the time constant of Hall et al. 2011, web
+// appendix, equation 15. It is longer with more body fat and shorter with more activity, and the same for loss and gain.
+// Sex, age, height and weight enter through body fat (Jackson regression, ± 5 points) and resting burn (Mifflin, ± 9%).
+// A reading of either is blended in, not taken as exact: it counts less as it ages, and one that disagrees with what is
+// usual widens the allowance. What is missing is averaged over usual adults, so the rest still counts. Activity is
+// PAL 1.6 ± 0.2 for everyone: among adults measured with doubly labelled water, daily steps hardly told it (r = 0.06).
+function hall2011FadeTime(modelInputs,weightKg,date=null){
+ const c=HALL2011_CONSTANTS,config=normalizeEnergyModelInputs(modelInputs),clip=(v,lo,hi)=>Math.max(lo,Math.min(hi,v)),pal=1.6,palSd=.2,results=[];
+ const blend=(usual,usualSd,value,readOn,readingSd,yearlySd)=>{
+  if(!(value>0))return [usual,usualSd];
+  const years=date&&readOn?Math.abs(dayDifference(readOn,date))/365:0,share=usualSd**2/(usualSd**2+readingSd**2+(yearlySd*years)**2);
+  return [usual+share*(value-usual),Math.sqrt((1-share)*(usualSd**2+share*(value-usual)**2))];
+ };
+ const days=(fat,level,burn)=>{const lean=c.initialFatPartitionReferenceKg/(clip(fat,.04,.65)*weightKg),activity=Math.max(0,(1-c.betaTEF)*level-1)*burn/weightKg;
+  return (c.etaF_KJPerKg+c.rhoF_MJPerKg*1000+lean*(c.etaL_KJPerKg+c.rhoL_MJPerKg*1000))/(c.gammaF_KJPerKgDay+activity+lean*(c.gammaL_KJPerKgDay+activity))};
+ for(const sex of config.modelSexParameterization?[config.modelSexParameterization]:["male","female"])
+  for(const height of config.heightCm?[config.heightCm]:sex==="male"?[168,176,184]:[155,163,171])
+   for(const age of config.ageYears?[config.ageYears]:[28,42,56]){
+    const male=sex==="male",years=clip(age,18,75),bmi=clip(weightKg/(height/100)**2,17,45),jackson=clip((male?.14*years+37.31*Math.log(bmi)-103.94:.14*years+39.96*Math.log(bmi)-102.01)/100,.06,.55),mifflin=9.99*weightKg+6.25*height-4.92*years+(male?5:-161);
+    const [fat,fatSd]=blend(jackson,.05,config.initialBodyFatPercent/100,config.initialBodyFatMeasurementDate,.04,.05);
+    const [kcal,kcalSd]=blend(mifflin,.09*mifflin,config.measuredRestingMetabolicRateKcalPerDay,config.measuredRestingMetabolicRateDate,.05*mifflin,.05*mifflin),kj=4.184;
+    const half=(a,b)=>(a-b)/2,tau=days(fat,pal,kcal*kj);
+    results.push([tau,half(days(fat+fatSd,pal,kcal*kj),days(fat-fatSd,pal,kcal*kj))**2+half(days(fat,pal-palSd,kcal*kj),days(fat,pal+palSd,kcal*kj))**2+half(days(fat,pal,(kcal-kcalSd)*kj),days(fat,pal,(kcal+kcalSd)*kj))**2+(.1*tau)**2]);
+   }
+ const mean=results.reduce((t,r)=>t+r[0],0)/results.length;
+ return {days:mean,sd:Math.sqrt(results.reduce((t,r)=>t+r[1]+(r[0]-mean)**2,0)/results.length),missing:energyModelProfileInputsMissing(config).length>0};
 }
 // Kept for the tests: the reference model that the estimator is checked against. The app itself does not call it.
 function simulateHall2011AdultForward({modelInputs,physicalActivityLevel,initialWeightKg,initialWeightDate=null,dailyEnergyIntakeChangeKcal,dailySodiumChangeMg,dailyCarbohydrateEnergyFractions,integrationStepsPerDay=1}={}){
