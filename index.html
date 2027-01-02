@@ -103,7 +103,7 @@
       async function save(records,reason){
         const storage={};for(const [key,value] of records)storage[key]=typeof value==="string"?value:JSON.stringify(value);
         const createdAt=new Date().toISOString(),id=`${createdAt}-${Math.random().toString(36).slice(2,8)}`;
-        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.158",createdAt,storage}));
+        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.159",createdAt,storage}));
         const bytes=typeof CompressionStream==="function"?await through(text,new CompressionStream("gzip")):text;
         const about={id,reason,createdAt,size:bytes.length,fingerprint:await fingerprint(bytes),checked:false,days:0,lastDay:""};
         await run("readwrite",(info,data)=>{info.put(about,id);data.put(bytes,id)});
@@ -178,7 +178,7 @@
     async function upgradeRecords({records,note,write,reread}){
       const {upgrading,...settled}=note;let stopped=false;
       const putBack=async copy=>{
-        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.158"};
+        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.159"};
         const back=new Map(old);for(const key of now.keys())if(!old.has(key))back.set(key,undefined);
         await write(back,failed);
         return {records:old,note:failed,problem:"failed"};
@@ -191,7 +191,7 @@
       }
       if(Number(records.get(RECORDS_VERSION_KEY)||1)>=RECORDS_VERSION)return {records,note:settled,problem:""};
       // The same app version would only fail in the same way again.
-      if(settled.failed==="2.18.158")return {records,note:settled,problem:"failed"};
+      if(settled.failed==="2.18.159")return {records,note:settled,problem:"failed"};
       const steps=async()=>{
         const copy=await safetyCopies.save(records,"update");
         const earlier=(await safetyCopies.list()).filter(item=>item.reason==="update"&&item.id!==copy&&!item.used);
@@ -217,7 +217,7 @@
         const space=error?.name==="QuotaExceededError";
         if(stored?.get(RECORDS_VERSION_KEY)===String(RECORDS_VERSION)&&sameRecordsUpgraded(records,stored))return {records:stored,note:{...settled},problem:""};
         if(space)return {records,note:settled,problem:"space",error};
-        const failed={...settled,failed:"2.18.158"};
+        const failed={...settled,failed:"2.18.159"};
         await write(new Map(),failed).catch(()=>{/* tried again at the next launch */});
         return {records,note:failed,problem:"failed",error};
       }finally{clearTimeout(limit)}
@@ -5761,7 +5761,7 @@ img,video{max-width:100%;height:auto}
 
 <script type="text/macrotrack" id="macroTrackApp">
 // The app version. tools/build.py fills it in from app/version.json.
-const APP_VERSION="2.18.158";
+const APP_VERSION="2.18.159";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -11624,6 +11624,8 @@ function renderAnalyticsGoalProjection(profileData=analyticsCurrentProfileData()
   });
  }
  const u=weightUnitLabel(unit),w=kg=>analyticsFormatNumber(kgToWeight(kg,unit),1),goalText=`${w(p.goalKg)} ${u}`,date=n=>goalFormatDate(addIsoDays(p.last,Math.round(n))),horizon=GOAL_PROJECTION_HORIZON_DAYS;
+ // The best estimate itself, by month: a day would suggest more precision than a range past a year has.
+ const month=n=>{const iso=addIsoDays(p.last,Math.round(n));return new Date(iso+"T12:00:00").toLocaleDateString(undefined,iso.slice(0,4)===now.slice(0,4)?{month:"long"}:{month:"long",year:"numeric"})};
  const now=today(),planDate=p.targetDate??state.plan?.targetDate??null;
  const futureTarget=!p.ranged&&Boolean(planDate&&dayDifference(now,planDate)>0);
  const pastTarget=!p.ranged&&Boolean(planDate&&planDate<=now);
@@ -11735,8 +11737,10 @@ function renderAnalyticsGoalProjection(profileData=analyticsCurrentProfileData()
    else if(p.phase==="earlyTrend")arrivalText="Too soon for an arrival date.";
    else if(p.status==="paceOnly")arrivalText="Too soon for an arrival date.";
    else if(p.status==="settles")arrivalText=p.ranged?`At that pace you would have leveled off near ${w(p.settleKg)} ${u}, before your goal.`:`At this pace you'd level off near ${w(p.settleKg)} ${u}, before your goal.`;
-   else if(p.days>horizon)arrivalText=p.ranged?`Weight ${fastNoun} usually slows over time, so this could have taken more than a year.`:`Weight ${fastNoun} usually slows over time, so this could take more than a year.`;
-   else if(p.daysLatest>horizon)arrivalText=p.ranged?`At that pace you'd likely have reached ${goalText} after ${date(p.daysEarliest)}, or in more than a year.`:`You'll likely reach ${goalText} after ${date(p.daysEarliest)}, but it could take more than a year.`;
+   else if(p.days>horizon)arrivalText=`${p.ranged?"At the pace you had then":"At your latest pace"}, with the usual slowing over time, this would ${p.ranged?"have taken":"take"} more than a year.${p.daysEarliest<=horizon?` It could ${p.ranged?"have been":"be"} as early as ${date(p.daysEarliest)}.`:""}`;
+   else if(p.daysLatest>horizon)arrivalText=p.ranged
+    ?`At that pace you'd have reached ${goalText} around ${month(p.days)}, allowing for weight ${fastNoun} slowing over time. It could have been as early as ${date(p.daysEarliest)} or taken more than a year.`
+    :`You'd reach ${goalText} around ${month(p.days)}, allowing for weight ${fastNoun} slowing over time. It could be as early as ${date(p.daysEarliest)} or take more than a year.`;
    else{
     const loD=date(p.daysEarliest),hiD=date(p.daysLatest);
     arrivalText=p.ranged
@@ -11756,7 +11760,7 @@ function renderAnalyticsGoalProjection(profileData=analyticsCurrentProfileData()
       noteHtml=`You'll likely get there before ${escapeHTML(tLabel)}.`;
      }else if(p.status==="ok"&&p.days<=horizon&&daysToTarget>=p.daysEarliest&&daysToTarget<=p.daysLatest){
       const loD=date(p.daysEarliest),hiD=date(p.daysLatest);
-      const rangeTail=p.daysLatest>horizon?`Likely after ${escapeHTML(loD)}, or in more than a year.`:loD===hiD?`Likely around ${escapeHTML(loD)}.`:`Likely between ${escapeHTML(loD)} and ${escapeHTML(hiD)}.`;
+      const rangeTail=p.daysLatest>horizon?`The best estimate is around ${escapeHTML(month(p.days))}, but it could take more than a year.`:loD===hiD?`Likely around ${escapeHTML(loD)}.`:`Likely between ${escapeHTML(loD)} and ${escapeHTML(hiD)}.`;
       noteHtml=`You could reach it by ${escapeHTML(tLabel)}. ${rangeTail}`;
      }else if(!p.cycleWater){
       noteHtml=needed?.tooFast?`${noteHtml} ${tooFastHtml()}`:`${noteHtml} ${escapeHTML(tLabel)} looks too soon. ${moveLink}`;
@@ -11776,10 +11780,10 @@ function renderAnalyticsGoalProjection(profileData=analyticsCurrentProfileData()
       if(daysToTarget>p.daysLatest){
        line3=`You'll likely get there before ${escapeHTML(tLabel)}.`;
       }else if(daysToTarget>=p.daysEarliest){
-       const rangeTail=p.daysLatest>horizon?`Likely after ${escapeHTML(loD)}, or in more than a year.`:loD===hiD?`Likely around ${escapeHTML(loD)}.`:`Likely between ${escapeHTML(loD)} and ${escapeHTML(hiD)}.`;
+       const rangeTail=p.daysLatest>horizon?`The best estimate is around ${escapeHTML(month(p.days))}, but it could take more than a year.`:loD===hiD?`Likely around ${escapeHTML(loD)}.`:`Likely between ${escapeHTML(loD)} and ${escapeHTML(hiD)}.`;
        line3=`You could reach it by ${escapeHTML(tLabel)}. ${rangeTail}`;
       }else if(!p.cycleWater){
-       const afterTail=p.daysLatest>horizon?`after ${escapeHTML(loD)} or in more than a year`:loD===hiD?`around ${escapeHTML(loD)}`:`between ${escapeHTML(loD)} and ${escapeHTML(hiD)}`;
+       const afterTail=p.daysLatest>horizon?`around ${escapeHTML(month(p.days))} or later`:loD===hiD?`around ${escapeHTML(loD)}`:`between ${escapeHTML(loD)} and ${escapeHTML(hiD)}`;
        line3=`You'll likely get there after ${escapeHTML(tLabel)}, ${afterTail}.`;
        noteHtml=cat==="faster"&&needed&&!needed.tooFast?`${escapeHTML(tLabel)} looks too soon. ${moveLink}`:wouldTakeHtml();
       }
