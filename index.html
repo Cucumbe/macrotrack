@@ -103,7 +103,7 @@
       async function save(records,reason){
         const storage={};for(const [key,value] of records)storage[key]=typeof value==="string"?value:JSON.stringify(value);
         const createdAt=new Date().toISOString(),id=`${createdAt}-${Math.random().toString(36).slice(2,8)}`;
-        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.162",createdAt,storage}));
+        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.163",createdAt,storage}));
         const bytes=typeof CompressionStream==="function"?await through(text,new CompressionStream("gzip")):text;
         const about={id,reason,createdAt,size:bytes.length,fingerprint:await fingerprint(bytes),checked:false,days:0,lastDay:""};
         await run("readwrite",(info,data)=>{info.put(about,id);data.put(bytes,id)});
@@ -178,7 +178,7 @@
     async function upgradeRecords({records,note,write,reread}){
       const {upgrading,...settled}=note;let stopped=false;
       const putBack=async copy=>{
-        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.162"};
+        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.163"};
         const back=new Map(old);for(const key of now.keys())if(!old.has(key))back.set(key,undefined);
         await write(back,failed);
         return {records:old,note:failed,problem:"failed"};
@@ -191,7 +191,7 @@
       }
       if(Number(records.get(RECORDS_VERSION_KEY)||1)>=RECORDS_VERSION)return {records,note:settled,problem:""};
       // The same app version would only fail in the same way again.
-      if(settled.failed==="2.18.162")return {records,note:settled,problem:"failed"};
+      if(settled.failed==="2.18.163")return {records,note:settled,problem:"failed"};
       const steps=async()=>{
         const copy=await safetyCopies.save(records,"update");
         const earlier=(await safetyCopies.list()).filter(item=>item.reason==="update"&&item.id!==copy&&!item.used);
@@ -217,7 +217,7 @@
         const space=error?.name==="QuotaExceededError";
         if(stored?.get(RECORDS_VERSION_KEY)===String(RECORDS_VERSION)&&sameRecordsUpgraded(records,stored))return {records:stored,note:{...settled},problem:""};
         if(space)return {records,note:settled,problem:"space",error};
-        const failed={...settled,failed:"2.18.162"};
+        const failed={...settled,failed:"2.18.163"};
         await write(new Map(),failed).catch(()=>{/* tried again at the next launch */});
         return {records,note:failed,problem:"failed",error};
       }finally{clearTimeout(limit)}
@@ -4651,7 +4651,7 @@ img,video{max-width:100%;height:auto}
         <p>On the chart, the dashed line shows where your weight is heading if your habits stay the same, and the shaded area is where it will likely be. The dotted line is the steady path to your target date, not a prediction.</p>
         <p>In the first couple of weeks after a change, shifts on the scale are mostly water rather than body fat. Early estimates combine your food logs and weigh-ins once enough days are logged.</p>
         <p>Arrival dates are a range because day-to-day weight jumps around and weight change slows down over time. The range widens when your recent weigh-ins are more up and down.</p>
-        <p>Dates are later than simple division gives, because a lighter body burns less and a heavier one more. How fast that slows you down is estimated from your weight, height, age and sex, and your body fat if you entered it. Your activity isn't known, so the range allows for it. If you're gaining and log strength workouts, it also allows for more of the gain being muscle.</p>
+        <p>Dates are later than simple division gives, because a lighter body burns less and a heavier one more. How fast that slows you down is estimated from your weight, height, age and sex, and your body fat if you entered it. Your activity isn't known, so the range allows for it. If you lift while gaining, the date can be several weeks early or late, because how much of the gain will be muscle can't be known in advance.</p>
         <p>“If you keep this pace” is for when you adjust as you go: about 10 calories a day less for every pound you lose (22 per kg), or that much more for every pound you gain.</p>
         <p>The forecast assumes you keep eating and moving the same. In studies, weight loss often stalls earlier, around 6 to 12 months, mostly because eating slowly creeps back up.</p>
         <p>A scale can only show total body weight — it can't tell fat apart from muscle or water.</p>
@@ -5763,7 +5763,7 @@ img,video{max-width:100%;height:auto}
 
 <script type="text/macrotrack" id="macroTrackApp">
 // The app version. tools/build.py fills it in from app/version.json.
-const APP_VERSION="2.18.162";
+const APP_VERSION="2.18.163";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -11424,12 +11424,6 @@ function analyticsGoalInCycleWaterWindow(profileData,asOf=today()){
  }
  return false;
 }
-// Regular strength training: 12 or more workouts in the last 6 weeks whose type has a lifting icon or name.
-const GOAL_LIFTING_ICON=/^(dumbbell|biceps|sketch-|sheet-(squat|lunge|step-up|glutes|seated-row|lat-pulldown|powerlifting|thruster))/,GOAL_LIFTING_NAME=/\b(push|pull|legs?|upper|lower|full body|strength|lift(ing)?|weights|gym|chest|shoulders?|arms|glutes)\b/i;
-function goalLifting(entries,last){
- const liftingType=type=>!!type&&(GOAL_LIFTING_ICON.test(type.icon)||GOAL_LIFTING_NAME.test(type.name));
- return (Array.isArray(entries)?entries:[]).filter(e=>validIsoDate(e?.date)&&e.date<=last&&dayDifference(e.date,last)<42&&liftingType(workoutTypeById(e.typeId))).length>=12;
-}
 function analyticsGoalProjection(profileData=analyticsCurrentProfileData(),goalKg=loadGoalWeightKg(),range=null,plan=null,tissuePace=null){
  if(!(goalKg>0))return null;
  const raw=profileData&&typeof profileData==="object"?profileData:{};
@@ -11445,7 +11439,7 @@ function analyticsGoalProjection(profileData=analyticsCurrentProfileData(),goalK
  const stale={goalKg,status:"stale",history,last,ranged:pastRange},newest=(raw.weightEntries||[]).every(e=>!(validIsoDate(e?.date)&&Number(e.kg)>0&&e.date>last&&e.date<=now)),age=dayDifference(last,now);
  if(newest&&age>GOAL_PROJECTION_STALE_DAYS)return stale;
  if(count<6||span<14)return {goalKg,status:"needsData",count,span,history,last,ranged:pastRange};
- const end=model.n-1,state={level:model.level[end],rate:model.rate[end],a:model.a[end],b:model.b[end],c:model.c[end],drift:model.drift,turn:model.turn},fade=hall2011FadeTime(raw.energyModelInputs,state.level,last,goalKg>state.level&&goalLifting(raw.workoutEntries,last)),level=state.level,delta=goalKg-level,sign=Math.sign(delta);
+ const end=model.n-1,state={level:model.level[end],rate:model.rate[end],a:model.a[end],b:model.b[end],c:model.c[end],drift:model.drift,turn:model.turn},fade=hall2011FadeTime(raw.energyModelInputs,state.level,last),level=state.level,delta=goalKg-level,sign=Math.sign(delta);
  state.tau=fade.days;state.tauSd=fade.sd;
  const goalPlan=plan??(raw.profileId?loadGoalPlan(raw.profileId):{since:null,targetDate:null});
  const goalSince=validIsoDate(goalPlan?.since)?goalPlan.since:null,targetDate=validIsoDate(goalPlan?.targetDate)?goalPlan.targetDate:null;
@@ -11743,8 +11737,8 @@ function renderAnalyticsGoalProjection(profileData=analyticsCurrentProfileData()
    }
   }else{
    // When the trend would arrive if the pace did not slow: division of what is left by the pace shown. Never offered for
-   // a pace that is too fast, or where losing more is not advised.
-   const keepDays=p.pace&&!p.ranged&&!blocked&&cat!=="faster"&&cat!=="muchFaster"&&(p.status==="ok"||p.status==="settles")?Math.abs(p.delta/p.pace.kgPerWeek)*7:Infinity;
+   // a pace that is too fast, where losing more is not advised, or while period water blurs the pace.
+   const keepDays=p.pace&&!p.ranged&&!blocked&&!p.cycleWater&&cat!=="faster"&&cat!=="muchFaster"&&(p.status==="ok"||p.status==="settles")?Math.abs(p.delta/p.pace.kgPerWeek)*7:Infinity;
    const keepLine=keepDays<=horizon&&keepDays<p.days-13&&month(keepDays)!==month(p.days)&&!(settledDated&&dayDifference(p.last,planDate)>p.daysLatest)?`<p class="goal-line">If you keep this pace: ${escapeHTML(month(keepDays))}.</p>`:"";
    let arrivalText="";
    if(p.phase==="earlyTissue")arrivalText="An arrival date will appear after about 3 weeks.";
@@ -14204,18 +14198,17 @@ function hall2011InitialComposition(config,initialWeightKg){
 // A reading of either is blended in, not taken as exact: it counts less as it ages, and one that disagrees with what is
 // usual widens the allowance. What is missing is averaged over usual adults, so the rest still counts. Activity is
 // PAL 1.6 ± 0.2 for everyone: among adults measured with doubly labelled water, daily steps hardly told it (r = 0.06).
-// `lifting` is for gaining weight with regular strength training, where the usual fat-to-lean curve does not hold: about
-// 65 ± 15% of the gain is lean (61 and 86% in trained athletes, about a third without training), and what is added is
-// mostly muscle, which burns 54 kJ per kg a day rather than 92 (Iraki et al. 2019; Slater et al. 2019).
-function hall2011FadeTime(modelInputs,weightKg,date=null,lifting=false){
+// Strength training while gaining is left out on purpose: how much of a gain is muscle is not known in advance, and assuming
+// a high share put the date up to three months late when it was lower. The usual curve stays closer (docs/ANALYTICS-STATISTICS-METHOD.md, section 3).
+function hall2011FadeTime(modelInputs,weightKg,date=null){
  const c=HALL2011_CONSTANTS,config=normalizeEnergyModelInputs(modelInputs),clip=(v,lo,hi)=>Math.max(lo,Math.min(hi,v)),pal=1.6,palSd=.2,results=[];
  const blend=(usual,usualSd,value,readOn,readingSd,yearlySd)=>{
   if(!(value>0))return [usual,usualSd];
   const years=date&&readOn?Math.abs(dayDifference(readOn,date))/365:0,share=usualSd**2/(usualSd**2+readingSd**2+(yearlySd*years)**2);
   return [usual+share*(value-usual),Math.sqrt((1-share)*(usualSd**2+share*(value-usual)**2))];
  };
- const days=(fat,level,burn,leanShare=.65)=>{const lean=lifting?leanShare/(1-leanShare):c.initialFatPartitionReferenceKg/(clip(fat,.04,.65)*weightKg),upkeep=lifting?54:c.gammaL_KJPerKgDay,activity=Math.max(0,(1-c.betaTEF)*level-1)*burn/weightKg;
-  return (c.etaF_KJPerKg+c.rhoF_MJPerKg*1000+lean*(c.etaL_KJPerKg+c.rhoL_MJPerKg*1000))/(c.gammaF_KJPerKgDay+activity+lean*(upkeep+activity))};
+ const days=(fat,level,burn)=>{const lean=c.initialFatPartitionReferenceKg/(clip(fat,.04,.65)*weightKg),activity=Math.max(0,(1-c.betaTEF)*level-1)*burn/weightKg;
+  return (c.etaF_KJPerKg+c.rhoF_MJPerKg*1000+lean*(c.etaL_KJPerKg+c.rhoL_MJPerKg*1000))/(c.gammaF_KJPerKgDay+activity+lean*(c.gammaL_KJPerKgDay+activity))};
  for(const sex of config.modelSexParameterization?[config.modelSexParameterization]:["male","female"])
   for(const height of config.heightCm?[config.heightCm]:sex==="male"?[168,176,184]:[155,163,171])
    for(const age of config.ageYears?[config.ageYears]:[28,42,56]){
@@ -14223,7 +14216,7 @@ function hall2011FadeTime(modelInputs,weightKg,date=null,lifting=false){
     const [fat,fatSd]=blend(jackson,.05,config.initialBodyFatPercent/100,config.initialBodyFatMeasurementDate,.04,.05);
     const [kcal,kcalSd]=blend(mifflin,.09*mifflin,config.measuredRestingMetabolicRateKcalPerDay,config.measuredRestingMetabolicRateDate,.05*mifflin,.05*mifflin),kj=4.184;
     const half=(a,b)=>(a-b)/2,tau=days(fat,pal,kcal*kj);
-    results.push([tau,half(days(fat+fatSd,pal,kcal*kj),days(fat-fatSd,pal,kcal*kj))**2+half(days(fat,pal-palSd,kcal*kj),days(fat,pal+palSd,kcal*kj))**2+half(days(fat,pal,(kcal-kcalSd)*kj),days(fat,pal,(kcal+kcalSd)*kj))**2+(lifting?half(days(fat,pal,kcal*kj,.5),days(fat,pal,kcal*kj,.8))**2:0)+(.1*tau)**2]);
+    results.push([tau,half(days(fat+fatSd,pal,kcal*kj),days(fat-fatSd,pal,kcal*kj))**2+half(days(fat,pal-palSd,kcal*kj),days(fat,pal+palSd,kcal*kj))**2+half(days(fat,pal,(kcal-kcalSd)*kj),days(fat,pal,(kcal+kcalSd)*kj))**2+(.1*tau)**2]);
    }
  const mean=results.reduce((t,r)=>t+r[0],0)/results.length;
  return {days:mean,sd:Math.sqrt(results.reduce((t,r)=>t+r[1]+(r[0]-mean)**2,0)/results.length),missing:energyModelProfileInputsMissing(config).length>0};
