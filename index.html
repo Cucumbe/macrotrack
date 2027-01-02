@@ -103,7 +103,7 @@
       async function save(records,reason){
         const storage={};for(const [key,value] of records)storage[key]=typeof value==="string"?value:JSON.stringify(value);
         const createdAt=new Date().toISOString(),id=`${createdAt}-${Math.random().toString(36).slice(2,8)}`;
-        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.163",createdAt,storage}));
+        const text=new TextEncoder().encode(JSON.stringify({format:"MacroTrack-backup",version:2,appVersion:"2.18.164",createdAt,storage}));
         const bytes=typeof CompressionStream==="function"?await through(text,new CompressionStream("gzip")):text;
         const about={id,reason,createdAt,size:bytes.length,fingerprint:await fingerprint(bytes),checked:false,days:0,lastDay:""};
         await run("readwrite",(info,data)=>{info.put(about,id);data.put(bytes,id)});
@@ -178,7 +178,7 @@
     async function upgradeRecords({records,note,write,reread}){
       const {upgrading,...settled}=note;let stopped=false;
       const putBack=async copy=>{
-        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.163"};
+        const old=new Map(Object.entries(copy.storage)),now=await reread(),failed={...settled,failed:"2.18.164"};
         const back=new Map(old);for(const key of now.keys())if(!old.has(key))back.set(key,undefined);
         await write(back,failed);
         return {records:old,note:failed,problem:"failed"};
@@ -191,7 +191,7 @@
       }
       if(Number(records.get(RECORDS_VERSION_KEY)||1)>=RECORDS_VERSION)return {records,note:settled,problem:""};
       // The same app version would only fail in the same way again.
-      if(settled.failed==="2.18.163")return {records,note:settled,problem:"failed"};
+      if(settled.failed==="2.18.164")return {records,note:settled,problem:"failed"};
       const steps=async()=>{
         const copy=await safetyCopies.save(records,"update");
         const earlier=(await safetyCopies.list()).filter(item=>item.reason==="update"&&item.id!==copy&&!item.used);
@@ -217,7 +217,7 @@
         const space=error?.name==="QuotaExceededError";
         if(stored?.get(RECORDS_VERSION_KEY)===String(RECORDS_VERSION)&&sameRecordsUpgraded(records,stored))return {records:stored,note:{...settled},problem:""};
         if(space)return {records,note:settled,problem:"space",error};
-        const failed={...settled,failed:"2.18.163"};
+        const failed={...settled,failed:"2.18.164"};
         await write(new Map(),failed).catch(()=>{/* tried again at the next launch */});
         return {records,note:failed,problem:"failed",error};
       }finally{clearTimeout(limit)}
@@ -4651,7 +4651,7 @@ img,video{max-width:100%;height:auto}
         <p>On the chart, the dashed line shows where your weight is heading if your habits stay the same, and the shaded area is where it will likely be. The dotted line is the steady path to your target date, not a prediction.</p>
         <p>In the first couple of weeks after a change, shifts on the scale are mostly water rather than body fat. Early estimates combine your food logs and weigh-ins once enough days are logged.</p>
         <p>Arrival dates are a range because day-to-day weight jumps around and weight change slows down over time. The range widens when your recent weigh-ins are more up and down.</p>
-        <p>Dates are later than simple division gives, because a lighter body burns less and a heavier one more. How fast that slows you down is estimated from your weight, height, age and sex, and your body fat if you entered it. Your activity isn't known, so the range allows for it. If you lift while gaining, the date can be several weeks early or late, because how much of the gain will be muscle can't be known in advance.</p>
+        <p>Dates are later than simple division gives, because a lighter body burns less and a heavier one more. How fast that slows you down is estimated from your weight, height, age and sex, and your body fat if you entered it. If you're very muscular, add your body fat, because height and weight can't tell muscle from fat. Your activity isn't known, so the range allows for it. If you lift while gaining, the date can be several weeks early or late, because how much of the gain will be muscle can't be known in advance.</p>
         <p>“If you keep this pace” is for when you adjust as you go: about 10 calories a day less for every pound you lose (22 per kg), or that much more for every pound you gain.</p>
         <p>The forecast assumes you keep eating and moving the same. In studies, weight loss often stalls earlier, around 6 to 12 months, mostly because eating slowly creeps back up.</p>
         <p>A scale can only show total body weight — it can't tell fat apart from muscle or water.</p>
@@ -5210,7 +5210,8 @@ img,video{max-width:100%;height:auto}
                 <details class="info-tip info-tip-right">
                   <summary aria-label="About suggested dates" title="Information">i</summary>
                   <div class="info-tip-popover">
-                    <p>These dates use the weekly pace usually advised for adults. If you're already lean, the gentler dates are usually the better choice; people with more weight to lose can often go faster at first.</p>
+                    <p>For losing, these dates use the pace usually advised for adults, at most 1 kg (2.2 lb) a week. If you're already lean, a gentler date is usually the better choice.</p>
+                    <p>For gaining, there is no official pace. These dates follow advice for people who lift, mostly men. Gaining faster usually adds more fat.</p>
                     <p>Real progress is rarely even, and early changes are often water.</p>
                     <p>This is not medical advice. Talk to a professional first if you are pregnant or breastfeeding, have a medical condition or a history of an eating disorder, or take medicine that affects weight.</p>
                   </div>
@@ -5763,7 +5764,7 @@ img,video{max-width:100%;height:auto}
 
 <script type="text/macrotrack" id="macroTrackApp">
 // The app version. tools/build.py fills it in from app/version.json.
-const APP_VERSION="2.18.163";
+const APP_VERSION="2.18.164";
 // App, service worker and Cloudflare Worker ship under one MacroTrack release version.
 // Render locally: the footer must not make a network request just to display the version.
 const appVersionFooter=document.getElementById("appVersionFooter");
@@ -11207,18 +11208,22 @@ function goalWeeklyAmountText(kgPerWeek,unit){
  return `${analyticsFormatNumber(val,1)} ${u}`;
 }
 const GOAL_PROJECTION_HORIZON_DAYS=366,GOAL_PROJECTION_STALE_DAYS=35;
+// Loss: 0.5–1% of body weight a week, at most 1 kg, the top of common public advice (1–2 lb or 0.5–1 kg).
+// Gain: no public body gives a limit, and the 0.25–0.5% here comes from advice for people who lift, so a gain is called
+// fast, never "faster than advised".
+const GOAL_LOSS_CAP_KG=1,GOAL_GAIN_FAST=0.005,GOAL_GAIN_FAST_MIN_KG=0.45;
 const GOAL_LOSS_RATES=[{id:"gentle",label:"Gentle",rate:0.005},{id:"moderate",label:"Moderate",rate:0.0075},{id:"faster",label:"Faster",rate:0.01}];
-const GOAL_GAIN_RATES=[{id:"gentle",label:"Gentle",rate:0.0015},{id:"moderate",label:"Moderate",rate:0.0025},{id:"faster",label:"Faster",rate:0.0035}];
+const GOAL_GAIN_RATES=[{id:"gentle",label:"Gentle",rate:0.0015},{id:"moderate",label:"Moderate",rate:0.0025},{id:"faster",label:"Faster",rate:GOAL_GAIN_FAST}];
 // Shared time-to-goal calculation used by Settings suggested dates, the Settings preview, and the Weight goal card.
-// Loss: weekly drop shrinks with body weight as min(rate * weight, 1.5 kg); gain: fixed rate * currentKg per week.
+// Loss: weekly drop shrinks with body weight as min(rate * weight, 1 kg); gain: fixed rate * currentKg per week.
 function goalTargetDurationWeeks(currentKg,goalKg,rate){
  if(!(currentKg>0)||!(goalKg>0)||!(rate>0))return null;
  const diffKg=goalKg-currentKg,absKg=Math.abs(diffKg);
  if(absKg<0.25)return 0;
  if(diffKg<0){
-  const capKg=1.5/rate;
-  if(goalKg>=capKg)return absKg/1.5;
-  if(currentKg>capKg)return (currentKg-capKg)/1.5+Math.log(capKg/goalKg)/-Math.log(1-rate);
+  const capKg=GOAL_LOSS_CAP_KG/rate;
+  if(goalKg>=capKg)return absKg/GOAL_LOSS_CAP_KG;
+  if(currentKg>capKg)return (currentKg-capKg)/GOAL_LOSS_CAP_KG+Math.log(capKg/goalKg)/-Math.log(1-rate);
   return Math.log(currentKg/goalKg)/-Math.log(1-rate);
  }
  return absKg/(currentKg*rate);
@@ -11229,8 +11234,8 @@ function goalSuggestedDateOptions(currentKg,goalKg,unit="lb",fromDate=today()){
  const all=tiers.map(tier=>{
   const weeks=goalTargetDurationWeeks(currentKg,goalKg,tier.rate);
   const days=Math.max(1,Math.ceil(weeks*7)),date=addIsoDays(fromDate,days);
-  const startKg=losing?Math.min(1.5,currentKg*tier.rate):currentKg*tier.rate;
-  const endKg=losing?Math.min(1.5,goalKg*tier.rate):startKg;
+  const startKg=losing?Math.min(GOAL_LOSS_CAP_KG,currentKg*tier.rate):currentKg*tier.rate;
+  const endKg=losing?Math.min(GOAL_LOSS_CAP_KG,goalKg*tier.rate):startKg;
   const startUnit=kgToWeight(startKg,unit),endUnit=kgToWeight(endKg,unit);
   const dec=startUnit<0.2?2:1,startStr=analyticsFormatNumber(startUnit,dec),endStr=analyticsFormatNumber(endUnit,dec);
   const paceText=losing&&startStr!==endStr?`about ${startStr} ${u} a week at first`:`about ${startStr} ${u} a week`;
@@ -11244,11 +11249,11 @@ function goalReferenceRange(currentKg,goalKg){
  const diffKg=goalKg-currentKg,absKg=Math.abs(diffKg);
  if(!(currentKg>0)||!(absKg>=0.25))return null;
  if(diffKg<0){
-  const fastKg=Math.min(1.5,currentKg*0.01),slowKg=Math.min(1.5,currentKg*0.005);
+  const fastKg=Math.min(GOAL_LOSS_CAP_KG,currentKg*0.01),slowKg=Math.min(GOAL_LOSS_CAP_KG,currentKg*0.005);
   return {losing:true,slowKg,fastKg,loWeeks:goalTargetDurationWeeks(currentKg,goalKg,0.01),hiWeeks:goalTargetDurationWeeks(currentKg,goalKg,0.005)};
  }
- const fastKg=currentKg*0.0035,slowKg=currentKg*0.0015;
- return {losing:false,slowKg,fastKg,loWeeks:goalTargetDurationWeeks(currentKg,goalKg,0.0035),hiWeeks:goalTargetDurationWeeks(currentKg,goalKg,0.0015)};
+ const fastKg=currentKg*GOAL_GAIN_FAST,slowKg=currentKg*0.0025;
+ return {losing:false,slowKg,fastKg,loWeeks:goalTargetDurationWeeks(currentKg,goalKg,GOAL_GAIN_FAST),hiWeeks:goalTargetDurationWeeks(currentKg,goalKg,0.0025)};
 }
 function goalReferenceSentence(currentKg,goalKg,unit,past=false){
  const ref=goalReferenceRange(currentKg,goalKg);if(!ref)return "";
@@ -11262,7 +11267,7 @@ function goalRoundForecast(kg,unit){
 }
 // Shared needed-pace and "too fast" rule used by both Settings and the Weight goal card:
 // pace = weight to go / weeks from fromDate to targetDate; too fast when time left is more than 10%
-// shorter than the "Faster" suggestion and by at least 3 days.
+// shorter than the "Faster" suggestion and by at least 3 days. A gain must also pass 1 lb a week.
 function goalTargetDatePlan(currentKg,goalKg,targetDate,unit="lb",fromDate=today(),plan=null){
  if(!(currentKg>0)||!(goalKg>0)||!validIsoDate(targetDate))return null;
  const days=dayDifference(fromDate,targetDate);
@@ -11273,7 +11278,7 @@ function goalTargetDatePlan(currentKg,goalKg,targetDate,unit="lb",fromDate=today
  const paceText=unitPerWeek<0.05?`less than 0.1 ${u}`:`about ${analyticsFormatNumber(unitPerWeek,unitPerWeek<0.2?2:1)} ${u}`;
  const opts=plan||goalSuggestedDateOptions(currentKg,goalKg,unit,fromDate);
  const fasterDays=opts?dayDifference(fromDate,opts.fasterDate):null;
- const tooFast=Boolean(fasterDays!==null&&fasterDays-days>=3&&days*10<fasterDays*9);
+ const tooFast=Boolean(fasterDays!==null&&fasterDays-days>=3&&days*10<fasterDays*9&&(losing||kgPerWeek>GOAL_GAIN_FAST_MIN_KG));
  return {days,weeks,losing,kgPerWeek,unitPerWeek,paceText,tooFast,fasterDays};
 }
 function goalSuggestionsBlocked(currentKg,goalKg,profileData,{fromSettingsForm=false}={}){
@@ -11335,7 +11340,7 @@ function updateGoalWeightPreview(){
   if(!needed)return "";
   const span=days<14?`${days} day${days===1?"":"s"}`:`${Math.round(needed.weeks)} week${Math.round(needed.weeks)===1?"":"s"}`;
   const verb=needed.losing?"lose":"gain";
-  return `You'd need to ${verb} ${needed.paceText} a week for ${span}.${needed.tooFast?" That's faster than usually advised.":""}`;
+  return `You'd need to ${verb} ${needed.paceText} a week for ${span}.${needed.tooFast?needed.losing?" That's faster than usually advised.":" That's a fast gain, and more of it may be fat.":""}`;
  };
  if(goalSuggestionsBlocked(currentKg,goalKg,profileData,{fromSettingsForm:true})){
   hideSuggestions();
@@ -11350,11 +11355,13 @@ function updateGoalWeightPreview(){
    return `<button type="button" class="goal-suggested-btn" data-goal-suggested-tier="${opt.id}" data-goal-suggested-date="${opt.date}" aria-pressed="${selected?"true":"false"}" onclick="pickSuggestedGoalDate('${opt.date}')"><span class="goal-suggested-name">${escapeHTML(opt.label)}</span><span class="goal-suggested-date">${escapeHTML(opt.dateLabel)}</span><span class="goal-suggested-pace">${escapeHTML(opt.paceText)}</span></button>`;
   }).join("");
  }else hideSuggestions();
- out.textContent=manualDateText();
+ // Without height and age, a goal that is too low can't be recognised, so say so instead of staying silent.
+ const unchecked=diffKg<0&&energyModelProfileInputsMissing(profileData.energyModelInputs).some(x=>x!=="equation sex parameterization");
+ out.textContent=[manualDateText(),unchecked?"Add your height and age in Energy model to check this goal isn't too low.":""].filter(Boolean).join(" ");
 }
 // Always works from today regardless of the selected date range, except when the selected range ends in the past
 // (then keeps the historical projection as it stood at that range's end).
-const GOAL_EARLY_DAYS=42,GOAL_PACE_CHANGE_T=2.576,GOAL_EARLY_TREND_MARGIN_KG=0.4;
+const GOAL_EARLY_DAYS=56,GOAL_PACE_CHANGE_T=2.576,GOAL_EARLY_TREND_MARGIN_KG=0.4;
 const GOAL_TISSUE_MIN_FOOD_DAYS14=10,GOAL_TISSUE_MIN_DAYS_SINCE_FOOD=21,GOAL_TISSUE_MAX_HALF80=0.6;
 // Days to reach goalKg from startKg at dailyRateKg as the rate fades with a time constant of tau days.
 function analyticsGoalFadingDays(startKg,dailyRateKg,goalKg,sign,tau){
@@ -11386,14 +11393,14 @@ function analyticsGoalClassifyPace(pace,goalKg,level){
  if(losing){
   const loss=-pace.pctPerWeek,minLoss=-pace.upper80,minLossKg=-pace.kgUpper80;
   if(minLoss>1.5||minLossKg>1.5)return {category:"muchFaster",label:"You're losing weight much faster than usually advised",clear:true,fastWarning:true,losing};
-  if(minLoss>1)return {category:"faster",label:"You're losing weight faster than usually advised",clear:true,fastWarning:true,losing};
-  if(loss>1)return {category:"nearTop",label:"You're losing weight fairly quickly",clear:true,losing};
+  if(minLoss>1||minLossKg>GOAL_LOSS_CAP_KG)return {category:"faster",label:"You're losing weight faster than usually advised",clear:true,fastWarning:true,losing};
+  if(loss>1||-pace.kgPerWeek>GOAL_LOSS_CAP_KG)return {category:"nearTop",label:"You're losing weight fairly quickly",clear:true,losing};
   if(loss>=0.5)return {category:"steady",label:"You're losing weight at a steady pace",clear:true,losing};
   return {category:"gradual",label:"You're losing weight slowly",clear:true,losing};
  }
  const gain=pace.pctPerWeek,minGain=pace.lower80;
- if(minGain>0.5)return {category:"faster",label:"You're gaining weight faster than usually advised",clear:true,fastWarning:false,losing};
- if(gain>0.35)return {category:"nearTop",label:"You're gaining weight fairly quickly",clear:true,losing};
+ if(minGain>GOAL_GAIN_FAST*100&&pace.kgLower80>GOAL_GAIN_FAST_MIN_KG)return {category:"faster",label:"You're gaining weight quickly",clear:true,fastWarning:false,losing};
+ if(gain>GOAL_GAIN_FAST*100)return {category:"nearTop",label:"You're gaining weight fairly quickly",clear:true,losing};
  if(gain>=0.15)return {category:"steady",label:"You're gaining weight at a steady pace",clear:true,losing};
  return {category:"gradual",label:"You're gaining weight slowly",clear:true,losing};
 }
@@ -11451,7 +11458,7 @@ function analyticsGoalProjection(profileData=analyticsCurrentProfileData(),goalK
   const pace=analyticsGoalPaceFromContrast(model,Math.max(0,end-28),end,level);
   return {...base,status:"atGoal",pace,verdict:analyticsGoalClassifyPace(pace,goalKg,level)};
  }
- // Early phase (working from today only): < 42 days since goal change unless already clearly moving toward
+ // Early phase (working from today only): < 56 days since goal change unless already clearly moving toward
  // the goal before that date, OR a clear recent pace change (|t| > 2.576). A goal with no "since" is settled.
  let earlyBySince=false,daysSince=null,sinceIdx=null;
  if(!pastRange&&goalSince){
@@ -11554,7 +11561,7 @@ function analyticsGoalHeadline(p){
  if(v?.category==="level")return v.steadyLevel?"Your weight was holding steady":"No clear change";
  const dir=v?.losing?"losing":"gaining";
  if(v?.category==="muchFaster")return `You were ${dir} weight much faster than usually advised`;
- if(v?.category==="faster")return `You were ${dir} weight faster than usually advised`;
+ if(v?.category==="faster")return v.losing?"You were losing weight faster than usually advised":"You were gaining weight quickly";
  if(v?.category==="nearTop")return `You were ${dir} weight fairly quickly`;
  if(v?.category==="steady")return `You were ${dir} weight at a steady pace`;
  if(v?.category==="gradual")return `You were ${dir} weight slowly`;
@@ -11567,7 +11574,7 @@ function analyticsGoalOverviewPace(p,unit){
  if(cat==="away")return `Moving away${early}`;
  if(cat==="level")return `${p.verdict.steadyLevel?"Holding steady":"No clear change yet"}${early}`;
  if(cat==="muchFaster")return `Much faster than advised${early}`;
- if(cat==="faster")return `Faster than advised${early}`;
+ if(cat==="faster"&&p.verdict.losing)return `Faster than advised${early}`;
  const amt=p.pace?goalWeeklyAmountText(p.pace.kgPerWeek,unit):null;
  return `${amt?`About ${amt} a week`:"No clear change"}${early}`;
 }
@@ -11643,7 +11650,7 @@ function renderAnalyticsGoalProjection(profileData=analyticsCurrentProfileData()
     :p.earlyEstimate?"combining your food logs and weigh-ins"
     :p.phase==="earlyTrend"?`over ${p.pace.spanDays} days after the first 10 days`
     :`over the last ${p.pace.spanDays} days`;
-   infoNumbers.textContent=`The numbers behind this: ${pctFmt(p.pace.pctPerWeek)} (80% likely range: ${paceRange(p.pace)}), ${source}.${p.profileMissing?" Add your height, age and sex in Settings › Energy model to fit the forecast to you.":""}`;
+   infoNumbers.textContent=`The numbers behind this: ${pctFmt(p.pace.pctPerWeek)} (80% likely range: ${paceRange(p.pace)}), ${source}.${p.profileMissing?` Add your height, age and sex in Settings › Energy model to fit the forecast to you${p.delta<0?" and to check that your goal isn't too low":""}.`:""}`;
   }else infoNumbers.textContent="";
  }
  if(p.status==="noData"){
@@ -11664,13 +11671,13 @@ function renderAnalyticsGoalProjection(profileData=analyticsCurrentProfileData()
  }
  const badge=p.ranged?`As of ${goalFormatDate(p.last)}`:p.earlyEstimate?"Early estimate":"";
  const head=text=>`<p class="goal-line goal-line-head"><strong>${escapeHTML(text)}</strong>${badge?`<span class="goal-badge">${escapeHTML(badge)}</span>`:""}</p>`;
- const lines=[],periodNote="Water around your period can hide progress for a few days.";
+ const lines=[],periodNote="Water around your period can blur your pace for a few days.";
  const nearOrAtGoal=p.status==="atGoal"||p.verdict?.category==="holding";
  const blocked=goalSuggestionsBlocked(p.level,p.goalKg,state.rawProfile);
  const needed=futureTarget&&!nearOrAtGoal&&!blocked?goalTargetDatePlan(p.level,p.goalKg,planDate,unit,now):null;
- const losing=p.delta<0,verb=losing?"lose":"gain",fastNoun=losing?"loss":"gain";
+ const losing=p.delta<0,verb=losing?"lose":"gain";
  const moveLink='<button type="button" class="goal-inline-link" onclick="openAnalyticsGoalWeightSettings(true)">Move the date</button>';
- const tooFastHtml=()=>`${escapeHTML(tLabel)} would take faster ${fastNoun} than usually advised. ${moveLink}`;
+ const tooFastHtml=()=>`${escapeHTML(tLabel)} would take ${losing?"faster loss than usually advised":`${escapeHTML(needed.paceText)} a week, a fast gain`}. ${moveLink}`;
  const wouldTakeHtml=()=>!needed?"":needed.tooFast?tooFastHtml():`${escapeHTML(tLabel)} would take ${escapeHTML(needed.paceText)} a week. ${moveLink}`;
  const earlyDateHtml=()=>!needed?"":needed.tooFast?tooFastHtml():`Getting there by ${escapeHTML(tLabel)} takes ${escapeHTML(needed.paceText)} a week on average.`;
  if(p.status==="earlyWater"){
@@ -11739,24 +11746,29 @@ function renderAnalyticsGoalProjection(profileData=analyticsCurrentProfileData()
    // When the trend would arrive if the pace did not slow: division of what is left by the pace shown. Never offered for
    // a pace that is too fast, where losing more is not advised, or while period water blurs the pace.
    const keepDays=p.pace&&!p.ranged&&!blocked&&!p.cycleWater&&cat!=="faster"&&cat!=="muchFaster"&&(p.status==="ok"||p.status==="settles")?Math.abs(p.delta/p.pace.kgPerWeek)*7:Infinity;
-   const keepLine=keepDays<=horizon&&keepDays<p.days-13&&month(keepDays)!==month(p.days)&&!(settledDated&&dayDifference(p.last,planDate)>p.daysLatest)?`<p class="goal-line">If you keep this pace: ${escapeHTML(month(keepDays))}.</p>`:"";
+   const keepLine=keepDays<=horizon&&keepDays<p.days-13&&month(keepDays)!==month(p.days)&&!(settledDated&&dayDifference(p.last,planDate)>p.daysLatest)?`<p class="goal-line">If you keep this pace: around ${escapeHTML(month(keepDays))}.</p>`:"";
    let arrivalText="";
    if(p.phase==="earlyTissue")arrivalText="An arrival date will appear after about 3 weeks.";
    else if(p.phase==="earlyTrend")arrivalText="Too soon for an arrival date.";
    else if(p.status==="paceOnly")arrivalText="Too soon for an arrival date.";
-   else if(p.status==="settles")arrivalText=p.ranged?`At that pace you would have leveled off near ${w(p.settleKg)} ${u}, before your goal.`:`At this pace you'd level off near ${w(p.settleKg)} ${u}, before your goal.`;
+   else if(p.status==="settles")arrivalText=p.ranged?`You could have leveled off near ${goalRoundForecast(p.settleKg,unit)} ${u}, before your goal.`:`You could level off near ${goalRoundForecast(p.settleKg,unit)} ${u}, before your goal.`;
    else if(p.days>horizon)arrivalText=`${guess}: over a year.${p.daysEarliest<=horizon?` Could ${p.ranged?"have been":"be"} as early as ${month(p.daysEarliest)}.`:""}`;
    else if(p.daysLatest>horizon)arrivalText=`${guess}: ${month(p.days)}. Range: ${month(p.daysEarliest)} to over a year.`;
    else{
     const loD=date(p.daysEarliest),hiD=date(p.daysLatest);
     arrivalText=p.ranged
      ?(loD===hiD?`At that pace you'd likely have reached ${goalText} around ${loD}.`:`At that pace you'd likely have reached ${goalText} between ${loD} and ${hiD}.`)
-     :(loD===hiD?`You'll likely reach ${goalText} around ${loD}.`:`You'll likely reach ${goalText} between ${loD} and ${hiD}.`);
+     :(loD===hiD?`Likely around ${loD} if your habits hold.`:`Likely between ${loD} and ${hiD} if your habits hold.`);
    }
-   if(p.verdict?.fastWarning){
-    const maxUsual=goalWeeklyAmountText(Math.min(1.5,p.level*0.01),unit);
+   if(blocked){
+    // Under 18 or at a low weight for height: no date and no pace advice for losing more.
+    lines.push(`<p class="goal-line">${escapeHTML(amt?`About ${amt} a week. `:"")}${w(Math.abs(p.delta))} ${u} to go.</p>`);
+    lines.push('<p class="goal-line">No arrival date for this goal. A health professional can help you plan.</p>');
+    if(p.cycleWater)lines.push(`<p class="goal-line goal-note-calm">${periodNote}</p>`);
+   }else if(p.verdict?.fastWarning){
+    const maxUsual=goalWeeklyAmountText(Math.min(GOAL_LOSS_CAP_KG,p.level*0.01),unit);
     lines.push(`<p class="goal-line">${escapeHTML(amt?`About ${amt} a week. `:"")}Up to about ${escapeHTML(maxUsual)} a week is the usual advice at your weight.</p>`);
-    lines.push('<p class="goal-line">Slowing down a little can help protect your muscle and energy.</p>');
+    lines.push('<p class="goal-line">Going slower may help you keep more muscle.</p>');
     let noteHtml=escapeHTML(arrivalText);
     if(p.early){
      if(needed?.tooFast)noteHtml=`${noteHtml} ${tooFastHtml()}`;
@@ -11848,7 +11860,7 @@ function renderAnalyticsGoalProjection(profileData=analyticsCurrentProfileData()
  const targetLineMarkup=showTargetPath?`<line class="goal-projection-target-line" x1="${X(lastX).toFixed(1)}" y1="${Y(p.level).toFixed(1)}" x2="${targetX.toFixed(1)}" y2="${Y(targetEndKg).toFixed(1)}" stroke-width="1.8" stroke-dasharray="2 4" stroke-linecap="round"/>`:"";
  const targetMarkerMarkup=targetOnChart?`<line class="goal-projection-target-line" x1="${targetX.toFixed(1)}" x2="${targetX.toFixed(1)}" y1="${Y(p.goalKg).toFixed(1)}" y2="${B}" stroke-width="1.2" stroke-opacity=".5" stroke-dasharray="2 4"/><circle class="goal-projection-target-marker" cx="${targetX.toFixed(1)}" cy="${Y(p.goalKg).toFixed(1)}" r="4.2" stroke-width="2"/>`:"";
  const targetLabelMarkup=targetOnChart?`<text class="goal-projection-target-label" x="${targetLabelX.toFixed(1)}" y="${B+45}" text-anchor="middle">${escapeHTML(tLabel)}</text>`:"";
- const arrivalX=showForecast&&p.status==="ok"&&p.rateClear&&p.days<=endDays?X(lastX+p.days):null;
+ const arrivalX=showForecast&&p.status==="ok"&&p.rateClear&&!blocked&&p.days<=endDays?X(lastX+p.days):null;
  const arrivalText=arrivalX!==null?date(p.days):"";
  const arrivalLabelX=arrivalX!==null?clampLabelX(arrivalX,arrivalText):null;
  const showArrivalLabel=arrivalX!==null&&(!targetOnChart||!labelsOverlap(arrivalLabelX,arrivalText,targetLabelX,tLabel));
